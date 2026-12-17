@@ -68,7 +68,7 @@ writeFileSync(
   r('dist/minigame/project.config.json'),
   JSON.stringify(
     {
-      description: '封神小将 - 原创封神三消小游戏',
+      description: '封神小将 - 原创水墨封神自走棋小游戏',
       packOptions: { ignore: [] },
       setting: baseSetting,
       compileType: 'game',
@@ -105,7 +105,7 @@ writeFileSync(
   r('project.config.json'),
   JSON.stringify(
     {
-      description: '封神小将 - 原创封神三消小游戏',
+      description: '封神小将 - 原创水墨封神自走棋小游戏',
       packOptions: {
         ignore: [
           { type: 'folder', value: 'dist' },

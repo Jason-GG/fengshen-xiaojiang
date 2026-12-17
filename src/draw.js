@@ -1,9 +1,19 @@
-// Canvas 绘制工具与原创矢量美术（封神小将 · 无任何外部图片素材）
-import { TYPES, PALETTE as C, GENERALS } from './config.js';
+// Canvas 水墨绘制引擎与原创矢量美术（封神小将 · 无任何外部图片或字体文件）
+import {
+  W,
+  PALETTE as C,
+  RARITIES,
+  TIER_RARITY,
+  HERO_MAP,
+  TROOP_MAP,
+  WEAPON_MAP,
+  GRID_COLS,
+  GRID_ROWS,
+} from './config.js';
 
 export const FONT_SANS =
   "'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC','Helvetica Neue',sans-serif";
-export const FONT_TITLE =
+export const FONT_CALLI =
   "'Kaiti SC','STKaiti','KaiTi','Songti SC','Noto Serif SC','SimSun',serif";
 
 const TAU = Math.PI * 2;
@@ -60,1520 +70,1618 @@ export function drawStar(ctx, cx, cy, outer, inner, points = 5, rot = -Math.PI /
   ctx.closePath();
 }
 
-export function drawSparkle(ctx, cx, cy, r, color, alpha = 1) {
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - r);
-  ctx.quadraticCurveTo(cx + r * 0.18, cy - r * 0.18, cx + r, cy);
-  ctx.quadraticCurveTo(cx + r * 0.18, cy + r * 0.18, cx, cy + r);
-  ctx.quadraticCurveTo(cx - r * 0.18, cy + r * 0.18, cx - r, cy);
-  ctx.quadraticCurveTo(cx - r * 0.18, cy - r * 0.18, cx, cy - r);
-  ctx.fill();
-  ctx.restore();
-}
-
-// ---------- 颜色 ----------
-function hexToRgb(hex) {
-  const h = hex.replace('#', '');
-  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-export function rgba(hex, a) {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgba(${r},${g},${b},${a})`;
-}
-export function mix(hexA, hexB, t) {
-  const a = hexToRgb(hexA);
-  const b = hexToRgb(hexB);
-  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
-
-// ---------- 文字 ----------
-export function setFont(ctx, size, weight = '500', family = FONT_SANS) {
-  ctx.font = `${weight} ${size}px ${family}`;
-}
-
-export function text(ctx, str, x, y, opts = {}) {
-  const {
-    size = 16,
-    weight = '500',
-    color = C.ink,
-    align = 'center',
-    baseline = 'middle',
-    family = FONT_SANS,
-    alpha = 1,
-    stroke = null,
-    strokeWidth = 3,
-    shadow = null,
-    shadowBlur = 0,
-    shadowY = 0,
-  } = opts;
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  setFont(ctx, size, weight, family);
-  ctx.textAlign = align;
-  ctx.textBaseline = baseline;
-  if (shadow) {
-    ctx.shadowColor = shadow;
-    ctx.shadowBlur = shadowBlur;
-    ctx.shadowOffsetY = shadowY;
-  }
-  if (stroke) {
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = strokeWidth;
-    ctx.strokeStyle = stroke;
-    ctx.strokeText(str, x, y);
-    ctx.shadowColor = 'transparent';
-  }
-  ctx.fillStyle = color;
-  ctx.fillText(str, x, y);
-  ctx.restore();
-}
-
-// 中文按字符折行，返回新的 y
-export function wrapText(ctx, str, x, y, maxWidth, lineHeight, opts = {}) {
-  const size = opts.size || 15;
-  const weight = opts.weight || '500';
-  const family = opts.family || FONT_SANS;
-  setFont(ctx, size, weight, family);
-  const lines = [];
-  let line = '';
-  for (const ch of str) {
-    if (ch === '\n') {
-      lines.push(line);
-      line = '';
-      continue;
-    }
-    if (line && ctx.measureText(line + ch).width > maxWidth) {
-      if ('，。！？；：、）》」』”'.includes(ch)) {
-        line += ch;
-        lines.push(line);
-        line = '';
-      } else {
-        lines.push(line);
-        line = ch;
-      }
-    } else {
-      line += ch;
-    }
-  }
-  if (line) lines.push(line);
-  const align = opts.align || 'center';
-  lines.forEach((ln, i) => text(ctx, ln, x, y + i * lineHeight, { ...opts, align }));
-  return y + lines.length * lineHeight;
-}
-
-// ---------- 灵物图标（本地坐标约 ±15） ----------
-function localScale(ctx, cx, cy, s) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(s, s);
-}
-
-// 0 灵珠
-function drawSpiritPearl(ctx) {
-  const g = ctx.createRadialGradient(-4.5, -5, 1.5, 0, 0, 13);
-  g.addColorStop(0, '#F4FDFF');
-  g.addColorStop(0.38, '#8FDDF3');
-  g.addColorStop(0.82, '#2FA3C7');
-  g.addColorStop(1, '#1A83A8');
-  ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, TAU);
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.55)';
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
-  // 珠内灵纹
-  ctx.strokeStyle = 'rgba(255,255,255,.62)';
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(0, 1, 6.2, 0.3, Math.PI * 1.25);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 1, 2.6, Math.PI * 1.1, Math.PI * 0.35);
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(-4.4, -4.6);
-  ctx.rotate(-0.5);
-  ellipse(ctx, 0, 0, 3.2, 2, 'rgba(255,255,255,.85)');
-  ctx.restore();
-  drawSparkle(ctx, 9.8, -9.4, 3.6, '#FFF1B8');
-}
-
-// 1 莲华
-function drawLotus(ctx) {
-  for (let i = 0; i < 5; i++) {
-    ctx.save();
-    ctx.rotate((i * TAU) / 5);
-    ctx.translate(0, 3);
-    const g = ctx.createLinearGradient(0, 0, 0, -16);
-    g.addColorStop(0, '#FFC4D5');
-    g.addColorStop(1, '#EF6389');
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(-8, -4, -7.5, -12, 0, -16);
-    ctx.bezierCurveTo(7.5, -12, 8, -4, 0, 0);
-    ctx.closePath();
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.restore();
-  }
-  for (const a of [-0.5, 0, 0.5]) {
-    ctx.save();
-    ctx.rotate(a);
-    ctx.translate(0, 4);
-    const g = ctx.createLinearGradient(0, 0, 0, -13);
-    g.addColorStop(0, '#FFF1F5');
-    g.addColorStop(1, '#FF9AB5');
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(-6, -4, -5, -9, 0, -12);
-    ctx.bezierCurveTo(5, -9, 6, -4, 0, 0);
-    ctx.closePath();
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.restore();
-  }
-  circle(ctx, 0, 2.5, 3.6, '#FFD66B');
-  circle(ctx, 0, 2.5, 1.7, '#E79A2B');
-}
-
-// 2 混天绫
-function drawRibbonIcon(ctx) {
-  ctx.save();
-  ctx.lineCap = 'round';
+export function strokeTextBold(ctx, text, x, y, fill, stroke = '#2A1A10', lw = 3.5) {
   ctx.lineJoin = 'round';
-  const g = ctx.createLinearGradient(-15, -12, 15, 12);
-  g.addColorStop(0, '#FF8A70');
-  g.addColorStop(0.5, '#E04B3A');
-  g.addColorStop(1, '#AE2E21');
-  ctx.strokeStyle = g;
-  ctx.lineWidth = 8.4;
-  ctx.beginPath();
-  ctx.moveTo(-14, 11);
-  ctx.bezierCurveTo(-6, 14, 0, 8, 2, 0);
-  ctx.bezierCurveTo(4, -8, 9, -12, 15, -8);
-  ctx.stroke();
-  // 回卷的一端
-  ctx.beginPath();
-  ctx.moveTo(-14, 11);
-  ctx.bezierCurveTo(-18, 2, -13, -6, -6, -11);
-  ctx.stroke();
-  // 系带小尾
-  ctx.fillStyle = '#C93528';
-  ctx.beginPath();
-  ctx.moveTo(12, -11);
-  ctx.lineTo(18, -2);
-  ctx.lineTo(8, -3);
-  ctx.closePath();
-  ctx.fill();
-  // 绸面高光
-  ctx.strokeStyle = 'rgba(255,228,196,.55)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(-13, 10);
-  ctx.bezierCurveTo(-6, 12, 0, 7, 2, 0);
-  ctx.bezierCurveTo(4, -7, 8, -10, 12, -8);
-  ctx.stroke();
-  ctx.restore();
-  drawSparkle(ctx, 13, -12.5, 3.2, '#FFE7A8');
+  ctx.miterLimit = 2;
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = stroke;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
 }
 
-// 3 乾坤圈
-function drawQianKun(ctx) {
+// ---------- 常用小图标 ----------
+export function drawCoinIcon(ctx, cx, cy, r = 11) {
   ctx.save();
-  ctx.lineCap = 'round';
-  const g = ctx.createLinearGradient(-11, -11, 11, 11);
-  g.addColorStop(0, '#FFF0B0');
-  g.addColorStop(0.45, '#E9A82D');
-  g.addColorStop(1, '#B97714');
-  ctx.strokeStyle = g;
-  ctx.lineWidth = 5.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 10.2, 0, TAU);
-  ctx.stroke();
-  // 外缘描边
-  ctx.strokeStyle = 'rgba(140,85,15,.45)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, 0, 12.9, 0, TAU);
-  ctx.stroke();
-  // 高光
-  ctx.strokeStyle = 'rgba(255,255,255,.6)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 10.2, -2.55, -1.35);
-  ctx.stroke();
-  // 金珠
-  circle(ctx, 9.6, 9.6, 2.2, '#F7D36B');
-  ctx.restore();
-  drawSparkle(ctx, 11.5, -10.5, 3.8, '#FFE9A8');
-}
-
-function drawWheelFlame(ctx, x, y, s, rot) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  ctx.scale(s, s);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(-6, -5, -4, -13, 2, -17);
-  ctx.bezierCurveTo(1, -11, 7, -10, 5, -3);
-  ctx.bezierCurveTo(4, 0, 2, 1, 0, 0);
-  ctx.closePath();
-  const g = ctx.createLinearGradient(0, 0, 0, -17);
-  g.addColorStop(0, '#FF7A2E');
-  g.addColorStop(0.6, '#FFB03A');
-  g.addColorStop(1, '#FFE27A');
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.restore();
-}
-
-// 4 风火轮
-function drawWindFire(ctx) {
-  drawWheelFlame(ctx, -9, -4, 0.72, -0.58);
-  drawWheelFlame(ctx, 9, -4, 0.72, 0.58);
-  drawWheelFlame(ctx, 0, -8, 0.6, 0);
-  // 轮身
-  ctx.strokeStyle = '#D9531E';
-  ctx.lineWidth = 4.2;
-  ctx.beginPath();
-  ctx.arc(0, 3.4, 11.3, 0, TAU);
-  ctx.stroke();
-  ctx.strokeStyle = '#FFB03A';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.arc(0, 3.4, 11.3, -2.6, -1.1);
-  ctx.stroke();
-  // 轮辐
-  ctx.strokeStyle = '#E9A62B';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 4 + 0.2;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * 4, 3.4 + Math.sin(a) * 4);
-    ctx.lineTo(Math.cos(a) * 10, 3.4 + Math.sin(a) * 10);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-Math.cos(a) * 4, 3.4 - Math.sin(a) * 4);
-    ctx.lineTo(-Math.cos(a) * 10, 3.4 - Math.sin(a) * 10);
-    ctx.stroke();
-  }
-  circle(ctx, 0, 3.4, 4.1, '#FFE08A');
-  circle(ctx, 0, 3.4, 1.9, '#C55717');
-}
-
-// 5 封神令
-function drawEdict(ctx) {
-  for (const y of [-13.5, 13.5]) {
-    fillRR(ctx, -15, y - 3, 30, 6, 3, '#C98F26');
-    fillRR(ctx, -15, y - 3, 30, 3, 1.5, '#F5CC65');
-    circle(ctx, -15.5, y, 2.6, '#E9B242');
-    circle(ctx, 15.5, y, 2.6, '#E9B242');
-  }
-  const g = ctx.createLinearGradient(0, -10, 0, 10);
-  g.addColorStop(0, '#9A84E2');
-  g.addColorStop(1, '#6B52BC');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(-11, -11);
-  ctx.lineTo(11, -11);
-  ctx.bezierCurveTo(9, -4, 9, 4, 11, 11);
-  ctx.lineTo(-11, 11);
-  ctx.bezierCurveTo(-9, 4, -9, -4, -11, -11);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.28)';
+  circle(ctx, cx, cy, r, '#D98E1A');
+  circle(ctx, cx, cy, r * 0.84, '#F7C948');
+  circle(ctx, cx, cy, r * 0.62, '#E5A323');
+  ctx.fillStyle = '#FFF3B0';
+  ctx.fillRect(cx - r * 0.22, cy - r * 0.22, r * 0.44, r * 0.44);
+  ctx.strokeStyle = '#9C5E0B';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(-8.5, -8);
-  ctx.lineTo(-8.5, 8);
+  ctx.arc(cx, cy, r, 0, TAU);
   ctx.stroke();
+  ctx.restore();
+}
+
+export function drawPeachIcon(ctx, cx, cy, r = 16) {
+  // 灵力仙桃图标
   ctx.save();
-  setFont(ctx, 14, '800', FONT_TITLE);
+  ctx.translate(cx, cy);
+  // 绿叶
+  ctx.fillStyle = '#4CA652';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.45, r * 0.45, r * 0.48, r * 0.24, -0.5, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(r * 0.45, r * 0.45, r * 0.48, r * 0.24, 0.5, 0, TAU);
+  ctx.fill();
+  // 桃身
+  const grad = ctx.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.1, 0, 0, r);
+  grad.addColorStop(0, '#FFF5E0');
+  grad.addColorStop(0.55, '#FF9E94');
+  grad.addColorStop(1, '#E0525B');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.92);
+  ctx.bezierCurveTo(r * 0.92, -r * 0.45, r * 0.95, r * 0.72, 0, r * 0.85);
+  ctx.bezierCurveTo(-r * 0.95, r * 0.72, -r * 0.92, -r * 0.45, 0, -r * 0.92);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#75332E';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawStaminaIcon(ctx, cx, cy, r = 11) {
+  // 玉虚灵葫（体力）
+  ctx.save();
+  ctx.translate(cx, cy);
+  const g = ctx.createLinearGradient(0, -r, 0, r);
+  g.addColorStop(0, '#9BF0BA');
+  g.addColorStop(1, '#2D8C5B');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, r * 0.28, r * 0.65, 0, TAU);
+  ctx.arc(0, -r * 0.42, r * 0.38, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#194D32';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = '#E8C56E';
+  ctx.fillRect(-r * 0.3, -r * 0.15, r * 0.6, r * 0.16);
+  ctx.restore();
+}
+
+export function drawGearIcon(ctx, cx, cy, r = 14) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = '#D9D6C9';
+  ctx.strokeStyle = '#3B3732';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  const teeth = 8;
+  for (let i = 0; i < teeth * 2; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.72;
+    const a = (i * Math.PI) / teeth;
+    const x = Math.cos(a) * rad;
+    const y = Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  circle(ctx, 0, 0, r * 0.36, '#706B60');
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawShovelIcon(ctx, cx, cy, size = 34) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.68);
+  // 木柄
+  ctx.strokeStyle = '#3A2312';
+  ctx.lineWidth = size * 0.16;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.42, 0);
+  ctx.lineTo(size * 0.12, 0);
+  ctx.stroke();
+  ctx.strokeStyle = '#C68C4E';
+  ctx.lineWidth = size * 0.1;
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.42, 0);
+  ctx.lineTo(size * 0.12, 0);
+  ctx.stroke();
+  // D形握把
+  ctx.strokeStyle = '#5B371B';
+  ctx.lineWidth = size * 0.08;
+  ctx.beginPath();
+  ctx.arc(-size * 0.44, 0, size * 0.11, -Math.PI / 2, Math.PI / 2, true);
+  ctx.stroke();
+  // 铁锹头
+  ctx.fillStyle = '#B7BEC4';
+  ctx.strokeStyle = '#2F353A';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(size * 0.08, -size * 0.22);
+  ctx.lineTo(size * 0.34, -size * 0.2);
+  ctx.quadraticCurveTo(size * 0.54, 0, size * 0.34, size * 0.2);
+  ctx.lineTo(size * 0.08, size * 0.22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(size * 0.14, -size * 0.14, size * 0.18, size * 0.08);
+  ctx.restore();
+}
+
+export function drawCampfire(ctx, cx, cy, size = 34, t = 0) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  // 柴木
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6A3D1D';
+  ctx.lineWidth = size * 0.16;
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.35, size * 0.3);
+  ctx.lineTo(size * 0.35, size * 0.1);
+  ctx.moveTo(size * 0.35, size * 0.3);
+  ctx.lineTo(-size * 0.35, size * 0.1);
+  ctx.stroke();
+  // 外焰
+  const sway = Math.sin(t * 9) * 2.5;
+  ctx.fillStyle = '#E64B22';
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.32, size * 0.18);
+  ctx.quadraticCurveTo(-size * 0.36, -size * 0.15, sway, -size * 0.48);
+  ctx.quadraticCurveTo(size * 0.36, -size * 0.15, size * 0.32, size * 0.18);
+  ctx.closePath();
+  ctx.fill();
+  // 内焰
+  ctx.fillStyle = '#FFD24C';
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.18, size * 0.16);
+  ctx.quadraticCurveTo(-size * 0.2, -size * 0.06, sway * 0.6, -size * 0.28);
+  ctx.quadraticCurveTo(size * 0.2, -size * 0.06, size * 0.18, size * 0.16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ---------- 水墨山水背景 ----------
+function drawInkMountainLayer(ctx, yBase, peaks, color, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, yBase + 260);
+  ctx.lineTo(0, yBase);
+  for (let i = 0; i < peaks.length; i++) {
+    const [px, py] = peaks[i];
+    const prev = i === 0 ? [0, yBase] : peaks[i - 1];
+    const cx = (prev[0] + px) / 2;
+    ctx.quadraticCurveTo(cx, Math.min(prev[1], py) - 18, px, py);
+  }
+  ctx.lineTo(W, yBase + 260);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawInkCloud(ctx, x, y, s = 1, alpha = 0.28) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#F7F9EF';
+  ctx.beginPath();
+  ctx.ellipse(x, y, 42 * s, 14 * s, 0, 0, TAU);
+  ctx.ellipse(x - 24 * s, y + 4 * s, 26 * s, 11 * s, 0, 0, TAU);
+  ctx.ellipse(x + 26 * s, y + 4 * s, 28 * s, 10 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawBattlefieldBg(ctx, H, t = 0) {
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#DCE4D1');
+  bg.addColorStop(0.32, '#EAEEDB');
+  bg.addColorStop(0.68, '#ECEFDE');
+  bg.addColorStop(1, '#D7DFCC');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 两侧远山剪影（淡墨青色，不干扰中央文字兵）
+  ctx.save();
+  ctx.globalAlpha = 0.24;
+  ctx.fillStyle = '#99AD98';
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.22);
+  ctx.quadraticCurveTo(56, H * 0.16, 110, H * 0.25);
+  ctx.quadraticCurveTo(55, H * 0.3, 0, H * 0.32);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(W, H * 0.48);
+  ctx.quadraticCurveTo(W - 62, H * 0.41, W - 115, H * 0.51);
+  ctx.quadraticCurveTo(W - 55, H * 0.56, W, H * 0.58);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.66);
+  ctx.quadraticCurveTo(48, H * 0.6, 98, H * 0.7);
+  ctx.lineTo(0, H * 0.76);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 飘浮淡墨云纹
+  const drift = Math.sin(t * 0.3) * 14;
+  drawInkCloud(ctx, 68 + drift, H * 0.26, 0.9, 0.32);
+  drawInkCloud(ctx, W - 76 - drift, H * 0.36, 1.0, 0.3);
+  drawInkCloud(ctx, 84 - drift * 0.6, H * 0.64, 0.85, 0.28);
+  drawInkCloud(ctx, W - 64 + drift * 0.7, H * 0.74, 0.9, 0.28);
+}
+
+export function drawHomeLandscape(ctx, H, t = 0) {
+  // 首页水墨峡谷山水（左峭壁、右河岸，两位封神墨将对峙喊话）
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#D7DFCA');
+  sky.addColorStop(0.38, '#EAEBD7');
+  sky.addColorStop(0.66, '#E4D8BD');
+  sky.addColorStop(1, '#CCB793');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // 远山层叠
+  drawInkMountainLayer(
+    ctx,
+    H * 0.42,
+    [
+      [95, H * 0.31],
+      [185, H * 0.38],
+      [295, H * 0.27],
+      [395, H * 0.35],
+      [W, H * 0.3],
+    ],
+    '#A4B29D',
+    0.45
+  );
+  drawInkMountainLayer(
+    ctx,
+    H * 0.48,
+    [
+      [75, H * 0.4],
+      [190, H * 0.47],
+      [330, H * 0.37],
+      [430, H * 0.43],
+      [W, H * 0.39],
+    ],
+    '#8B9C88',
+    0.55
+  );
+
+  // 云雾飘带
+  const drift = Math.sin(t * 0.35) * 16;
+  drawInkCloud(ctx, 130 + drift, H * 0.25, 1.15, 0.42);
+  drawInkCloud(ctx, 360 - drift, H * 0.22, 1.0, 0.36);
+
+  // 河水蜿蜒
+  ctx.save();
+  const riverGrad = ctx.createLinearGradient(0, H * 0.52, 0, H);
+  riverGrad.addColorStop(0, '#B9C7B7');
+  riverGrad.addColorStop(0.5, '#C4B395');
+  riverGrad.addColorStop(1, '#B39871');
+  ctx.fillStyle = riverGrad;
+  ctx.fillRect(0, H * 0.54, W, H * 0.46);
+  // 细水波纹
+  ctx.strokeStyle = 'rgba(255,250,235,0.35)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 5; i++) {
+    const wy = H * 0.62 + i * 32;
+    const wx = 175 + Math.sin(t * 1.2 + i) * 12;
+    ctx.beginPath();
+    ctx.moveTo(wx, wy);
+    ctx.quadraticCurveTo(wx + 55, wy - 4, wx + 115, wy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 左侧岩石峭壁（哪吒站立处）
+  ctx.save();
+  ctx.fillStyle = '#B89E7A';
+  ctx.strokeStyle = '#5D4B37';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.36);
+  ctx.lineTo(132, H * 0.39);
+  ctx.lineTo(166, H * 0.45);
+  ctx.lineTo(148, H * 0.61);
+  ctx.lineTo(188, H * 0.66);
+  ctx.lineTo(0, H * 0.69);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // 岩壁亮面与水墨皴法
+  ctx.fillStyle = '#CDB794';
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.36);
+  ctx.lineTo(132, H * 0.39);
+  ctx.lineTo(156, H * 0.44);
+  ctx.lineTo(10, H * 0.44);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 右侧沙洲岩岸（申公豹/杨戬站立处）
+  ctx.save();
+  ctx.fillStyle = '#C9B38D';
+  ctx.strokeStyle = '#6B573D';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(W, H * 0.54);
+  ctx.lineTo(295, H * 0.57);
+  ctx.lineTo(275, H * 0.66);
+  ctx.lineTo(W, H * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawMatchmakingBg(ctx, H, t = 0) {
+  // 对角分裂：右上青黛，左下赭红
+  ctx.fillStyle = C.skyTeal;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = C.warmTerracotta;
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.31);
+  ctx.lineTo(W, H * 0.63);
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // 白色斜裂光带
+  ctx.strokeStyle = 'rgba(255, 245, 215, 0.85)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(-20, H * 0.3);
+  ctx.lineTo(W + 20, H * 0.64);
+  ctx.stroke();
+
+  // 中央烈焰光环与交叉封神兵器
+  const cx = W / 2;
+  const cy = H * 0.47;
+  const pulse = 1 + Math.sin(t * 7) * 0.05;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pulse, pulse);
+  const g = ctx.createRadialGradient(0, 0, 12, 0, 0, 82);
+  g.addColorStop(0, '#FFF8D0');
+  g.addColorStop(0.55, '#F5A623');
+  g.addColorStop(0.85, 'rgba(220, 65, 25, 0.72)');
+  g.addColorStop(1, 'rgba(220, 65, 25, 0)');
+  circle(ctx, 0, 0, 82, g);
+  // 交叉火尖枪与打神鞭
+  ctx.save();
+  ctx.rotate(-0.62);
+  drawWeaponArt(ctx, 'huojianqiang', 0, 0, 96);
+  ctx.restore();
+  ctx.save();
+  ctx.rotate(0.62);
+  drawWeaponArt(ctx, 'dashenbian', 0, 0, 92);
+  ctx.restore();
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = `900 36px ${FONT_CALLI}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFE9A8';
-  ctx.fillText('封', 0, 0.5);
-  ctx.restore();
-  drawSparkle(ctx, 11, -15, 3, '#FFE7A8');
-}
-
-const ICON_FN = [drawSpiritPearl, drawLotus, drawRibbonIcon, drawQianKun, drawWindFire, drawEdict];
-
-export function drawIcon(ctx, type, cx, cy, s = 1) {
-  const fn = ICON_FN[type];
-  if (!fn) return;
-  localScale(ctx, cx, cy, s);
-  fn(ctx);
+  strokeTextBold(ctx, '匹配成功', cx, cy + 56, '#FFF7D6', '#5A220D', 6);
   ctx.restore();
 }
 
-// 七彩莲（特殊灵物：五连生成，清除同色）
-function drawRainbowLotus(ctx, cx, cy, s) {
-  localScale(ctx, cx, cy, s);
-  const cols = ['#FF8A9B', '#FFB84D', '#FFE067', '#7BD88F', '#5CC0F2', '#A98BFF'];
-  for (let i = 0; i < 6; i++) {
-    ctx.save();
-    ctx.rotate((i * TAU) / 6);
-    ctx.translate(0, 3);
-    const g = ctx.createLinearGradient(0, 0, 0, -15);
-    g.addColorStop(0, cols[i]);
-    g.addColorStop(1, '#FFFFFF');
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(-8, -4, -7.5, -11, 0, -15);
-    ctx.bezierCurveTo(7.5, -11, 8, -4, 0, 0);
-    ctx.closePath();
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = cols[i];
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.restore();
-  }
-  circle(ctx, 0, 0, 5.4, '#FFFDF5');
-  circle(ctx, 0, 0, 3.2, '#FFE08A');
-  ctx.save();
-  ctx.fillStyle = '#FFF8E6';
-  drawStar(ctx, 0, 0, 2.6, 1.2);
-  ctx.fill();
-  ctx.restore();
-  drawSparkle(ctx, -16, -13, 3.6, '#FFFFFF', 0.95);
-  drawSparkle(ctx, 16, 9, 3, '#FFFFFF', 0.85);
-  ctx.restore();
-}
-
-function drawLineOverlay(ctx, dir) {
-  ctx.save();
-  if (dir === 'v') ctx.rotate(Math.PI / 2);
-  ctx.strokeStyle = '#FFE27A';
-  ctx.shadowColor = '#E99A1F';
-  ctx.shadowBlur = 5;
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const y of [-20, 20]) {
-    ctx.beginPath();
-    ctx.moveTo(-11, y);
-    ctx.lineTo(11, y);
-    ctx.moveTo(-7, y - 3.6);
-    ctx.lineTo(-11.4, y);
-    ctx.lineTo(-7, y + 3.6);
-    ctx.moveTo(7, y - 3.6);
-    ctx.lineTo(11.4, y);
-    ctx.lineTo(7, y + 3.6);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// 番天印（3×3 爆炸）叠加效果
-function drawBombOverlay(ctx) {
-  ctx.save();
-  ctx.shadowColor = '#F2A72E';
-  ctx.shadowBlur = 6;
-  ctx.strokeStyle = '#FFD866';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 20.6, 0, TAU);
-  ctx.stroke();
-  ctx.fillStyle = '#FFE27A';
-  for (const [sx, sy] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(sx * 17.5, sy * 17.5, 2.3, 0, TAU);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-// 单个灵物方块：本地居中绘制
-export function drawTile(ctx, tile, cx, cy, size, opts = {}) {
-  const { selected = false, hint = 0 } = opts;
-  const T = tile.type >= 0 ? TYPES[tile.type] : null;
-  const half = size / 2;
+// ---------- 12 位封神武将原创头像 ----------
+export function drawHeroAvatar(ctx, heroId, cx, cy, r = 24) {
+  const hero = HERO_MAP[heroId] || HERO_MAP.nezha;
   ctx.save();
   ctx.translate(cx, cy);
-  if (tile.rot) ctx.rotate(tile.rot);
-  const sc = (tile.scale ?? 1) * (selected ? 1.09 : 1);
-  ctx.scale(sc, sc);
-  ctx.globalAlpha *= tile.alpha ?? 1;
-
-  // 选中光环
-  if (selected) {
-    ctx.save();
-    ctx.shadowColor = 'rgba(233,166,43,.9)';
-    ctx.shadowBlur = 16;
-    fillRR(ctx, -half - 2, -half - 2, size + 4, size + 4, 16, 'rgba(255,220,130,.55)');
-    ctx.restore();
-  }
-
-  // 底部投影
-  ctx.save();
-  ctx.shadowColor = 'rgba(110,60,35,.20)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 3;
-  fillRR(ctx, -half, -half, size, size, 14, tile.special === 'rainbow' ? '#FFF2DC' : T ? T.light : '#EEE');
-  ctx.restore();
-
-  // 渐变底色
-  const bg = ctx.createLinearGradient(0, -half, 0, half);
-  if (tile.special === 'rainbow') {
-    bg.addColorStop(0, '#FFF9E8');
-    bg.addColorStop(0.5, '#FFEBF0');
-    bg.addColorStop(1, '#E7F1FF');
-  } else if (T) {
-    bg.addColorStop(0, mix(T.light, '#FFFFFF', 0.7));
-    bg.addColorStop(1, T.light);
-  }
-  fillRR(ctx, -half, -half, size, size, 14, bg);
-
-  // 顶部高光 + 描边
-  ctx.save();
-  rr(ctx, -half, -half, size, size, 14);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,.35)';
-  ctx.fillRect(-half, -half, size, size * 0.34);
-  ctx.restore();
-  rr(ctx, -half + 0.8, -half + 0.8, size - 1.6, size - 1.6, 13.2);
-  ctx.strokeStyle = 'rgba(255,255,255,.85)';
-  ctx.lineWidth = 1.6;
+  // 宣纸圆底
+  circle(ctx, 0, 0, r, '#F6F2E2');
+  ctx.strokeStyle = hero.color;
+  ctx.lineWidth = Math.max(2, r * 0.1);
   ctx.stroke();
 
-  if (tile.special === 'rainbow') {
-    drawRainbowLotus(ctx, 0, 0, size / 50);
-  } else {
-    if (tile.special === 'bomb') {
-      const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 25);
-      g.addColorStop(0, 'rgba(255,213,92,.55)');
-      g.addColorStop(1, 'rgba(255,213,92,0)');
-      circle(ctx, 0, 0, 25, g);
-    }
-    drawIcon(ctx, tile.type, 0, -1, size / 50);
-    if (tile.special === 'h' || tile.special === 'v') drawLineOverlay(ctx, tile.special);
-    if (tile.special === 'bomb') drawBombOverlay(ctx);
-  }
+  // 脸庞
+  circle(ctx, 0, r * 0.08, r * 0.56, '#FFE3C6');
+  ctx.strokeStyle = '#3B281E';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
 
-  // 提示呼吸圈
-  if (hint > 0) {
-    ctx.save();
-    ctx.globalAlpha *= hint;
-    ctx.strokeStyle = '#FFC53D';
-    ctx.lineWidth = 3;
-    ctx.shadowColor = 'rgba(255,197,61,.9)';
-    ctx.shadowBlur = 10;
-    rr(ctx, -half - 2.5 - hint * 1.5, -half - 2.5 - hint * 1.5, size + 5 + hint * 3, size + 5 + hint * 3, 17);
-    ctx.stroke();
-    ctx.restore();
-  }
-  ctx.restore();
-}
+  // 眼眉
+  circle(ctx, -r * 0.2, r * 0.08, r * 0.08, '#231914');
+  circle(ctx, r * 0.2, r * 0.08, r * 0.08, '#231914');
+  ctx.beginPath();
+  ctx.arc(0, r * 0.28, r * 0.14, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
 
-// ---------- 按钮 ----------
-export function drawButton(ctx, b) {
-  const { x, y, w, h, label, sub, style = 'primary', pressed = false, disabled = false, size = 20 } = b;
-  const s = pressed ? 0.965 : 1;
-  ctx.save();
-  ctx.translate(x + w / 2, y + h / 2);
-  ctx.scale(s, s);
-  ctx.translate(-w / 2, -h / 2);
-  const alpha = disabled ? 0.55 : 1;
-  ctx.globalAlpha *= alpha;
-
-  const styles = {
-    primary: { top: '#FF7F5C', bottom: '#DE4A32', lip: '#AB3523', text: '#FFF8EC', edge: null },
-    jade: { top: '#5DB8A8', bottom: '#2F8579', lip: '#1F635A', text: '#F4FFF9', edge: null },
-    secondary: { top: '#FFFBF2', bottom: '#FBEBD5', lip: '#E2BF99', text: C.ink, edge: '#E6C7A4' },
-    ghost: {
-      top: 'rgba(255,251,242,.85)',
-      bottom: 'rgba(251,235,213,.85)',
-      lip: 'rgba(226,191,153,.7)',
-      text: C.ink,
-      edge: '#E6C7A4',
-    },
-    gold: { top: '#FFD777', bottom: '#F0A92F', lip: '#C07F18', text: '#4A2A20', edge: null },
-  };
-  const st = styles[style] || styles.primary;
-  const r = Math.min(h / 2, 26);
-
-  if (st.lip) fillRR(ctx, 0, 3, w, h, r, st.lip);
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, st.top);
-  g.addColorStop(1, st.bottom);
-  ctx.save();
-  if (style === 'primary' || style === 'jade') {
-    ctx.shadowColor = 'rgba(90,45,25,.28)';
-    ctx.shadowBlur = 12;
-    ctx.shadowOffsetY = 5;
-  }
-  fillRR(ctx, 0, 0, w, h, r, g);
-  ctx.restore();
-  if (st.edge) strokeRR(ctx, 0.75, 0.75, w - 1.5, h - 1.5, r, st.edge, 1.5);
-  ctx.save();
-  rr(ctx, 0, 0, w, h, r);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,.16)';
-  ctx.fillRect(0, 0, w, h * 0.45);
-  ctx.restore();
-
-  const ty = sub ? h * 0.4 : (h - 2) / 2;
-  text(ctx, label, w / 2, ty, { size, weight: '700', color: st.text, baseline: 'middle' });
-  if (sub) {
-    text(ctx, sub, w / 2, h * 0.69, {
-      size: 12,
-      weight: '500',
-      color: style === 'primary' || style === 'jade' ? 'rgba(255,248,236,.88)' : C.inkSoft,
-      baseline: 'middle',
-    });
-  }
-  ctx.restore();
-}
-
-// ---------- 主视觉：小将哪吒 ----------
-function drawFireWheel(ctx, x, y, r, t, phase) {
-  ctx.save();
-  ctx.translate(x, y);
-  // 火焰
-  for (let i = 0; i < 5; i++) {
-    const a = Math.PI + (i - 2) * 0.55;
-    const flick = 0.75 + 0.25 * Math.sin(t * 7 + i * 1.3 + phase);
-    const fx = Math.cos(a) * (r + 2);
-    const fy = Math.sin(a) * (r + 1);
-    ctx.save();
-    ctx.translate(fx, fy);
-    ctx.rotate(a + Math.PI / 2);
-    ctx.scale(0.55 * flick, 0.55 * flick);
+  // 各封神武将辨识特征
+  if (heroId === 'nezha') {
+    // 双丸子头 + 红额印 + 混天红带
+    circle(ctx, -r * 0.44, -r * 0.42, r * 0.22, '#1E1A18');
+    circle(ctx, r * 0.44, -r * 0.42, r * 0.22, '#1E1A18');
+    ctx.strokeStyle = '#D93A2B';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, 8);
-    ctx.bezierCurveTo(-9, 2, -6, -8, 1, -15);
-    ctx.bezierCurveTo(1, -7, 9, -6, 6, 2);
-    ctx.bezierCurveTo(4, 6, 2, 8, 0, 8);
+    ctx.arc(-r * 0.44, -r * 0.42, r * 0.22, 0, TAU);
+    ctx.arc(r * 0.44, -r * 0.42, r * 0.22, 0, TAU);
+    ctx.stroke();
+    circle(ctx, 0, -r * 0.12, r * 0.08, '#D93A2B');
+  } else if (heroId === 'yangjian') {
+    // 银冠 + 额间天眼
+    fillRR(ctx, -r * 0.36, -r * 0.65, r * 0.72, r * 0.34, 4, '#C8D8E4');
+    strokeRR(ctx, -r * 0.36, -r * 0.65, r * 0.72, r * 0.34, 4, '#2B5B73', 1.4);
+    ellipse(ctx, 0, -r * 0.14, r * 0.06, r * 0.13, '#3CA6D6');
+  } else if (heroId === 'leizhenzi') {
+    // 蓝紫风雷双翼
+    ctx.fillStyle = '#3B64C8';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.5, 0);
+    ctx.lineTo(-r * 0.96, -r * 0.48);
+    ctx.lineTo(-r * 0.68, r * 0.2);
     ctx.closePath();
-    const g = ctx.createLinearGradient(0, 8, 0, -15);
-    g.addColorStop(0, '#FF6A2A');
-    g.addColorStop(0.55, '#FFA93A');
-    g.addColorStop(1, '#FFE27A');
-    ctx.fillStyle = g;
     ctx.fill();
-    ctx.restore();
-  }
-  // 轮
-  const g = ctx.createLinearGradient(0, -r, 0, r);
-  g.addColorStop(0, '#FF9A52');
-  g.addColorStop(1, '#C94415');
-  ctx.strokeStyle = g;
-  ctx.lineWidth = 5.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, TAU);
-  ctx.stroke();
-  ctx.strokeStyle = '#FFE08A';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, -2.5, -1.2);
-  ctx.stroke();
-  // 轮辐
-  ctx.strokeStyle = '#E9A62B';
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 4 + t * 1.2 + phase;
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
-    ctx.lineTo(Math.cos(a) * (r - 3), Math.sin(a) * (r - 3));
-    ctx.stroke();
+    ctx.moveTo(r * 0.5, 0);
+    ctx.lineTo(r * 0.96, -r * 0.48);
+    ctx.lineTo(r * 0.68, r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    fillRR(ctx, -r * 0.35, -r * 0.58, r * 0.7, r * 0.22, 3, '#E8C547');
+  } else if (heroId === 'tuxingsun') {
+    // 土布头巾 + 绑结
+    fillRR(ctx, -r * 0.54, -r * 0.48, r * 1.08, r * 0.26, 5, '#A86E2D');
+    circle(ctx, r * 0.48, -r * 0.36, r * 0.14, '#C68B46');
+  } else if (heroId === 'huangtianhua') {
+    // 金盔红缨
+    fillRR(ctx, -r * 0.46, -r * 0.6, r * 0.92, r * 0.32, 6, '#E3A72F');
+    circle(ctx, 0, -r * 0.68, r * 0.16, '#D93A2B');
+  } else if (heroId === 'dengchanyu') {
+    // 高马尾 + 红发带 + 五光宝石
+    circle(ctx, 0, -r * 0.62, r * 0.22, '#241E1C');
+    fillRR(ctx, -r * 0.48, -r * 0.44, r * 0.96, r * 0.18, 3, '#D64886');
+    circle(ctx, 0, -r * 0.35, r * 0.09, '#7AE8FF');
+  } else if (heroId === 'longji') {
+    // 瑶池金冠蓝宝
+    ctx.fillStyle = '#E8B838';
     ctx.beginPath();
-    ctx.moveTo(-Math.cos(a) * 4, -Math.sin(a) * 4);
-    ctx.lineTo(-Math.cos(a) * (r - 3), -Math.sin(a) * (r - 3));
+    ctx.moveTo(-r * 0.42, -r * 0.36);
+    ctx.lineTo(-r * 0.24, -r * 0.7);
+    ctx.lineTo(0, -r * 0.5);
+    ctx.lineTo(r * 0.24, -r * 0.7);
+    ctx.lineTo(r * 0.42, -r * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    circle(ctx, 0, -r * 0.45, r * 0.1, '#44B4E8');
+  } else if (heroId === 'jinzha') {
+    // 金箍莲冠
+    fillRR(ctx, -r * 0.5, -r * 0.46, r * 1.0, r * 0.2, 4, '#E3A72F');
+    circle(ctx, 0, -r * 0.56, r * 0.18, '#231D1A');
+  } else if (heroId === 'muzha') {
+    // 碧玉抹额
+    fillRR(ctx, -r * 0.5, -r * 0.46, r * 1.0, r * 0.2, 4, '#348A58');
+    circle(ctx, 0, -r * 0.36, r * 0.09, '#C6F7D5');
+  } else if (heroId === 'jiangziya') {
+    // 道冠 + 白须
+    fillRR(ctx, -r * 0.26, -r * 0.74, r * 0.52, r * 0.38, 4, '#5B4EA6');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.32, r * 0.34);
+    ctx.quadraticCurveTo(0, r * 0.96, r * 0.32, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+  } else if (heroId === 'wenzhong') {
+    // 太师黑金冠 + 额间神目 + 长须
+    fillRR(ctx, -r * 0.4, -r * 0.72, r * 0.8, r * 0.38, 4, '#3E2D28');
+    fillRR(ctx, -r * 0.4, -r * 0.44, r * 0.8, r * 0.1, 2, '#E5A832');
+    ellipse(ctx, 0, -r * 0.14, r * 0.05, r * 0.11, '#E5A832');
+    ctx.fillStyle = '#332C2A';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.26, r * 0.36);
+    ctx.quadraticCurveTo(0, r * 0.85, r * 0.26, r * 0.36);
+    ctx.closePath();
+    ctx.fill();
+  } else if (heroId === 'shengongbao') {
+    // 紫金道髻 + 犀利剑眉
+    circle(ctx, 0, -r * 0.62, r * 0.22, '#2B2030');
+    ctx.strokeStyle = '#D9A738';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.36, -r * 0.62);
+    ctx.lineTo(r * 0.36, -r * 0.62);
     ctx.stroke();
   }
-  circle(ctx, 0, 0, r * 0.27, '#FFE9A8');
-  circle(ctx, 0, 0, r * 0.13, '#C55717');
+
   ctx.restore();
 }
 
-function drawNezhaRibbon(ctx, t) {
-  const sway = Math.sin(t * 2.1) * 6;
-  const sway2 = Math.sin(t * 2.1 + 1.1) * 7;
+// ---------- 12 件传说封神专属神兵 + 通用武器矢量绘制 ----------
+export function drawWeaponArt(ctx, weaponId, cx, cy, size = 56) {
+  const w = WEAPON_MAP[weaponId] || WEAPON_MAP.duanren;
+  const style = w.style || 'blade';
+  const s = size * 0.5;
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const g = ctx.createLinearGradient(-90, 20, 80, 60);
-  g.addColorStop(0, '#FF7660');
-  g.addColorStop(0.5, '#DA4733');
-  g.addColorStop(1, '#B33224');
-  ctx.strokeStyle = g;
-  ctx.lineWidth = 11;
-  ctx.beginPath();
-  ctx.moveTo(-24, 26);
-  ctx.bezierCurveTo(-56, 14 + sway, -84, 40 + sway2, -64, 62 + sway * 0.4);
-  ctx.bezierCurveTo(-48, 78, -18, 62, 2, 60);
-  ctx.bezierCurveTo(26, 60, 52, 76, 70, 54 + sway);
-  ctx.bezierCurveTo(86, 34 + sway2, 76, 10 + sway, 66, 6 + sway);
-  ctx.stroke();
-  // 高光丝带
-  ctx.strokeStyle = 'rgba(255,224,188,.42)';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-58, 26 + sway * 0.5);
-  ctx.bezierCurveTo(-76, 46 + sway2 * 0.5, -56, 64, -34, 64);
-  ctx.stroke();
-  // 飘带尾端
-  ctx.fillStyle = '#C93528';
-  ctx.beginPath();
-  ctx.moveTo(-70, 58 + sway * 0.3);
-  ctx.quadraticCurveTo(-88, 68 + sway2, -94, 54 + sway2);
-  ctx.quadraticCurveTo(-80, 56, -72, 48);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(64, 10 + sway);
-  ctx.quadraticCurveTo(86, 4 + sway2, 92, -8 + sway);
-  ctx.quadraticCurveTo(76, -6 + sway, 62, -2 + sway);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
+  ctx.translate(cx, cy);
 
-export function drawNezha(ctx, cx, cy, t, scale = 1) {
-  // 地面投影
-  ctx.save();
-  ellipse(ctx, cx, cy + 100 * scale, 64 * scale, 12 * scale, 'rgba(80,35,20,.18)');
-  ctx.restore();
-
-  const bob = Math.sin(t * 2.1) * 4;
-  ctx.save();
-  ctx.translate(cx, cy + bob);
-  ctx.scale(scale, scale);
-
-  // 混天绫（身后）
-  drawNezhaRibbon(ctx, t);
-
-  // 风火轮
-  drawFireWheel(ctx, -26, 82, 18, t, 0);
-  drawFireWheel(ctx, 26, 82, 18, t, 1.4);
-
-  // 火尖枪
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#6E3A26';
-  ctx.lineWidth = 4.2;
-  ctx.beginPath();
-  ctx.moveTo(35, 64);
-  ctx.lineTo(60, -50);
-  ctx.stroke();
-  ctx.strokeStyle = '#C98F26';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(35, 64);
-  ctx.lineTo(39, 50);
-  ctx.stroke();
-  // 红缨
-  ctx.fillStyle = '#E04B3A';
-  ctx.beginPath();
-  ctx.moveTo(60, -40);
-  ctx.bezierCurveTo(52, -34, 50, -24, 57, -16 + Math.sin(t * 3) * 2);
-  ctx.bezierCurveTo(60, -25, 64, -31, 63, -40);
-  ctx.closePath();
-  ctx.fill();
-  // 枪尖（火焰形）
-  const fg = ctx.createLinearGradient(60, -66, 60, -40);
-  fg.addColorStop(0, '#FFE27A');
-  fg.addColorStop(0.5, '#FFA53A');
-  fg.addColorStop(1, '#E04B3A');
-  ctx.fillStyle = fg;
-  ctx.beginPath();
-  ctx.moveTo(61, -68);
-  ctx.bezierCurveTo(70, -55, 68, -47, 61, -41);
-  ctx.bezierCurveTo(54, -47, 52, -56, 61, -68);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#FFE9A8';
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
-  ctx.restore();
-
-  // 腿与靴
-  fillRR(ctx, -33, 50, 15, 28, 7.5, '#4A3340');
-  fillRR(ctx, 18, 50, 15, 28, 7.5, '#4A3340');
-  ellipse(ctx, -26, 78, 14.5, 8.5, '#3A2A2E');
-  ellipse(ctx, 26, 78, 14.5, 8.5, '#3A2A2E');
-  fillRR(ctx, -39, 72.5, 26, 5, 2.5, '#E9A62B');
-  fillRR(ctx, 13, 72.5, 26, 5, 2.5, '#E9A62B');
-
-  // 左臂（举乾坤圈）
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#F0644A';
-  ctx.lineWidth = 12;
-  ctx.beginPath();
-  ctx.moveTo(-22, 24);
-  ctx.quadraticCurveTo(-39, 25, -49, 9);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(120,35,25,.45)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-24, 30);
-  ctx.quadraticCurveTo(-40, 31, -50, 15);
-  ctx.stroke();
-  circle(ctx, -51, 5, 7.4, '#FFE5CE');
-  // 乾坤圈
-  ctx.save();
-  ctx.translate(-62, -7);
-  ctx.rotate(-0.25 + Math.sin(t * 2) * 0.05);
-  ctx.strokeStyle = '#E9A62B';
-  ctx.lineWidth = 5.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, TAU);
-  ctx.stroke();
-  ctx.strokeStyle = '#FFE9A8';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(0, 0, 12, -2.5, -1.2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(140,85,15,.55)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(0, 0, 14.6, 0.3, 1.9);
-  ctx.stroke();
-  ctx.restore();
-  ctx.restore();
-
-  // 身体（红衣金边）
-  const bg = ctx.createLinearGradient(0, 8, 0, 56);
-  bg.addColorStop(0, '#FF7658');
-  bg.addColorStop(1, '#D2402E');
-  ctx.beginPath();
-  ctx.moveTo(-23, 16);
-  ctx.quadraticCurveTo(-31, 14, -31, 27);
-  ctx.lineTo(-29, 46);
-  ctx.quadraticCurveTo(-28, 54, -16, 55);
-  ctx.lineTo(16, 55);
-  ctx.quadraticCurveTo(28, 54, 29, 46);
-  ctx.lineTo(31, 27);
-  ctx.quadraticCurveTo(31, 14, 23, 16);
-  ctx.quadraticCurveTo(12, 8, 0, 8);
-  ctx.quadraticCurveTo(-12, 8, -23, 16);
-  ctx.closePath();
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.strokeStyle = '#7E2A1F';
-  ctx.lineWidth = 2.6;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  // 胸前莲纹护心镜
-  circle(ctx, 0, 32, 12.5, '#FFF1D8');
-  ctx.strokeStyle = '#E9A62B';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(0, 32, 12.5, 0, TAU);
-  ctx.stroke();
-  for (const a of [-0.6, 0, 0.6]) {
-    ctx.save();
-    ctx.translate(0, 35);
-    ctx.rotate(a);
+  if (style === 'huojianqiang') {
+    ctx.rotate(-0.65);
+    // 枪杆
+    ctx.strokeStyle = '#7A2418';
+    ctx.lineWidth = s * 0.16;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-3.2, -4.4, 0, -8.6);
-    ctx.quadraticCurveTo(3.2, -4.4, 0, 0);
-    ctx.fillStyle = a === 0 ? '#E0523A' : '#F2905A';
+    ctx.moveTo(-s * 0.88, 0);
+    ctx.lineTo(s * 0.42, 0);
+    ctx.stroke();
+    // 红缨
+    ctx.fillStyle = '#E03626';
+    ctx.beginPath();
+    ctx.ellipse(s * 0.25, s * 0.18, s * 0.22, s * 0.12, 0.5, 0, TAU);
     ctx.fill();
-    ctx.restore();
-  }
-  // 金腰带
-  fillRR(ctx, -29, 45, 58, 7.5, 3.7, '#E9A62B');
-  strokeRR(ctx, -29, 45, 58, 7.5, 3.7, '#9C6714', 1.2);
-  circle(ctx, 0, 48.7, 3.4, '#FFE08A');
-  ctx.strokeStyle = '#9C6714';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(0, 48.7, 3.4, 0, TAU);
-  ctx.stroke();
-
-  // 右臂（握枪）
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#F0644A';
-  ctx.lineWidth = 12;
-  ctx.beginPath();
-  ctx.moveTo(22, 24);
-  ctx.quadraticCurveTo(38, 26, 44, 36);
-  ctx.stroke();
-  circle(ctx, 43, 38, 7, '#FFE5CE');
-  ctx.restore();
-
-  // 头部
-  ctx.save();
-  ctx.translate(0, -16 + Math.sin(t * 2.1 + 0.4) * 1.6);
-
-  // 耳朵
-  circle(ctx, -38, 4, 7, '#FFD9BC');
-  circle(ctx, 38, 4, 7, '#FFD9BC');
-
-  // 丸子头
-  for (const sx of [-1, 1]) {
-    circle(ctx, sx * 29, -37, 14, '#3A2A2A');
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255,255,255,.16)';
-    ctx.lineWidth = 2.6;
+    // 烈焰枪尖
+    ctx.fillStyle = '#FF9C2A';
+    ctx.beginPath();
+    ctx.moveTo(s * 0.35, -s * 0.22);
+    ctx.lineTo(s * 0.96, 0);
+    ctx.lineTo(s * 0.35, s * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFF3B0';
+    ctx.beginPath();
+    ctx.moveTo(s * 0.42, -s * 0.1);
+    ctx.lineTo(s * 0.85, 0);
+    ctx.lineTo(s * 0.42, s * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'sanjianliangrendao') {
+    ctx.rotate(-0.65);
+    ctx.strokeStyle = '#385C75';
+    ctx.lineWidth = s * 0.15;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.88, 0);
+    ctx.lineTo(s * 0.3, 0);
+    ctx.stroke();
+    // 三尖刀刃
+    ctx.fillStyle = '#DCEAF5';
+    ctx.strokeStyle = '#2B5B73';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.22, -s * 0.32);
+    ctx.lineTo(s * 0.65, -s * 0.22);
+    ctx.lineTo(s * 0.48, -s * 0.08);
+    ctx.lineTo(s * 0.96, 0);
+    ctx.lineTo(s * 0.48, s * 0.08);
+    ctx.lineTo(s * 0.65, s * 0.22);
+    ctx.lineTo(s * 0.22, s * 0.32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (style === 'fengleihuangjingun') {
+    ctx.rotate(-0.65);
+    // 黄金棍体
+    fillRR(ctx, -s * 0.86, -s * 0.14, s * 1.72, s * 0.28, s * 0.12, '#E8A825');
+    strokeRR(ctx, -s * 0.86, -s * 0.14, s * 1.72, s * 0.28, s * 0.12, '#7D4E0B', 1.6);
+    // 雷电纹
+    ctx.strokeStyle = '#6EE6FF';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.55, -s * 0.26);
+    ctx.lineTo(-s * 0.2, 0);
+    ctx.lineTo(s * 0.15, -s * 0.26);
+    ctx.lineTo(s * 0.52, s * 0.18);
+    ctx.stroke();
+  } else if (style === 'kunxiansheng') {
+    // 盘旋金绳
+    ctx.strokeStyle = '#8F5508';
+    ctx.lineWidth = s * 0.22;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.56, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#F7C948';
+    ctx.lineWidth = s * 0.14;
+    ctx.setLineDash([s * 0.22, s * 0.1]);
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.56, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    circle(ctx, s * 0.42, -s * 0.35, s * 0.16, '#48B872');
+  } else if (style === 'zuanxinding') {
+    ctx.rotate(-0.55);
+    // 金光攒心钉
+    ctx.fillStyle = '#FFE066';
+    ctx.strokeStyle = '#995A0B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.72, -s * 0.14);
+    ctx.lineTo(s * 0.15, -s * 0.28);
+    ctx.lineTo(s * 0.92, 0);
+    ctx.lineTo(s * 0.15, s * 0.28);
+    ctx.lineTo(-s * 0.72, s * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    circle(ctx, -s * 0.12, 0, s * 0.14, '#E0422B');
+  } else if (style === 'wuguangshi') {
+    const colors = ['#E84A5F', '#F7C948', '#48B872', '#4AA8E8', '#A55EEA'];
+    const pos = [
+      [0, -s * 0.35],
+      [-s * 0.42, -s * 0.02],
+      [s * 0.42, -s * 0.02],
+      [-s * 0.24, s * 0.4],
+      [s * 0.24, s * 0.4],
+    ];
+    pos.forEach(([px, py], i) => {
+      circle(ctx, px, py, s * 0.26, colors[i]);
+      ctx.strokeStyle = '#3B2820';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      circle(ctx, px - s * 0.08, py - s * 0.08, s * 0.08, 'rgba(255,255,255,0.65)');
+    });
+  } else if (style === 'wuluqiankunwang') {
+    // 雾露乾坤网
+    circle(ctx, 0, 0, s * 0.72, 'rgba(130, 212, 245, 0.38)');
+    ctx.strokeStyle = '#2B7DA8';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.72, 0, TAU);
+    ctx.stroke();
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.58, i * s * 0.24);
+      ctx.lineTo(s * 0.58, i * s * 0.24);
+      ctx.moveTo(i * s * 0.24, -s * 0.58);
+      ctx.lineTo(i * s * 0.24, s * 0.58);
+      ctx.stroke();
+    }
+    circle(ctx, 0, 0, s * 0.16, '#E8FBFF');
+  } else if (style === 'dunlongzhuang') {
+    // 七宝金柱 + 三金环
+    fillRR(ctx, -s * 0.2, -s * 0.82, s * 0.4, s * 1.64, 5, '#D99B26');
+    strokeRR(ctx, -s * 0.2, -s * 0.82, s * 0.4, s * 1.64, 5, '#6B4208', 1.6);
+    ctx.strokeStyle = '#FFF0A0';
+    ctx.lineWidth = 3;
+    for (const ry of [-s * 0.42, 0, s * 0.42]) {
+      ctx.beginPath();
+      ctx.ellipse(0, ry, s * 0.48, s * 0.14, 0, 0, TAU);
+      ctx.stroke();
+    }
+  } else if (style === 'wugoushuangjian' || style === 'twinsword') {
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(dir * 0.48);
+      ctx.fillStyle = style === 'wugoushuangjian' ? '#9EE8C0' : '#DCE4EC';
+      ctx.strokeStyle = '#24543B';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.72);
+      ctx.lineTo(-s * 0.14, -s * 0.4);
+      ctx.quadraticCurveTo(0, -s * 0.9, dir * s * 0.34, -s * 0.58);
+      ctx.lineTo(s * 0.12, s * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      fillRR(ctx, -s * 0.24, s * 0.42, s * 0.48, s * 0.14, 3, '#D99B26');
+      ctx.restore();
+    }
+  } else if (style === 'dashenbian') {
+    ctx.rotate(-0.68);
+    // 21 节打神金鞭
+    fillRR(ctx, -s * 0.86, -s * 0.15, s * 1.72, s * 0.3, 4, '#E8AD2E');
+    strokeRR(ctx, -s * 0.86, -s * 0.15, s * 1.72, s * 0.3, 4, '#6E400A', 1.7);
+    ctx.strokeStyle = '#7A4609';
+    ctx.lineWidth = 1.5;
+    for (let x = -s * 0.6; x <= s * 0.65; x += s * 0.25) {
+      ctx.beginPath();
+      ctx.moveTo(x, -s * 0.15);
+      ctx.lineTo(x, s * 0.15);
+      ctx.stroke();
+    }
+    circle(ctx, s * 0.78, 0, s * 0.14, '#FFF3B0');
+  } else if (style === 'cixiongshuangbian') {
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(dir * 0.44);
+      fillRR(ctx, -s * 0.12, -s * 0.78, s * 0.24, s * 1.56, 4, dir < 0 ? '#5D483F' : '#C98F2B');
+      strokeRR(ctx, -s * 0.12, -s * 0.78, s * 0.24, s * 1.56, 4, '#291D18', 1.5);
+      ctx.restore();
+    }
+  } else if (style === 'kaitianzhu') {
+    const g = ctx.createRadialGradient(-s * 0.15, -s * 0.15, s * 0.08, 0, 0, s * 0.62);
+    g.addColorStop(0, '#FFF5C2');
+    g.addColorStop(0.5, '#A65CE6');
+    g.addColorStop(1, '#3B1966');
+    circle(ctx, 0, 0, s * 0.56, g);
+    ctx.strokeStyle = '#F7C948';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 0.84, s * 0.26, -0.45, 0, TAU);
+    ctx.stroke();
+  } else if (style === 'bow') {
+    ctx.rotate(-0.4);
+    ctx.strokeStyle = '#7A461C';
+    ctx.lineWidth = s * 0.16;
+    ctx.beginPath();
+    ctx.arc(-s * 0.1, 0, s * 0.72, -1.15, 1.15);
+    ctx.stroke();
+    ctx.strokeStyle = '#D9D2C0';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.19, -s * 0.66);
+    ctx.lineTo(s * 0.19, s * 0.66);
+    ctx.stroke();
+  } else if (style === 'spear') {
+    ctx.rotate(-0.65);
+    ctx.strokeStyle = '#6E4624';
+    ctx.lineWidth = s * 0.14;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.85, 0);
+    ctx.lineTo(s * 0.4, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#D2DEE8';
+    ctx.strokeStyle = '#33424F';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.35, -s * 0.18);
+    ctx.lineTo(s * 0.92, 0);
+    ctx.lineTo(s * 0.35, s * 0.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (style === 'mirror') {
+    circle(ctx, 0, 0, s * 0.64, '#E3A72F');
+    circle(ctx, 0, 0, s * 0.48, '#F7F8FA');
+    ctx.fillStyle = '#1E1C1A';
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.48, -Math.PI / 2, Math.PI / 2);
+    ctx.fill();
+  } else if (style === 'seal') {
+    fillRR(ctx, -s * 0.56, -s * 0.42, s * 1.12, s * 0.84, 6, '#D99B26');
+    strokeRR(ctx, -s * 0.56, -s * 0.42, s * 1.12, s * 0.84, 6, '#6E400A', 2);
+    fillRR(ctx, -s * 0.24, -s * 0.72, s * 0.48, s * 0.32, 4, '#F5C445');
+  } else if (style === 'sash') {
+    ctx.strokeStyle = '#D93426';
+    ctx.lineWidth = s * 0.24;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(sx * 29, -37, 8.5, Math.PI * 1.05, Math.PI * 1.55);
+    ctx.moveTo(-s * 0.72, s * 0.35);
+    ctx.bezierCurveTo(-s * 0.2, -s * 0.65, s * 0.2, s * 0.65, s * 0.72, -s * 0.35);
     ctx.stroke();
-    ctx.restore();
-    // 红色发带
-    ctx.save();
-    ctx.translate(sx * 29, -24);
-    ctx.rotate(sx * 0.25);
-    fillRR(ctx, -10, -3.5, 20, 7, 3.5, '#E04B3A');
-    ctx.restore();
-    // 发带飘尾
-    const sway = Math.sin(t * 3 + sx) * 4;
-    ctx.fillStyle = '#E04B3A';
+  } else if (style === 'ring') {
+    ctx.strokeStyle = '#D99B26';
+    ctx.lineWidth = s * 0.2;
     ctx.beginPath();
-    ctx.moveTo(sx * 37, -26);
-    ctx.quadraticCurveTo(sx * 48 + sway, -24, sx * 53 + sway, -10);
-    ctx.quadraticCurveTo(sx * 42 + sway, -17, sx * 36, -20);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // 脸
-  const skin = ctx.createLinearGradient(0, -38, 0, 28);
-  skin.addColorStop(0, '#FFEDDC');
-  skin.addColorStop(1, '#FFD4B4');
-  ctx.beginPath();
-  ctx.arc(0, 0, 39, 0, TAU);
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.strokeStyle = '#5B3527';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  // 刘海与头发
-  ctx.fillStyle = '#3A2A2A';
-  ctx.beginPath();
-  ctx.moveTo(-37, -6);
-  ctx.bezierCurveTo(-40, -32, -22, -42, 0, -42);
-  ctx.bezierCurveTo(22, -42, 40, -32, 37, -6);
-  ctx.bezierCurveTo(32, -16, 24, -22, 15, -25);
-  ctx.bezierCurveTo(8, -18, -6, -17, -18, -25);
-  ctx.bezierCurveTo(-27, -21, -33, -14, -37, -6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#2A1D1D';
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  // 鬓角
-  ctx.fillStyle = '#3A2A2A';
-  ctx.beginPath();
-  ctx.moveTo(-37, -7);
-  ctx.quadraticCurveTo(-36, 8, -30, 15);
-  ctx.quadraticCurveTo(-32, 3, -31, -9);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(37, -7);
-  ctx.quadraticCurveTo(36, 8, 30, 15);
-  ctx.quadraticCurveTo(32, 3, 31, -9);
-  ctx.closePath();
-  ctx.fill();
-
-  // 眉心火印
-  ctx.fillStyle = '#E04B3A';
-  ctx.beginPath();
-  ctx.moveTo(0, -28);
-  ctx.bezierCurveTo(4.5, -23, 6.5, -20, 3.2, -16.5);
-  ctx.bezierCurveTo(1, -18.5, 0, -18.5, -1.5, -16.5);
-  ctx.bezierCurveTo(-4.5, -19.5, -4.5, -24, 0, -28);
-  ctx.closePath();
-  ctx.fill();
-  circle(ctx, 0, -12, 2.4, '#E04B3A');
-
-  // 眼睛
-  const blink = t % 3.4 > 3.25 ? 0.14 : 1;
-  for (const sx of [-1, 1]) {
-    ctx.save();
-    ctx.translate(sx * 15, 2);
-    ellipse(ctx, 0, 0, 6, 7.6 * blink, '#3A2622');
-    if (blink > 0.5) {
-      circle(ctx, -1.8, -2.8, 2.3, '#FFFFFF');
-      circle(ctx, 2, 2.2, 1.1, 'rgba(255,255,255,.65)');
-    }
-    ctx.restore();
-    ellipse(ctx, sx * 26, 13, 6.5, 3.8, 'rgba(240,115,115,.42)');
-  }
-  // 自信的笑
-  ctx.fillStyle = '#7A2E2A';
-  ctx.beginPath();
-  ctx.moveTo(-7, 14);
-  ctx.quadraticCurveTo(0, 16.5, 7, 14);
-  ctx.quadraticCurveTo(5, 23, 0, 23);
-  ctx.quadraticCurveTo(-5, 23, -7, 14);
-  ctx.closePath();
-  ctx.fill();
-  ellipse(ctx, 0, 21.4, 3.1, 1.7, '#F28A7A');
-  ctx.restore();
-
-  // 混天绫（身前斜披）
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#E04B3A';
-  ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.moveTo(-30, 18);
-  ctx.quadraticCurveTo(-6, 40, 30, 27);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,224,188,.45)';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-26, 19);
-  ctx.quadraticCurveTo(-6, 37, 27, 26);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.restore();
-}
-
-// ---------- 封神小将头像（圆形） ----------
-const HAIR = '#3A2A2A';
-const SKIN = '#FFE8D3';
-
-function avatarFace(ctx, opts = {}) {
-  const { mouth = 'smile', eyes = '#3A2622' } = opts;
-  // 耳朵
-  ellipse(ctx, -17, 4, 3.6, 5, '#FFDDC0');
-  ellipse(ctx, 17, 4, 3.6, 5, '#FFDDC0');
-  // 脸
-  ellipse(ctx, 0, 3, 17, 17.5, SKIN);
-  ctx.strokeStyle = 'rgba(91,53,39,.22)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.ellipse(0, 3, 17, 17.5, 0, 0, TAU);
-  ctx.stroke();
-  // 腮红
-  ellipse(ctx, -11, 11.5, 3.8, 2.3, 'rgba(240,118,118,.38)');
-  ellipse(ctx, 11, 11.5, 3.8, 2.3, 'rgba(240,118,118,.38)');
-  // 眼睛
-  for (const sx of [-1, 1]) {
-    ellipse(ctx, sx * 6.6, 5, 2.5, 3.2, eyes);
-    circle(ctx, sx * 6.6 - 0.8, 3.8, 0.95, '#FFFFFF');
-  }
-  // 嘴
-  ctx.strokeStyle = '#6B3B2C';
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (mouth === 'open') {
-    ctx.arc(0, 10.2, 3.3, 0.12, Math.PI - 0.12);
-    ctx.fillStyle = '#7A2E2A';
-    ctx.fill();
+    ctx.arc(0, 0, s * 0.56, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#FFF3B0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else if (style === 'hammer') {
+    ctx.rotate(-0.6);
+    ctx.strokeStyle = '#6B421C';
+    ctx.lineWidth = s * 0.14;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.8, 0);
+    ctx.lineTo(s * 0.35, 0);
+    ctx.stroke();
+    circle(ctx, s * 0.45, 0, s * 0.34, '#8A56AC');
+    ctx.strokeStyle = '#E8C252';
+    ctx.lineWidth = 2;
+    ctx.stroke();
   } else {
-    ctx.arc(0, 10.8, 3.3, 0.16, Math.PI - 0.16);
-    ctx.stroke();
-  }
-}
-
-function hairCap(ctx, color, top = -21) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(-19, 0);
-  ctx.bezierCurveTo(-21, -15, -12, top, 0, top);
-  ctx.bezierCurveTo(12, top, 21, -15, 19, 0);
-  ctx.bezierCurveTo(13, -8, 6, -9, 0, -8);
-  ctx.bezierCurveTo(-6, -9, -13, -8, -19, 0);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function avatarNezha(ctx) {
-  // 丸子头
-  for (const sx of [-1, 1]) {
-    circle(ctx, sx * 15, -16, 7.6, HAIR);
-    ctx.save();
-    ctx.translate(sx * 15, -9.5);
-    ctx.rotate(sx * 0.2);
-    fillRR(ctx, -6.5, -2.4, 13, 4.8, 2.4, '#E04B3A');
-    ctx.restore();
-  }
-  hairCap(ctx, HAIR, -22);
-  avatarFace(ctx, { mouth: 'open' });
-  ctx.fillStyle = '#E04B3A';
-  ctx.beginPath();
-  ctx.moveTo(0, -7.5);
-  ctx.bezierCurveTo(2.6, -5, 3.4, -3.3, 1.8, -1.6);
-  ctx.bezierCurveTo(0.6, -2.6, -0.6, -2.6, -1.8, -1.6);
-  ctx.bezierCurveTo(-3.4, -3.3, -2.4, -5.4, 0, -7.5);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function avatarYangjian(ctx) {
-  // 银蓝头盔与三尖冠
-  hairCap(ctx, '#62808E', -20);
-  const g = ctx.createLinearGradient(0, -24, 0, -4);
-  g.addColorStop(0, '#E8F2F7');
-  g.addColorStop(1, '#8FA9B8');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(-19, -3);
-  ctx.bezierCurveTo(-20, -17, -10, -24, 0, -24);
-  ctx.bezierCurveTo(10, -24, 20, -17, 19, -3);
-  ctx.bezierCurveTo(10, -10, -10, -10, -19, -3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#657E8C';
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
-  // 三尖金冠
-  ctx.fillStyle = '#E9A62B';
-  ctx.beginPath();
-  ctx.moveTo(-7, -21);
-  ctx.lineTo(-5, -29);
-  ctx.lineTo(-1, -23);
-  ctx.lineTo(0, -31);
-  ctx.lineTo(1, -23);
-  ctx.lineTo(5, -29);
-  ctx.lineTo(7, -21);
-  ctx.closePath();
-  ctx.fill();
-  circle(ctx, 0, -23, 2.2, '#E0523A');
-  // 天眼
-  ellipse(ctx, 0, -3.4, 2.4, 3.7, '#FFF3C4');
-  ctx.strokeStyle = '#A56A16';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.ellipse(0, -3.4, 2.4, 3.7, 0, 0, TAU);
-  ctx.stroke();
-  circle(ctx, 0, -3.4, 1.0, '#6B4A12');
-  avatarFace(ctx);
-}
-
-function avatarLeizhenzi(ctx) {
-  // 风雷双翼
-  for (const sx of [-1, 1]) {
-    ctx.save();
-    ctx.scale(sx, 1);
-    ctx.fillStyle = '#5C8FE6';
+    // 刀/短刃/木棍/铁鞭通用绘制
+    ctx.rotate(-0.62);
+    const col = style === 'staff' ? '#B57B42' : style === 'whip' ? '#6D7680' : '#CFD8E0';
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#2E343B';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(20, 12);
-    ctx.quadraticCurveTo(31, 4, 32, -8);
-    ctx.quadraticCurveTo(27, 0, 24, -1);
-    ctx.quadraticCurveTo(27, 9, 18, 15);
+    ctx.moveTo(-s * 0.78, -s * 0.1);
+    ctx.lineTo(s * 0.55, -s * 0.22);
+    ctx.lineTo(s * 0.88, 0);
+    ctx.lineTo(s * 0.55, s * 0.18);
+    ctx.lineTo(-s * 0.78, s * 0.1);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#9CC0F8';
-    ctx.beginPath();
-    ctx.moveTo(22, 12);
-    ctx.quadraticCurveTo(29, 7, 31, -2);
-    ctx.quadraticCurveTo(27, 3, 24, 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-  // 蓝色尖发
-  ctx.fillStyle = '#3E6FD0';
-  ctx.beginPath();
-  ctx.moveTo(-18, 0);
-  ctx.lineTo(-18, -10);
-  ctx.lineTo(-10, -18);
-  ctx.lineTo(-8, -25);
-  ctx.lineTo(-1, -19);
-  ctx.lineTo(3, -28);
-  ctx.lineTo(8, -19);
-  ctx.lineTo(15, -24);
-  ctx.lineTo(14, -14);
-  ctx.lineTo(19, -6);
-  ctx.lineTo(19, 0);
-  ctx.bezierCurveTo(12, -8, -12, -8, -18, 0);
-  ctx.closePath();
-  ctx.fill();
-  avatarFace(ctx, { mouth: 'open' });
-  // 额头闪电印记
-  ctx.strokeStyle = '#FFD34D';
-  ctx.lineWidth = 1.7;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(1.5, -8.5);
-  ctx.lineTo(-1.5, -5);
-  ctx.lineTo(1.5, -5);
-  ctx.lineTo(-1, -1.5);
-  ctx.stroke();
-}
-
-function avatarTuxingsun(ctx) {
-  // 土布头巾
-  hairCap(ctx, '#8A6238', -20);
-  ctx.fillStyle = '#A87B4A';
-  ctx.beginPath();
-  ctx.moveTo(-18, -4);
-  ctx.quadraticCurveTo(0, -13, 18, -4);
-  ctx.quadraticCurveTo(0, -7.5, -18, -4);
-  ctx.closePath();
-  ctx.fill();
-  // 头巾结
-  ctx.fillStyle = '#8A6238';
-  ctx.beginPath();
-  ctx.moveTo(13, -17);
-  ctx.quadraticCurveTo(21, -23, 23, -17);
-  ctx.quadraticCurveTo(18, -14, 13, -17);
-  ctx.closePath();
-  ctx.fill();
-  avatarFace(ctx, { mouth: 'open' });
-  // 脸颊泥土印
-  ellipse(ctx, 12.5, 10.5, 2.4, 1.5, 'rgba(150,105,60,.45)', 0.4);
-}
-
-function avatarHuangtianhua(ctx) {
-  // 金盔红缨
-  hairCap(ctx, HAIR, -20);
-  const g = ctx.createLinearGradient(0, -22, 0, -3);
-  g.addColorStop(0, '#FFE08A');
-  g.addColorStop(1, '#D09122');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(-19, -3);
-  ctx.bezierCurveTo(-20, -16, -11, -23, 0, -23);
-  ctx.bezierCurveTo(11, -23, 20, -16, 19, -3);
-  ctx.bezierCurveTo(10, -9, -10, -9, -19, -3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#A56A16';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  // 红缨
-  ctx.fillStyle = '#E0523A';
-  ctx.beginPath();
-  ctx.moveTo(0, -22);
-  ctx.quadraticCurveTo(-6, -30, 0, -33);
-  ctx.quadraticCurveTo(7, -29, 2, -22);
-  ctx.closePath();
-  ctx.fill();
-  circle(ctx, 0, -13, 2.3, '#E0523A');
-  avatarFace(ctx);
-}
-
-function avatarDengchanyu(ctx) {
-  // 长发
-  ctx.fillStyle = '#3B2A2F';
-  ctx.beginPath();
-  ctx.moveTo(-19, -2);
-  ctx.bezierCurveTo(-24, 10, -24, 20, -18, 26);
-  ctx.lineTo(-12, 26);
-  ctx.bezierCurveTo(-17, 16, -17, 6, -16, -2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(19, -2);
-  ctx.bezierCurveTo(24, 10, 24, 20, 18, 26);
-  ctx.lineTo(12, 26);
-  ctx.bezierCurveTo(17, 16, 17, 6, 16, -2);
-  ctx.closePath();
-  ctx.fill();
-  hairCap(ctx, '#3B2A2F', -21);
-  // 高马尾（甩向右上方）+ 红发带
-  ctx.save();
-  ctx.translate(15, -19);
-  ctx.rotate(0.68);
-  ellipse(ctx, 0, -9, 6.4, 13, '#3B2A2F');
-  ellipse(ctx, -1.5, -13, 2, 6, 'rgba(255,255,255,.16)');
-  fillRR(ctx, -6.5, -3.2, 13, 4.2, 2.1, '#E0523A');
-  ctx.restore();
-  // 金簪
-  ctx.strokeStyle = '#E9A62B';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(9, -13);
-  ctx.lineTo(21, -9);
-  ctx.stroke();
-  circle(ctx, 22, -8.6, 2.2, '#4FB7A6');
-  avatarFace(ctx);
-  // 眼尾睫线
-  ctx.strokeStyle = '#3A2622';
-  ctx.lineWidth = 1.2;
-  ctx.lineCap = 'round';
-  for (const sx of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(sx * 8.4, 2.6);
-    ctx.lineTo(sx * 10.4, 1.8);
     ctx.stroke();
+    fillRR(ctx, -s * 0.46, -s * 0.24, s * 0.14, s * 0.48, 3, '#D99B26');
   }
-}
-
-function avatarLongji(ctx) {
-  // 瑶池长发
-  ctx.fillStyle = '#2F3D55';
-  ctx.beginPath();
-  ctx.moveTo(-19, -3);
-  ctx.bezierCurveTo(-26, 10, -25, 22, -19, 29);
-  ctx.lineTo(-11, 29);
-  ctx.bezierCurveTo(-17, 18, -17, 7, -16, -3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(19, -3);
-  ctx.bezierCurveTo(26, 10, 25, 22, 19, 29);
-  ctx.lineTo(11, 29);
-  ctx.bezierCurveTo(17, 18, 17, 7, 16, -3);
-  ctx.closePath();
-  ctx.fill();
-  hairCap(ctx, '#2F3D55', -22);
-  // 金冠
-  ctx.fillStyle = '#E9A62B';
-  ctx.beginPath();
-  ctx.moveTo(-7, -19);
-  ctx.lineTo(-5, -26);
-  ctx.lineTo(-1, -21);
-  ctx.lineTo(0, -28);
-  ctx.lineTo(1, -21);
-  ctx.lineTo(5, -26);
-  ctx.lineTo(7, -19);
-  ctx.closePath();
-  ctx.fill();
-  circle(ctx, 0, -20, 2.2, '#6FC6E8');
-  avatarFace(ctx);
-  // 额间蓝宝与碧玉耳坠
-  ctx.save();
-  ctx.translate(0, -8.5);
-  ctx.rotate(Math.PI / 4);
-  fillRR(ctx, -2.1, -2.1, 4.2, 4.2, 1, '#6FC6E8');
   ctx.restore();
-  circle(ctx, -17, 12, 1.9, '#6FC6E8');
-  circle(ctx, 17, 12, 1.9, '#6FC6E8');
 }
 
-function avatarJinzha(ctx) {
-  // 发髻
-  circle(ctx, 0, -22, 6.5, HAIR);
-  hairCap(ctx, HAIR, -21);
-  // 金箍
-  const g = ctx.createLinearGradient(-17, 0, 17, 0);
-  g.addColorStop(0, '#FFE08A');
-  g.addColorStop(1, '#D09122');
-  fillRR(ctx, -17.5, -12.5, 35, 4.6, 2.3, g);
-  circle(ctx, 0, -10.2, 2.5, '#E0523A');
-  avatarFace(ctx);
-}
-
-function avatarMuzha(ctx) {
-  circle(ctx, 0, -22, 6.5, HAIR);
-  hairCap(ctx, HAIR, -21);
-  // 碧色抹额
-  fillRR(ctx, -17.5, -12.5, 35, 4.6, 2.3, '#3E9C63');
-  ctx.fillStyle = '#2F8552';
-  ctx.beginPath();
-  ctx.moveTo(16, -12);
-  ctx.lineTo(23, -9);
-  ctx.lineTo(22, -3);
-  ctx.lineTo(15, -8);
-  ctx.closePath();
-  ctx.fill();
-  circle(ctx, 0, -10.2, 2.3, '#FFE08A');
-  avatarFace(ctx);
-}
-
-function avatarJiangziya(ctx) {
-  // 白发发髻与玉簪
-  circle(ctx, 0, -22, 7, '#EFE9DF');
-  hairCap(ctx, '#EFE9DF', -21);
-  ctx.strokeStyle = '#3E9B8F';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-8, -24);
-  ctx.lineTo(9, -21);
-  ctx.stroke();
-  // 慈眉
-  ctx.strokeStyle = '#F4EFE6';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  for (const sx of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(sx * 4.2, 0.6);
-    ctx.quadraticCurveTo(sx * 6.8, -1.4, sx * 9.4, 0.6);
-    ctx.stroke();
-  }
-  avatarFace(ctx);
-  // 白须
-  ctx.fillStyle = '#F4EFE6';
-  ctx.beginPath();
-  ctx.moveTo(-10, 14);
-  ctx.quadraticCurveTo(-9, 28, 0, 31);
-  ctx.quadraticCurveTo(9, 28, 10, 14);
-  ctx.quadraticCurveTo(5, 17, 0, 14);
-  ctx.quadraticCurveTo(-5, 17, -10, 14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(120,100,80,.25)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  // 八字胡
-  ctx.strokeStyle = '#F4EFE6';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-5, 12.5);
-  ctx.quadraticCurveTo(-1, 11, 0, 12.5);
-  ctx.quadraticCurveTo(1, 11, 5, 12.5);
-  ctx.stroke();
-}
-
-const AVATAR_FN = {
-  nezha: avatarNezha,
-  yangjian: avatarYangjian,
-  leizhenzi: avatarLeizhenzi,
-  tuxingsun: avatarTuxingsun,
-  huangtianhua: avatarHuangtianhua,
-  dengchanyu: avatarDengchanyu,
-  longji: avatarLongji,
-  jinzha: avatarJinzha,
-  muzha: avatarMuzha,
-  jiangziya: avatarJiangziya,
-};
-
-export function drawAvatar(ctx, id, cx, cy, r, opts = {}) {
-  const gen = GENERALS.find((g) => g.id === id) || GENERALS[0];
-  const { locked = false } = opts;
+// ---------- 神通法术圆形图标 ----------
+export function drawDivineArtIcon(ctx, art, cx, cy, r = 24) {
   ctx.save();
   ctx.translate(cx, cy);
-  // 圆底
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, TAU);
-  ctx.clip();
-  const bg = ctx.createLinearGradient(0, -r, 0, r);
-  if (locked) {
-    bg.addColorStop(0, '#F1E8DC');
-    bg.addColorStop(1, '#DCCDBB');
+  const rar = RARITIES[art.rarity] || RARITIES.rare;
+  circle(ctx, 0, 0, r, rar.bg);
+  ctx.strokeStyle = rar.border;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  const icon = art.icon;
+  if (icon === 'drum') {
+    ellipse(ctx, 0, 0, r * 0.56, r * 0.46, '#C9422B');
+    ellipse(ctx, 0, -r * 0.08, r * 0.46, r * 0.3, '#F8E7C0');
+    ctx.strokeStyle = '#6B2416';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.5, -r * 0.48);
+    ctx.lineTo(r * 0.1, -r * 0.08);
+    ctx.stroke();
+  } else if (icon === 'scroll') {
+    fillRR(ctx, -r * 0.56, -r * 0.26, r * 1.12, r * 0.52, 4, '#DFB468');
+    strokeRR(ctx, -r * 0.56, -r * 0.26, r * 1.12, r * 0.52, 4, '#6A4115', 1.6);
+    fillRR(ctx, -r * 0.66, -r * 0.34, r * 0.16, r * 0.68, 3, '#8F4E1E');
+    fillRR(ctx, r * 0.5, -r * 0.34, r * 0.16, r * 0.68, 3, '#8F4E1E');
+  } else if (icon === 'phoenix') {
+    ctx.fillStyle = '#E03B26';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.62);
+    ctx.quadraticCurveTo(r * 0.68, -r * 0.2, r * 0.46, r * 0.42);
+    ctx.lineTo(0, r * 0.15);
+    ctx.lineTo(-r * 0.46, r * 0.42);
+    ctx.quadraticCurveTo(-r * 0.68, -r * 0.2, 0, -r * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    circle(ctx, 0, -r * 0.15, r * 0.2, '#FFE066');
+  } else if (icon === 'wave') {
+    ctx.strokeStyle = '#247EC4';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, r * 0.08, r * 0.48, Math.PI, TAU * 0.85);
+    ctx.stroke();
+    ctx.strokeStyle = '#8FE0FF';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.08, r * 0.26, Math.PI * 0.8, TAU * 0.75);
+    ctx.stroke();
+  } else if (icon === 'thunder') {
+    ctx.fillStyle = '#FFE047';
+    ctx.strokeStyle = '#573694';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.1, -r * 0.62);
+    ctx.lineTo(-r * 0.35, r * 0.06);
+    ctx.lineTo(0, r * 0.06);
+    ctx.lineTo(-r * 0.15, r * 0.62);
+    ctx.lineTo(r * 0.38, -r * 0.08);
+    ctx.lineTo(r * 0.04, -r * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (icon === 'wine') {
+    fillRR(ctx, -r * 0.38, -r * 0.2, r * 0.76, r * 0.72, r * 0.28, '#C95E36');
+    strokeRR(ctx, -r * 0.38, -r * 0.2, r * 0.76, r * 0.72, r * 0.28, '#5E2714', 1.6);
+    fillRR(ctx, -r * 0.22, -r * 0.52, r * 0.44, r * 0.34, 3, '#E8C58E');
+  } else if (icon === 'wind') {
+    ctx.strokeStyle = '#2B945E';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const dy of [-r * 0.28, 0, r * 0.28]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, dy);
+      ctx.quadraticCurveTo(0, dy - r * 0.18, r * 0.48, dy);
+      ctx.stroke();
+    }
+  } else if (icon === 'fort') {
+    fillRR(ctx, -r * 0.48, -r * 0.35, r * 0.96, r * 0.8, 4, '#6A7682');
+    strokeRR(ctx, -r * 0.48, -r * 0.35, r * 0.96, r * 0.8, 4, '#2E353B', 1.6);
+    fillRR(ctx, -r * 0.18, r * 0.05, r * 0.36, r * 0.4, 3, '#3D2719');
+  } else if (icon === 'array') {
+    ctx.strokeStyle = '#7A48C4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.54, 0, TAU);
+    ctx.stroke();
+    drawStar(ctx, 0, 0, r * 0.52, r * 0.22, 6);
+    ctx.fillStyle = 'rgba(142, 68, 173, 0.35)';
+    ctx.fill();
+    ctx.stroke();
   } else {
-    bg.addColorStop(0, gen.light);
-    bg.addColorStop(1, '#FFF7EA');
+    drawStar(ctx, 0, 0, r * 0.58, r * 0.26, 5);
+    ctx.fillStyle = '#F7C948';
+    ctx.fill();
+    ctx.strokeStyle = '#8F520A';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
   }
-  ctx.fillStyle = bg;
-  ctx.fillRect(-r, -r, r * 2, r * 2);
-  const k = r / 32;
-  ctx.scale(k, k);
-  // 肩部衣襟
-  ellipse(ctx, 0, 38, 28, 18, locked ? '#BFAE9C' : gen.color);
-  ellipse(ctx, 0, 36, 12, 9, locked ? '#D9CBB9' : 'rgba(255,247,232,.85)');
-  if (locked) ctx.globalAlpha = 0.55;
-  const fn = AVATAR_FN[id] || avatarNezha;
-  fn(ctx);
-  ctx.restore();
-  // 外圈
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, TAU);
-  ctx.strokeStyle = locked ? '#C4B19D' : gen.color;
-  ctx.lineWidth = Math.max(2, r * 0.09);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, r - Math.max(1.6, r * 0.075), 0, TAU);
-  ctx.strokeStyle = 'rgba(255,255,255,.55)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
   ctx.restore();
 }
 
-// 装饰小云
-export function drawCloud(ctx, x, y, s, alpha = 0.8, color = '#FFFFFF') {
+// ---------- 首页对峙水墨书法小将（带喊话气泡） ----------
+export function drawHomeBanterHero(ctx, heroId, char, x, y, facing, t, speech) {
+  const hero = HERO_MAP[heroId] || HERO_MAP.nezha;
+  const bob = Math.sin(t * 4.2 + (facing > 0 ? 0 : 1.8)) * 4;
   ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.translate(x, y);
-  ctx.scale(s, s);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(-32, 4, 20, 0, TAU);
-  ctx.arc(-6, -8, 27, 0, TAU);
-  ctx.arc(24, -2, 22, 0, TAU);
-  ctx.arc(46, 8, 15, 0, TAU);
-  ctx.fill();
-  fillRR(ctx, -48, 4, 110, 22, 11, color);
-  ctx.restore();
-}
+  ctx.translate(x, y + bob);
 
-// 封神主题远山
-export function drawMountains(ctx, W, H, layer) {
-  ctx.save();
-  if (layer === 'far') {
-    const g = ctx.createLinearGradient(0, H * 0.38, 0, H);
-    g.addColorStop(0, '#F7C79E');
-    g.addColorStop(1, '#EC9F80');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(-20, H * 0.64);
-    ctx.lineTo(W * 0.1, H * 0.46);
-    ctx.lineTo(W * 0.19, H * 0.54);
-    ctx.lineTo(W * 0.33, H * 0.36);
-    ctx.lineTo(W * 0.42, H * 0.5);
-    ctx.lineTo(W * 0.56, H * 0.34);
-    ctx.lineTo(W * 0.67, H * 0.5);
-    ctx.lineTo(W * 0.8, H * 0.42);
-    ctx.lineTo(W * 0.92, H * 0.54);
-    ctx.lineTo(W + 20, H * 0.48);
-    ctx.lineTo(W + 20, H + 20);
-    ctx.lineTo(-20, H + 20);
-    ctx.closePath();
-    ctx.fill();
-  } else if (layer === 'mid') {
-    const g = ctx.createLinearGradient(0, H * 0.55, 0, H);
-    g.addColorStop(0, '#CE6E54');
-    g.addColorStop(1, '#A64B40');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(-20, H * 0.76);
-    ctx.lineTo(W * 0.16, H * 0.58);
-    ctx.lineTo(W * 0.29, H * 0.7);
-    ctx.lineTo(W * 0.46, H * 0.54);
-    ctx.lineTo(W * 0.58, H * 0.68);
-    ctx.lineTo(W * 0.76, H * 0.6);
-    ctx.lineTo(W * 0.9, H * 0.72);
-    ctx.lineTo(W + 20, H * 0.66);
-    ctx.lineTo(W + 20, H + 20);
-    ctx.lineTo(-20, H + 20);
-    ctx.closePath();
-    ctx.fill();
-    // 山脊暖光
-    ctx.strokeStyle = 'rgba(255,214,160,.35)';
+  // 脚底墨影
+  ellipse(ctx, 0, 32 - bob, 32, 9, 'rgba(30,26,22,0.22)');
+
+  // 摆动墨腿
+  ctx.strokeStyle = '#1E1A18';
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = 'round';
+  const step = Math.sin(t * 5) * 4;
+  ctx.beginPath();
+  ctx.moveTo(-10, 14);
+  ctx.lineTo(-14 - step * 0.4, 30);
+  ctx.moveTo(10, 14);
+  ctx.lineTo(14 + step * 0.4, 30);
+  ctx.stroke();
+
+  // 大号毛笔字身躯
+  ctx.font = `900 54px ${FONT_CALLI}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  strokeTextBold(ctx, char, 0, 0, '#1D1A17', '#F2EBD7', 4);
+
+  // 头饰标志（缩小戴在字顶）
+  if (heroId === 'nezha') {
+    circle(ctx, -16, -30, 8, '#1E1A18');
+    circle(ctx, 16, -30, 8, '#1E1A18');
+    ctx.strokeStyle = '#D93A2B';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(-20, H * 0.76);
-    ctx.lineTo(W * 0.16, H * 0.58);
-    ctx.lineTo(W * 0.29, H * 0.7);
-    ctx.lineTo(W * 0.46, H * 0.54);
-    ctx.lineTo(W * 0.58, H * 0.68);
-    ctx.lineTo(W * 0.76, H * 0.6);
-    ctx.lineTo(W * 0.9, H * 0.72);
-    ctx.lineTo(W + 20, H * 0.66);
+    ctx.moveTo(-24, -20);
+    ctx.quadraticCurveTo(0, -34, 24, -20);
     ctx.stroke();
-  } else if (layer === 'ridge') {
-    const g = ctx.createLinearGradient(0, H * 0.7, 0, H);
-    g.addColorStop(0, '#8E463C');
-    g.addColorStop(0.5, '#6A302C');
-    g.addColorStop(1, '#3D1F20');
-    ctx.fillStyle = g;
+  } else {
+    fillRR(ctx, -18, -36, 36, 12, 4, hero.color);
+    circle(ctx, 0, -40, 7, '#F5C445');
+  }
+
+  // 手持专属神兵挥舞
+  ctx.save();
+  ctx.translate(facing * 26, -6);
+  ctx.rotate(facing * (0.28 + Math.sin(t * 5.2) * 0.16));
+  drawWeaponArt(ctx, hero.signatureWeapon, 0, 0, 62);
+  ctx.restore();
+
+  // 喊话漫画气泡
+  if (speech) {
+    const bx = facing * 66;
+    const by = -58;
+    const bw = Math.max(106, speech.length * 16 + 22);
+    fillRR(ctx, bx - bw / 2, by - 17, bw, 34, 15, '#FFFDF7');
+    strokeRR(ctx, bx - bw / 2, by - 17, bw, 34, 15, '#3A2E24', 2);
+    // 气泡尖角
+    ctx.fillStyle = '#FFFDF7';
     ctx.beginPath();
-    ctx.moveTo(-20, H * 0.9);
-    ctx.quadraticCurveTo(W * 0.16, H * 0.74, W * 0.4, H * 0.86);
-    ctx.quadraticCurveTo(W * 0.66, H * 0.72, W * 0.9, H * 0.84);
-    ctx.quadraticCurveTo(W + 5, H * 0.8, W + 20, H * 0.82);
-    ctx.lineTo(W + 20, H + 20);
-    ctx.lineTo(-20, H + 20);
+    ctx.moveTo(bx - facing * 12, by + 15);
+    ctx.lineTo(bx - facing * 26, by + 26);
+    ctx.lineTo(bx + facing * 4, by + 15);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#3A2E24';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = '#2B221B';
+    ctx.font = `700 14px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(speech, bx, by);
+  }
+  ctx.restore();
+}
+
+// ---------- 战场单位绘制（墨字兵 + 骑马主将 + 封神武将） ----------
+export function drawTroopUnit(ctx, u, sx, sy, t = 0) {
+  const isPlayer = u.side === 'player';
+  const mainInk = isPlayer ? C.playerInk : C.enemyInk;
+  const bob = Math.abs(Math.sin(u.walkPhase)) * 3.5;
+  const swing = u.swingAnim > 0 ? Math.sin(u.swingAnim * Math.PI) * 6 : 0;
+  const scale = 1 + (u.level - 1) * 0.06;
+
+  ctx.save();
+  ctx.translate(sx, sy - bob);
+  ctx.scale(scale, scale);
+
+  // 战鼓强化光环
+  if (u.buffTimer > 0) {
+    circle(ctx, 0, 2, 16, 'rgba(245, 196, 69, 0.34)');
+  }
+  // 减速冰环 / 灼烧红环
+  if (u.slowTimer > 0) {
+    circle(ctx, 0, 4, 14, 'rgba(80, 180, 240, 0.32)');
+  }
+  if (u.burnTimer > 0) {
+    circle(ctx, 0, 2, 14, 'rgba(240, 82, 34, 0.3)');
+  }
+
+  // 小墨腿动态步态
+  const leg = Math.sin(u.walkPhase) * 4;
+  ctx.strokeStyle = mainInk;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, 7);
+  ctx.lineTo(-6 - leg * 0.5, 13);
+  ctx.moveTo(4, 7);
+  ctx.lineTo(6 + leg * 0.5, 13);
+  ctx.stroke();
+
+  // 兵器简笔
+  if (u.troopId === 'shield') {
+    fillRR(ctx, -14, -4, 7, 13, 2, isPlayer ? '#495863' : '#9E3228');
+  } else if (u.troopId === 'blade') {
+    ctx.strokeStyle = mainInk;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(8, 2);
+    ctx.lineTo(14 + swing, -8);
+    ctx.stroke();
+  } else if (u.troopId === 'spear') {
+    ctx.strokeStyle = mainInk;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(7, 4);
+    ctx.lineTo(16 + swing, -10);
+    ctx.stroke();
+  }
+
+  // 核心书法字（盾/刀/弓/刺）
+  ctx.font = `900 ${u.troopId === 'shield' ? 22 : 20}px ${FONT_CALLI}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fillCol = u.hitFlash > 0.3 ? '#FFFFFF' : mainInk;
+  const strokeCol = u.level >= 3 ? RARITIES[TIER_RARITY[Math.min(4, u.level - 1)]].bg : '#F6F4E6';
+  strokeTextBold(ctx, u.char, 0, 0, fillCol, strokeCol, 2.8);
+
+  // 眩晕星标
+  if (u.stunTimer > 0) {
+    ctx.fillStyle = '#F7C948';
+    ctx.font = `700 11px ${FONT_SANS}`;
+    ctx.fillText('★', Math.sin(t * 9) * 6, -15);
+  }
+  ctx.restore();
+}
+
+export function drawBattleHero(ctx, u, sx, sy, t = 0) {
+  const isPlayer = u.side === 'player';
+  const bob = Math.sin(u.walkPhase * 1.1 + t * 4) * 3;
+  const swing = u.swingAnim > 0 ? Math.sin(u.swingAnim * Math.PI) * 0.45 : 0;
+
+  ctx.save();
+  ctx.translate(sx, sy - bob);
+
+  // 脚底祥云与金圈光环（区别于普通墨兵，一看就是封神大佬）
+  const auraGrad = ctx.createRadialGradient(0, 10, 4, 0, 10, 32);
+  auraGrad.addColorStop(0, isPlayer ? 'rgba(255, 214, 96, 0.72)' : 'rgba(230, 86, 178, 0.65)');
+  auraGrad.addColorStop(1, 'rgba(255, 214, 96, 0)');
+  ellipse(ctx, 0, 12, 30, 12, auraGrad);
+
+  // 护盾光圈
+  if (u.shieldHp > 0) {
+    ctx.strokeStyle = 'rgba(255, 224, 102, 0.9)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, TAU);
+    ctx.stroke();
+  }
+
+  // 武将披风/战袍
+  ctx.fillStyle = u.color;
+  ctx.beginPath();
+  ctx.moveTo(-14, 12);
+  ctx.lineTo(-10, -4);
+  ctx.lineTo(10, -4);
+  ctx.lineTo(14, 12);
+  ctx.closePath();
+  ctx.fill();
+
+  // 武将头像主体
+  drawHeroAvatar(ctx, u.heroId, 0, -6, 16);
+
+  // 挥舞手持武器
+  ctx.save();
+  ctx.translate(16, -2);
+  ctx.rotate(swing + (isPlayer ? -0.35 : 0.35));
+  drawWeaponArt(ctx, u.weaponId, 0, 0, 36);
+  ctx.restore();
+
+  // 武将名书法标签
+  ctx.font = `900 13px ${FONT_CALLI}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  strokeTextBold(
+    ctx,
+    u.name,
+    0,
+    -27,
+    isPlayer ? '#FFF4C2' : '#FFD4E8',
+    isPlayer ? '#5C2B0C' : '#661133',
+    3.2
+  );
+
+  // 武将血条
+  const bw = 38;
+  const ratio = Math.max(0, Math.min(1, u.hp / u.maxHp));
+  fillRR(ctx, -bw / 2, 16, bw, 5, 2, 'rgba(20, 16, 12, 0.65)');
+  fillRR(ctx, -bw / 2 + 1, 17, (bw - 2) * ratio, 3, 1.5, isPlayer ? '#4AD66D' : '#FF5A52');
+
+  ctx.restore();
+}
+
+export function drawCommander(ctx, side, sx, sy, dir, phase, speech) {
+  const isPlayer = side === 'player';
+  const hop = Math.abs(Math.sin(phase)) * 3;
+  ctx.save();
+  ctx.translate(sx, sy - hop);
+
+  // 白马身躯
+  ctx.save();
+  ctx.scale(dir >= 0 ? 1 : -1, 1);
+  ellipse(ctx, 0, 6, 16, 9, '#F7F4EC');
+  ctx.strokeStyle = '#3D352E';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // 马头与马腿
+  circle(ctx, 13, -3, 6, '#F7F4EC');
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-10, 12);
+  ctx.lineTo(-12, 20);
+  ctx.moveTo(8, 12);
+  ctx.lineTo(11, 20);
+  ctx.stroke();
+
+  // 主将身形（西岐金甲 / 殷商朱甲）
+  fillRR(ctx, -7, -14, 14, 16, 4, isPlayer ? '#D99B26' : '#B83428');
+  circle(ctx, 0, -18, 7, '#FFE0BE');
+  fillRR(ctx, -7, -25, 14, 6, 2, isPlayer ? '#C93A2B' : '#3E2B26');
+  // 旗枪
+  ctx.strokeStyle = '#52341A';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(-10, -32);
+  ctx.stroke();
+  ctx.restore();
+
+  // 开局喊话战旗
+  if (speech) {
+    fillRR(ctx, -38, -46, 76, 20, 6, '#FFFBF0');
+    strokeRR(ctx, -38, -46, 76, 20, 6, '#4A3623', 1.4);
+    ctx.fillStyle = '#2B1F16';
+    ctx.font = `700 11px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(speech, 0, -36);
+  }
+  ctx.restore();
+}
+
+// ---------- 5×3 可扩张石砖城墙阵地 ----------
+export function drawBaseGrid(ctx, sideState, layout, opts = {}) {
+  const { x0, y0, cellW, cellH } = layout;
+  const { grid, side } = sideState;
+  const isPlayer = side === 'player';
+  const { draggingItem = null, hoverCell = null, expandable = [], t = 0 } = opts;
+  const expandSet = new Set(expandable.map((p) => `${p.r},${p.c}`));
+
+  // 1. 拖铁锹时绘制 5×3 浅灰网格与可扩建绿亮格
+  if (draggingItem && draggingItem.kind === 'shovel' && isPlayer) {
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const cx = x0 + c * cellW;
+        const cy = y0 + r * cellH;
+        if (grid[r][c].unlocked) continue;
+        const canExp = expandSet.has(`${r},${c}`);
+        ctx.fillStyle = canExp ? C.expandGreen : 'rgba(180, 185, 170, 0.24)';
+        ctx.fillRect(cx + 1, cy + 1, cellW - 2, cellH - 2);
+        ctx.strokeStyle = canExp ? C.expandStroke : 'rgba(120, 125, 115, 0.35)';
+        ctx.lineWidth = canExp ? 2 : 1;
+        ctx.strokeRect(cx + 1, cy + 1, cellW - 2, cellH - 2);
+      }
+    }
+  }
+
+  // 2. 城墙外框（仅围绕已解锁格子的多联骨牌轮廓绘制厚石砖墙！）
+  const wallT = 6;
+  ctx.save();
+  ctx.fillStyle = C.wallDark;
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if (!grid[r][c].unlocked) continue;
+      const cx = x0 + c * cellW;
+      const cy = y0 + r * cellH;
+      ctx.fillRect(cx - wallT, cy - wallT, cellW + wallT * 2, cellH + wallT * 2);
+    }
+  }
+  // 砖缝质感高光
+  ctx.strokeStyle = C.wallLight;
+  ctx.lineWidth = 1.2;
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if (!grid[r][c].unlocked) continue;
+      const cx = x0 + c * cellW;
+      const cy = y0 + r * cellH;
+      if (r === 0 || !grid[r - 1][c].unlocked) {
+        ctx.beginPath();
+        ctx.moveTo(cx - wallT + 2, cy - wallT + 2);
+        ctx.lineTo(cx + cellW + wallT - 2, cy - wallT + 2);
+        ctx.stroke();
+      }
+      if (c === 0 || !grid[r][c - 1].unlocked) {
+        ctx.beginPath();
+        ctx.moveTo(cx - wallT + 2, cy - wallT + 2);
+        ctx.lineTo(cx - wallT + 2, cy + cellH + wallT - 2);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+
+  // 3. 逐格绘制内部建筑（空地 + / 主营篝火 / 兵营 / 武将半字 / 双字封神神坛）
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      const cell = grid[r][c];
+      if (!cell.unlocked) continue;
+      const cx = x0 + c * cellW;
+      const cy = y0 + r * cellH;
+
+      // 格底
+      ctx.fillStyle = C.cellBg;
+      ctx.fillRect(cx, cy, cellW, cellH);
+      ctx.strokeStyle = C.cellLine;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(cx + 0.5, cy + 0.5, cellW - 1, cellH - 1);
+
+      if (cell.kind === 'empty') {
+        // 灰色十字 +
+        ctx.strokeStyle = '#A8A59B';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + cellW / 2 - 9, cy + cellH / 2);
+        ctx.lineTo(cx + cellW / 2 + 9, cy + cellH / 2);
+        ctx.moveTo(cx + cellW / 2, cy + cellH / 2 - 9);
+        ctx.lineTo(cx + cellW / 2, cy + cellH / 2 + 9);
+        ctx.stroke();
+      } else if (cell.kind === 'campfire') {
+        fillRR(ctx, cx + 3, cy + 3, cellW - 6, cellH - 6, 4, '#EFE7D2');
+        drawCampfire(ctx, cx + cellW / 2, cy + cellH / 2 + 2, Math.min(cellW, cellH) * 0.72, t);
+      } else if (cell.kind === 'troop') {
+        const spec = TROOP_MAP[cell.troopId];
+        const rar = RARITIES[TIER_RARITY[Math.min(4, Math.max(0, cell.level - 1))]];
+        // 底部出兵进度水墨填充
+        const prog = Math.max(0, Math.min(1, cell.spawnTimer / Math.max(0.1, cell.spawnInterval)));
+        ctx.fillStyle = rar.bg;
+        ctx.fillRect(cx + 2, cy + cellH - 2 - (cellH - 4) * prog, cellW - 4, (cellH - 4) * prog);
+        // 品质外框
+        strokeRR(ctx, cx + 2, cy + 2, cellW - 4, cellH - 4, 4, rar.border, cell.level >= 2 ? 2.4 : 1.5);
+        // 兵种大书法字
+        ctx.font = `900 28px ${FONT_CALLI}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isPlayer ? C.playerInk : C.enemyInk;
+        ctx.fillText(spec ? spec.char : '兵', cx + cellW / 2, cy + cellH / 2 + 2);
+        // 右上角出兵倒计时 / 左上角等级标
+        const secLeft = Math.max(1, Math.ceil(cell.spawnInterval - cell.spawnTimer));
+        ctx.font = `700 10px ${FONT_SANS}`;
+        ctx.fillStyle = rar.text;
+        ctx.textAlign = 'right';
+        ctx.fillText(String(secLeft), cx + cellW - 5, cy + 10);
+        if (cell.level > 1) {
+          ctx.textAlign = 'left';
+          ctx.fillStyle = rar.color;
+          ctx.fillText('L' + cell.level, cx + 4, cy + 10);
+        }
+      } else if (cell.kind === 'heroPart') {
+        const hero = HERO_MAP[cell.heroId];
+        fillRR(ctx, cx + 2, cy + 2, cellW - 4, cellH - 4, 4, '#FAF3DC');
+        strokeRR(ctx, cx + 2, cy + 2, cellW - 4, cellH - 4, 4, hero ? hero.color : '#C98A2B', 2.2);
+        ctx.font = `900 26px ${FONT_CALLI}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = hero ? hero.color : C.ink;
+        ctx.fillText(cell.char, cx + cellW / 2, cy + cellH / 2 + 1);
+        // 角落仙标
+        ctx.font = `700 9px ${FONT_SANS}`;
+        ctx.fillStyle = '#8F5B14';
+        ctx.textAlign = 'right';
+        ctx.fillText('仙', cx + cellW - 4, cy + 10);
+      } else if (cell.kind === 'heroShrine') {
+        const hero = HERO_MAP[cell.heroId];
+        const glow = 0.75 + Math.sin(t * 5) * 0.25;
+        fillRR(ctx, cx + 1, cy + 1, cellW - 2, cellH - 2, 4, isPlayer ? '#FFF2C6' : '#FBE0EB');
+        strokeRR(
+          ctx,
+          cx + 1.5,
+          cy + 1.5,
+          cellW - 3,
+          cellH - 3,
+          4,
+          isPlayer ? `rgba(227, 138, 22, ${glow})` : `rgba(204, 46, 118, ${glow})`,
+          2.6
+        );
+        // 若是主格显示重铸进度
+        if (cell.isPrimary && cell.spawnInterval > 0) {
+          const prog = Math.max(0, Math.min(1, cell.spawnTimer / cell.spawnInterval));
+          ctx.fillStyle = 'rgba(247, 201, 72, 0.35)';
+          ctx.fillRect(cx + 2, cy + cellH - 2 - (cellH - 4) * prog, cellW - 4, (cellH - 4) * prog);
+        }
+        ctx.font = `900 ${cell.compact ? 17 : 26}px ${FONT_CALLI}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        strokeTextBold(
+          ctx,
+          cell.char,
+          cx + cellW / 2,
+          cy + cellH / 2 + 1,
+          hero ? hero.color : '#C93A2B',
+          '#FFFDF5',
+          2.5
+        );
+      }
+
+      // 升级/扩建瞬间高光
+      if (cell.flash > 0) {
+        ctx.fillStyle = `rgba(255, 244, 175, ${Math.min(0.75, cell.flash * 0.75)})`;
+        ctx.fillRect(cx, cy, cellW, cellH);
+      }
+    }
+  }
+
+  // 4. 拖拽悬停预览高亮（合并/合体提示）
+  if (hoverCell && isPlayer && draggingItem) {
+    const { r, c, check } = hoverCell;
+    const cx = x0 + c * cellW;
+    const cy = y0 + r * cellH;
+    const col = !check.ok
+      ? 'rgba(220, 50, 40, 0.45)'
+      : check.action === 'fuse'
+      ? 'rgba(255, 198, 40, 0.65)'
+      : check.action === 'merge'
+      ? 'rgba(65, 175, 245, 0.58)'
+      : 'rgba(110, 208, 86, 0.55)';
+    fillRR(ctx, cx + 1, cy + 1, cellW - 2, cellH - 2, 4, col);
+    strokeRR(ctx, cx + 1, cy + 1, cellW - 2, cellH - 2, 4, '#FFFFFF', 2.2);
+  }
+}
+
+// ---------- 主营血条 ----------
+export function drawBaseHpBar(ctx, x, y, w, h, hp, maxHp, isPlayer) {
+  fillRR(ctx, x, y, w, h, h / 2, '#3C3230');
+  const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+  if (ratio > 0) {
+    fillRR(ctx, x + 2, y + 2, (w - 4) * ratio, h - 4, (h - 4) / 2, isPlayer ? '#D94336' : '#C9362B');
+  }
+  strokeRR(ctx, x, y, w, h, h / 2, '#241B19', 1.6);
+  // 左侧经典小红心
+  ctx.save();
+  ctx.translate(x, y + h / 2);
+  ctx.fillStyle = '#E64238';
+  ctx.strokeStyle = '#3B1612';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, 7);
+  ctx.bezierCurveTo(-10, 0, -10, -8, -4.5, -8);
+  ctx.bezierCurveTo(-1.5, -8, 0, -5.5, 0, -4);
+  ctx.bezierCurveTo(0, -5.5, 1.5, -8, 4.5, -8);
+  ctx.bezierCurveTo(10, -8, 10, 0, 0, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  // 数值
+  ctx.font = `800 12px ${FONT_SANS}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  strokeTextBold(ctx, `${Math.ceil(hp)}/${maxHp}`, x + w / 2, y + h / 2 + 0.5, '#FFFFFF', '#2A1815', 2.6);
+}
+
+// ---------- 战场特效（神通法术与神兵爆发） ----------
+export function drawBattleEffect(ctx, ef, arenaToScreenY, t = 0) {
+  const progress = 1 - ef.timer / Math.max(0.01, ef.duration);
+  const alpha = Math.max(0, Math.min(1, ef.timer / Math.min(0.45, ef.duration)));
+
+  ctx.save();
+  if (ef.kind === 'bamboo_scroll') {
+    const sy = arenaToScreenY(ef.y);
+    // 横跨全屏的封神竹简滚轴
+    ctx.globalAlpha = Math.min(1, alpha * 1.4);
+    fillRR(ctx, 24, sy - 16, W - 48, 32, 8, '#D9AF62');
+    strokeRR(ctx, 24, sy - 16, W - 48, 32, 8, '#6B3E14', 2.5);
+    // 竹简条纹与青金仙气
+    ctx.strokeStyle = '#8F5B24';
+    ctx.lineWidth = 1.6;
+    for (let x = 44; x < W - 44; x += 20) {
+      ctx.beginPath();
+      ctx.moveTo(x, sy - 15);
+      ctx.lineTo(x, sy + 15);
+      ctx.stroke();
+    }
+    fillRR(ctx, 14, sy - 20, 14, 40, 4, '#6E3714');
+    fillRR(ctx, W - 28, sy - 20, 14, 40, 4, '#6E3714');
+    ctx.font = `900 18px ${FONT_CALLI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    strokeTextBold(ctx, '封 神 竹 简', W / 2, sy, '#FFF5C2', '#3B6E3D', 3.5);
+  } else if (ef.kind === 'flame_phoenix') {
+    const sy = arenaToScreenY(ef.y);
+    const sx = ef.x;
+    const flap = Math.sin(t * 24) * 14;
+    ctx.globalAlpha = Math.min(1, alpha * 1.6);
+    // 烈焰尾迹
+    const g = ctx.createRadialGradient(sx, sy, 8, sx, sy, 68);
+    g.addColorStop(0, 'rgba(255, 238, 130, 0.92)');
+    g.addColorStop(0.5, 'rgba(235, 68, 28, 0.72)');
+    g.addColorStop(1, 'rgba(235, 68, 28, 0)');
+    circle(ctx, sx, sy, 68, g);
+    // 朱雀双翼
+    ctx.fillStyle = '#E63B24';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + ef.dir * 26);
+    ctx.quadraticCurveTo(sx - 66, sy - flap, sx - 82, sy - ef.dir * 18);
+    ctx.lineTo(sx, sy - ef.dir * 32);
+    ctx.lineTo(sx + 82, sy - ef.dir * 18);
+    ctx.quadraticCurveTo(sx + 66, sy - flap, sx, sy + ef.dir * 26);
+    ctx.closePath();
+    ctx.fill();
+    circle(ctx, sx, sy, 14, '#FFF2A6');
+  } else if (ef.kind === 'ocean_wave') {
+    const sy = arenaToScreenY(ef.y);
+    const r = ef.radius * (0.45 + progress * 0.65);
+    ctx.globalAlpha = alpha * 0.85;
+    const g = ctx.createRadialGradient(ef.x, sy, r * 0.15, ef.x, sy, r);
+    g.addColorStop(0, 'rgba(180, 240, 255, 0.85)');
+    g.addColorStop(0.65, 'rgba(38, 138, 214, 0.58)');
+    g.addColorStop(1, 'rgba(38, 138, 214, 0)');
+    circle(ctx, ef.x, sy, r, g);
+    ctx.strokeStyle = '#E8FBFF';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ef.x, sy, r * 0.7, t * 4, t * 4 + Math.PI * 1.4);
+    ctx.stroke();
+  } else if (ef.kind === 'drum_buff') {
+    const sy = arenaToScreenY(ef.y);
+    const r = 40 + progress * 190;
+    ctx.globalAlpha = alpha * 0.75;
+    ctx.strokeStyle = '#F5B82E';
+    ctx.lineWidth = 6 * (1 - progress * 0.6);
+    ctx.beginPath();
+    ctx.arc(ef.x, sy, r, 0, TAU);
+    ctx.stroke();
+    ctx.font = `900 22px ${FONT_CALLI}`;
+    ctx.textAlign = 'center';
+    strokeTextBold(ctx, '战鼓齐鸣 · 伤害翻倍!', ef.x, sy - 10, '#FFF5C2', '#8A3B08', 4);
+  } else if (ef.kind === 'thunder_strike') {
+    ctx.globalAlpha = alpha;
+    for (const pt of ef.points || []) {
+      const sy = arenaToScreenY(pt.y);
+      ctx.strokeStyle = '#FFF48C';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(pt.x + 8, sy - 150);
+      ctx.lineTo(pt.x - 12, sy - 90);
+      ctx.lineTo(pt.x + 10, sy - 40);
+      ctx.lineTo(pt.x, sy);
+      ctx.stroke();
+      circle(ctx, pt.x, sy, 22 * (1 - progress * 0.3), 'rgba(255, 240, 120, 0.55)');
+    }
+  } else if (ef.kind === 'weapon_burst') {
+    const sy = arenaToScreenY(ef.y);
+    const r = (ef.radius || 75) * (0.35 + progress * 0.75);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = ef.exclusive ? '#FFD84D' : ef.color || '#F5A623';
+    ctx.lineWidth = ef.exclusive ? 5 : 3;
+    ctx.beginPath();
+    ctx.arc(ef.x, sy, r, 0, TAU);
+    ctx.stroke();
+    fillRR(ctx, ef.x - 42, sy - 26 - progress * 16, 84, 22, 6, ef.exclusive ? '#B84A09' : '#3C4752');
+    ctx.font = `800 12px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFF5CC';
+    ctx.fillText(ef.weaponName || '神兵技', ef.x, sy - 15 - progress * 16);
+  }
+  ctx.restore();
+}
+
+// ---------- 「封神登场」水墨挥毫横幅 ----------
+export function drawHeroBanner(ctx, banner, H) {
+  if (!banner) return;
+  const p = 1 - banner.timer / banner.duration;
+  const slideIn = Math.min(1, p / 0.16);
+  const fadeOut = banner.timer < 0.35 ? banner.timer / 0.35 : 1;
+  const y = H * 0.43;
+
+  ctx.save();
+  ctx.globalAlpha = fadeOut;
+  const offsetX = (1 - slideIn) * (banner.side === 'player' ? 260 : -260);
+  ctx.translate(offsetX, 0);
+
+  // 泼墨黑金卷轴笔触
+  ctx.fillStyle = 'rgba(28, 22, 20, 0.88)';
+  ctx.beginPath();
+  ctx.moveTo(0, y - 42);
+  ctx.quadraticCurveTo(W * 0.5, y - 54, W, y - 34);
+  ctx.lineTo(W, y + 38);
+  ctx.quadraticCurveTo(W * 0.5, y + 50, 0, y + 34);
+  ctx.closePath();
+  ctx.fill();
+
+  // 金边笔锋
+  ctx.strokeStyle = banner.side === 'player' ? '#F5B82E' : '#E0528A';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, y - 38);
+  ctx.quadraticCurveTo(W * 0.5, y - 49, W, y - 31);
+  ctx.moveTo(0, y + 31);
+  ctx.quadraticCurveTo(W * 0.5, y + 46, W, y + 35);
+  ctx.stroke();
+
+  // 左侧武将大头像
+  drawHeroAvatar(ctx, banner.heroId, 92, y - 2, 36);
+
+  // 武将巨字与封神登场印记
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 36px ${FONT_CALLI}`;
+  strokeTextBold(ctx, banner.heroName, 142, y - 10, '#FFE380', '#4A1809', 5);
+  ctx.font = `800 17px ${FONT_CALLI}`;
+  strokeTextBold(ctx, '封神登场', 268, y - 12, '#FF8066', '#2B0D06', 3.5);
+  ctx.font = `600 13px ${FONT_SANS}`;
+  ctx.fillStyle = '#F7F0DC';
+  ctx.fillText(`「${banner.quote}」`, 142, y + 20);
+  ctx.restore();
+}
+
+// ---------- 通用木框/宣纸弹窗底板 ----------
+export function drawScrollModal(ctx, x, y, w, h, title) {
+  // 半透明压暗背景
+  ctx.fillStyle = 'rgba(20, 18, 15, 0.58)';
+  ctx.fillRect(0, 0, W, 1400);
+  // 外木框
+  fillRR(ctx, x - 4, y - 4, w + 8, h + 8, 18, C.woodDark);
+  fillRR(ctx, x, y, w, h, 14, '#E8DFC8');
+  strokeRR(ctx, x + 3, y + 3, w - 6, h - 6, 11, C.woodLight, 2);
+  // 顶部标题木匾
+  if (title) {
+    const tw = Math.min(w - 60, 210);
+    fillRR(ctx, x + (w - tw) / 2, y - 22, tw, 40, 10, '#C78A42');
+    strokeRR(ctx, x + (w - tw) / 2, y - 22, tw, 40, 10, C.woodDark, 2.5);
+    ctx.font = `900 22px ${FONT_CALLI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    strokeTextBold(ctx, title, x + w / 2, y - 2, '#FFF8DF', '#4D2B14', 4);
+  }
+}
+
+export function drawWoodenButton(ctx, x, y, w, h, label, opts = {}) {
+  const {
+    bgTop = '#F4C65E',
+    bgBot = '#D99426',
+    border = '#5C3310',
+    textColor = '#3A1F0A',
+    fontSize = 20,
+    disabled = false,
+  } = opts;
+  ctx.save();
+  if (disabled) ctx.globalAlpha = 0.52;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, bgTop);
+  g.addColorStop(1, bgBot);
+  fillRR(ctx, x, y + 3, w, h, 12, 'rgba(30,18,8,0.28)');
+  fillRR(ctx, x, y, w, h, 12, g);
+  strokeRR(ctx, x, y, w, h, 12, border, 2.4);
+  // 顶沿高光
+  fillRR(ctx, x + 6, y + 3, w - 12, 4, 2, 'rgba(255,255,255,0.35)');
+  if (label) {
+    ctx.font = `900 ${fontSize}px ${FONT_CALLI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = textColor;
+    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
   }
   ctx.restore();
 }

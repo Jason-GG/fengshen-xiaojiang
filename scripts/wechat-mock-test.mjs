@@ -1,4 +1,4 @@
-// 在 Node 中模拟微信小游戏运行环境（wx API + 假 Canvas），验证《封神小将》dist/minigame/game.js 可加载并完成基本交互
+// 在 Node 中模拟微信小游戏运行环境（wx API + 假 Canvas），验证《封神小将》dist/minigame/game.js 全链路交互
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
@@ -12,13 +12,14 @@ function makeCtx() {
     measureText: (s) => ({ width: String(s).length * 14 }),
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
+    setLineDash() {},
     canvas: null,
   };
   return new Proxy(target, {
     get(t, p) {
       if (p in t) return t[p];
       if (p === 'font' || p === 'fillStyle' || p === 'strokeStyle' || p === 'globalAlpha') return t[p];
-      return (...args) => undefined;
+      return () => undefined;
     },
     set(t, p, v) {
       t[p] = v;
@@ -97,84 +98,134 @@ async function step(frames = 1, ms = 16.67) {
     assert.ok(typeof cb === 'function', 'requestAnimationFrame 应持续调度');
     now += ms;
     cb(now);
-    // 让 Promise 微任务在帧之间执行（与浏览器事件循环一致）
     await new Promise((r) => setImmediate(r));
   }
 }
-const toClient = (lx, ly) => ({ clientX: (lx * 390) / 480, clientY: (ly * 390) / 480 });
+
+const toClient = (lx, ly) => ({ clientX: (lx * winInfo.windowWidth) / 480, clientY: (ly * winInfo.windowWidth) / 480 });
 function touch(type, lx, ly) {
   const t = toClient(lx, ly);
   if (type === 'down') touchHandlers.start({ touches: [t], changedTouches: [t] });
   else if (type === 'move') touchHandlers.move({ touches: [t], changedTouches: [t] });
   else touchHandlers.end({ touches: [], changedTouches: [t] });
 }
+function tapBtn(label) {
+  const btn = game.buttons.find((b) => !b.disabled && (b.label === label || b.label.startsWith(label)));
+  assert.ok(btn, `找不到按钮: ${label}；现有: ${game.buttons.map((b) => b.label).join(', ')}`);
+  touch('down', btn.x + btn.w / 2, btn.y + btn.h / 2);
+  touch('up', btn.x + btn.w / 2, btn.y + btn.h / 2);
+}
 
-await step(30);
-console.log('首页渲染帧数正常，H =', game.H.toFixed(1));
+// 1. 首页渲染
+await step(20);
+console.log('1. 首页渲染正常，H =', game.H.toFixed(1));
 
-// 点击“开始闯关”
-const primary = game.buttons.find((b) => b.label === '开始闯关');
-assert.ok(primary, '首页应有开始按钮');
-touch('down', primary.x + primary.w / 2, primary.y + primary.h / 2);
-touch('up', primary.x + primary.w / 2, primary.y + primary.h / 2);
-assert.equal(game.screen, 'playing');
-await step(70);
-assert.equal(game.busy, false, '开场动画后应可操作');
-console.log('通过 wx.onTouchStart/End 点击开始 → 进入第 1 关，棋盘', game.grid.length + 'x' + game.grid[0].length);
-
-// 拖动一次提示交换：从 (r,c) 向相邻方向滑动（用触摸事件）
-game.useHint();
-const mv = game.hintMove;
-assert.ok(mv, '应存在可行走法');
-const p1 = game.cellCenter(mv.a[0], mv.a[1]);
-const p2 = game.cellCenter(mv.b[0], mv.b[1]);
-const before = { moves: game.movesLeft, score: game.score };
-touch('down', p1.x, p1.y);
-touch('move', (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
-touch('move', p2.x, p2.y);
-touch('up', p2.x, p2.y);
-await step(160);
-assert.equal(game.busy, false, '消除结算应完成');
-assert.equal(game.movesLeft, before.moves - 1);
-assert.ok(game.score > before.score, '得分应增加');
-console.log('通过 wx 触摸事件拖动交换成功：步数', game.movesLeft, '得分', game.score);
-
-// 触发胜利：把目标补满后走一步，检查弹层与存档
-for (const t of game.targets) t.got = t.need;
-game.useHint();
-const mv2 = game.hintMove;
-const q1 = game.cellCenter(mv2.a[0], mv2.a[1]);
-const q2 = game.cellCenter(mv2.b[0], mv2.b[1]);
-touch('down', q1.x, q1.y);
-touch('move', (q1.x + q2.x) / 2, (q1.y + q2.y) / 2);
-touch('move', q2.x, q2.y);
-touch('up', q2.x, q2.y);
-await step(240);
-assert.equal(game.overlay, 'win');
-assert.ok(storage.get('fengshen-xiaojiang-save-v1'), '存档应写入 wx storage');
-const saved = JSON.parse(storage.get('fengshen-xiaojiang-save-v1'));
-assert.equal(saved.unlocked, 2);
-console.log('通关弹层出现，wx storage 存档：', storage.get('fengshen-xiaojiang-save-v1'));
-
-// 通关弹层渲染（星星动画）与点击“继续前行”
-await step(90);
-const nextBtn = game.buttons.find((b) => b.label === '继续前行');
-assert.ok(nextBtn, '应有继续前行按钮');
-touch('down', nextBtn.x + nextBtn.w / 2, nextBtn.y + nextBtn.h / 2);
-touch('up', nextBtn.x + nextBtn.w / 2, nextBtn.y + nextBtn.h / 2);
-await step(80);
-assert.equal(game.levelIndex, 1);
+// 2. 进入装备库 -> 藏兵阁 -> 一键回收 -> 返回首页
+tapBtn('武器背包');
+await step(10);
+assert.equal(game.screen, 'warehouse');
+tapBtn('藏兵阁');
+await step(6);
+assert.equal(game.overlay, 'armory');
+tapBtn('关闭藏兵阁');
+await step(6);
 assert.equal(game.overlay, null);
-assert.equal(game.busy, false);
-console.log('进入第 2 关：', game.level.title, '，剩余步数', game.movesLeft);
 
-// 窗口尺寸变化（如旋转 / 分屏）
+const coinsBeforeRecycle = game.save.coins;
+tapBtn('回收');
+await step(6);
+assert.equal(game.overlay, 'recycle');
+tapBtn('一键回收');
+await step(6);
+assert.equal(game.overlay, null);
+assert.ok(game.save.coins > coinsBeforeRecycle, '一键回收应增加金币');
+console.log('2. 装备库 / 藏兵阁 / 一键回收通过，金币:', coinsBeforeRecycle, '->', game.save.coins);
+
+tapBtn('返回首页');
+await step(6);
+assert.equal(game.screen, 'home');
+
+// 3. 神通商店购买与关闭
+tapBtn('神通商店');
+await step(6);
+assert.equal(game.overlay, 'shop');
+const buyBtn = game.buttons.find((b) => !b.disabled && b.label.startsWith('购买:'));
+assert.ok(buyBtn, '神通商店应有可购买项');
+touch('down', buyBtn.x + buyBtn.w / 2, buyBtn.y + buyBtn.h / 2);
+touch('up', buyBtn.x + buyBtn.w / 2, buyBtn.y + buyBtn.h / 2);
+await step(6);
+tapBtn('关闭商店');
+await step(6);
+assert.equal(game.overlay, null);
+console.log('3. 神通商店购买与关闭通过');
+
+// 4. 点击开始游戏 -> 匹配成功 -> 进入战斗
+tapBtn('开始游戏');
+await step(6);
+assert.equal(game.screen, 'matchmaking');
+await step(100); // 自动过渡到 playing
+assert.equal(game.screen, 'playing');
+assert.ok(game.battle, '战斗引擎应初始化');
+console.log('4. 匹配过场 -> 实时战斗切换通过');
+
+// 5. 触摸拖拽：铁锹扩建 (0, 1)、放置兵营 (1, 1)、合并升阶、点击召唤
+const slot0 = game.getTraySlotCenter(0); // 铁锹
+const expCell = game.getPlayerCellCenter(0, 1);
+touch('down', slot0.x, slot0.y);
+touch('move', (slot0.x + expCell.x) / 2, (slot0.y + expCell.y) / 2);
+touch('move', expCell.x, expCell.y);
+touch('up', expCell.x, expCell.y);
+await step(5);
+assert.equal(game.battle.sides.player.grid[0][1].unlocked, true, '铁锹拖放应成功扩建 (0,1)');
+
+// 放置槽 2 弓兵到 (1, 1)
+const slot2 = game.getTraySlotCenter(2);
+const cell11 = game.getPlayerCellCenter(1, 1);
+touch('down', slot2.x, slot2.y);
+touch('move', cell11.x, cell11.y);
+touch('up', cell11.x, cell11.y);
+await step(5);
+assert.equal(game.battle.sides.player.grid[1][1].kind, 'troop');
+
+// 测试合并：给槽 2 放一只同种弓兵并拖到 (1, 1)
+game.battle.sides.player.tray[2] = { kind: 'troop', troopId: 'archer', level: 1 };
+await step(2);
+touch('down', slot2.x, slot2.y);
+touch('move', cell11.x, cell11.y);
+touch('up', cell11.x, cell11.y);
+await step(5);
+assert.equal(game.battle.sides.player.grid[1][1].level, 2, '同种兵营拖放应合并升至 Lv2');
+
+// 测试点击召唤（首抽免费）
+tapBtn('召唤');
+await step(5);
+assert.equal(game.battle.sides.player.summonCount, 1);
+
+// 推进 180 帧实战交锋
+await step(180);
+assert.ok(game.battle.units.length > 0, '双方兵营应持续出兵交锋');
+console.log('5. 铁锹扩建 / 兵营放置与合并 / 召唤 / 实战交锋验证通过，场内单位数:', game.battle.units.length);
+
+// 6. 触发敌方主营归零 -> 结算弹层 -> 领取奖励 -> 写 wx storage 并弹出战后神通商店
+game.battle.sides.enemy.hp = 0;
+await step(6);
+assert.equal(game.overlay, 'result');
+tapBtn('双倍领取');
+await step(8);
+assert.equal(game.overlay, 'shop', '战后领取应进入神通法术商店');
+assert.ok(storage.get('fengshen-xiaojiang-save-v2'), '存档应写入 wx storage');
+const saved = JSON.parse(storage.get('fengshen-xiaojiang-save-v2'));
+assert.equal(saved.version, 2);
+assert.ok(saved.wins >= 4);
+console.log('6. 战后结算、双倍领取与 wx storage 持久化验证通过，星数:', saved.stars, '金币:', saved.coins);
+
+// 7. 窗口尺寸变化适配
 const hBefore = game.H;
 winInfo.windowWidth = 320;
 winInfo.windowHeight = 640;
 resizeCb({ windowWidth: 320, windowHeight: 640 });
 await step(5);
-assert.notEqual(game.H.toFixed(1), hBefore.toFixed(1), 'H 应随窗口比例变化');
-console.log('模拟窗口变化：H', hBefore.toFixed(1), '→', game.H.toFixed(1));
+assert.notEqual(game.H.toFixed(1), hBefore.toFixed(1), 'H 应随窗口比例动态调整');
+console.log('7. 窗口尺寸变化适配通过：H', hBefore.toFixed(1), '->', game.H.toFixed(1));
 
-console.log('\n微信小游戏适配层（模拟环境）检查通过。');
+console.log('\n微信小游戏适配层（模拟环境）全链路检查通过！');

@@ -1,18 +1,7 @@
-// 用贪心机器人模拟通关，验证《封神小将》关卡可解性与星级阈值（仅用于开发调参）
-import {
-  makeTile,
-  generateGrid,
-  findRuns,
-  planMatches,
-  expandSpecials,
-  collapseGrid,
-  reshuffleTypes,
-  rainbowClearSet,
-  keyOf,
-  rowOf,
-  colOf,
-} from '../src/board.js';
-import { N, LEVELS } from '../src/config.js';
+// 无头 AI 对战平衡性模拟（玩家 AI vs 敌方 AI），验证对局节奏、扩建、合体、神兵触发与零异常
+import assert from 'node:assert/strict';
+import { BattleEngine } from '../src/battle.js';
+import { createDefaultSave } from '../src/meta.js';
 
 function seeded(seed) {
   let s = seed >>> 0;
@@ -22,147 +11,53 @@ function seeded(seed) {
   };
 }
 
-function cloneGrid(grid) {
-  return grid.map((row) => row.map((t) => (t ? { type: t.type, special: t.special } : null)));
+const runs = Number(process.argv[2] || 20);
+let playerWins = 0;
+let enemyWins = 0;
+let timeouts = 0;
+let totalDur = 0;
+let totalFusions = 0;
+let totalExpansions = 0;
+let totalMerges = 0;
+let totalWeaponProcs = 0;
+
+for (let i = 1; i <= runs; i++) {
+  const rng = seeded(i * 9973 + 17);
+  const save = createDefaultSave();
+  const engine = new BattleEngine({ save, rng, enemyAIEnabled: true });
+
+  const dt = 0.05;
+  let guard = 0;
+  while (!engine.winner && guard < 20000) {
+    engine.stepAI('player', dt);
+    engine.step(dt);
+    engine.drainEvents();
+    guard++;
+  }
+
+  assert.ok(engine.winner === 'player' || engine.winner === 'enemy', `第 ${i} 局应正常决出胜负`);
+  if (engine.winner === 'player') playerWins++;
+  else enemyWins++;
+  if (engine.timeLeft <= 0) timeouts++;
+
+  totalDur += engine.elapsed;
+  totalFusions += engine.sides.player.stats.fusions + engine.sides.enemy.stats.fusions;
+  totalExpansions += engine.sides.player.stats.expansions + engine.sides.enemy.stats.expansions;
+  totalMerges += engine.sides.player.stats.merges + engine.sides.enemy.stats.merges;
+  totalWeaponProcs += engine.sides.player.stats.weaponProcs + engine.sides.enemy.stats.weaponProcs;
 }
 
-// 在副本上完整结算一次交换，返回逐花色消除数与得分
-function resolveWithCounts(grid, r1, c1, r2, c2, ctx) {
-  const g = cloneGrid(grid);
-  const a = g[r1][c1];
-  const b = g[r2][c2];
-  let initial = null;
-  let pivot = keyOf(r2, c2);
-  if (a.special === 'rainbow' || b.special === 'rainbow') {
-    initial = rainbowClearSet(g, r1, c1, r2, c2);
-    pivot = -1;
-  } else {
-    g[r1][c1] = b;
-    g[r2][c2] = a;
-    if (findRuns(g).length === 0) return { ok: false };
-  }
-  const counts = new Array(6).fill(0);
-  let cleared = 0;
-  let score = 0;
-  let combo = 0;
-  let bestCombo = 0;
-  let pending = initial;
-  let specialsMade = 0;
-  while (true) {
-    const spawns = [];
-    let clearSet;
-    if (pending) {
-      clearSet = expandSpecials(g, pending);
-      pending = null;
-    } else {
-      const groups = planMatches(g, pivot);
-      if (!groups.length) break;
-      const init = new Set();
-      for (const grp of groups) {
-        for (const k of grp.clear) init.add(k);
-        if (grp.spawn) spawns.push(grp.spawn);
-      }
-      clearSet = expandSpecials(g, init);
-      for (const s of spawns) clearSet.delete(s.k);
-    }
-    combo++;
-    bestCombo = Math.max(bestCombo, combo);
-    for (const k of clearSet) {
-      const t = g[rowOf(k)][colOf(k)];
-      if (!t) continue;
-      cleared++;
-      if (t.type >= 0) counts[t.type]++;
-      score += 20 * combo;
-      g[rowOf(k)][colOf(k)] = null;
-    }
-    for (const s of spawns) {
-      const t = g[rowOf(s.k)][colOf(s.k)];
-      if (t) {
-        t.special = s.kind;
-        t.type = s.kind === 'rainbow' ? -1 : s.type;
-      }
-      score += 30;
-      specialsMade++;
-    }
-    collapseGrid(g, ctx.rand, ctx.typeCount, (t, sp) => ({ type: t, special: sp }));
-    pivot = -1;
-  }
-  return { ok: true, counts, cleared, score, combo: bestCombo, grid: g, specialsMade };
-}
+const avgDur = totalDur / runs;
+const pWinRate = ((playerWins / runs) * 100).toFixed(1);
+console.log(`=== 封神小将 · 无头战斗模拟（共 ${runs} 局）===`);
+console.log(`玩家 AI 胜率: ${pWinRate}% (${playerWins} 胜 / ${enemyWins} 负，超时 ${timeouts} 局)`);
+console.log(`平均战局时长: ${avgDur.toFixed(1)} 秒`);
+console.log(`场均阵地扩建: ${(totalExpansions / runs).toFixed(1)} 次`);
+console.log(`场均兵营升阶: ${(totalMerges / runs).toFixed(1)} 次`);
+console.log(`场均封神合体: ${(totalFusions / runs).toFixed(1)} 次`);
+console.log(`场均神兵特技: ${(totalWeaponProcs / runs).toFixed(1)} 次`);
 
-function play(levelIndex, seed) {
-  const level = LEVELS[levelIndex];
-  const rand = seeded(seed * 7919 + levelIndex * 104729 + 13);
-  const ctx = { rand, typeCount: level.typeCount };
-  let grid = generateGrid(level.typeCount, rand, makeTile).map((row) =>
-    row.map((t) => ({ type: t.type, special: t.special }))
-  );
-  const got = level.targets.map(() => 0);
-  const isDone = () => level.targets.every((t, i) => got[i] >= t.need);
-  let score = 0;
-  let moves = level.moves;
-  let shuffles = 0;
-
-  while (moves > 0 && !isDone()) {
-    let best = null;
-    for (let r = 0; r < N; r++) {
-      for (let c = 0; c < N; c++) {
-        const pairs = [];
-        if (c < N - 1) pairs.push([r, c, r, c + 1]);
-        if (r < N - 1) pairs.push([r, c, r + 1, c]);
-        for (const mv of pairs) {
-          const sim = resolveWithCounts(grid, ...mv, ctx);
-          if (!sim.ok) continue;
-          let value = 0;
-          for (let i = 0; i < level.targets.length; i++) {
-            const t = level.targets[i];
-            const useful = Math.max(0, Math.min(t.need, got[i] + sim.counts[t.type]) - got[i]);
-            const raw = sim.counts[t.type];
-            value += useful * 12 + (raw - useful) * 2;
-          }
-          value += sim.cleared * 0.6 + Math.min(sim.combo, 4) * 3 + sim.score / 300;
-          if (sim.specialsMade > 0) value += 2;
-          if (!best || value > best.value) best = { value, mv, sim };
-        }
-      }
-    }
-    if (!best) {
-      reshuffleTypes(grid, level.typeCount, rand);
-      shuffles++;
-      if (shuffles > 30) break;
-      continue;
-    }
-    const res = best.sim;
-    grid = res.grid;
-    score += res.score;
-    moves--;
-    for (let i = 0; i < level.targets.length; i++) {
-      got[i] = Math.min(level.targets[i].need, got[i] + res.counts[level.targets[i].type]);
-    }
-  }
-  const win = isDone();
-  const stars = win ? 1 + (score >= level.s2 ? 1 : 0) + (score >= level.s3 ? 1 : 0) : 0;
-  return { win, score, stars, movesLeft: moves };
-}
-
-const runs = Number(process.argv[2] || 60);
-console.log(`每人模拟 ${runs} 局（贪心机器人）`);
-for (let i = 0; i < LEVELS.length; i++) {
-  let wins = 0;
-  let winScore = 0;
-  let bestScore = 0;
-  const stars = [0, 0, 0, 0];
-  for (let s = 1; s <= runs; s++) {
-    const r = play(i, s);
-    if (r.win) {
-      wins++;
-      winScore += r.score;
-      stars[r.stars]++;
-      bestScore = Math.max(bestScore, r.score);
-    }
-  }
-  const lv = LEVELS[i];
-  console.log(
-    `L${String(i + 1).padStart(2)} ${lv.title}  胜率 ${((wins / runs) * 100).toFixed(0).padStart(3)}%  通关均分 ${wins ? (winScore / wins).toFixed(0) : '-'}  最高 ${bestScore}  星数分布 3★${stars[3]} 2★${stars[2]} 1★${stars[1]}  (阈值 s2=${lv.s2}, s3=${lv.s3})`
-  );
-}
+assert.ok(avgDur >= 25 && avgDur <= 420, `平均对局时长应合理（实测 ${avgDur.toFixed(1)}s）`);
+assert.ok(totalFusions > 0, '模拟中应出现封神武将双字合体');
+assert.ok(totalExpansions > 0, '模拟中应出现铁锹阵地扩建');
+console.log('无头战斗模拟平衡性与稳定性检查通过！');

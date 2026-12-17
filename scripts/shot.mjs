@@ -1,114 +1,65 @@
-// 开发用截图脚本：node scripts/shot.mjs home|play|overlays
+// 截图脚本：捕获首页、匹配、实战、装备库、藏兵阁、神通商店截图至 screenshots/
 import { chromium } from 'playwright-core';
+import { existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const target = process.argv[2] || 'home';
+function findChrome() {
+  for (const p of [
+    process.env.CHROME_PATH,
+    '/usr/local/bin/google-chrome',
+    '/usr/local/bin/chromium',
+    '/usr/bin/google-chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].filter(Boolean)) {
+    if (existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+mkdirSync(resolve('screenshots'), { recursive: true });
 const browser = await chromium.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: findChrome(),
   headless: true,
-  args: ['--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--no-sandbox', '--allow-file-access-from-files'],
 });
-const url = 'file://' + resolve('dist/web/index.html');
-const errors = [];
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const page = await ctx.newPage();
+await page.goto('file://' + resolve('dist/web/index.html'));
+await page.waitForTimeout(400);
+await page.screenshot({ path: resolve('screenshots/home-mobile.png') });
 
-async function open(viewport, dpr) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr });
-  const page = await ctx.newPage();
-  page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`);
-  });
-  page.on('pageerror', (e) => errors.push('[pageerror] ' + e.message));
-  await page.goto(url);
-  await page.waitForTimeout(600);
-  return page;
-}
+await page.evaluate(() => window.__YUNSHAN__.openWarehouse());
+await page.waitForTimeout(250);
+await page.screenshot({ path: resolve('screenshots/warehouse-mobile.png') });
 
-async function clickLogical(page, x, y) {
-  const pos = await page.evaluate(
-    ([lx, ly]) => {
-      const r = document.getElementById('game').getBoundingClientRect();
-      const k = r.width / 480;
-      return [r.left + lx * k, r.top + ly * k];
-    },
-    [x, y]
-  );
-  await page.mouse.click(pos[0], pos[1]);
-}
+await page.evaluate(() => {
+  window.__YUNSHAN__.overlay = 'armory';
+});
+await page.waitForTimeout(250);
+await page.screenshot({ path: resolve('screenshots/armory-mobile.png') });
 
-async function clickButton(page, label) {
-  const b = await page.evaluate((lb) => {
-    const btns = window.__YUNSHAN__.buttons;
-    const hit = btns.find((b) => b.label === lb) || btns.find((b) => b.label && b.label.startsWith(lb));
-    if (!hit) return null;
-    return { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
-  }, label);
-  if (!b) {
-    throw new Error(
-      'button not found: ' +
-        label +
-        ' / ' +
-        JSON.stringify(await page.evaluate(() => window.__YUNSHAN__.buttons.map((b) => b.label)))
-    );
-  }
-  await clickLogical(page, b.x, b.y);
-}
+await page.evaluate(() => {
+  window.__YUNSHAN__.goHome();
+  window.__YUNSHAN__.openShop(true);
+});
+await page.waitForTimeout(250);
+await page.screenshot({ path: resolve('screenshots/shop-mobile.png') });
 
-if (target === 'home') {
-  for (const [name, vp, dpr] of [
-    ['home-mobile', { width: 390, height: 844 }, 2],
-    ['home-desktop', { width: 1440, height: 900 }, 1],
-  ]) {
-    const page = await open(vp, dpr);
-    await page.screenshot({ path: `screenshots/${name}.png` });
-    console.log(name, await page.evaluate(() => ({ H: window.__YUNSHAN__.H, screen: window.__YUNSHAN__.screen })));
-    await page.context().close();
-  }
-} else if (target === 'play') {
-  const page = await open({ width: 390, height: 844 }, 2);
-  await clickButton(page, '开始闯关');
-  await page.waitForTimeout(1300);
-  await page.screenshot({ path: 'screenshots/play-mobile.png' });
-  console.log(
-    await page.evaluate(() => {
-      const g = window.__YUNSHAN__;
-      return {
-        H: g.H,
-        screen: g.screen,
-        busy: g.busy,
-        boardY: g.boardY,
-        moves: g.movesLeft,
-        general: g.general,
-        buttons: g.buttons.map((b) => [b.label, Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)]),
-      };
-    })
-  );
-  await page.context().close();
+await page.evaluate(() => {
+  const g = window.__YUNSHAN__;
+  g.startBattle();
+  const b = g.battle;
+  b.dropTrayItem('player', 0, 0, 1);
+  b.dropTrayItem('player', 2, 1, 1);
+  b.dropTrayItem('player', 3, 2, 1);
+  b.sides.player.tray[0] = { kind: 'heroPart', heroId: 'nezha', half: 'A', char: '哪' };
+  b.sides.player.tray[1] = { kind: 'heroPart', heroId: 'nezha', half: 'B', char: '吒' };
+  b.dropTrayItem('player', 0, 2, 2);
+  b.dropTrayItem('player', 1, 2, 3);
+  for (let i = 0; i < 180; i++) b.step(0.05);
+});
+await page.waitForTimeout(200);
+await page.screenshot({ path: resolve('screenshots/battle-mobile.png') });
 
-  const page2 = await open({ width: 1440, height: 900 }, 1);
-  await clickButton(page2, '开始闯关');
-  await page2.waitForTimeout(1300);
-  await page2.screenshot({ path: 'screenshots/play-desktop.png' });
-  await page2.context().close();
-} else if (target === 'overlays') {
-  const page = await open({ width: 390, height: 844 }, 2);
-  await clickButton(page, '关卡图');
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: 'screenshots/overlay-levels.png' });
-  await clickButton(page, '关闭');
-  await page.waitForTimeout(300);
-  await clickButton(page, '武将录');
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: 'screenshots/overlay-generals.png' });
-  await clickButton(page, '关闭');
-  await page.waitForTimeout(300);
-  await clickButton(page, '玩法');
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: 'screenshots/overlay-howto.png' });
-  await page.context().close();
-}
-
-if (errors.length) {
-  console.log('--- console errors ---');
-  for (const e of errors) console.log(e);
-}
+console.log('截图已更新至 screenshots/（home, warehouse, armory, shop, battle）');
 await browser.close();

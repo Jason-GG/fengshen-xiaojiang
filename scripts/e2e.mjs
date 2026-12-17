@@ -1,23 +1,40 @@
-// 端到端交互测试：node scripts/e2e.mjs
+// 浏览器端到端交互测试：node scripts/e2e.mjs
 import { chromium } from 'playwright-core';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    '/usr/local/bin/google-chrome',
+    '/usr/local/bin/chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+const executablePath = findChrome();
 const browser = await chromium.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath,
   headless: true,
-  args: ['--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--no-sandbox', '--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'],
 });
 const url = 'file://' + resolve('dist/web/index.html');
 const errors = [];
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
 page.on('console', (m) => {
-  if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`);
+  if (m.type() === 'error') errors.push(`[console.error] ${m.text()}`);
 });
 page.on('pageerror', (e) => errors.push('[pageerror] ' + e.message));
 await page.goto(url);
-await page.waitForTimeout(600);
+await page.waitForTimeout(500);
 
 async function logicalToCss(x, y) {
   return page.evaluate(
@@ -36,7 +53,7 @@ async function tapLogical(x, y) {
 async function tapButton(label) {
   const b = await page.evaluate((lb) => {
     const hit = window.__YUNSHAN__.buttons.find(
-      (b) => !b.disabled && (b.label || '').startsWith(lb)
+      (b) => !b.disabled && (b.label === lb || (b.label || '').startsWith(lb))
     );
     return hit ? { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 } : null;
   }, label);
@@ -46,361 +63,104 @@ async function tapButton(label) {
       JSON.stringify(await page.evaluate(() => window.__YUNSHAN__.buttons.map((b) => [b.label, b.disabled])))
   );
   await tapLogical(b.x, b.y);
+  await page.waitForTimeout(140);
 }
-async function dragCells(a, b) {
-  const pts = await page.evaluate(
-    ([ca, cb]) => {
-      const g = window.__YUNSHAN__;
-      const p1 = g.cellCenter(ca[0], ca[1]);
-      const p2 = g.cellCenter(cb[0], cb[1]);
-      const r = document.getElementById('game').getBoundingClientRect();
-      const k = r.width / 480;
-      return [r.left + p1.x * k, r.top + p1.y * k, r.left + p2.x * k, r.top + p2.y * k];
-    },
-    [a, b]
-  );
-  await page.mouse.move(pts[0], pts[1]);
+async function dragLogical(p1, p2) {
+  const [x1, y1] = await logicalToCss(p1.x, p1.y);
+  const [x2, y2] = await logicalToCss(p2.x, p2.y);
+  await page.mouse.move(x1, y1);
   await page.mouse.down();
-  await page.mouse.move((pts[0] + pts[2]) / 2, (pts[1] + pts[3]) / 2, { steps: 4 });
-  await page.mouse.move(pts[2], pts[3], { steps: 6 });
+  await page.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 5 });
+  await page.mouse.move(x2, y2, { steps: 6 });
   await page.mouse.up();
-}
-async function tapCell(cell) {
-  const p = await page.evaluate(([r, c]) => window.__YUNSHAN__.cellCenter(r, c), cell);
-  await tapLogical(p.x, p.y);
-}
-async function waitIdle(timeout = 20000) {
-  await page.waitForFunction(
-    () => {
-      const g = window.__YUNSHAN__;
-      return !g.busy && g.tweens.length === 0 && g.waits.length === 0 && !g.overlay;
-    },
-    null,
-    { timeout }
-  );
-  await page.waitForTimeout(60);
-}
-async function state() {
-  return page.evaluate(() => {
-    const g = window.__YUNSHAN__;
-    return {
-      screen: g.screen,
-      overlay: g.overlay,
-      level: g.levelIndex,
-      general: g.general && g.general.name,
-      moves: g.movesLeft,
-      score: g.score,
-      targets: g.targets.map((t) => ({ type: t.type, got: t.got, need: t.need })),
-      skillCharges: g.skillCharges,
-      skillMode: g.skillMode,
-      shuffle: g.shuffleCharges,
-      busy: g.busy,
-      progress: JSON.parse(JSON.stringify(g.progress)),
-      types: g.grid ? g.grid.map((row) => row.map((t) => (t ? (t.special === 'rainbow' ? -1 : t.type) : -9))) : null,
-    };
-  });
-}
-async function hasRuns() {
-  return page.evaluate(() => {
-    const g = window.__YUNSHAN__;
-    const grid = g.grid;
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++) {
-      const a = grid[r][c], b = grid[r][c + 1], d = grid[r][c + 2];
-      if (a && b && d && a.special !== 'rainbow' && b.special !== 'rainbow' && d.special !== 'rainbow' && a.type === b.type && b.type === d.type) return true;
-    }
-    for (let c = 0; c < 8; c++) for (let r = 0; r < 6; r++) {
-      const a = grid[r][c], b = grid[r + 1][c], d = grid[r + 2][c];
-      if (a && b && d && a.special !== 'rainbow' && b.special !== 'rainbow' && d.special !== 'rainbow' && a.type === b.type && b.type === d.type) return true;
-    }
-    return false;
-  });
-}
-async function findMoves() {
-  return page.evaluate(() => {
-    const g = window.__YUNSHAN__;
-    const grid = g.grid;
-    const hasRun = () => {
-      for (let r = 0; r < 8; r++) {
-        let c = 0;
-        while (c < 8) {
-          const t = grid[r][c];
-          if (!t || t.special === 'rainbow') { c++; continue; }
-          let j = c + 1;
-          while (j < 8 && grid[r][j] && grid[r][j].special !== 'rainbow' && grid[r][j].type === t.type) j++;
-          if (j - c >= 3) return true;
-          c = j;
-        }
-      }
-      for (let c = 0; c < 8; c++) {
-        let r = 0;
-        while (r < 8) {
-          const t = grid[r][c];
-          if (!t || t.special === 'rainbow') { r++; continue; }
-          let j = r + 1;
-          while (j < 8 && grid[j][c] && grid[j][c].special !== 'rainbow' && grid[j][c].type === t.type) j++;
-          if (j - r >= 3) return true;
-          r = j;
-        }
-      }
-      return false;
-    };
-    const valid = [];
-    const invalid = [];
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const pairs = [];
-        if (c < 7) pairs.push([r, c, r, c + 1]);
-        if (r < 7) pairs.push([r, c, r + 1, c]);
-        for (const [r1, c1, r2, c2] of pairs) {
-          const a = grid[r1][c1];
-          const b = grid[r2][c2];
-          if (!a || !b) continue;
-          if (a.special === 'rainbow' || b.special === 'rainbow') { valid.push([r1, c1, r2, c2]); continue; }
-          if (a.type === b.type) continue;
-          grid[r1][c1] = b;
-          grid[r2][c2] = a;
-          const ok = hasRun();
-          grid[r1][c1] = a;
-          grid[r2][c2] = b;
-          (ok ? valid : invalid).push([r1, c1, r2, c2]);
-        }
-      }
-    }
-    return { valid, invalid };
-  });
+  await page.waitForTimeout(160);
 }
 
-console.log('1. 首页 → 开始闯关（第 1 关 · 陈塘关 · 哪吒同行）');
-assert.equal((await state()).screen, 'home');
-await tapButton('开始闯关');
-await waitIdle();
-let s = await state();
-assert.equal(s.screen, 'playing');
-assert.equal(s.level, 0);
-assert.equal(s.moves, 20);
-assert.equal(s.general, '哪吒');
-assert.equal(s.skillCharges, 1);
-assert.deepEqual(s.targets.map((t) => [t.got, t.need]), [[0, 8], [0, 6]]);
-console.log('   OK 进入第 1 关，20 步，同行武将：哪吒');
+console.log('1. 首页展示与排行榜 / 神通商店');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.screen), 'home');
+await tapButton('排行榜');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'leaderboard');
+await tapButton('关闭排行');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), null);
 
-console.log('2. 无效交换（点击两次相邻灵物）不耗步数并还原');
-let moves = await findMoves();
-assert.ok(moves.invalid.length > 0);
-let before = await state();
-let [r1, c1, r2, c2] = moves.invalid[0];
-await tapCell([r1, c1]);
-await tapCell([r2, c2]);
-await waitIdle();
-let after = await state();
-assert.equal(after.moves, before.moves);
-assert.deepEqual(after.types, before.types);
-console.log('   OK 无效交换已还原');
+await tapButton('神通商店');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'shop');
+await tapButton('关闭商店');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), null);
 
-console.log('3. 提示按钮 + 有效拖动交换');
-await tapButton('提示');
+console.log('2. 武器装备库、藏兵阁与一键回收');
+await tapButton('武器背包');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.screen), 'warehouse');
+await tapButton('藏兵阁');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'armory');
+await tapButton('关闭藏兵阁');
+await tapButton('回收');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'recycle');
+await tapButton('一键回收');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), null);
+await tapButton('返回首页');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.screen), 'home');
+
+console.log('3. 开始游戏 -> 匹配成功 -> 实战拖拽扩建、安营、封神合体');
+await tapButton('开始游戏');
+await page.waitForFunction(() => window.__YUNSHAN__.screen === 'playing', null, { timeout: 6000 });
+await page.waitForTimeout(300);
+
+const pts = await page.evaluate(() => {
+  const g = window.__YUNSHAN__;
+  return {
+    slot0: g.getTraySlotCenter(0),
+    expCell: g.getPlayerCellCenter(0, 1),
+    slot2: g.getTraySlotCenter(2),
+    cell11: g.getPlayerCellCenter(1, 1),
+  };
+});
+await dragLogical(pts.slot0, pts.expCell);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[0][1].unlocked), true);
+
+await dragLogical(pts.slot2, pts.cell11);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[1][1].kind), 'troop');
+
+// 测试哪吒双字合体
+await page.evaluate(() => {
+  const b = window.__YUNSHAN__.battle;
+  b.sides.player.tray[3] = { kind: 'heroPart', heroId: 'nezha', half: 'A', char: '哪' };
+  b.sides.player.tray[4] = { kind: 'heroPart', heroId: 'nezha', half: 'B', char: '吒' };
+});
 await page.waitForTimeout(80);
-const hint = await page.evaluate(() => window.__YUNSHAN__.hintMove);
-assert.ok(hint, '提示应给出可行走法');
-await dragCells(hint.a, hint.b);
-await page.waitForTimeout(200);
-await page.screenshot({ path: 'screenshots/e2e-mid-cascade.png' });
-await waitIdle();
-after = await state();
-assert.equal(after.moves, before.moves - 1);
-assert.ok(after.score > 0, '得分应增加');
-assert.notDeepEqual(after.types, before.types, '棋盘应发生变化');
-console.log('   OK 有效交换后步数 -1，得分', after.score);
-
-console.log('4. 棋盘稳定后无残留连线');
-assert.equal(await hasRuns(), false);
-console.log('   OK 结算后棋盘稳定');
-
-console.log('5. 武将技「哪吒·三头六臂」：点选一枚灵物，清除整行与整列，不耗步数');
-before = await state();
-// 先点按钮进入瞄准，再点棋盘中心
-await tapButton('哪吒·三头六臂');
-await page.waitForTimeout(80);
-assert.equal(await page.evaluate(() => window.__YUNSHAN__.skillMode), true);
-await page.screenshot({ path: 'screenshots/e2e-skill-targeting.png' });
-await tapCell([4, 4]);
-await waitIdle();
-after = await state();
-assert.equal(after.skillCharges, 0);
-assert.equal(after.skillMode, false);
-assert.equal(after.moves, before.moves, '武将技不耗步数');
-assert.ok(after.score >= before.score + 15 * 20, '十字至少清除 15 枚灵物');
-assert.equal(await hasRuns(), false);
-const skillBtn = await page.evaluate(() =>
-  window.__YUNSHAN__.buttons.find((b) => (b.label || '').includes('哪吒'))
+const heroPts = await page.evaluate(() => {
+  const g = window.__YUNSHAN__;
+  return {
+    s3: g.getTraySlotCenter(3),
+    s4: g.getTraySlotCenter(4),
+    c21: g.getPlayerCellCenter(2, 1),
+    c22: g.getPlayerCellCenter(2, 2),
+  };
+});
+await dragLogical(heroPts.s3, heroPts.c21);
+await dragLogical(heroPts.s4, heroPts.c22);
+const hasNezha = await page.evaluate(() =>
+  window.__YUNSHAN__.battle.units.some((u) => u.side === 'player' && u.isHero && u.heroId === 'nezha')
 );
-assert.ok(skillBtn && skillBtn.label.includes('已发动') && skillBtn.disabled, '用完后按钮应显示已发动并禁用');
-console.log('   OK 三头六臂清除整行整列，得分 +' + (after.score - before.score));
+assert.equal(hasNezha, true, '哪+吒相邻放置应合体召唤哪吒出阵');
 
-console.log('6. 重排：不耗步数，重排后无自动连线');
-before = await state();
-await tapButton('重排');
-await waitIdle();
-after = await state();
-assert.equal(after.shuffle, 0);
-assert.equal(after.moves, before.moves);
-assert.equal(await hasRuns(), false);
-console.log('   OK 重排完成');
-
-console.log('7. 特殊灵物：番天印点击发动 / 七彩莲交换发动');
-await page.evaluate(() => window.__YUNSHAN__.startLevel(0));
-await waitIdle();
-const info = await page.evaluate(() => {
-  const g = window.__YUNSHAN__;
-  g.grid[5][5].special = 'bomb';
-  g.grid[5][5].type = 0;
-  g.grid[1][1].special = 'rainbow';
-  g.grid[1][1].type = -1;
-  g.grid[1][2].special = null;
-  g.grid[1][2].type = 2; // 非目标花色（混天绫）
-  g.grid[6][2].special = 'h';
-  g.grid[6][2].type = 2;
-  return { moves: g.movesLeft, score: g.score };
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: 'screenshots/specials-mobile.png' });
-await tapCell([5, 5]);
-await waitIdle();
-after = await state();
-assert.equal(after.moves, info.moves - 1);
-assert.ok(after.score > info.score);
-assert.equal(after.overlay, null);
-console.log('   OK 番天印点击发动，步数 -1，得分', after.score);
-
-const rainbowTest = await page.evaluate(() => {
-  const g = window.__YUNSHAN__;
-  g.grid[1][1].special = 'rainbow';
-  g.grid[1][1].type = -1;
-  g.grid[1][2].special = null;
-  g.grid[1][2].type = 2;
-  for (const t of g.targets) t.got = -50;
-  return { type: 2, moves: g.movesLeft, score: g.score };
-});
-await page.waitForTimeout(80);
-await dragCells([1, 1], [1, 2]);
-await waitIdle();
-after = await state();
-assert.equal(after.overlay, null);
-assert.equal(after.moves, rainbowTest.moves - 1);
-assert.ok(after.score >= rainbowTest.score + 100, '七彩莲应清除多个同色灵物并得分');
-console.log('   OK 七彩莲交换发动，得分', after.score);
-
-console.log('8. 达成目标 → 通关弹层与进度存档');
+console.log('4. 召唤、实战与结算存档');
+await tapButton('召唤');
+await page.waitForTimeout(1200);
 await page.evaluate(() => {
-  const g = window.__YUNSHAN__;
-  for (const t of g.targets) t.got = t.need;
+  window.__YUNSHAN__.battle.sides.enemy.hp = 0;
 });
-moves = await findMoves();
-assert.ok(moves.valid.length > 0);
-await dragCells(moves.valid[0].slice(0, 2), moves.valid[0].slice(2));
-await page.waitForFunction(() => window.__YUNSHAN__.overlay === 'win', null, { timeout: 20000 });
-await page.waitForTimeout(1500);
-await page.screenshot({ path: 'screenshots/win-mobile.png' });
-s = await state();
-assert.equal(s.overlay, 'win');
-assert.equal(s.progress.unlocked, 2);
-assert.ok(s.progress.stars[0] >= 1);
-assert.ok(s.progress.best[0] > 0);
-const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fengshen-xiaojiang-save-v1')));
-assert.equal(saved.unlocked, 2);
-console.log('   OK 通关！星级', s.progress.stars[0], '最佳得分', s.progress.best[0], '已解锁第 2 关与杨戬');
-
-console.log('9. 继续前行 → 第 2 关（杨戬）；步数用完 → 失败弹层');
-await tapButton('继续前行');
-await waitIdle();
-s = await state();
-assert.equal(s.level, 1);
-assert.equal(s.general, '杨戬');
-assert.equal(s.overlay, null);
-assert.equal(s.moves, 20);
-await page.evaluate(() => {
-  window.__YUNSHAN__.movesLeft = 1;
-});
-moves = await findMoves();
-await dragCells(moves.valid[0].slice(0, 2), moves.valid[0].slice(2));
-await page.waitForFunction(() => window.__YUNSHAN__.overlay === 'lose', null, { timeout: 20000 });
-await page.waitForTimeout(500);
-await page.screenshot({ path: 'screenshots/lose-mobile.png' });
-s = await state();
-assert.equal(s.overlay, 'lose');
-assert.equal(s.moves, 0);
-console.log('   OK 步数耗尽进入失败弹层');
-
-console.log('10. 再闯一次 / 菜单按钮 / 关卡图选择与关闭');
-await tapButton('再闯一次');
-await waitIdle();
-s = await state();
-assert.equal(s.level, 1);
-assert.equal(s.moves, 20);
-assert.equal(s.overlay, null);
-await tapLogical(42, 42);
-await page.waitForTimeout(150);
-assert.equal((await state()).overlay, 'levels');
-await page.screenshot({ path: 'screenshots/levels-unlocked.png' });
-const card = await page.evaluate(() => {
-  const b = window.__YUNSHAN__.buttons.find((b) => b.w === 192 && b.h === 84 && !b.disabled);
-  return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : null;
-});
-assert.ok(card);
-await tapLogical(card.x, card.y);
-await waitIdle();
-s = await state();
-assert.equal(s.level, 0);
-assert.equal(s.overlay, null);
-await tapLogical(42, 42);
-await page.waitForTimeout(120);
-assert.equal((await state()).overlay, 'levels');
-const beforeMoves = (await state()).moves;
-await tapLogical(240, 40);
-await page.waitForTimeout(120);
-s = await state();
-assert.equal(s.overlay, null);
-assert.equal(s.screen, 'playing');
-assert.equal(s.moves, beforeMoves);
-console.log('   OK 关卡图选择与关闭正常');
-
-console.log('11. 刷新页面后进度保留、首页显示“继续闯关”');
-await page.reload();
-await page.waitForTimeout(700);
-s = await state();
-assert.equal(s.screen, 'home');
-assert.equal(s.progress.unlocked, 2);
-const labels = await page.evaluate(() => window.__YUNSHAN__.buttons.map((b) => b.label));
-assert.ok(labels.some((l) => l === '继续闯关'), '首页主按钮应为继续闯关：' + JSON.stringify(labels));
-await page.screenshot({ path: 'screenshots/home-progress.png' });
-await tapButton('继续闯关');
-await waitIdle();
-s = await state();
-assert.equal(s.level, 1);
-console.log('   OK 刷新后直接继续第 2 关（杨戬）');
-
-console.log('12. 首页玩法与武将录弹层');
-await page.evaluate(() => window.__YUNSHAN__.goHome());
-await page.waitForTimeout(500);
-await tapButton('玩法');
-await page.waitForTimeout(200);
-assert.equal((await state()).overlay, 'howto');
-await tapButton('知道了');
-await page.waitForTimeout(150);
-assert.equal((await state()).overlay, null);
-await tapButton('武将录');
-await page.waitForTimeout(250);
-assert.equal((await state()).overlay, 'generals');
-await page.screenshot({ path: 'screenshots/overlay-generals.png' });
-await tapButton('关闭');
-await page.waitForTimeout(150);
-assert.equal((await state()).overlay, null);
-console.log('   OK 玩法说明 / 武将录打开与关闭正常');
+await page.waitForFunction(() => window.__YUNSHAN__.overlay === 'result', null, { timeout: 5000 });
+await tapButton('领取');
+await page.waitForFunction(() => window.__YUNSHAN__.overlay === 'shop', null, { timeout: 5000 });
+const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fengshen-xiaojiang-save-v2')));
+assert.equal(saved.version, 2);
+assert.ok(saved.wins >= 4);
 
 if (errors.length) {
-  console.log('--- 控制台错误 ---');
-  for (const e of errors) console.log(e);
+  console.error('控制台错误:\n' + errors.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log('\n全部端到端检查通过，无控制台错误。');
+  console.log('\nH5 浏览器端到端检查全部通过，无控制台错误！');
 }
 await browser.close();
