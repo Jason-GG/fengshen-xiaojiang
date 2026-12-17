@@ -1,0 +1,15 @@
+// 微信小游戏入口
+import { Game } from './game.js';
+import { createPlatform } from './platform-wechat.js';
+
+const platform = createPlatform();
+const game = new Game(platform);
+
+platform.onPointer((type, x, y) => game.onPointer(type, x, y));
+platform.onResize(() => game.resize());
+
+if (typeof GameGlobal !== 'undefined') {
+  GameGlobal.__YUNSHAN__ = game;
+}
+
+game.start();

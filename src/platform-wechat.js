@@ -1,0 +1,91 @@
+// 微信小游戏平台适配层
+import { SAVE_KEY } from './config.js';
+
+export function createPlatform() {
+  const win =
+    typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync();
+  let cssW = win.windowWidth;
+  let cssH = win.windowHeight;
+  const dpr = Math.min(win.pixelRatio || 2, 3);
+  const canvas = wx.createCanvas();
+  let pointerCb = null;
+  const resizeCbs = [];
+
+  const toLogical = (touch) => [(touch.clientX * 480) / cssW, (touch.clientY * 480) / cssW];
+
+  wx.onTouchStart((e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    const [x, y] = toLogical(t);
+    if (pointerCb) pointerCb('down', x, y);
+  });
+  wx.onTouchMove((e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    const [x, y] = toLogical(t);
+    if (pointerCb) pointerCb('move', x, y);
+  });
+  const end = (e) => {
+    const t =
+      (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
+    if (!t) return;
+    const [x, y] = toLogical(t);
+    if (pointerCb) pointerCb('up', x, y);
+  };
+  wx.onTouchEnd(end);
+  wx.onTouchCancel(end);
+
+  if (typeof wx.onWindowResize === 'function') {
+    wx.onWindowResize((res) => {
+      if (res && res.windowWidth) cssW = res.windowWidth;
+      if (res && res.windowHeight) cssH = res.windowHeight;
+      for (const cb of resizeCbs) cb();
+    });
+  }
+
+  return {
+    canvas,
+    prepare() {
+      const bw = Math.round(cssW * dpr);
+      const bh = Math.round(cssH * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      return {
+        ctx: canvas.getContext('2d'),
+        H: (480 * cssH) / cssW,
+        bw,
+        bh,
+      };
+    },
+    onPointer(cb) {
+      pointerCb = cb;
+    },
+    onResize(cb) {
+      resizeCbs.push(cb);
+    },
+    loadSave() {
+      try {
+        return wx.getStorageSync(SAVE_KEY) || null;
+      } catch (e) {
+        return null;
+      }
+    },
+    saveSave(data) {
+      try {
+        wx.setStorageSync(SAVE_KEY, JSON.stringify(data));
+      } catch (e) {
+        /* ignore */
+      }
+    },
+    createAudioContext() {
+      try {
+        if (typeof wx.createWebAudioContext === 'function') return wx.createWebAudioContext();
+      } catch (e) {
+        /* ignore */
+      }
+      return null;
+    },
+  };
+}

@@ -1,0 +1,20 @@
+{
+  "name": "fengshen-xiaojiang",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "封神小将 - 原创封神三消小游戏（H5 + 微信小游戏）",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev && node scripts/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node build.mjs --dev && node scripts/e2e.mjs && node scripts/e2e-skills.mjs && node scripts/e2e-specials.mjs",
+    "test:wx": "node scripts/wechat-mock-test.mjs",
+    "sim": "node scripts/simulate.mjs",
+    "shots": "node scripts/shot.mjs home && node scripts/shot.mjs play && node scripts/shot.mjs overlays"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.49.0"
+  }
+}
