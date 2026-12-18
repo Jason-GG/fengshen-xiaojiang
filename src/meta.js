@@ -159,8 +159,8 @@ export function rollWeaponDrop(rng = Math.random, winBonus = false) {
   return pool[Math.floor(rng() * pool.length)] || WEAPONS[0];
 }
 
-// 计算战后奖励（金币、星数变化、3~5件武器掉落）
-export function computeBattleRewards(won, save, rng = Math.random) {
+// 计算战后奖励（金币、星数变化、3~5件武器掉落，优先保留战局内实时拾取的战利品）
+export function computeBattleRewards(won, save, rng = Math.random, collectedLoot = []) {
   const prevStars = save.stars || 0;
   const starDelta = won ? 1 : prevStars > 0 ? -1 : 0;
   const nextStars = Math.max(0, prevStars + starDelta);
@@ -169,8 +169,8 @@ export function computeBattleRewards(won, save, rng = Math.random) {
   const promoted = nextRank.minStars > prevRank.minStars;
   const baseCoins = won ? 20 + Math.floor(rng() * 11) : 10 + Math.floor(rng() * 6);
   const dropCount = won ? 4 + (rng() < 0.45 ? 1 : 0) : 3;
-  const drops = [];
-  for (let i = 0; i < dropCount; i++) {
+  const drops = Array.isArray(collectedLoot) ? collectedLoot.filter((id) => Boolean(WEAPON_MAP[id])).slice(0, dropCount) : [];
+  while (drops.length < dropCount) {
     drops.push(rollWeaponDrop(rng, won).id);
   }
   return {

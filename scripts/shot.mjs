@@ -49,14 +49,24 @@ await page.evaluate(() => {
   const g = window.__YUNSHAN__;
   g.startBattle();
   const b = g.battle;
-  b.dropTrayItem('player', 0, 0, 1);
-  b.dropTrayItem('player', 2, 1, 1);
-  b.dropTrayItem('player', 3, 2, 1);
-  b.sides.player.tray[0] = { kind: 'heroPart', heroId: 'nezha', half: 'A', char: '哪' };
-  b.sides.player.tray[1] = { kind: 'heroPart', heroId: 'nezha', half: 'B', char: '吒' };
-  b.dropTrayItem('player', 0, 2, 2);
-  b.dropTrayItem('player', 1, 2, 3);
+  // 展示 7×4 扩张、多品质兵营、横向 2×1 哪吒合体与实战激战
+  b.dropTrayItem('player', 0, 1, 2);
+  b.dropTrayItem('player', 1, 2, 5);
+  b.dropTrayItem('player', 2, 2, 2);
+  b.dropTrayItem('player', 3, 2, 2); // 弓 Tier 2 (2份)
+  b.dropTrayItem('player', 4, 2, 4); // 盾 Tier 1
+  b.sides.player.tray = [
+    { kind: 'troop', troopId: 'blade', copies: 4, level: 3 },
+    { kind: 'heroPart', heroId: 'nezha', half: 'A', char: '哪' },
+    { kind: 'heroPart', heroId: 'nezha', half: 'B', char: '吒' },
+    { kind: 'troop', troopId: 'spear', copies: 1, level: 1 },
+    { kind: 'heroPart', heroId: 'jinzha', half: 'A', char: '金' },
+  ];
+  b.dropTrayItem('player', 0, 1, 2); // 刀 Tier 3 (4份)
+  b.dropTrayItem('player', 1, 3, 2);
+  b.dropTrayItem('player', 2, 3, 3); // 哪+吒 横向 2×1 神坛合体！
   for (let i = 0; i < 180; i++) b.step(0.05);
+  b.heroBanner = null; // 隐藏横幅以清晰展示完整战场与 2×1 神坛
 });
 await page.waitForTimeout(200);
 await page.screenshot({ path: resolve('screenshots/battle-mobile.png') });

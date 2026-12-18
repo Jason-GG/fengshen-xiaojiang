@@ -101,7 +101,7 @@ assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), null);
 await tapButton('返回首页');
 assert.equal(await page.evaluate(() => window.__YUNSHAN__.screen), 'home');
 
-console.log('3. 开始游戏 -> 匹配成功 -> 实战拖拽扩建、安营、封神合体');
+console.log('3. 开始游戏 -> 匹配成功 -> 实战拖拽扩建、安营、移位、撤回与横向 2×1 封神合体');
 await tapButton('开始游戏');
 await page.waitForFunction(() => window.__YUNSHAN__.screen === 'playing', null, { timeout: 6000 });
 await page.waitForTimeout(300);
@@ -110,18 +110,29 @@ const pts = await page.evaluate(() => {
   const g = window.__YUNSHAN__;
   return {
     slot0: g.getTraySlotCenter(0),
-    expCell: g.getPlayerCellCenter(0, 1),
+    expCell: g.getPlayerCellCenter(1, 2),
     slot2: g.getTraySlotCenter(2),
-    cell11: g.getPlayerCellCenter(1, 1),
+    slot3: g.getTraySlotCenter(3),
+    cell22: g.getPlayerCellCenter(2, 2),
+    cell32: g.getPlayerCellCenter(3, 2),
+    cell33: g.getPlayerCellCenter(3, 3),
+    cell24: g.getPlayerCellCenter(2, 4),
   };
 });
 await dragLogical(pts.slot0, pts.expCell);
-assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[0][1].unlocked), true);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[1][2].unlocked), true);
 
-await dragLogical(pts.slot2, pts.cell11);
-assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[1][1].kind), 'troop');
+// 放两只弓兵合并至 copies=2, level=2，然后从棋盘移位至 (2,4)，再撤回空托盘 slot0
+await dragLogical(pts.slot2, pts.cell22);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[2][2].kind), 'troop');
+await dragLogical(pts.slot3, pts.cell22);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[2][2].copies), 2);
+await dragLogical(pts.cell22, pts.cell24);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.grid[2][4].copies), 2);
+await dragLogical(pts.cell24, pts.slot0);
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.battle.sides.player.tray[0].copies), 2);
 
-// 测试哪吒双字合体
+// 测试哪吒横向 2×1 从左到右双字合体
 await page.evaluate(() => {
   const b = window.__YUNSHAN__.battle;
   b.sides.player.tray[3] = { kind: 'heroPart', heroId: 'nezha', half: 'A', char: '哪' };
@@ -133,16 +144,16 @@ const heroPts = await page.evaluate(() => {
   return {
     s3: g.getTraySlotCenter(3),
     s4: g.getTraySlotCenter(4),
-    c21: g.getPlayerCellCenter(2, 1),
-    c22: g.getPlayerCellCenter(2, 2),
+    c32: g.getPlayerCellCenter(3, 2),
+    c33: g.getPlayerCellCenter(3, 3),
   };
 });
-await dragLogical(heroPts.s3, heroPts.c21);
-await dragLogical(heroPts.s4, heroPts.c22);
+await dragLogical(heroPts.s3, heroPts.c32);
+await dragLogical(heroPts.s4, heroPts.c33);
 const hasNezha = await page.evaluate(() =>
   window.__YUNSHAN__.battle.units.some((u) => u.side === 'player' && u.isHero && u.heroId === 'nezha')
 );
-assert.equal(hasNezha, true, '哪+吒相邻放置应合体召唤哪吒出阵');
+assert.equal(hasNezha, true, '哪+吒横向相邻放置应合体召唤哪吒出阵');
 
 console.log('4. 召唤、实战与结算存档');
 await tapButton('召唤');

@@ -168,35 +168,42 @@ assert.equal(game.screen, 'playing');
 assert.ok(game.battle, '战斗引擎应初始化');
 console.log('4. 匹配过场 -> 实时战斗切换通过');
 
-// 5. 触摸拖拽：铁锹扩建 (0, 1)、放置兵营 (1, 1)、合并升阶、点击召唤
+// 5. 触摸拖拽：铁锹扩建 (1, 2)、放置与累计合并、棋盘移位与撤回、点击召唤
 const slot0 = game.getTraySlotCenter(0); // 铁锹
-const expCell = game.getPlayerCellCenter(0, 1);
+const expCell = game.getPlayerCellCenter(1, 2);
 touch('down', slot0.x, slot0.y);
 touch('move', (slot0.x + expCell.x) / 2, (slot0.y + expCell.y) / 2);
 touch('move', expCell.x, expCell.y);
 touch('up', expCell.x, expCell.y);
 await step(5);
-assert.equal(game.battle.sides.player.grid[0][1].unlocked, true, '铁锹拖放应成功扩建 (0,1)');
+assert.equal(game.battle.sides.player.grid[1][2].unlocked, true, '铁锹拖放应成功扩建 (1,2)');
 
-// 放置槽 2 弓兵到 (1, 1)
+// 放置槽 2 弓兵到 (2, 2)，合并槽 3 弓兵 -> copies=2, level=2
 const slot2 = game.getTraySlotCenter(2);
-const cell11 = game.getPlayerCellCenter(1, 1);
+const slot3 = game.getTraySlotCenter(3);
+const cell22 = game.getPlayerCellCenter(2, 2);
 touch('down', slot2.x, slot2.y);
-touch('move', cell11.x, cell11.y);
-touch('up', cell11.x, cell11.y);
+touch('move', cell22.x, cell22.y);
+touch('up', cell22.x, cell22.y);
 await step(5);
-assert.equal(game.battle.sides.player.grid[1][1].kind, 'troop');
+assert.equal(game.battle.sides.player.grid[2][2].kind, 'troop');
 
-// 测试合并：给槽 2 放一只同种弓兵并拖到 (1, 1)
-game.battle.sides.player.tray[2] = { kind: 'troop', troopId: 'archer', level: 1 };
-await step(2);
-touch('down', slot2.x, slot2.y);
-touch('move', cell11.x, cell11.y);
-touch('up', cell11.x, cell11.y);
+touch('down', slot3.x, slot3.y);
+touch('move', cell22.x, cell22.y);
+touch('up', cell22.x, cell22.y);
 await step(5);
-assert.equal(game.battle.sides.player.grid[1][1].level, 2, '同种兵营拖放应合并升至 Lv2');
+assert.equal(game.battle.sides.player.grid[2][2].copies, 2, '同种兵营拖放应累计至 2 份');
+assert.equal(game.battle.sides.player.grid[2][2].level, 2, '2 份应升至稀有 Tier 2');
 
-// 测试点击召唤（首抽免费）
+// 测试棋盘移位 (2,2) -> (3,2)
+const cell32 = game.getPlayerCellCenter(3, 2);
+touch('down', cell22.x, cell22.y);
+touch('move', cell32.x, cell32.y);
+touch('up', cell32.x, cell32.y);
+await step(5);
+assert.equal(game.battle.sides.player.grid[3][2].copies, 2, '棋盘移位应保留份数');
+
+// 测试点击召唤（默认配装回春灵酒开局 11 灵力 >= 8）
 tapBtn('召唤');
 await step(5);
 assert.equal(game.battle.sides.player.summonCount, 1);

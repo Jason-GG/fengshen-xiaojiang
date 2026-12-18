@@ -2,16 +2,28 @@
 export const W = 480;
 export const SAVE_KEY = 'fengshen-xiaojiang-save-v2';
 
-// 5×3 可扩张阵地（初始中间 3×2 解锁，中央主营篝火）
-export const GRID_COLS = 5;
-export const GRID_ROWS = 3;
+// 7×4 可扩张阵地（初始靠底/靠顶中央 3×2 解锁，前排正中主营篝火）
+export const GRID_COLS = 7;
+export const GRID_ROWS = 4;
 export const BASE_MAX_HP = 3000;
 export const MATCH_DURATION = 900; // 15:00
 export const MAX_SPIRIT = 30;
-export const BASE_SPIRIT_REGEN = 1.05; // 每秒恢复灵力
-export const SUMMON_COSTS = [0, 8, 12, 16, 20, 24, 28, 30];
+export const BASE_SPIRIT_REGEN = 1.0; // 每秒稳定恢复 1 点灵力
+export const SUMMON_COSTS = [8, 12, 16, 20, 24, 28, 30];
 export const ENTRY_STAMINA_COST = 3;
 export const MAX_STAMINA = 30;
+
+// 兵营累计份数升阶阈值：1普通 / 2-3稀有 / 4-6卓越 / 7-10史诗 / 11+传说
+export const TROOP_TIER_THRESHOLDS = [1, 2, 4, 7, 11];
+
+export function getTroopTierByCopies(copies = 1) {
+  const n = Math.max(1, Math.floor(copies || 1));
+  if (n >= 11) return 5;
+  if (n >= 7) return 4;
+  if (n >= 4) return 3;
+  if (n >= 2) return 2;
+  return 1;
+}
 
 // 水墨中国风配色
 export const PALETTE = {
@@ -105,20 +117,22 @@ export const RARITIES = {
 
 export const TIER_RARITY = ['common', 'rare', 'excellent', 'epic', 'legendary'];
 
-// 4 种基础墨兵兵营（可同种合并升级 Lv1~Lv5）
+// 4 种基础墨兵兵营（累计同种份数平滑强化与升阶：1普通 / 2-3稀有 / 4-6卓越 / 7-10史诗 / 11+传说）
 export const TROOPS = [
   {
     id: 'shield',
     char: '盾',
     name: '盾兵',
     role: '前排肉盾',
-    hp: 150,
-    atk: 10,
+    basePower: 9,
+    baseSquad: 2,
+    hp: 132,
+    atk: 9,
     range: 24,
-    speed: 34,
+    speed: 35,
     atkInterval: 1.05,
-    spawnInterval: 6.4,
-    radius: 13,
+    spawnInterval: 7.2,
+    radius: 12,
     ranged: false,
     color: '#4B6B7C',
   },
@@ -127,13 +141,15 @@ export const TROOPS = [
     char: '刀',
     name: '刀兵',
     role: '近战猛攻',
-    hp: 96,
-    atk: 19,
+    basePower: 5,
+    baseSquad: 2,
+    hp: 86,
+    atk: 17,
     range: 25,
-    speed: 44,
+    speed: 45,
     atkInterval: 0.85,
-    spawnInterval: 5.8,
-    radius: 12,
+    spawnInterval: 6.5,
+    radius: 11,
     ranged: false,
     color: '#8C4332',
   },
@@ -142,15 +158,17 @@ export const TROOPS = [
     char: '弓',
     name: '弓兵',
     role: '远程齐射',
-    hp: 68,
-    atk: 15,
-    range: 136,
-    speed: 38,
-    atkInterval: 1.1,
-    spawnInterval: 6.0,
-    radius: 11,
+    basePower: 5,
+    baseSquad: 3,
+    hp: 54,
+    atk: 12,
+    range: 138,
+    speed: 39,
+    atkInterval: 1.12,
+    spawnInterval: 6.8,
+    radius: 10,
     ranged: true,
-    projSpeed: 260,
+    projSpeed: 265,
     color: '#3B7A54',
   },
   {
@@ -158,19 +176,28 @@ export const TROOPS = [
     char: '刺',
     name: '枪刺',
     role: '疾速突刺',
-    hp: 84,
-    atk: 22,
+    basePower: 6,
+    baseSquad: 2,
+    hp: 76,
+    atk: 20,
     range: 36,
     speed: 52,
-    atkInterval: 0.72,
-    spawnInterval: 5.6,
-    radius: 11,
+    atkInterval: 0.74,
+    spawnInterval: 6.2,
+    radius: 10,
     ranged: false,
     color: '#7A4E8E',
   },
 ];
 
 export const TROOP_MAP = Object.fromEntries(TROOPS.map((t) => [t.id, t]));
+
+export function getTroopPower(troopId, copies = 1) {
+  const spec = TROOP_MAP[troopId];
+  const base = spec ? spec.basePower || 5 : 5;
+  const n = Math.max(1, Math.floor(copies || 1));
+  return Math.round(base * (1 + (n - 1) * 0.55));
+}
 
 // 12 位《封神演义》封神小将（双字相邻或拖放合体触发「封神登场」）
 export const HEROES = [

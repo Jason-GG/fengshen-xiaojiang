@@ -4,6 +4,7 @@ import {
   PALETTE as C,
   RARITIES,
   RARITY_ORDER,
+  TIER_RARITY,
   HEROES,
   HERO_MAP,
   TROOP_MAP,
@@ -14,6 +15,8 @@ import {
   GRID_ROWS,
   ENTRY_STAMINA_COST,
   MAX_STAMINA,
+  getTroopTierByCopies,
+  getTroopPower,
 } from './config.js';
 import {
   createDefaultSave,
@@ -47,10 +50,13 @@ import {
   drawPeachIcon,
   drawStaminaIcon,
   drawGearIcon,
+  drawRecycleIcon,
   drawShovelIcon,
   drawBattlefieldBg,
   drawHomeLandscape,
   drawMatchmakingBg,
+  drawRankCrest,
+  drawCloudScrollButton,
   drawHeroAvatar,
   drawWeaponArt,
   drawDivineArtIcon,
@@ -58,6 +64,7 @@ import {
   drawTroopUnit,
   drawBattleHero,
   drawCommander,
+  drawLootTag,
   drawBaseGrid,
   drawBaseHpBar,
   drawBattleEffect,
@@ -96,9 +103,10 @@ export class Game {
     this.matchmaking = null;
     this.pendingRewards = null;
 
-    // 战斗交互（拖拽手牌或点击选中手牌）
+    // 战斗交互（支持托盘拖拽、棋盘拖拽移位/互换/合并/撤回托盘，以及单手点选）
     this.selectedTrayIdx = -1;
-    this.dragState = null; // { kind: 'tray'|'weapon', idx, item, weaponId, x, y, startX, startY, moved }
+    this.selectedSource = null; // null | { kind: 'tray', idx } | { kind: 'board', r, c }
+    this.dragState = null; // { kind: 'tray'|'board'|'weapon', idx?, r?, c?, item?, weaponId?, x, y, startX, startY, moved }
 
     // 商店与装备库状态
     this.shopOffers = [];
@@ -196,29 +204,28 @@ export class Game {
 
   _computeLayout() {
     const H = this.H;
-    // 战斗界面自适应高度，确保 660~1050 高度均不遮挡
-    const cellW = 54;
-    const cellH = Math.min(48, Math.max(38, Math.floor((H - 420) / 8)));
+    // 7×4 阵地自适应高度，确保 640~1100 屏幕均宽敞不遮挡
+    const cellW = 50;
+    const cellH = Math.min(44, Math.max(28, Math.floor((H - 350) / 10)));
     const gridW = cellW * GRID_COLS;
     const gridH = cellH * GRID_ROWS;
     const gridX0 = Math.round((W - gridW) / 2);
 
-    const enemyGridY0 = 42;
-    const enemyHpY = enemyGridY0 + gridH + 10;
-
-    const summonBtnH = 54;
+    const enemyGridY0 = 32;
+    const summonBtnH = 52;
     const summonBtnY = H - summonBtnH - 12;
-    const traySize = 56;
-    const trayY = summonBtnY - traySize - 10;
-    const trayGap = 7;
+    const traySize = Math.min(54, Math.max(46, Math.floor(H * 0.06)));
+    const trayGap = 6;
     const trayTotalW = traySize * 5 + trayGap * 4;
     const trayX0 = Math.round((W - trayTotalW) / 2) + 8;
+    const trayY = summonBtnY - traySize - 10;
 
-    const playerGridY0 = trayY - gridH - 18;
-    const playerHpY = playerGridY0 - 22;
+    const playerGridY0 = trayY - gridH - 16;
 
-    const fieldTop = enemyHpY + 26;
-    const fieldBottom = Math.max(fieldTop + 140, playerHpY - 12);
+    const enemyHpY = enemyGridY0 + 2 * cellH + 9;
+    const playerHpY = playerGridY0 + 2 * cellH - 26;
+    const fieldTop = enemyHpY + 24;
+    const fieldBottom = Math.max(fieldTop + 120, playerHpY - 12);
 
     this.layout = {
       cellW,
@@ -236,17 +243,50 @@ export class Game {
       trayY,
       traySize,
       trayGap,
-      summonBtn: { x: Math.round(W / 2 - 84), y: summonBtnY, w: 168, h: summonBtnH },
+      summonBtn: { x: Math.round(W / 2 - 82), y: summonBtnY, w: 164, h: summonBtnH },
     };
   }
 
+  _getDynamicArenaMetrics() {
+    const { enemyGrid, playerGrid, cellW, cellH } = this.layout;
+    const wallT = 6;
+    const hpH = 17;
+    if (!this.battle) {
+      return {
+        enemyHpX: enemyGrid.x0 + 60,
+        enemyHpY: this.layout.enemyHpY,
+        enemyHpW: 230,
+        playerHpX: playerGrid.x0 + 60,
+        playerHpY: this.layout.playerHpY,
+        playerHpW: 230,
+        fieldTop: this.layout.fieldTop,
+        fieldBottom: this.layout.fieldBottom,
+      };
+    }
+    const eb = this.battle.getUnlockedBounds('enemy');
+    const pb = this.battle.getUnlockedBounds('player');
+    const enemyHpW = Math.min(240, Math.max(152, (eb.maxCol - eb.minCol + 1) * cellW + 12));
+    const enemyCenterX = enemyGrid.x0 + ((eb.minCol + eb.maxCol + 1) / 2) * cellW;
+    const enemyHpX = Math.max(24, Math.min(W - 24 - enemyHpW, Math.round(enemyCenterX - enemyHpW / 2)));
+    const enemyHpY = enemyGrid.y0 + (eb.maxRow + 1) * cellH + wallT + 3;
+
+    const playerHpW = Math.min(240, Math.max(152, (pb.maxCol - pb.minCol + 1) * cellW + 12));
+    const playerCenterX = playerGrid.x0 + ((pb.minCol + pb.maxCol + 1) / 2) * cellW;
+    const playerHpX = Math.max(24, Math.min(W - 24 - playerHpW, Math.round(playerCenterX - playerHpW / 2)));
+    const playerHpY = playerGrid.y0 + pb.minRow * cellH - wallT - hpH - 3;
+
+    const fieldTop = enemyHpY + hpH + 14;
+    const fieldBottom = Math.max(fieldTop + 110, playerHpY - 12);
+    return { enemyHpX, enemyHpY, enemyHpW, playerHpX, playerHpY, playerHpW, fieldTop, fieldBottom, hpH };
+  }
+
   arenaToScreenY(ay) {
-    const { fieldTop, fieldBottom } = this.layout;
+    const { fieldTop, fieldBottom } = this._getDynamicArenaMetrics();
     return fieldTop + (ay / ARENA_H) * (fieldBottom - fieldTop);
   }
 
   screenToArenaY(sy) {
-    const { fieldTop, fieldBottom } = this.layout;
+    const { fieldTop, fieldBottom } = this._getDynamicArenaMetrics();
     return ((sy - fieldTop) / Math.max(1, fieldBottom - fieldTop)) * ARENA_H;
   }
 
@@ -265,19 +305,21 @@ export class Game {
     const topY = 82;
     const cols = 4;
     const rows = 4;
-    const cardW = 104;
-    const cardH = Math.min(62, Math.max(48, Math.floor((this.H - 410) / 5.2)));
+    const availH = Math.max(540, this.H - topY - 16);
     const gapX = 8;
     const gapY = 8;
+    const cardW = 106;
+    const cardH = Math.min(82, Math.max(54, Math.floor((availH * 0.44 - 3 * gapY) / 4)));
     const totalW = cols * cardW + (cols - 1) * gapX;
     const x0 = Math.round((W - totalW) / 2);
-    const pagerY = topY + rows * (cardH + gapY) + 12;
-    const heroCardH = Math.min(72, Math.max(58, Math.floor((this.H - pagerY - 124) / 3)));
-    const heroBarY = pagerY + 42;
+    const pagerY = topY + rows * (cardH + gapY) + 8;
+    const heroBarY = pagerY + 40;
     const heroGridY = heroBarY + 48;
-    const heroCardW = 106;
     const heroGapX = 8;
     const heroGapY = 10;
+    const heroCardW = 106;
+    const heroRemainH = Math.max(198, this.H - heroGridY - 16);
+    const heroCardH = Math.min(104, Math.max(60, Math.floor((heroRemainH - 2 * heroGapY) / 3)));
     const heroX0 = Math.round((W - (4 * heroCardW + 3 * heroGapX)) / 2);
     return {
       x0,
@@ -329,6 +371,7 @@ export class Game {
     this.matchmaking = null;
     this.dragState = null;
     this.selectedTrayIdx = -1;
+    this.selectedSource = null;
     this.equipPickWeaponId = null;
   }
 
@@ -387,13 +430,15 @@ export class Game {
     this.overlay = null;
     this.pendingRewards = null;
     this.selectedTrayIdx = -1;
+    this.selectedSource = null;
     this.dragState = null;
     this._playSfx('heroEnter');
   }
 
   finishBattle(won) {
     if (this.overlay === 'result') return;
-    this.pendingRewards = computeBattleRewards(won, this.save);
+    const loot = this.battle ? this.battle.collectedLoot : [];
+    this.pendingRewards = computeBattleRewards(won, this.save, Math.random, loot);
     this.overlay = 'result';
     this._playSfx(won ? 'win' : 'lose');
   }
@@ -468,6 +513,10 @@ export class Game {
           }
         } else if (ev.type === 'place') {
           if (ev.side === 'player') this._playSfx('place');
+        } else if (ev.type === 'swap' || ev.type === 'bench') {
+          if (ev.side === 'player') this._playSfx('select');
+        } else if (ev.type === 'loot') {
+          this._playSfx('coin');
         } else if (ev.type === 'merge') {
           if (ev.side === 'player') {
             this._playSfx('merge', ev.level);
@@ -505,10 +554,16 @@ export class Game {
         return;
       }
 
-      // 2. 战斗中（无弹层）：检测手牌槽拖拽开始
+      // 2. 战斗中（无弹层）：支持手牌槽拖拽 + 棋盘棋子拖拽（移位/互换/合并/撤回手牌）+ 单手点选
       if (this.screen === 'playing' && !this.overlay && this.battle) {
         const trayIdx = this._hitTraySlot(x, y);
         if (trayIdx >= 0) {
+          // 若当前已点选了棋盘棋子，轻点任意手牌槽直接执行撤回/互换
+          if (this.selectedSource && this.selectedSource.kind === 'board') {
+            this._tryBenchBoard(this.selectedSource.r, this.selectedSource.c, trayIdx);
+            this._clearSelection();
+            return;
+          }
           const item = this.battle.sides.player.tray[trayIdx];
           if (item) {
             this.dragState = {
@@ -525,12 +580,45 @@ export class Game {
             return;
           }
         }
-        // 点选已选中手牌后的格子放置
-        if (this.selectedTrayIdx >= 0) {
-          const cellPos = this._hitPlayerGrid(x, y);
-          if (cellPos) {
-            this._tryDropTray(this.selectedTrayIdx, cellPos.r, cellPos.c);
-            this.selectedTrayIdx = -1;
+
+        const cellPos = this._hitPlayerGrid(x, y);
+        if (cellPos) {
+          const cell = this.battle.sides.player.grid[cellPos.r][cellPos.c];
+          // 若已有选中来源，且点击目标并非自身，则执行单手点选放置/移动/交换/合并
+          if (this.selectedSource) {
+            if (this.selectedSource.kind === 'tray') {
+              this._tryDropTray(this.selectedSource.idx, cellPos.r, cellPos.c);
+              this._clearSelection();
+              return;
+            }
+            if (this.selectedSource.kind === 'board') {
+              if (this.selectedSource.r === cellPos.r && this.selectedSource.c === cellPos.c) {
+                this._clearSelection();
+                return;
+              }
+              this._tryMoveBoard(this.selectedSource.r, this.selectedSource.c, cellPos.r, cellPos.c);
+              this._clearSelection();
+              return;
+            }
+          }
+          // 若按在可移动的棋盘棋子（兵营或未合体武将半字）上，开始拖拽
+          if (cell.unlocked && (cell.kind === 'troop' || cell.kind === 'heroPart')) {
+            const item =
+              cell.kind === 'troop'
+                ? { kind: 'troop', troopId: cell.troopId, copies: cell.copies || 1, level: cell.level || 1 }
+                : { kind: 'heroPart', heroId: cell.heroId, half: cell.half, char: cell.char };
+            this.dragState = {
+              kind: 'board',
+              r: cellPos.r,
+              c: cellPos.c,
+              item,
+              x,
+              y,
+              startX: x,
+              startY: y,
+              moved: false,
+            };
+            this._playSfx('select');
             return;
           }
         }
@@ -587,10 +675,27 @@ export class Game {
         const cellPos = this._hitPlayerGrid(x, y);
         if (cellPos) {
           this._tryDropTray(d.idx, cellPos.r, cellPos.c);
-          this.selectedTrayIdx = -1;
+          this._clearSelection();
         } else if (!d.moved) {
-          // 轻点切换选中状态，方便单手点格放置
-          this.selectedTrayIdx = this.selectedTrayIdx === d.idx ? -1 : d.idx;
+          if (this.selectedSource && this.selectedSource.kind === 'tray' && this.selectedSource.idx === d.idx) {
+            this._clearSelection();
+          } else {
+            this.selectedSource = { kind: 'tray', idx: d.idx };
+            this.selectedTrayIdx = d.idx;
+          }
+        }
+      } else if (d.kind === 'board' && this.battle && this.screen === 'playing') {
+        const cellPos = this._hitPlayerGrid(x, y);
+        const trayIdx = this._hitTraySlot(x, y);
+        if (trayIdx >= 0) {
+          this._tryBenchBoard(d.r, d.c, trayIdx);
+          this._clearSelection();
+        } else if (cellPos && (cellPos.r !== d.r || cellPos.c !== d.c)) {
+          this._tryMoveBoard(d.r, d.c, cellPos.r, cellPos.c);
+          this._clearSelection();
+        } else if (!d.moved) {
+          this.selectedSource = { kind: 'board', r: d.r, c: d.c };
+          this.selectedTrayIdx = -1;
         }
       } else if (d.kind === 'weapon' && this.screen === 'warehouse') {
         const heroHit = this._hitWarehouseHero(x, y);
@@ -609,9 +714,32 @@ export class Game {
     }
   }
 
+  _clearSelection() {
+    this.selectedSource = null;
+    this.selectedTrayIdx = -1;
+  }
+
   _tryDropTray(trayIdx, r, c) {
     if (!this.battle) return;
     const res = this.battle.dropTrayItem('player', trayIdx, r, c);
+    if (!res.ok) {
+      this._playSfx('invalid');
+      if (res.reason) this.showToast(res.reason, '#FFBEB8');
+    }
+  }
+
+  _tryMoveBoard(r1, c1, r2, c2) {
+    if (!this.battle) return;
+    const res = this.battle.moveBoardItem('player', r1, c1, r2, c2);
+    if (!res.ok) {
+      this._playSfx('invalid');
+      if (res.reason) this.showToast(res.reason, '#FFBEB8');
+    }
+  }
+
+  _tryBenchBoard(r, c, trayIdx) {
+    if (!this.battle) return;
+    const res = this.battle.benchBoardItem('player', r, c, trayIdx);
     if (!res.ok) {
       this._playSfx('invalid');
       if (res.reason) this.showToast(res.reason, '#FFBEB8');
@@ -714,97 +842,104 @@ export class Game {
     const H = this.H;
     drawHomeLandscape(ctx, H, this.time);
 
-    // 顶栏：头像、金币、体力、设置
-    fillRR(ctx, 14, 16, 48, 48, 10, '#F5EFE0');
-    strokeRR(ctx, 14, 16, 48, 48, 10, '#5C3B1E', 2.2);
-    drawHeroAvatar(ctx, 'nezha', 38, 40, 19);
+    // 顶栏：头像、金币、体力（含恢复提示）
+    fillRR(ctx, 14, 16, 50, 50, 12, '#F7F1DF');
+    strokeRR(ctx, 14, 16, 50, 50, 12, '#5C3B1E', 2.4);
+    drawHeroAvatar(ctx, 'nezha', 39, 41, 20);
 
     // 金币栏
-    fillRR(ctx, 74, 24, 114, 30, 15, 'rgba(38, 28, 20, 0.72)');
-    drawCoinIcon(ctx, 90, 39, 12);
+    fillRR(ctx, 76, 22, 114, 30, 15, 'rgba(38, 28, 20, 0.74)');
+    strokeRR(ctx, 76, 22, 114, 30, 15, 'rgba(235, 196, 110, 0.5)', 1.2);
+    drawCoinIcon(ctx, 92, 37, 12);
     ctx.fillStyle = '#FFF5D0';
     ctx.font = `800 16px ${FONT_SANS}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(this.save.coins), 108, 39);
+    ctx.fillText(String(this.save.coins), 110, 37);
 
-    // 体力栏（含 + 补满按钮）
-    fillRR(ctx, 200, 24, 126, 30, 15, 'rgba(38, 28, 20, 0.72)');
-    drawStaminaIcon(ctx, 216, 39, 11);
+    // 体力栏（含 + 补满按钮与恢复提示）
+    fillRR(ctx, 202, 22, 130, 30, 15, 'rgba(38, 28, 20, 0.74)');
+    strokeRR(ctx, 202, 22, 130, 30, 15, 'rgba(130, 220, 150, 0.45)', 1.2);
+    drawStaminaIcon(ctx, 218, 37, 11);
     ctx.fillStyle = '#E6FFEC';
     ctx.font = `800 15px ${FONT_SANS}`;
-    ctx.fillText(`${this.save.stamina}/${MAX_STAMINA}`, 232, 39);
-    circle(ctx, 314, 39, 12, '#4CA652');
+    ctx.fillText(`${this.save.stamina}/${MAX_STAMINA}`, 234, 37);
+    circle(ctx, 319, 37, 11.5, '#46A652');
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 17px ${FONT_SANS}`;
     ctx.textAlign = 'center';
-    ctx.fillText('+', 314, 39);
-    this._addBtn(296, 21, 36, 36, '补充体力', () => {
+    ctx.fillText('+', 319, 37.5);
+    this._addBtn(300, 18, 38, 38, '补充体力', () => {
       this.save.stamina = MAX_STAMINA;
       this.persist();
       this._playSfx('coin');
       this.showToast('体力已补满至 30/30！');
     });
 
-    // 设置按钮
-    drawGearIcon(ctx, 40, 96, 17);
-    this._addBtn(18, 74, 44, 44, '设置', () => {
+    // 体力恢复小字提示
+    ctx.font = `700 10.5px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#3B342B';
+    const staminaSub =
+      this.save.stamina >= MAX_STAMINA
+        ? '灵葫充沛'
+        : `${String(14 - (Math.floor(this.time / 60) % 15)).padStart(2, '0')}:${String(
+            59 - (Math.floor(this.time) % 60)
+          ).padStart(2, '0')} 后+1`;
+    ctx.fillText(staminaSub, 267, 63);
+
+    // 左上双快捷图标：设置 + 神通商店
+    drawGearIcon(ctx, 39, 96, 17);
+    ctx.font = `700 11px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    strokeTextBold(ctx, '设置', 39, 122, '#FFF8DF', '#2E2318', 2.8);
+    this._addBtn(16, 74, 46, 56, '设置', () => {
       this.overlay = 'settings';
     });
 
-    // 游戏标题与段位徽章
+    drawDivineArtIcon(ctx, DIVINE_ART_MAP.fengshenzhujian, 39, 158, 19);
+    ctx.font = `800 11px ${FONT_SANS}`;
+    strokeTextBold(ctx, '神通', 39, 186, '#FFF5C2', '#3B200B', 2.8);
+    this._addBtn(16, 136, 46, 58, '神通商店', () => this.openShop(false));
+
+    // 顶部水墨书名印 + 祥云段位徽章
     const rank = getRankByStars(this.save.stars);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 32px ${FONT_CALLI}`;
+    ctx.font = `900 30px ${FONT_CALLI}`;
     strokeTextBold(ctx, '封神小将', W / 2, 92, '#2B2016', '#F8F2DE', 5);
-
-    // 段位山岳徽章 + 星数
-    const badgeY = 148;
-    fillRR(ctx, W / 2 - 74, badgeY - 18, 148, 36, 16, rank.color);
-    strokeRR(ctx, W / 2 - 74, badgeY - 18, 148, 36, 16, '#FFF2C2', 2.2);
-    ctx.font = `900 18px ${FONT_CALLI}`;
-    strokeTextBold(ctx, rank.name, W / 2, badgeY, '#FFF9DF', '#2E1A08', 3.2);
-
-    drawStar(ctx, W / 2 - 26, badgeY + 34, 13, 6, 5);
-    ctx.fillStyle = '#F7C948';
-    ctx.fill();
-    ctx.strokeStyle = '#7A4608';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.font = `900 20px ${FONT_SANS}`;
-    strokeTextBold(ctx, `x${this.save.stars}`, W / 2 + 12, badgeY + 35, '#FFF5C2', '#522C08', 3.8);
+    drawRankCrest(ctx, W / 2, 146, rank, this.save.stars);
 
     // 两位封神墨将对峙喊话（左崖哪吒，右岸申公豹）
     const phase = Math.floor(this.time / 3.2) % 2;
     const leftSpeech = phase === 0 ? '你敢上来吗！' : null;
     const rightSpeech = phase === 1 ? '你敢下来吗！' : null;
-    drawHomeBanterHero(ctx, 'nezha', '哪', 108, H * 0.43, 1, this.time, leftSpeech);
-    drawHomeBanterHero(ctx, 'shengongbao', '申', 368, H * 0.56, -1, this.time, rightSpeech);
+    drawHomeBanterHero(ctx, 'nezha', '哪', 108, H * 0.42, 1, this.time, leftSpeech);
+    drawHomeBanterHero(ctx, 'shengongbao', '申', 368, H * 0.54, -1, this.time, rightSpeech);
 
-    // 中央下方：交叉神兵 + 「开始游戏」主按钮
-    const ctaY = H - 200;
+    // 中央下方：交叉神兵 + 祥云卷轴「开始游戏」主按钮
+    const ctaY = H - 208;
     ctx.save();
-    ctx.translate(W / 2, ctaY - 26);
+    ctx.translate(W / 2, ctaY - 30);
     ctx.save();
-    ctx.rotate(-0.6);
-    drawWeaponArt(ctx, 'huojianqiang', 0, 0, 62);
+    ctx.rotate(-0.62);
+    drawWeaponArt(ctx, 'huojianqiang', 0, 0, 68);
     ctx.restore();
     ctx.save();
-    ctx.rotate(0.6);
-    drawWeaponArt(ctx, 'dashenbian', 0, 0, 60);
+    ctx.rotate(0.62);
+    drawWeaponArt(ctx, 'dashenbian', 0, 0, 66);
     ctx.restore();
     ctx.restore();
 
-    const btnW = 224;
-    const btnH = 62;
+    const btnW = 216;
+    const btnH = 60;
     const btnX = Math.round(W / 2 - btnW / 2);
-    drawWoodenButton(ctx, btnX, ctaY, btnW, btnH, '开始游戏', {
-      bgTop: '#F8D46A',
-      bgBot: '#DD9522',
+    drawCloudScrollButton(ctx, btnX, ctaY, btnW, btnH, '开始游戏', {
+      bgTop: '#FAD975',
+      bgBot: '#D88D1D',
       fontSize: 28,
     });
-    this._addBtn(btnX, ctaY, btnW, btnH, '开始游戏', () => this.startMatchmaking());
+    this._addBtn(btnX - 12, ctaY, btnW + 24, btnH, '开始游戏', () => this.startMatchmaking());
 
     // 消耗体力标注
     drawStaminaIcon(ctx, W / 2 - 14, ctaY + btnH + 22, 10);
@@ -812,53 +947,34 @@ export class Game {
     ctx.textAlign = 'left';
     strokeTextBold(ctx, `x${ENTRY_STAMINA_COST}`, W / 2 + 2, ctaY + btnH + 22, '#FFF8DF', '#2B1D0E', 3);
 
-    // 底部三键导航：排行榜 | 神通商店 | 武器背包
-    const navY = H - 88;
-    const navItems = [
-      {
-        x: 30,
-        label: '排行榜',
-        color: '#C94132',
-        icon: 'rank',
-        action: () => {
-          this.overlay = 'leaderboard';
-        },
-      },
-      {
-        x: W / 2 - 44,
-        label: '神通商店',
-        color: '#7D4CC8',
-        icon: 'shop',
-        action: () => this.openShop(false),
-      },
-      {
-        x: W - 118,
-        label: '武器背包',
-        color: '#B87228',
-        icon: 'bag',
-        action: () => this.openWarehouse(),
-      },
-    ];
-    for (const nav of navItems) {
-      fillRR(ctx, nav.x, navY, 88, 66, 14, 'rgba(42, 28, 16, 0.72)');
-      strokeRR(ctx, nav.x, navY, 88, 66, 14, '#E8C574', 2);
-      if (nav.icon === 'rank') {
-        fillRR(ctx, nav.x + 28, navY + 9, 32, 26, 5, nav.color);
-        drawStar(ctx, nav.x + 44, navY + 22, 9, 4, 5);
-        ctx.fillStyle = '#FFE066';
-        ctx.fill();
-      } else if (nav.icon === 'shop') {
-        drawDivineArtIcon(ctx, DIVINE_ART_MAP.fengshenzhujian, nav.x + 44, navY + 22, 16);
-      } else {
-        drawWeaponArt(ctx, 'huojianqiang', nav.x + 44, navY + 22, 34);
-      }
-      ctx.font = `800 13px ${FONT_SANS}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#FFF5D6';
-      ctx.fillText(nav.label, nav.x + 44, navY + 51);
-      this._addBtn(nav.x, navY, 88, 66, nav.label, nav.action);
-    }
+    // 底部左右精致徽章入口：左下「排行榜」锦旗 + 右下「武器背包」神兵囊
+    const navY = H - 92;
+    // 左下：排行榜
+    const rkX = 24;
+    fillRR(ctx, rkX, navY, 92, 70, 14, 'rgba(66, 26, 20, 0.78)');
+    strokeRR(ctx, rkX, navY, 92, 70, 14, '#F0C86B', 2.2);
+    fillRR(ctx, rkX + 30, navY + 8, 32, 30, 6, '#C93A2B');
+    strokeRR(ctx, rkX + 30, navY + 8, 32, 30, 6, '#FFE08A', 1.4);
+    drawStar(ctx, rkX + 46, navY + 23, 10, 4.5, 5);
+    ctx.fillStyle = '#FFE066';
+    ctx.fill();
+    ctx.font = `800 13px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    strokeTextBold(ctx, '排行榜', rkX + 46, navY + 54, '#FFF6D6', '#3A180B', 2.6);
+    this._addBtn(rkX, navY, 92, 70, '排行榜', () => {
+      this.overlay = 'leaderboard';
+    });
+
+    // 右下：武器背包
+    const bagX = W - 116;
+    fillRR(ctx, bagX, navY, 92, 70, 14, 'rgba(58, 36, 18, 0.78)');
+    strokeRR(ctx, bagX, navY, 92, 70, 14, '#F0C86B', 2.2);
+    drawWeaponArt(ctx, 'huojianqiang', bagX + 46, navY + 23, 42);
+    ctx.font = `800 13px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    strokeTextBold(ctx, '武器背包', bagX + 46, navY + 54, '#FFF6D6', '#3A180B', 2.6);
+    this._addBtn(bagX, navY, 92, 70, '武器背包', () => this.openWarehouse());
   }
 
   // ---------- 2. 匹配成功过场 ----------
@@ -900,45 +1016,49 @@ export class Game {
     if (!b) return;
     drawBattlefieldBg(ctx, H, this.time);
 
+    const metrics = this._getDynamicArenaMetrics();
+
     // 左上倒计时 + 设置按钮
     const mins = Math.floor(b.timeLeft / 60);
     const secs = Math.floor(b.timeLeft % 60);
     const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    ctx.font = `900 20px ${FONT_SANS}`;
+    ctx.font = `900 19px ${FONT_SANS}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    strokeTextBold(ctx, timeStr, 14, 58, '#FFF28A', '#4D2B0D', 3.8);
+    strokeTextBold(ctx, timeStr, 10, 44, '#FFF28A', '#4D2B0D', 3.6);
 
-    drawGearIcon(ctx, 36, 96, 16);
+    drawGearIcon(ctx, 32, 82, 15);
     ctx.font = `700 11px ${FONT_SANS}`;
     ctx.textAlign = 'center';
-    strokeTextBold(ctx, '设置', 36, 124, '#FFF8DF', '#2E2318', 2.8);
-    this._addBtn(14, 74, 46, 58, '设置', () => {
+    strokeTextBold(ctx, '设置', 32, 108, '#FFF8DF', '#2E2318', 2.8);
+    this._addBtn(10, 62, 44, 54, '设置', () => {
       this.overlay = 'settings';
     });
 
-    // 敌方 5×3 城墙基地 + 血条
+    // 敌方 7×4 城墙基地 + 紧贴前排城墙血条
     drawBaseGrid(ctx, b.sides.enemy, this.layout.enemyGrid, { t: this.time });
     drawBaseHpBar(
       ctx,
-      this.layout.gridX0 + 40,
-      this.layout.enemyHpY,
-      this.layout.gridW - 80,
-      16,
+      metrics.enemyHpX,
+      metrics.enemyHpY,
+      metrics.enemyHpW,
+      metrics.hpH || 17,
       b.sides.enemy.hp,
       b.sides.enemy.maxHp,
       false
     );
 
-    // 玩家 5×3 城墙基地 + 血条（含拖拽高亮预览）
+    // 玩家 7×4 城墙基地 + 紧贴前排城墙血条（含托盘/棋盘拖拽与单手点选预览）
     const activeDragItem =
-      this.dragState && this.dragState.kind === 'tray'
+      this.dragState && (this.dragState.kind === 'tray' || this.dragState.kind === 'board')
         ? this.dragState.item
-        : this.selectedTrayIdx >= 0
-        ? b.sides.player.tray[this.selectedTrayIdx]
+        : this.selectedSource && this.selectedSource.kind === 'tray'
+        ? b.sides.player.tray[this.selectedSource.idx]
         : null;
-    const activeTrayIdx =
-      this.dragState && this.dragState.kind === 'tray' ? this.dragState.idx : this.selectedTrayIdx;
+    const draggingSource =
+      this.dragState && this.dragState.kind === 'board'
+        ? { kind: 'board', r: this.dragState.r, c: this.dragState.c }
+        : null;
 
     let hoverCell = null;
     if (this.dragState && this.dragState.kind === 'tray') {
@@ -947,7 +1067,16 @@ export class Game {
         hoverCell = {
           r: hit.r,
           c: hit.c,
-          check: b.canDropTrayItem('player', activeTrayIdx, hit.r, hit.c),
+          check: b.canDropTrayItem('player', this.dragState.idx, hit.r, hit.c),
+        };
+      }
+    } else if (this.dragState && this.dragState.kind === 'board') {
+      const hit = this._hitPlayerGrid(this.dragState.x, this.dragState.y);
+      if (hit && (hit.r !== this.dragState.r || hit.c !== this.dragState.c)) {
+        hoverCell = {
+          r: hit.r,
+          c: hit.c,
+          check: b.canMoveBoardItem('player', this.dragState.r, this.dragState.c, hit.r, hit.c),
         };
       }
     }
@@ -956,22 +1085,24 @@ export class Game {
 
     drawBaseHpBar(
       ctx,
-      this.layout.gridX0 + 40,
-      this.layout.playerHpY,
-      this.layout.gridW - 80,
-      16,
+      metrics.playerHpX,
+      metrics.playerHpY,
+      metrics.playerHpW,
+      metrics.hpH || 17,
       b.sides.player.hp,
       b.sides.player.maxHp,
       true
     );
     drawBaseGrid(ctx, b.sides.player, this.layout.playerGrid, {
       draggingItem: activeDragItem,
+      draggingSource,
+      selectedSource: this.selectedSource,
       hoverCell,
       expandable,
       t: this.time,
     });
 
-    // 战场中景：骑马巡逻主将
+    // 战场中景：骑马巡逻主将（紧贴双方营门巡弋）
     for (const sideName of ['enemy', 'player']) {
       const cmd = b.sides[sideName].commander;
       drawCommander(
@@ -985,7 +1116,7 @@ export class Game {
       );
     }
 
-    // 战场单位（按 y 排序营造前后纵深）
+    // 战场单位（按 y 排序营造纵深）
     const sortedUnits = [...b.units].sort((u1, u2) => u1.y - u2.y);
     for (const u of sortedUnits) {
       const sy = this.arenaToScreenY(u.y);
@@ -1026,6 +1157,11 @@ export class Game {
       drawBattleEffect(ctx, ef, (ay) => this.arenaToScreenY(ay), this.time);
     }
 
+    // 战场实时掉落武器标签
+    for (const ld of b.lootDrops) {
+      drawLootTag(ctx, ld, ld.x, this.arenaToScreenY(ld.y));
+    }
+
     // 伤害飘字
     for (const d of b.damageNums) {
       const sy = this.arenaToScreenY(d.y);
@@ -1042,39 +1178,39 @@ export class Game {
       );
     }
 
-    // 左侧竖排毛笔字卷标：当前活跃封神神兵
+    // 左侧竖排毛笔字卷标：当前活跃封神神兵（置于左留白处不遮挡 7×4 城墙）
     const callout = b.sides.player.lastWeaponCallout || '火尖枪';
     ctx.save();
     const chars = [...callout];
-    const startY = this.layout.playerGrid.y0 + 18;
-    const tagH = chars.length * 19 + 14;
-    fillRR(ctx, 6, startY - 14, 28, tagH, 8, 'rgba(246, 242, 224, 0.72)');
-    strokeRR(ctx, 6, startY - 14, 28, tagH, 8, 'rgba(110, 88, 60, 0.48)', 1.2);
-    ctx.font = `800 15px ${FONT_CALLI}`;
+    const startY = Math.round((metrics.fieldTop + metrics.fieldBottom) / 2 - (chars.length * 18) / 2);
+    const tagH = chars.length * 18 + 14;
+    fillRR(ctx, 6, startY - 12, 26, tagH, 8, 'rgba(246, 242, 224, 0.72)');
+    strokeRR(ctx, 6, startY - 12, 26, tagH, 8, 'rgba(110, 88, 60, 0.45)', 1.2);
+    ctx.font = `800 14px ${FONT_CALLI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#2A2018';
     chars.forEach((ch, idx) => {
-      ctx.fillText(ch, 20, startY + idx * 19 + 2);
+      ctx.fillText(ch, 19, startY + idx * 18 + 2);
     });
     ctx.restore();
 
-    // 底部：灵力桃 + 5 槽手牌 + 主动神通按钮 + 召唤按钮
+    // 底部：灵力桃 + 5 槽备战手牌 + 底部停靠主动神通 + 召唤按钮
     this._renderBattleControls(ctx, b);
 
-    // 封神登场横幅（置于单位之上）
+    // 封神登场横幅
     if (b.heroBanner) {
       drawHeroBanner(ctx, b.heroBanner, H);
     }
 
-    // 拖拽中的浮动棋子（置于最顶层）
-    if (this.dragState && this.dragState.kind === 'tray') {
+    // 拖拽中的浮动棋子（手牌或棋盘棋子）
+    if (this.dragState && (this.dragState.kind === 'tray' || this.dragState.kind === 'board')) {
       this._drawTrayItemGraphic(
         ctx,
         this.dragState.item,
-        this.dragState.x - 28,
-        this.dragState.y - 28,
-        56,
+        this.dragState.x - 27,
+        this.dragState.y - 27,
+        54,
         true
       );
     }
@@ -1085,49 +1221,103 @@ export class Game {
     const { trayX0, trayY, traySize, trayGap, summonBtn } = this.layout;
 
     // 左侧灵力仙桃
-    const peachX = 36;
+    const peachX = 44;
     const peachY = trayY + traySize / 2;
-    drawPeachIcon(ctx, peachX, peachY, 22);
+    drawPeachIcon(ctx, peachX, peachY, 21);
     ctx.font = `900 18px ${FONT_SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     strokeTextBold(ctx, String(Math.floor(p.spirit)), peachX + 10, peachY + 14, '#FFF28A', '#4A1F0A', 3.5);
 
-    // 5 格手牌区
+    const draggingFromBoard = this.dragState && this.dragState.kind === 'board';
+    const hoveredTrayIdx = draggingFromBoard ? this._hitTraySlot(this.dragState.x, this.dragState.y) : -1;
+
+    // 5 格备战手牌区（支持可合体金边脉冲 + 棋盘拖回备战高亮）
     for (let i = 0; i < 5; i++) {
       const sx = trayX0 + i * (traySize + trayGap);
-      const isSelected = this.selectedTrayIdx === i;
+      const isSelected = this.selectedSource && this.selectedSource.kind === 'tray' && this.selectedSource.idx === i;
       const isDraggingThis = this.dragState && this.dragState.kind === 'tray' && this.dragState.idx === i;
-      fillRR(ctx, sx, trayY, traySize, traySize, 8, '#FAF8EE');
-      strokeRR(
-        ctx,
-        sx,
-        trayY,
-        traySize,
-        traySize,
-        8,
-        isSelected ? '#E89B1E' : '#4A433B',
-        isSelected ? 3 : 2
-      );
       const item = p.tray[i];
+      const hasPartner = item && item.kind === 'heroPart' && b.hasFusionPartnerOnBoard('player', item);
+      const isBenchTarget = draggingFromBoard && hoveredTrayIdx === i;
+
+      fillRR(ctx, sx, trayY, traySize, traySize, 8, isBenchTarget ? '#E6F7EE' : '#FAF8EE');
+      const borderCol = isBenchTarget
+        ? '#2E9B4B'
+        : isSelected
+        ? '#E89B1E'
+        : hasPartner
+        ? '#F2B418'
+        : '#4A433B';
+      const borderW = isBenchTarget || isSelected || hasPartner ? 3 : 2;
+      strokeRR(ctx, sx, trayY, traySize, traySize, 8, borderCol, borderW);
+
       if (item && !isDraggingThis) {
         this._drawTrayItemGraphic(ctx, item, sx, trayY, traySize, false);
+      } else if (isBenchTarget) {
+        ctx.font = `800 11px ${FONT_SANS}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#247A3C';
+        ctx.fillText('撤回', sx + traySize / 2, trayY + traySize / 2);
       }
     }
 
-    // 右侧主动神通快捷施放按钮（最多显示 2 个，位于托盘右/右上方）
+    // 底部中央：「召唤」按钮（灵力不足时费用红字醒目提示）
+    const cost = b.getSummonCost('player');
+    const canAfford = p.spirit >= cost;
+    drawWoodenButton(ctx, summonBtn.x, summonBtn.y, summonBtn.w, summonBtn.h, '', {
+      bgTop: canAfford ? '#F8CF62' : '#C8C1B2',
+      bgBot: canAfford ? '#D98E1E' : '#9B9384',
+      disabled: !canAfford,
+    });
+    ctx.font = `900 21px ${FONT_CALLI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = canAfford ? '#3A1E0A' : '#4E4A42';
+    ctx.fillText('召唤', summonBtn.x + summonBtn.w / 2, summonBtn.y + 19);
+    drawPeachIcon(ctx, summonBtn.x + summonBtn.w / 2 - 14, summonBtn.y + 39, 9.5);
+    ctx.font = `900 15px ${FONT_SANS}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = canAfford ? '#2B1608' : '#C41E1A';
+    ctx.fillText(String(cost), summonBtn.x + summonBtn.w / 2 + 2, summonBtn.y + 40);
+
+    this._addBtn(
+      summonBtn.x,
+      summonBtn.y,
+      summonBtn.w,
+      summonBtn.h,
+      '召唤',
+      () => {
+        const res = b.summon('player');
+        if (res.ok) {
+          this._clearSelection();
+          this._playSfx('summon');
+        } else {
+          this._playSfx('invalid');
+          this.showToast('灵力不足，请稍候恢复！', '#FFBEB8');
+        }
+      },
+      !canAfford
+    );
+
+    // 底部右侧停靠主动神通快捷按钮（位于召唤按钮右侧，彻底杜绝与 7×4 扩张阵地重叠！）
     const activeSlots = p.activeArts.slice(0, 2);
     activeSlots.forEach((slot, idx) => {
       const art = DIVINE_ART_MAP[slot.artId];
       if (!art) return;
-      const ax = W - 44;
-      const ay = trayY - 12 - idx * 62;
+      const bw = 54;
+      const bh = 52;
+      const bx = summonBtn.x + summonBtn.w + 14 + idx * (bw + 8);
+      const by = summonBtn.y;
+      const ax = bx + bw / 2;
+      const ay = by + bh / 2;
       const ready = slot.cooldown <= 0;
-      fillRR(ctx, ax - 25, ay - 27, 50, 54, 12, ready ? '#F8DC78' : '#7D766B');
-      strokeRR(ctx, ax - 25, ay - 27, 50, 54, 12, ready ? '#8A480B' : '#3E3934', 2.2);
-      drawDivineArtIcon(ctx, art, ax, ay - 6, 15);
+      fillRR(ctx, bx, by, bw, bh, 11, ready ? '#F8DC78' : '#7D766B');
+      strokeRR(ctx, bx, by, bw, bh, 11, ready ? '#8A480B' : '#3E3934', 2);
+      drawDivineArtIcon(ctx, art, ax, ay - 6, 14);
       if (!ready) {
-        fillRR(ctx, ax - 23, ay - 25, 46, 50, 10, 'rgba(20, 18, 16, 0.58)');
+        fillRR(ctx, bx + 2, by + 2, bw - 4, bh - 4, 9, 'rgba(20, 18, 16, 0.58)');
         ctx.font = `900 15px ${FONT_SANS}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1137,13 +1327,13 @@ export class Game {
         ctx.font = `800 10px ${FONT_SANS}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        strokeTextBold(ctx, art.shortName, ax, ay + 18, '#FFF9DC', '#3B1E08', 2.4);
+        strokeTextBold(ctx, art.shortName, ax, ay + 17, '#FFF9DC', '#3B1E08', 2.4);
       }
       this._addBtn(
-        ax - 25,
-        ay - 27,
-        50,
-        54,
+        bx,
+        by,
+        bw,
+        bh,
         `神通:${art.name}`,
         () => {
           const enemies = b.units.filter((u) => u.side === 'enemy' && u.hp > 0);
@@ -1159,50 +1349,12 @@ export class Game {
         !ready
       );
     });
-
-    // 底部中央：「召唤」按钮
-    const cost = b.getSummonCost('player');
-    const canAfford = p.spirit >= cost;
-    drawWoodenButton(ctx, summonBtn.x, summonBtn.y, summonBtn.w, summonBtn.h, '', {
-      bgTop: canAfford ? '#F6CA5E' : '#B8B0A0',
-      bgBot: canAfford ? '#D98F1E' : '#8C8476',
-      disabled: !canAfford,
-    });
-    ctx.font = `900 22px ${FONT_CALLI}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = canAfford ? '#3A1E0A' : '#4E4A42';
-    ctx.fillText('召唤', summonBtn.x + summonBtn.w / 2, summonBtn.y + 20);
-    drawPeachIcon(ctx, summonBtn.x + summonBtn.w / 2 - 14, summonBtn.y + 40, 10);
-    ctx.font = `900 15px ${FONT_SANS}`;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = canAfford ? '#4A1F0A' : '#4E4A42';
-    ctx.fillText(String(cost), summonBtn.x + summonBtn.w / 2 + 2, summonBtn.y + 41);
-
-    this._addBtn(
-      summonBtn.x,
-      summonBtn.y,
-      summonBtn.w,
-      summonBtn.h,
-      '召唤',
-      () => {
-        const res = b.summon('player');
-        if (res.ok) {
-          this.selectedTrayIdx = -1;
-          this._playSfx('summon');
-        } else {
-          this._playSfx('invalid');
-          this.showToast('灵力不足，请稍候恢复！', '#FFBEB8');
-        }
-      },
-      !canAfford
-    );
   }
 
   _drawTrayItemGraphic(ctx, item, x, y, size, floating) {
     ctx.save();
     if (floating) {
-      ctx.globalAlpha = 0.92;
+      ctx.globalAlpha = 0.94;
       fillRR(ctx, x, y, size, size, 10, '#FFFDF2');
       strokeRR(ctx, x, y, size, size, 10, '#D98F1E', 2.6);
     }
@@ -1212,25 +1364,36 @@ export class Game {
       drawShovelIcon(ctx, cx, cy, size * 0.78);
     } else if (item.kind === 'troop') {
       const spec = TROOP_MAP[item.troopId];
-      ctx.font = `900 30px ${FONT_CALLI}`;
+      const copies = Math.max(1, item.copies || 1);
+      const tier = getTroopTierByCopies(copies);
+      const rar = RARITIES[TIER_RARITY[Math.min(4, tier - 1)]];
+      const power = getTroopPower(item.troopId, copies);
+      if (tier >= 2) {
+        fillRR(ctx, x + 3, y + 3, size - 6, size - 6, 6, rar.bg);
+        strokeRR(ctx, x + 3, y + 3, size - 6, size - 6, 6, rar.border, 2);
+      }
+      ctx.font = `900 ${Math.round(size * 0.54)}px ${FONT_CALLI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = C.playerInk;
-      ctx.fillText(spec ? spec.char : '兵', cx, cy + 2);
-      ctx.font = `700 10px ${FONT_SANS}`;
-      ctx.fillStyle = '#6E665A';
-      ctx.textAlign = 'right';
-      ctx.fillText('兵', x + size - 5, y + 11);
+      ctx.fillText(spec ? spec.char : '兵', cx - 1, cy + 2);
+      // 右上角战力品质标
+      const pStr = String(power);
+      const bw = Math.max(15, pStr.length * 6.5 + 6);
+      fillRR(ctx, x + size - bw - 3, y + 3, bw, 13, 4, tier === 1 ? '#4E545A' : rar.color);
+      ctx.font = `800 9.5px ${FONT_SANS}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(pStr, x + size - bw / 2 - 3, y + 9.5);
     } else if (item.kind === 'heroPart') {
       const hero = HERO_MAP[item.heroId];
-      fillRR(ctx, x + 3, y + 3, size - 6, size - 6, 6, '#FFF4D4');
+      fillRR(ctx, x + 3, y + 3, size - 6, size - 6, 6, '#FFF5D6');
       strokeRR(ctx, x + 3, y + 3, size - 6, size - 6, 6, hero ? hero.color : '#C98A2B', 2);
-      ctx.font = `900 28px ${FONT_CALLI}`;
+      ctx.font = `900 ${Math.round(size * 0.5)}px ${FONT_CALLI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = hero ? hero.color : C.ink;
       ctx.fillText(item.char, cx, cy + 1);
-      ctx.font = `700 9px ${FONT_SANS}`;
+      ctx.font = `700 8.5px ${FONT_SANS}`;
       ctx.fillStyle = '#995810';
       ctx.textAlign = 'right';
       ctx.fillText(hero ? hero.name : '仙', x + size - 4, y + size - 7);
@@ -1264,18 +1427,19 @@ export class Game {
     ctx.font = `900 28px ${FONT_CALLI}`;
     strokeTextBold(ctx, '装备库', W / 2 + 12, 39, '#2A221A', '#FBF6E6', 4);
 
-    // 右上「藏兵阁」按钮
-    fillRR(ctx, W - 78, 16, 64, 58, 12, '#A84824');
-    strokeRR(ctx, W - 78, 16, 64, 58, 12, '#F7C948', 2.2);
-    drawWeaponArt(ctx, 'sanjianliangrendao', W - 46, 36, 30);
+    // 右上「藏兵阁」鎏金阁楼徽标
+    fillRR(ctx, W - 82, 12, 68, 62, 12, '#8F2D1E');
+    strokeRR(ctx, W - 82, 12, 68, 62, 12, '#F7C948', 2.4);
+    fillRR(ctx, W - 78, 15, 60, 8, 3, '#C9422B');
+    drawWeaponArt(ctx, 'sanjianliangrendao', W - 48, 37, 36);
     ctx.font = `800 12px ${FONT_SANS}`;
-    ctx.fillStyle = '#FFF5CC';
-    ctx.fillText('藏兵阁', W - 46, 63);
-    this._addBtn(W - 78, 16, 64, 58, '藏兵阁', () => {
+    ctx.textAlign = 'center';
+    strokeTextBold(ctx, '藏兵阁', W - 48, 62, '#FFF5C2', '#3A1508', 2.8);
+    this._addBtn(W - 82, 12, 68, 62, '藏兵阁', () => {
       this.overlay = 'armory';
     });
 
-    // 装备库 4×4 分页网格
+    // 装备库 4×4 分页网格（带武器彩绘缩略图 + 高对比标题 + 升阶进度）
     const allWeapons = getSortedOwnedWeapons(this.save);
     const totalPages = Math.max(1, Math.ceil(allWeapons.length / WEAPONS_PER_PAGE));
     if (this.warehousePage >= totalPages) this.warehousePage = totalPages - 1;
@@ -1293,26 +1457,36 @@ export class Game {
       const cx = g.x0 + c * (g.cardW + g.gapX);
       const cy = g.topY + r * (g.cardH + g.gapY);
       const isPick = this.equipPickWeaponId === w.id;
+      const need = w.fragNeed || rar.fragNeed;
+      const canUp = w.frags >= need;
 
-      fillRR(ctx, cx, cy, g.cardW, g.cardH, 8, rar.bg);
-      strokeRR(ctx, cx, cy, g.cardW, g.cardH, 8, isPick ? '#FFD84D' : rar.border, isPick ? 3 : 2);
-      ctx.font = `800 14px ${FONT_SANS}`;
-      ctx.textAlign = 'center';
+      const cardG = ctx.createLinearGradient(cx, cy, cx, cy + g.cardH);
+      cardG.addColorStop(0, '#FFFDF5');
+      cardG.addColorStop(1, rar.bg);
+      fillRR(ctx, cx, cy, g.cardW, g.cardH, 9, cardG);
+      strokeRR(ctx, cx, cy, g.cardW, g.cardH, 9, isPick ? '#FFD84D' : rar.border, isPick ? 3 : 2);
+
+      // 左侧武器小图 + 右侧信息
+      const iconS = Math.min(34, g.cardH * 0.56);
+      drawWeaponArt(ctx, w.id, cx + 22, cy + g.cardH * 0.44, iconS);
+
+      ctx.font = `800 13px ${FONT_SANS}`;
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = rar.text;
-      ctx.fillText(w.name, cx + g.cardW / 2, cy + 17);
+      ctx.fillText(w.name.slice(0, 4), cx + 40, cy + g.cardH * 0.34);
 
-      const need = w.fragNeed || rar.fragNeed;
-      ctx.font = `700 11px ${FONT_SANS}`;
-      ctx.fillStyle = w.frags >= need ? '#C9362B' : '#554E45';
-      ctx.fillText(`Lv${w.level} · ${w.frags}/${need}`, cx + g.cardW / 2, cy + 36);
+      ctx.font = `800 11px ${FONT_SANS}`;
+      ctx.fillStyle = canUp ? '#C9362B' : '#4E463D';
+      ctx.fillText(`Lv${w.level} ${w.frags}/${need}`, cx + 40, cy + g.cardH * 0.68);
 
       // 持有数量角标
       if (w.count > 1) {
         circle(ctx, cx + g.cardW - 8, cy + 8, 9, '#4D453D');
         ctx.fillStyle = '#FFF5CC';
         ctx.font = `800 10px ${FONT_SANS}`;
-        ctx.fillText(String(w.count), cx + g.cardW - 8, cy + 8);
+        ctx.textAlign = 'center';
+        ctx.fillText(String(w.count), cx + g.cardW - 8, cy + 8.5);
       }
     }
 
@@ -1370,17 +1544,19 @@ export class Game {
       3.5
     );
 
-    // 回收按钮（严密嵌入 38px 栏内，不溢出遮挡武将卡片）
-    fillRR(ctx, W - 78, g.heroBarY + 4, 66, 30, 8, '#E5A832');
-    strokeRR(ctx, W - 78, g.heroBarY + 4, 66, 30, 8, '#5C3310', 1.8);
+    // 回收按钮（带金铜回收图标，严密嵌入 38px 栏内）
+    fillRR(ctx, W - 84, g.heroBarY + 4, 72, 30, 8, '#EAA935');
+    strokeRR(ctx, W - 84, g.heroBarY + 4, 72, 30, 8, '#5C3310', 1.8);
+    drawRecycleIcon(ctx, W - 68, g.heroBarY + 19, 15);
     ctx.font = `900 13px ${FONT_SANS}`;
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#3B1E08';
-    ctx.fillText('回收', W - 45, g.heroBarY + 19);
-    this._addBtn(W - 78, g.heroBarY + 4, 66, 30, '回收', () => {
+    ctx.fillText('回收', W - 56, g.heroBarY + 19.5);
+    this._addBtn(W - 84, g.heroBarY + 4, 72, 30, '回收', () => {
       this.overlay = 'recycle';
     });
 
-    // 12 位封神武将 4×3 配装卡
+    // 12 位封神武将 4×3 配装卡（含武将头像 + 书法名 + 彩底神兵铭牌，铺满底部无留白）
     for (let i = 0; i < HEROES.length; i++) {
       const hero = HEROES[i];
       const r = Math.floor(i / 4);
@@ -1392,29 +1568,39 @@ export class Game {
       const rar = RARITIES[eqW.rarity] || RARITIES.common;
       const isSig = eqW.exclusiveHero === hero.id;
 
-      fillRR(ctx, cx, cy, g.heroCardW, g.heroCardH, 8, '#6B6257');
+      const hcG = ctx.createLinearGradient(cx, cy, cx, cy + g.heroCardH);
+      hcG.addColorStop(0, '#786D61');
+      hcG.addColorStop(1, '#584E45');
+      fillRR(ctx, cx, cy, g.heroCardW, g.heroCardH, 10, hcG);
       strokeRR(
         ctx,
         cx,
         cy,
         g.heroCardW,
         g.heroCardH,
-        8,
-        this.equipPickWeaponId ? '#F7C948' : isSig ? '#E5A832' : '#403932',
-        this.equipPickWeaponId ? 2.4 : 1.8
+        10,
+        this.equipPickWeaponId ? '#F7C948' : isSig ? '#E8A832' : '#3E362F',
+        this.equipPickWeaponId ? 2.5 : 1.9
       );
-      ctx.font = `900 15px ${FONT_CALLI}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#FFE89E';
-      ctx.fillText(hero.name, cx + g.heroCardW / 2, cy + 16);
 
-      // 已装备武器小牌
-      fillRR(ctx, cx + 6, cy + 29, g.heroCardW - 12, 23, 5, rar.bg);
-      strokeRR(ctx, cx + 6, cy + 29, g.heroCardW - 12, 23, 5, rar.border, 1.4);
-      ctx.font = `700 11px ${FONT_SANS}`;
+      // 武将头像 + 名字并排居中
+      const avR = Math.min(16, Math.max(12, g.heroCardH * 0.19));
+      drawHeroAvatar(ctx, hero.id, cx + 22, cy + g.heroCardH * 0.34, avR);
+
+      ctx.font = `900 15px ${FONT_CALLI}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      strokeTextBold(ctx, hero.name, cx + 42, cy + g.heroCardH * 0.34, '#FFE8A0', '#2E1C0E', 2.6);
+
+      // 底部已装备武器小牌
+      const pillH = Math.min(26, Math.max(21, g.heroCardH * 0.3));
+      const pillY = cy + g.heroCardH - pillH - 7;
+      fillRR(ctx, cx + 6, pillY, g.heroCardW - 12, pillH, 6, rar.bg);
+      strokeRR(ctx, cx + 6, pillY, g.heroCardW - 12, pillH, 6, rar.border, 1.5);
+      ctx.font = `800 11px ${FONT_SANS}`;
+      ctx.textAlign = 'center';
       ctx.fillStyle = rar.text;
-      ctx.fillText((isSig ? '★' : '') + eqW.name, cx + g.heroCardW / 2, cy + 41);
+      ctx.fillText((isSig ? '★' : '') + eqW.name.slice(0, 5), cx + g.heroCardW / 2, pillY + pillH / 2 + 0.5);
 
       this._addBtn(cx, cy, g.heroCardW, g.heroCardH, `武将:${hero.name}`, () => {
         if (this.equipPickWeaponId) {
@@ -1555,16 +1741,34 @@ export class Game {
       this.overlay = null;
     });
 
-    // 金币余额
-    drawCoinIcon(ctx, mx + 28, my + 34, 11);
-    ctx.fillStyle = '#4A2C12';
-    ctx.font = `800 15px ${FONT_SANS}`;
+    // 金币余额胶囊 + 品质阶梯图例
+    fillRR(ctx, mx + 14, my + 24, 108, 26, 13, 'rgba(54, 34, 18, 0.84)');
+    drawCoinIcon(ctx, mx + 28, my + 37, 10);
+    ctx.fillStyle = '#FFF5D0';
+    ctx.font = `800 14px ${FONT_SANS}`;
     ctx.textAlign = 'left';
-    ctx.fillText(`当前金币: ${this.save.coins}`, mx + 44, my + 35);
+    ctx.fillText(String(this.save.coins), mx + 44, my + 37.5);
+
+    const legendItems = [
+      { label: '传说', col: RARITIES.legendary.color },
+      { label: '>', col: '#6E5A44' },
+      { label: '史诗', col: RARITIES.epic.color },
+      { label: '>', col: '#6E5A44' },
+      { label: '卓越', col: RARITIES.excellent.color },
+      { label: '>', col: '#6E5A44' },
+      { label: '稀有', col: RARITIES.rare.color },
+    ];
+    ctx.font = `800 11.5px ${FONT_SANS}`;
+    let lx = mx + mw - 186;
+    for (const lg of legendItems) {
+      ctx.fillStyle = lg.col;
+      ctx.fillText(lg.label, lx, my + 37.5);
+      lx += lg.label === '>' ? 14 : 30;
+    }
 
     // 3 张可购神通卡
-    const cardY0 = my + 56;
-    const cardH = 88;
+    const cardY0 = my + 58;
+    const cardH = 86;
     this.shopOffers.forEach((offer, idx) => {
       const art = DIVINE_ART_MAP[offer.artId];
       if (!art) return;
@@ -1604,7 +1808,7 @@ export class Game {
       } else {
         const isFree = offer.price === 0;
         const canBuy = this.save.coins >= offer.price;
-        drawWoodenButton(ctx, bx, by, 76, 42, isFree ? '免费领' : '', {
+        drawWoodenButton(ctx, bx, by, 76, 42, isFree ? '▶ 免费' : '', {
           bgTop: isFree ? '#76DA8B' : '#F8D46A',
           bgBot: isFree ? '#349E4E' : '#DD9522',
           fontSize: 15,
@@ -1683,23 +1887,33 @@ export class Game {
               this.showToast(`${res.equipped ? '已装配' : '已卸下'}【${DIVINE_ART_MAP[aid].name}】`);
             }
           });
+        } else {
+          ctx.font = `700 11px ${FONT_SANS}`;
+          ctx.fillStyle = 'rgba(92, 74, 52, 0.55)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('待解锁', sx + 29, row.y + 24);
         }
       }
     }
 
-    // 底部刷新按钮
-    const refY = my + mh - 58;
+    // 底部提示 + 刷新按钮
+    const refY = my + mh - 56;
+    ctx.font = `700 11px ${FONT_SANS}`;
+    ctx.fillStyle = '#6E5A44';
+    ctx.textAlign = 'center';
+    ctx.fillText('提示：神通增益本轮有效，点击上方槽位可随时装配/卸下', W / 2, refY - 12);
     drawWoodenButton(
       ctx,
-      W / 2 - 84,
+      W / 2 - 86,
       refY,
-      168,
-      44,
-      `刷新 (${this.shopRefreshLeft}/1)`,
+      172,
+      42,
+      `▶ 刷新 (${this.shopRefreshLeft}/1)`,
       {
         bgTop: '#F8D46A',
         bgBot: '#DD9522',
-        fontSize: 18,
+        fontSize: 17,
         disabled: this.shopRefreshLeft <= 0,
       }
     );
@@ -1750,7 +1964,7 @@ export class Game {
       this.overlay = null;
     });
 
-    // 4×3 传说神兵展架
+    // 4×3 传说神兵展架（修复进度条与白字重叠，增强木雕金边质感与传说光晕）
     const cardW = 94;
     const cardH = 136;
     const gapX = 10;
@@ -1767,21 +1981,45 @@ export class Game {
       const frags = rec ? rec.frags : 0;
       const need = w.fragNeed || 5;
 
-      fillRR(ctx, cx, cy, cardW, cardH, 10, rec ? '#7B4A2A' : '#462A1B');
-      strokeRR(ctx, cx, cy, cardW, cardH, 10, rec ? '#F7C948' : '#805A3E', 1.8);
-      drawWeaponArt(ctx, w.id, cx + cardW / 2, cy + 48, 66);
-
-      // 碎片进度条
-      const ratio = Math.min(1, frags / need);
-      fillRR(ctx, cx + 10, cy + 92, cardW - 20, 12, 5, '#2E1A0E');
-      if (ratio > 0) {
-        fillRR(ctx, cx + 10, cy + 92, (cardW - 20) * ratio, 12, 5, '#F5B82E');
+      const slotG = ctx.createLinearGradient(cx, cy, cx, cy + cardH);
+      if (rec) {
+        slotG.addColorStop(0, '#8C542F');
+        slotG.addColorStop(1, '#58301B');
+      } else {
+        slotG.addColorStop(0, '#4E301F');
+        slotG.addColorStop(1, '#341E13');
       }
-      ctx.font = `800 10px ${FONT_SANS}`;
-      strokeTextBold(ctx, `${frags}/${need}`, cx + cardW / 2, cy + 98, '#FFFFFF', '#3D2008', 2.6);
+      fillRR(ctx, cx, cy, cardW, cardH, 10, slotG);
+      strokeRR(ctx, cx, cy, cardW, cardH, 10, rec ? '#F7C948' : '#7D583E', rec ? 2 : 1.6);
+
+      // 已拥有神兵背后柔金光晕
+      if (rec) {
+        const aura = ctx.createRadialGradient(cx + cardW / 2, cy + 44, 4, cx + cardW / 2, cy + 44, 38);
+        aura.addColorStop(0, 'rgba(255, 224, 118, 0.45)');
+        aura.addColorStop(1, 'rgba(255, 190, 62, 0)');
+        circle(ctx, cx + cardW / 2, cy + 44, 38, aura);
+      }
+
+      drawWeaponArt(ctx, w.id, cx + cardW / 2, cy + 44, 68);
+
+      // 碎片进度条（高对比深轨 + 琥珀填充 + 粗黑描边白字，任何进度均清晰不重叠）
+      const ratio = Math.min(1, frags / need);
+      const barX = cx + 8;
+      const barY = cy + 88;
+      const barW = cardW - 16;
+      const barH = 16;
+      fillRR(ctx, barX, barY, barW, barH, 8, '#231309');
+      if (ratio > 0) {
+        fillRR(ctx, barX + 1.5, barY + 1.5, Math.max(8, (barW - 3) * ratio), barH - 3, 6.5, '#D48618');
+      }
+      strokeRR(ctx, barX, barY, barW, barH, 8, '#9C6B3A', 1.1);
+      ctx.font = `900 11px ${FONT_SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      strokeTextBold(ctx, `${frags}/${need}`, cx + cardW / 2, barY + barH / 2 + 0.5, '#FFFFFF', '#241004', 3.4);
 
       ctx.font = `800 12px ${FONT_SANS}`;
-      ctx.fillStyle = '#FFE8A6';
+      ctx.fillStyle = rec ? '#FFE8A6' : '#CBB69A';
       ctx.fillText(w.name, cx + cardW / 2, cy + 120);
 
       this._addBtn(cx, cy, cardW, cardH, `神兵:${w.name}`, () => {
