@@ -1,22 +1,33 @@
-// 《理想之城 · POCKET MAYOR》主游戏控制器（交互式新手引导、蓝图建造、拖卡确认、示范大都市观摩、惯性平移与双指缩放）
+// 《理想之城 · POCKET MAYOR》主游戏控制器（1:1 复刻参考视频核心 UX：直进地图、红旗拖路确认、全屏蓝图建造、拖卡 3D 绿/红盒确认、水电实时管网、任务飞钞领奖与 Lv.36 示范大都会观摩）
 import {
   LOGICAL_W,
-  TOP_HUD_H,
-  DOCK_H,
   DEFAULT_ZOOM,
   OVERLAY_MODES,
   FACILITIES,
   FACILITY_MAP,
+  GRID_SIZE,
 } from './config.js';
 import { CityEngine, createDefaultSave, normalizeSave } from './engine.js';
 import { GuidelineController, createShowcaseCity } from './tutorial.js';
 import { VFXSystem } from './vfx.js';
 import { SoundEngine } from './audio.js';
+import { AssetStore } from './assets.js';
 import { Renderer } from './renderer.js';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
+
+// 面板名 -> 可建建筑 ID 列表（精准对齐参考视频：住宅/商业/产业、电力、水源、公共服务、公园文娱、城市地标）
+export const PANEL_FACILITIES = {
+  road: ['road', 'avenue', 'bus_stop'],
+  zones: ['residential', 'commercial', 'industrial'],
+  power: ['wind_turbine', 'power_plant', 'solar_plant'],
+  water: ['water_tower', 'water_pump'],
+  services: ['fire_station', 'police_station', 'school', 'hospital', 'university'],
+  leisure: ['park', 'plaza', 'stadium'],
+  landmarks: ['city_hall', 'tower', 'central_park'],
+};
 
 export class Game {
   constructor(platform) {
@@ -29,39 +40,44 @@ export class Game {
     this.save = this._loadSave();
     this.sound = new SoundEngine(platform);
     this.sound.setEnabled(this.save.soundOn);
+    this.assets = new AssetStore(platform);
+    this.assets.loadAll();
 
-    this.screen = 'home'; // home | playing
-    this.overlay = null;  // null | policy | quests | event | menu
+    this.screen = 'playing'; // playing | home（默认直接进入阳光地图 + 章节01，与参考视频完全一致）
+    this.overlay = null; // null | visit_confirm | policy | quests | event | menu
 
     this.engine = null;
     this.showcaseEngine = null;
     this.visitingShowcase = false;
     this.guideline = new GuidelineController();
     this.vfx = new VFXSystem();
-    this.renderer = new Renderer();
+    this.renderer = new Renderer(this.assets);
 
-    // 建造与交互状态
-    this.tool = 'build'; // build | inspect | bulldoze
+    // 核心建造面板状态（彻底移除常驻黑底 Dock！）
+    // null | 'road' | 'zones' | 'services_menu' | 'power' | 'water' | 'services' | 'leisure' | 'landmarks' | 'bulldoze'
+    this.buildPanel = null;
+    this.tool = 'inspect'; // inspect | build | bulldoze
     this.activeCategory = 'roads';
     this.selectedFacility = 'road';
     this.overlayMode = 'normal'; // normal | power | water | services | happiness
-    this.selectedTile = null;    // { x, y }
-    this.hoverTile = null;       // { x, y }
+    this.selectedTile = null; // { x, y }
+    this.hoverTile = null; // { x, y }
 
-    // 拖卡待确认放置预览（支持拖放微调 + 浮动 ✓/✕ 确认）
+    // 3D 蓝图待确认建筑预览（支持从托盘拖出 / 地图任意拖动微调 + 浮动 ✓/✕ 确认）
     this.pendingPlacement = null; // { facilityId, x, y, dragging }
-    // 道路拖拽起止旗帜预览
-    this.roadDrag = null; // { start: {x,y}, end: {x,y}, count }
+    // 道路走廊拖拽预览（红旗起止标 + 轴向直线吸附 + 浮动 ✓/✕ 确认）
+    this.pendingRoad = null; // { start: {x,y}, end: {x,y}, cells: [{x,y}], facilityId, dragging }
 
-    // 顶部 HUD 数字滚动缓动显示
+    // 顶部 HUD 平滑数字滚动
     this.displayCash = 0;
     this.displayPop = 0;
+    this.displayBills = 50;
 
-    // 相机平移、惯性与缩放
-    this.camera = { panX: 0, panY: 8, zoom: DEFAULT_ZOOM };
+    // 相机平移、惯性与双指缩放
+    this.camera = { panX: 44, panY: 54, zoom: 1.08 };
     this._camVel = { x: 0, y: 0 };
 
-    // 指针状态
+    // 指针交互状态
     this._ptr = {
       down: false,
       onButton: false,
@@ -71,9 +87,8 @@ export class Game {
       lastX: 0,
       lastY: 0,
       panning: false,
-      painting: false,
+      draggingRoad: false,
       repositioningPending: false,
-      lastPaintedKey: '',
     };
 
     this.lastTime = 0;
@@ -81,6 +96,31 @@ export class Game {
     this._saveTimer = 0;
 
     this.resize();
+    this._bootstrapInitialSession();
+  }
+
+  _bootstrapInitialSession() {
+    if (this.save.activeCity) {
+      this.engine = new CityEngine({ savedCity: this.save.activeCity });
+      this.screen = 'playing';
+      this.displayCash = this.engine.cash;
+      this.displayPop = this.engine.stats.population;
+      this.displayBills = this.engine.cityBills || 50;
+      this.resetCamera();
+      if (this.engine.tutorialDone || this.engine.totalBuilt >= 6) {
+        this.guideline.stop(this.engine, true);
+      } else {
+        this.guideline.start(this.engine, { skipIntro: true });
+      }
+    } else {
+      this.engine = new CityEngine({ mapId: this.save.selectedMap || 'sunny_bay' });
+      this.screen = 'playing';
+      this.displayCash = this.engine.cash;
+      this.displayPop = this.engine.stats.population;
+      this.displayBills = this.engine.cityBills || 50;
+      this.resetCamera();
+      this.guideline.start(this.engine, { skipIntro: false });
+    }
   }
 
   get activeEngine() {
@@ -91,20 +131,41 @@ export class Game {
     return this.renderer.buttons;
   }
 
-  // 自动情境蓝图视图：仅在水电设施建造时自动切换对应管网蓝图（市政厅等地标不误触发），其余遵循玩家手动视图
+  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标建造抽屉时自动切换清爽冷蓝建筑规划视图（与参考视频完全一致）
   getActiveBlueprintMode() {
     if (this.visitingShowcase) return 'normal';
     if (this.overlayMode !== 'normal') return this.overlayMode;
-    if (this.tool === 'build') {
-      const facId = this.pendingPlacement ? this.pendingPlacement.facilityId : this.selectedFacility;
-      const def = FACILITY_MAP[facId];
+    if (this.buildPanel === 'power') return 'power';
+    if (this.buildPanel === 'water') return 'water';
+    if (
+      this.buildPanel === 'zones' ||
+      this.buildPanel === 'services' ||
+      this.buildPanel === 'leisure' ||
+      this.buildPanel === 'landmarks'
+    ) {
+      return 'zone';
+    }
+    if (this.pendingPlacement) {
+      const def = FACILITY_MAP[this.pendingPlacement.facilityId];
       if (def) {
-        if (def.cat === 'utilities' && def.powerGen) return 'power';
-        if (def.cat === 'utilities' && def.waterGen) return 'water';
-        if (this.pendingPlacement && def.zone) return 'zone';
+        if (def.powerGen) return 'power';
+        if (def.waterGen) return 'water';
+        return 'zone';
       }
     }
     return 'normal';
+  }
+
+  // 蓝图建造时的临路校验（绿盒=可建，红盒=阻挡或未紧邻道路，完全匹配参考视频 00:19 / 00:29 / 01:06）
+  checkBlueprintPlacement(x, y, facilityId) {
+    if (!this.engine) return { ok: false, reason: '引擎未就绪' };
+    const base = this.engine.canBuild(x, y, facilityId);
+    if (!base.ok) return base;
+    const def = FACILITY_MAP[facilityId];
+    if (def && def.needsRoad && !this.engine.isAdjacentToRoad(x, y)) {
+      return { ok: false, reason: '需沿道路建造' };
+    }
+    return base;
   }
 
   _loadSave() {
@@ -141,7 +202,7 @@ export class Game {
     this.bh = info.bh || Math.round(this.H);
   }
 
-  // ============ 首页、场景与示范大都会观摩切换 ============
+  // ============ 城市切换、地图选择与 Lv.36 示范大都会观摩 ============
 
   selectMap(mapId) {
     this.sound.playClick();
@@ -165,16 +226,18 @@ export class Game {
     this.screen = 'playing';
     this.engine = new CityEngine({ mapId: mapId || this.save.selectedMap });
     this.vfx.reset();
-    this.tool = 'build';
+    this.buildPanel = null;
+    this.tool = 'inspect';
     this.activeCategory = 'roads';
     this.selectedFacility = 'road';
     this.overlayMode = 'normal';
     this.selectedTile = null;
     this.hoverTile = null;
     this.pendingPlacement = null;
-    this.roadDrag = null;
+    this.pendingRoad = null;
     this.displayCash = this.engine.cash;
     this.displayPop = this.engine.stats.population;
+    this.displayBills = this.engine.cityBills || 50;
     this.resetCamera();
     this.guideline.start(this.engine, { skipIntro: false });
     this.persistSave();
@@ -193,14 +256,16 @@ export class Game {
     this.screen = 'playing';
     this.engine = new CityEngine({ savedCity: this.save.activeCity });
     this.vfx.reset();
+    this.buildPanel = null;
     this.tool = 'inspect';
     this.overlayMode = 'normal';
     this.selectedTile = null;
     this.hoverTile = null;
     this.pendingPlacement = null;
-    this.roadDrag = null;
+    this.pendingRoad = null;
     this.displayCash = this.engine.cash;
     this.displayPop = this.engine.stats.population;
+    this.displayBills = this.engine.cityBills || 50;
     this.resetCamera();
     if (this.engine.tutorialDone || this.engine.totalBuilt >= 6) {
       this.guideline.stop(this.engine, true);
@@ -214,28 +279,36 @@ export class Game {
     this.visitingShowcase = false;
     this.showcaseEngine = null;
     this.pendingPlacement = null;
+    this.pendingRoad = null;
+    this.buildPanel = null;
     this.persistSave();
     this.overlay = null;
     this.screen = 'home';
   }
 
+  promptShowcaseVisit() {
+    this.sound.playClick();
+    this.closeBuildPanel(true);
+    this.overlay = 'visit_confirm';
+  }
+
   enterShowcase(instant = false) {
     this.sound.playPortal();
     this.overlay = null;
-    this.pendingPlacement = null;
+    this.closeBuildPanel(true);
     this.selectedTile = null;
-    this.guideline.visitedShowcase = true;
     const apply = () => {
       const mapId = this.engine ? this.engine.mapId : this.save.selectedMap;
       this.showcaseEngine = createShowcaseCity(mapId);
       this.visitingShowcase = true;
       this.screen = 'playing';
       this.camera.panX = 0;
-      this.camera.panY = 58;
-      this.camera.zoom = 1.04;
+      this.camera.panY = 54;
+      this.camera.zoom = 0.94;
       this._camVel = { x: 0, y: 0 };
       this.displayCash = this.showcaseEngine.cash;
       this.displayPop = this.showcaseEngine.stats.population;
+      this.displayBills = this.showcaseEngine.cityBills || 56;
     };
     if (instant) apply();
     else this.vfx.startPortal(apply);
@@ -248,9 +321,13 @@ export class Game {
       this.visitingShowcase = false;
       this.showcaseEngine = null;
       if (this.engine) {
+        this.guideline.markShowcaseVisited(this.engine);
+        this._flushEngineEvents();
         this.resetCamera();
         this.displayCash = this.engine.cash;
         this.displayPop = this.engine.stats.population;
+        this.displayBills = this.engine.cityBills || 50;
+        this.persistSave();
       } else {
         this.screen = 'home';
       }
@@ -259,27 +336,42 @@ export class Game {
     else this.vfx.startPortal(apply);
   }
 
-  // ============ 新手引导交互 ============
+  // ============ 新手引导动作与任务领奖 ============
 
   skipGuideline() {
     this.sound.playClick();
     this.guideline.stop(this.engine, true);
+    this.closeBuildPanel(true);
     this.persistSave();
   }
 
   restartGuideline() {
-    if (!this.engine) return;
     this.sound.playClick();
     this.overlay = null;
-    this.visitingShowcase = false;
-    this.guideline.start(this.engine, { skipIntro: false });
-    this.persistSave();
+    this.closeBuildPanel(true);
+    if (this.engine) {
+      this.guideline.start(this.engine, { skipIntro: false });
+      this.resetCamera();
+    }
   }
 
   claimGuidelineReward() {
     if (!this.engine) return;
-    const res = this.guideline.claimReward(this.engine);
+    const st = this.guideline.currentStep;
+    if (!st) return;
+
+    if (st.id === 'visit') {
+      this.promptShowcaseVisit();
+      return;
+    }
+
+    const res =
+      st.id === 'finale'
+        ? this.guideline.claimReward(this.engine)
+        : this.guideline.claimStepReward(this.engine);
+
     if (res.ok) {
+      this.sound.playFanfare();
       this._flushEngineEvents();
       this.persistSave();
     }
@@ -288,35 +380,44 @@ export class Game {
   focusGuidelineAction() {
     const st = this.guideline.currentStep;
     if (!st || !this.engine) return;
-    if (st.id === 'intro') {
-      this.guideline.dismissIntro();
-      return;
-    }
-    if (st.id === 'finale') {
+    this.sound.playClick();
+
+    // 若本步骤已达成待领奖 -> 点击任务胶囊立即领奖飞钞！
+    if (this.guideline.readyToClaim || st.id === 'finale') {
       this.claimGuidelineReward();
       return;
     }
-    if (st.category && st.facility) {
-      this.selectFacility(st.facility);
+    if (st.id === 'visit') {
+      this.promptShowcaseVisit();
+      return;
+    }
+    if (st.panel) {
+      this.openBuildPanel(st.panel, st.facility);
     }
   }
 
   _syncGuidelineAfterMutation() {
-    if (!this.engine || !this.guideline.active) return;
-    const res = this.guideline.syncProgress(this.engine);
+    if (!this.guideline.active || !this.engine) return;
+    const beforeId = this.guideline.currentStep ? this.guideline.currentStep.id : null;
+    const res = this.guideline.syncProgress(this.engine, { autoAdvance: false });
     if (res && res.advanced) {
       this.sound.playStepComplete();
-      if (res.step && res.step.id === 'finale') {
-        this.vfx.addBanner('新手初建圆满完成！', '#34D399', '点击左下角领取 $500 嘉奖或观摩示范大都会');
+      // 道路步完成后回到清爽实景地图，亮出右下角住宅按钮与底部任务胶囊
+      if (beforeId === 'road') {
+        this.closeBuildPanel(true);
       }
+    } else if (res && res.readyToClaim) {
+      this.sound.playStepComplete();
+      // 完成住宅/电厂/水塔步骤后退出蓝图回实景，让玩家欣赏庆典光柱并点击绿色 ✓ 领奖！
+      this.closeBuildPanel(true);
     }
   }
 
-  // ============ 市长工具与操作 ============
+  // ============ 右下角按钮 -> 道路模式 / 蓝图抽屉 / 基础资源弹层 ============
 
   openOverlay(name) {
     this.sound.playClick();
-    this.pendingPlacement = null;
+    this.closeBuildPanel(true);
     this.overlay = name;
   }
 
@@ -325,45 +426,185 @@ export class Game {
     this.overlay = null;
   }
 
-  selectCategory(catId) {
-    this.guideline.dismissIntro();
+  openBuildPanel(panelId, facilityId = null) {
     this.sound.playClick();
-    this.tool = 'build';
-    this.activeCategory = catId;
-    this.pendingPlacement = null;
-    const first = FACILITIES.find((f) => f.cat === catId);
-    if (first) this.selectedFacility = first.id;
+    if (this.guideline.isIntro) this.guideline.dismissIntro();
+    // 若上一步任务已达成待领奖，玩家直接打开下一面板时顺滑自动领奖，永不卡关
+    if (this.guideline.readyToClaim) {
+      this.claimGuidelineReward();
+    }
+    this.overlay = null;
     this.selectedTile = null;
+    this.pendingPlacement = null;
+    this.pendingRoad = null;
+
+    if (panelId === 'services_menu') {
+      this.buildPanel = this.buildPanel === 'services_menu' ? null : 'services_menu';
+      return;
+    }
+
+    this.buildPanel = panelId;
+    if (panelId === 'bulldoze') {
+      this.tool = 'bulldoze';
+      return;
+    }
+
+    this.tool = 'build';
+    if (panelId === 'road') {
+      this.activeCategory = 'roads';
+      this.selectedFacility = facilityId || 'road';
+      return;
+    }
+
+    const list = PANEL_FACILITIES[panelId] || [];
+    const pick =
+      facilityId ||
+      list.find((id) => {
+        const def = FACILITY_MAP[id];
+        return def && def.tier <= this.engine.mayorTier;
+      }) ||
+      list[0];
+    if (pick) {
+      this.selectedFacility = pick;
+      this.activeCategory = FACILITY_MAP[pick]?.cat || 'zones';
+    }
   }
 
-  selectFacility(facId) {
-    this.guideline.dismissIntro();
+  closeBuildPanel(silent = false) {
+    if (!silent) this.sound.playClick();
+    this.buildPanel = null;
+    this.pendingPlacement = null;
+    this.pendingRoad = null;
+    this.tool = 'inspect';
+  }
+
+  // 兼容旧测试与快捷键的分类/工具切换接口
+  selectCategory(catId) {
+    if (catId === 'roads') this.openBuildPanel('road');
+    else if (catId === 'utilities') this.openBuildPanel('power');
+    else this.openBuildPanel(catId);
+  }
+
+  selectFacility(facId, { spawnPreview = true } = {}) {
+    if (this.guideline.isIntro) this.guideline.dismissIntro();
     const def = FACILITY_MAP[facId];
-    if (!def) return;
-    if (this.engine && def.tier > this.engine.mayorTier) {
+    if (!def || !this.engine) return;
+    if (def.tier > this.engine.mayorTier) {
       this.sound.playError();
-      this.vfx.addBanner(`需晋升至 Lv.${def.tier} 市长解锁 ${def.name}`, '#F59E0B', '点击右侧「目标」查看晋升条件');
+      this.vfx.addBanner(`需晋升至 Lv.${def.tier} 市长解锁「${def.name}」`, '#FBBF24');
       return;
     }
     this.sound.playClick();
     this.tool = 'build';
-    this.activeCategory = def.cat;
     this.selectedFacility = facId;
-    this.pendingPlacement = null;
+    this.activeCategory = def.cat;
     this.selectedTile = null;
+
+    if (def.isRoad) {
+      this.buildPanel = 'road';
+      this.pendingPlacement = null;
+      return;
+    }
+
+    if (spawnPreview) {
+      const spot = this._findBestPlacementSpot(facId);
+      if (spot) {
+        this.pendingPlacement = { facilityId: facId, x: spot.x, y: spot.y, dragging: false };
+      }
+    }
   }
 
-  selectTool(toolId) {
-    this.guideline.dismissIntro();
-    this.sound.playClick();
-    this.tool = toolId;
-    this.pendingPlacement = null;
-    if (toolId !== 'inspect') this.selectedTile = null;
+  _findBestPlacementSpot(facId) {
+    if (!this.engine) return null;
+    // 1) 新手引导推荐地块优先
+    if (this.guideline.active) {
+      const st = this.guideline.currentStep;
+      if (st && st.facility === facId) {
+        const targets = this.guideline.getTargetTiles(this.engine);
+        for (const pt of targets) {
+          if (this.checkBlueprintPlacement(pt.x, pt.y, facId).ok) return pt;
+        }
+      }
+    }
+    // 2) 寻找靠近地图中心的临路合法地块
+    let best = null;
+    let bestDist = Infinity;
+    const cx = 4.5;
+    const cy = 5.2;
+    for (const t of this.engine.grid) {
+      if (!this.checkBlueprintPlacement(t.x, t.y, facId).ok) continue;
+      const bonus = this.engine.isAdjacentToRoad(t.x, t.y) ? 0 : 8;
+      const d = Math.hypot(t.x - cx, t.y - cy) + bonus;
+      if (d < bestDist) {
+        bestDist = d;
+        best = { x: t.x, y: t.y };
+      }
+    }
+    return best || { x: 4, y: 4 };
   }
+
+  selectTool(toolName) {
+    this.sound.playClick();
+    if (toolName === 'bulldoze') {
+      this.openBuildPanel('bulldoze');
+    } else if (toolName === 'inspect') {
+      this.closeBuildPanel(true);
+    } else {
+      this.tool = toolName;
+    }
+  }
+
+  // ============ 道路走廊确认 ✓ / 取消 ✕（参考视频 00:08–00:13） ============
+
+  _computeRoadCorridor(start, end) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const cells = [];
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      const step = dx >= 0 ? 1 : -1;
+      for (let x = start.x; x !== end.x + step; x += step) {
+        if (x >= 0 && x < GRID_SIZE) cells.push({ x, y: start.y });
+      }
+    } else {
+      const step = dy >= 0 ? 1 : -1;
+      for (let y = start.y; y !== end.y + step; y += step) {
+        if (y >= 0 && y < GRID_SIZE) cells.push({ x: start.x, y });
+      }
+    }
+    return cells;
+  }
+
+  confirmPendingRoad() {
+    if (!this.pendingRoad || !this.engine) return;
+    const { cells, facilityId } = this.pendingRoad;
+    const res = this.engine.buildRoadLine(cells, facilityId || 'road');
+    this.pendingRoad = null;
+    if (res.ok) {
+      this._flushEngineEvents();
+      this._syncGuidelineAfterMutation();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner('该段无法铺设道路或资金不足', '#F87171');
+    }
+  }
+
+  cancelPendingRoad() {
+    this.sound.playClick();
+    this.pendingRoad = null;
+  }
+
+  // ============ 蓝图建筑 3D 预览确认 ✓ / 取消 ✕（参考视频 00:20–01:08） ============
 
   confirmPendingPlacement() {
-    if (!this.engine || !this.pendingPlacement) return;
-    const { x, y, facilityId } = this.pendingPlacement;
+    if (!this.pendingPlacement || !this.engine) return;
+    const { facilityId, x, y } = this.pendingPlacement;
+    const chk = this.checkBlueprintPlacement(x, y, facilityId);
+    if (!chk.ok) {
+      this.sound.playError();
+      this.vfx.addBanner(chk.reason || '请拖至绿色可建地块', '#F87171');
+      return;
+    }
     const res = this.engine.build(x, y, facilityId);
     if (res.ok) {
       this.pendingPlacement = null;
@@ -381,68 +622,84 @@ export class Game {
     this.pendingPlacement = null;
   }
 
+  // ============ 视图、速度、昼夜与相机控制 ============
+
   cycleOverlay() {
-    this.guideline.dismissIntro();
     this.sound.playClick();
-    const idx = OVERLAY_MODES.findIndex((m) => m.id === this.overlayMode);
+    const idx = OVERLAY_MODES.findIndex((o) => o.id === this.overlayMode);
     this.overlayMode = OVERLAY_MODES[(idx + 1) % OVERLAY_MODES.length].id;
   }
 
   cycleSpeed() {
+    this.sound.playClick();
     const eng = this.activeEngine;
     if (!eng) return;
-    this.sound.playClick();
-    const order = [1, 2, 3, 0];
-    const idx = order.indexOf(eng.speed);
-    eng.setSpeed(order[(idx + 1) % order.length]);
+    const seq = [1, 2, 3, 0];
+    const next = seq[(seq.indexOf(eng.speed) + 1) % seq.length];
+    eng.setSpeed(next);
   }
 
   cycleLighting() {
+    this.sound.playClick();
     const eng = this.activeEngine;
     if (!eng) return;
-    this.sound.playClick();
     eng.cycleLighting();
-    if (!this.visitingShowcase) this.persistSave();
-  }
-
-  zoomBy(delta) {
-    this.camera.zoom = clamp(this.camera.zoom + delta, 0.62, 1.62);
-  }
-
-  onPinch(scaleRatio) {
-    if (this.screen !== 'playing' || this.overlay || !Number.isFinite(scaleRatio)) return;
-    this.camera.zoom = clamp(this.camera.zoom * scaleRatio, 0.62, 1.62);
-  }
-
-  resetCamera() {
-    this.camera.panX = 0;
-    this.camera.panY = 8;
-    this.camera.zoom = DEFAULT_ZOOM;
-    this._camVel = { x: 0, y: 0 };
-  }
-
-  setTaxRate(rate) {
-    if (!this.engine) return;
-    this.sound.playClick();
-    this.engine.setTaxRate(rate);
     this.persistSave();
   }
 
-  togglePolicy(policyId) {
-    if (!this.engine) return;
-    const res = this.engine.togglePolicy(policyId);
+  zoomBy(delta) {
+    this.camera.zoom = clamp(this.camera.zoom + delta, 0.72, 1.65);
+  }
+
+  onPinch(ratio) {
+    if (this.screen !== 'playing' || this.overlay) return;
+    this.camera.zoom = clamp(this.camera.zoom * ratio, 0.72, 1.65);
+  }
+
+  resetCamera() {
+    this.camera.panX = 44;
+    this.camera.panY = 54;
+    this.camera.zoom = 1.08;
+    this._camVel = { x: 0, y: 0 };
+  }
+
+  // ============ 市政法令、税率、债券、任务、事件与建筑操作 ============
+
+  setTaxRate(rate) {
+    this.sound.playClick();
+    this.engine.setTaxRate(rate);
+    this._flushEngineEvents();
+    this.persistSave();
+  }
+
+  togglePolicy(id) {
+    const res = this.engine.togglePolicy(id);
     if (res.ok) {
       this.sound.playClick();
+      this._flushEngineEvents();
       this.persistSave();
     } else {
       this.sound.playError();
+      this.vfx.addBanner(res.reason || '暂不可启用', '#F87171');
     }
   }
 
   issueBond() {
-    if (!this.engine) return;
     const res = this.engine.issueBond();
     if (res.ok) {
+      this.sound.playCoin();
+      this._flushEngineEvents();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '无法发行债券', '#F87171');
+    }
+  }
+
+  claimQuest(id) {
+    const res = this.engine.claimQuest(id);
+    if (res.ok) {
+      this.sound.playFanfare();
       this._flushEngineEvents();
       this.persistSave();
     } else {
@@ -450,21 +707,10 @@ export class Game {
     }
   }
 
-  claimQuest(questId) {
-    if (!this.engine) return;
-    const res = this.engine.claimQuest(questId);
+  resolveEvent(choice) {
+    const res = this.engine.resolveEvent(choice);
     if (res.ok) {
-      this._flushEngineEvents();
-      this.persistSave();
-    } else {
-      this.sound.playError();
-    }
-  }
-
-  resolveEvent(choiceKey) {
-    if (!this.engine) return;
-    const res = this.engine.resolveEvent(choiceKey);
-    if (res.ok) {
+      this.sound.playCoin();
       this.overlay = null;
       this._flushEngineEvents();
       this.persistSave();
@@ -472,38 +718,39 @@ export class Game {
   }
 
   upgradeSelected() {
-    if (!this.engine || !this.selectedTile || this.visitingShowcase) return;
+    if (!this.selectedTile || !this.engine) return;
     const res = this.engine.upgradeBuilding(this.selectedTile.x, this.selectedTile.y);
     if (res.ok) {
       this._flushEngineEvents();
       this.persistSave();
     } else {
       this.sound.playError();
-      if (res.reason) this.vfx.addBanner(res.reason, '#F87171');
+      this.vfx.addBanner(res.reason || '无法升级', '#F87171');
     }
   }
 
   bulldozeSelected() {
-    if (!this.engine || !this.selectedTile || this.visitingShowcase) return;
+    if (!this.selectedTile || !this.engine) return;
     const res = this.engine.bulldoze(this.selectedTile.x, this.selectedTile.y);
     if (res.ok) {
+      this.selectedTile = null;
       this._flushEngineEvents();
       this.persistSave();
     } else {
       this.sound.playError();
+      this.vfx.addBanner(res.reason || '不可拆除', '#F87171');
     }
   }
 
   _flushEngineEvents() {
     if (!this.engine) return;
     const evs = this.engine.drainEvents();
-    if (evs.length) {
-      this.vfx.handleEvents(evs);
-      this.sound.handleEvents(evs);
-    }
+    const proj = (gx, gy) => this.renderer.gridToScreen(gx, gy, this.camera, this.H);
+    this.vfx.handleEvents(evs, proj);
+    this.sound.handleEvents(evs);
   }
 
-  // ============ 指针、滚轮与键盘交互 ============
+  // ============ 统一指针输入处理 ============
 
   _findButton(x, y) {
     const list = this.renderer.buttons;
@@ -517,19 +764,25 @@ export class Game {
   }
 
   _inMapViewport(y) {
-    if (this.visitingShowcase) return y >= TOP_HUD_H && y <= this.H - 20;
-    return y >= TOP_HUD_H && y <= this.H - DOCK_H;
+    if (this.visitingShowcase) return y >= 58 && y <= this.H - 12;
+    const bottomReserve =
+      this.buildPanel && this.buildPanel !== 'road' && this.buildPanel !== 'services_menu' && this.buildPanel !== 'bulldoze'
+        ? 160
+        : this.buildPanel === 'road' || this.buildPanel === 'bulldoze'
+          ? 76
+          : 12;
+    return y >= 56 && y <= this.H - bottomReserve;
   }
 
   _applyMapTap(gx, gy) {
-    if (this.visitingShowcase) return;
-    if (!this.engine) return;
-    if (this.tool === 'inspect') {
-      this.selectedTile = { x: gx, y: gy };
-      this.sound.playClick();
+    if (this.visitingShowcase || !this.engine) return;
+
+    if (this.buildPanel === 'services_menu') {
+      this.buildPanel = null;
       return;
     }
-    if (this.tool === 'bulldoze') {
+
+    if (this.buildPanel === 'bulldoze' || this.tool === 'bulldoze') {
       const res = this.engine.bulldoze(gx, gy);
       if (res.ok) {
         this._flushEngineEvents();
@@ -539,8 +792,35 @@ export class Game {
       }
       return;
     }
-    if (this.tool === 'build') {
-      // 若当前有待确认的拖放预览：点其他地块移动预览，点同一地块直接确认建造
+
+    if (this.buildPanel === 'road') {
+      // 单点模式：在目标处形成 1 格红旗待确认道路（若恰好落在引导线起点则智能预铺引导走廊，一触即爽！）
+      const targets = this.guideline.active && this.guideline.currentStep?.id === 'road' ? this.guideline.getTargetTiles(this.engine) : [];
+      const hitGuide = targets.some((pt) => pt.x === gx && pt.y === gy);
+      if (hitGuide && targets.length >= 2) {
+        const s = targets[0];
+        const e = targets[targets.length - 1];
+        this.pendingRoad = {
+          start: s,
+          end: e,
+          cells: this._computeRoadCorridor(s, e),
+          facilityId: this.selectedFacility || 'road',
+          dragging: false,
+        };
+      } else {
+        this.pendingRoad = {
+          start: { x: gx, y: gy },
+          end: { x: gx, y: gy },
+          cells: [{ x: gx, y: gy }],
+          facilityId: this.selectedFacility || 'road',
+          dragging: false,
+        };
+      }
+      this.sound.playClick();
+      return;
+    }
+
+    if (this.buildPanel && this.tool === 'build') {
       if (this.pendingPlacement) {
         if (this.pendingPlacement.x === gx && this.pendingPlacement.y === gy) {
           this.confirmPendingPlacement();
@@ -549,25 +829,20 @@ export class Game {
           this.pendingPlacement.y = gy;
           this.sound.playClick();
         }
-        return;
+      } else if (this.selectedFacility) {
+        this.pendingPlacement = { facilityId: this.selectedFacility, x: gx, y: gy, dragging: false };
+        this.sound.playClick();
       }
+      return;
+    }
 
-      const res = this.engine.build(gx, gy, this.selectedFacility);
-      if (res.ok) {
-        this._flushEngineEvents();
-        this._syncGuidelineAfterMutation();
-        this.persistSave();
-      } else {
-        const existing = this.engine.tileAt(gx, gy);
-        if (existing && existing.building && res.reason === '地块已有建筑，请先拆除') {
-          this.tool = 'inspect';
-          this.selectedTile = { x: gx, y: gy };
-          this.sound.playClick();
-        } else {
-          this.sound.playError();
-          this.vfx.addBanner(res.reason || '无法在此建造', '#F87171');
-        }
-      }
+    // 自由浏览模式：点击建筑弹出轻巧检视卡片，点击空地关闭检视卡片
+    const tile = this.engine.tileAt(gx, gy);
+    if (tile && tile.building) {
+      this.selectedTile = { x: gx, y: gy };
+      this.sound.playClick();
+    } else {
+      this.selectedTile = null;
     }
   }
 
@@ -584,6 +859,14 @@ export class Game {
     if (type === 'down') {
       this.sound.unlock();
       this._camVel = { x: 0, y: 0 };
+
+      // 章节 01 过场卡轻触任意处立即进入
+      if (this.screen === 'playing' && this.guideline.isIntro) {
+        this.guideline.dismissIntro();
+        this.sound.playClick();
+        return;
+      }
+
       const btn = this._findButton(x, y);
       if (btn) {
         this._ptr.down = true;
@@ -597,16 +880,17 @@ export class Game {
         return;
       }
 
-      // 章节引导卡片非阻塞轻触关闭
-      if (this.screen === 'playing' && this.guideline.isIntro) {
-        this.guideline.dismissIntro();
-      }
-
-      // 弹窗外部点击保持不穿透到地图
       if (this.overlay) {
         this._ptr.down = true;
         this._ptr.onButton = true;
         this._ptr.cardDragFac = null;
+        return;
+      }
+
+      if (this.buildPanel === 'services_menu') {
+        this.buildPanel = null;
+        this._ptr.down = true;
+        this._ptr.onButton = true;
         return;
       }
 
@@ -618,23 +902,38 @@ export class Game {
       this._ptr.lastX = x;
       this._ptr.lastY = y;
       this._ptr.panning = false;
-      this._ptr.painting = false;
+      this._ptr.draggingRoad = false;
       this._ptr.repositioningPending = false;
-      this._ptr.lastPaintedKey = '';
 
       if (this.screen === 'playing' && !this.visitingShowcase && this._inMapViewport(y)) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H);
         this.hoverTile = cell;
-        if (this.pendingPlacement && cell && cell.x === this.pendingPlacement.x && cell.y === this.pendingPlacement.y) {
+
+        // 拖动已存在的 3D 蓝图建筑盒自由微调位置（允许在 ±1 格宽容度内抓起，极度顺手）
+        if (
+          this.pendingPlacement &&
+          cell &&
+          Math.abs(cell.x - this.pendingPlacement.x) <= 1 &&
+          Math.abs(cell.y - this.pendingPlacement.y) <= 1
+        ) {
           this._ptr.repositioningPending = true;
           this.pendingPlacement.dragging = true;
+          this.pendingPlacement.x = cell.x;
+          this.pendingPlacement.y = cell.y;
           return;
         }
-        const def = FACILITY_MAP[this.selectedFacility];
-        if (this.tool === 'build' && def && def.paintable && cell) {
-          this._ptr.painting = true;
-          this.roadDrag = { start: { x: cell.x, y: cell.y }, end: { x: cell.x, y: cell.y }, count: 0 };
-          this._paintRoadAt(cell.x, cell.y);
+
+        // 道路规划模式：按下并拖动拉出带红旗的直线道路走廊！
+        if (this.buildPanel === 'road' && cell) {
+          this._ptr.draggingRoad = true;
+          this.pendingRoad = {
+            start: { x: cell.x, y: cell.y },
+            end: { x: cell.x, y: cell.y },
+            cells: [{ x: cell.x, y: cell.y }],
+            facilityId: this.selectedFacility || 'road',
+            dragging: true,
+          };
+          return;
         }
       }
       return;
@@ -643,9 +942,9 @@ export class Game {
     if (type === 'move') {
       if (!this._ptr.down || this.screen !== 'playing' || this.overlay) return;
 
-      // 支持从底部建造卡向上拖出到地图，形成 3D 蓝图立方体 + ✓/✕ 确认体验
+      // 从底部天蓝建筑托盘直接拖出 3D 绿/红蓝图盒到地图（复刻视频 00:18 / 00:28 / 00:39 / 00:51 / 01:04）
       if (this._ptr.onButton && this._ptr.cardDragFac && !this.visitingShowcase) {
-        if (this._inMapViewport(y) && Math.hypot(x - this._ptr.startX, y - this._ptr.startY) > 18) {
+        if (Math.hypot(x - this._ptr.startX, y - this._ptr.startY) > 14 && y < this.H - 120) {
           const cell = this.renderer.screenToGrid(x, y, this.camera, this.H);
           if (cell) {
             this.pendingPlacement = { facilityId: this._ptr.cardDragFac, x: cell.x, y: cell.y, dragging: true };
@@ -671,12 +970,13 @@ export class Game {
         return;
       }
 
-      if (this._ptr.painting) {
+      if (this._ptr.draggingRoad && this.pendingRoad) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H);
-        this.hoverTile = cell;
         if (cell) {
-          if (this.roadDrag) this.roadDrag.end = { x: cell.x, y: cell.y };
-          this._paintRoadAt(cell.x, cell.y);
+          this.hoverTile = cell;
+          const cells = this._computeRoadCorridor(this.pendingRoad.start, cell);
+          this.pendingRoad.end = cells[cells.length - 1];
+          this.pendingRoad.cells = cells;
         }
         this._ptr.lastX = x;
         this._ptr.lastY = y;
@@ -684,12 +984,12 @@ export class Game {
       }
 
       const dist = Math.hypot(x - this._ptr.startX, y - this._ptr.startY);
-      if (dist > 9) this._ptr.panning = true;
+      if (dist > 8) this._ptr.panning = true;
       if (this._ptr.panning) {
         const dx = x - this._ptr.lastX;
         const dy = y - this._ptr.lastY;
-        this.camera.panX = clamp(this.camera.panX + dx, -300, 300);
-        this.camera.panY = clamp(this.camera.panY + dy, -240, 240);
+        this.camera.panX = clamp(this.camera.panX + dx, -360, 360);
+        this.camera.panY = clamp(this.camera.panY + dy, -280, 280);
         this._camVel.x = dx * 16;
         this._camVel.y = dy * 16;
       }
@@ -702,39 +1002,36 @@ export class Game {
       const wasDown = this._ptr.down;
       const onBtn = this._ptr.onButton;
       const wasPan = this._ptr.panning;
-      const wasPaint = this._ptr.painting;
+      const wasRoad = this._ptr.draggingRoad;
       const wasRepos = this._ptr.repositioningPending;
+      const moveDist = Math.hypot(x - this._ptr.startX, y - this._ptr.startY);
+
       this._ptr.down = false;
       this._ptr.onButton = false;
       this._ptr.cardDragFac = null;
       this._ptr.panning = false;
-      this._ptr.painting = false;
+      this._ptr.draggingRoad = false;
       this._ptr.repositioningPending = false;
-      this.roadDrag = null;
 
       if (this.pendingPlacement && this.pendingPlacement.dragging) {
         this.pendingPlacement.dragging = false;
         return;
       }
 
-      if (!wasDown || onBtn || wasPan || wasPaint || wasRepos) return;
+      if (wasRoad && this.pendingRoad) {
+        this.pendingRoad.dragging = false;
+        // 如果只是轻点未拉动且正好点在引导线上，自动贴合引导线长度方便单点体验
+        if (moveDist < 10 && this.pendingRoad.cells.length === 1) {
+          this._applyMapTap(this.pendingRoad.start.x, this.pendingRoad.start.y);
+        }
+        return;
+      }
+
+      if (!wasDown || onBtn || wasPan || wasRepos) return;
       if (this.screen === 'playing' && !this.overlay && !this.visitingShowcase && this._inMapViewport(y)) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H);
         if (cell) this._applyMapTap(cell.x, cell.y);
       }
-    }
-  }
-
-  _paintRoadAt(gx, gy) {
-    const key = `${gx},${gy}`;
-    if (this._ptr.lastPaintedKey === key) return;
-    this._ptr.lastPaintedKey = key;
-    const res = this.engine.build(gx, gy, this.selectedFacility);
-    if (res.ok) {
-      if (this.roadDrag) this.roadDrag.count += 1;
-      this._flushEngineEvents();
-      this._syncGuidelineAfterMutation();
-      this.persistSave();
     }
   }
 
@@ -748,28 +1045,21 @@ export class Game {
     if (code === 'Escape') {
       if (this.visitingShowcase) this.exitShowcase();
       else if (this.pendingPlacement) this.cancelPendingPlacement();
+      else if (this.pendingRoad) this.cancelPendingRoad();
+      else if (this.buildPanel) this.closeBuildPanel();
       else if (this.overlay) this.closeOverlay();
       else this.openOverlay('menu');
       return;
     }
     if (this.overlay) return;
     const panStep = 28;
-    if (code === 'ArrowUp' || code === 'KeyW') this.camera.panY = clamp(this.camera.panY + panStep, -240, 240);
-    if (code === 'ArrowDown' || code === 'KeyS') this.camera.panY = clamp(this.camera.panY - panStep, -240, 240);
-    if (code === 'ArrowLeft' || code === 'KeyA') this.camera.panX = clamp(this.camera.panX + panStep, -300, 300);
-    if (code === 'ArrowRight' || code === 'KeyD') this.camera.panX = clamp(this.camera.panX - panStep, -300, 300);
+    if (code === 'ArrowUp' || code === 'KeyW') this.camera.panY = clamp(this.camera.panY + panStep, -280, 280);
+    if (code === 'ArrowDown' || code === 'KeyS') this.camera.panY = clamp(this.camera.panY - panStep, -280, 280);
+    if (code === 'ArrowLeft' || code === 'KeyA') this.camera.panX = clamp(this.camera.panX + panStep, -360, 360);
+    if (code === 'ArrowRight' || code === 'KeyD') this.camera.panX = clamp(this.camera.panX - panStep, -360, 360);
     if (code === 'Equal' || code === 'NumpadAdd') this.zoomBy(0.12);
     if (code === 'Minus' || code === 'NumpadSubtract') this.zoomBy(-0.12);
     if (code === 'Space') this.cycleSpeed();
-    if (this.visitingShowcase) return;
-    if (code === 'KeyB') this.selectTool('bulldoze');
-    if (code === 'KeyI') this.selectTool('inspect');
-    if (code === 'Digit1') this.selectCategory('roads');
-    if (code === 'Digit2') this.selectCategory('zones');
-    if (code === 'Digit3') this.selectCategory('utilities');
-    if (code === 'Digit4') this.selectCategory('services');
-    if (code === 'Digit5') this.selectCategory('leisure');
-    if (code === 'Digit6') this.selectCategory('landmarks');
   }
 
   // ============ 主循环 ============
@@ -780,9 +1070,8 @@ export class Game {
     this.lastTime = 0;
     const loop = (ts) => {
       if (!this.running) return;
-      const now = typeof ts === 'number' ? ts : Date.now();
-      const dt = this.lastTime ? Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000)) : 1 / 60;
-      this.lastTime = now;
+      const dt = this.lastTime ? Math.min(0.05, Math.max(0.001, (ts - this.lastTime) / 1000)) : 1 / 60;
+      this.lastTime = ts;
       this.tick(dt);
       this.draw();
       requestAnimationFrame(loop);
@@ -792,65 +1081,47 @@ export class Game {
 
   tick(dt) {
     this.vfx.step(dt);
-    if (this.screen !== 'playing') return;
 
-    // 丝滑惯性滑行阻尼
-    if (!this._ptr.down && (Math.abs(this._camVel.x) > 0.8 || Math.abs(this._camVel.y) > 0.8)) {
-      this.camera.panX = clamp(this.camera.panX + this._camVel.x * dt, -300, 300);
-      this.camera.panY = clamp(this.camera.panY + this._camVel.y * dt, -240, 240);
-      const decay = Math.pow(0.08, dt);
+    // 相机惯性滑动阻尼
+    if (!this._ptr.down && (Math.abs(this._camVel.x) > 1 || Math.abs(this._camVel.y) > 1)) {
+      this.camera.panX = clamp(this.camera.panX + this._camVel.x * dt, -360, 360);
+      this.camera.panY = clamp(this.camera.panY + this._camVel.y * dt, -280, 280);
+      const decay = Math.pow(0.04, dt);
       this._camVel.x *= decay;
       this._camVel.y *= decay;
     }
 
     const eng = this.activeEngine;
-    if (!eng) return;
-
-    // HUD 数字平滑滚动（视觉愉悦感）
-    const k = Math.min(1, dt * 10);
-    this.displayCash += (eng.cash - this.displayCash) * k;
-    this.displayPop += (eng.stats.population - this.displayPop) * k;
-    if (Math.abs(eng.cash - this.displayCash) < 1) this.displayCash = eng.cash;
-    if (Math.abs(eng.stats.population - this.displayPop) < 0.5) this.displayPop = eng.stats.population;
-
-    if (this.visitingShowcase) {
-      // 示范大都会仅步进环境车流行人，不影响玩家城市
-      eng._stepEntities(dt);
-      return;
-    }
-
-    if (!this.overlay) {
-      this.guideline.step(dt, this.engine);
-      this.engine.step(dt);
-      const evs = this.engine.drainEvents();
-      if (evs.length) {
-        this.vfx.handleEvents(evs);
-        this.sound.handleEvents(evs);
-        if (evs.some((e) => e.type === 'dayTick' || e.type === 'tierUp' || e.type === 'upgrade')) {
-          this.persistSave();
+    if (this.screen === 'playing' && eng) {
+      if (!this.overlay) {
+        eng.step(dt);
+        if (!this.visitingShowcase) {
+          this._flushEngineEvents();
+          const gRes = this.guideline.step(dt, this.engine);
+          if (gRes && gRes.advanced) this.sound.playStepComplete();
         }
       }
-      this._saveTimer += dt;
-      if (this._saveTimer >= 10) {
-        this._saveTimer = 0;
-        this.persistSave();
+      // 顶部 HUD 数字顺滑缓动
+      const k = 1 - Math.exp(-dt * 9);
+      this.displayCash += (eng.cash - this.displayCash) * k;
+      this.displayPop += (eng.stats.population - this.displayPop) * k;
+      this.displayBills += ((eng.cityBills || 50) - this.displayBills) * k;
+
+      if (!this.visitingShowcase) {
+        this._saveTimer += dt;
+        if (this._saveTimer >= 6) {
+          this._saveTimer = 0;
+          this.persistSave();
+        }
       }
     }
   }
 
   draw() {
-    const info = this.platform.prepare();
-    this.ctx = info.ctx;
-    this.H = Math.max(640, info.H || this.H);
-    this.bw = info.bw || this.bw;
-    this.bh = info.bh || this.bh;
-
+    if (!this.ctx) return;
     const ctx = this.ctx;
-    if (!ctx) return;
-
-    const scale = this.bw / LOGICAL_W;
     ctx.save();
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.setTransform(this.bw / LOGICAL_W, 0, 0, this.bh / this.H, 0, 0);
     this.renderer.render(ctx, this, this.H);
     ctx.restore();
   }

@@ -1,7 +1,7 @@
 // 构建脚本（理想之城 · POCKET MAYOR）：同时产出浏览器版（dist/web）、独立微信小游戏目录（dist/minigame）
 // 以及仓库根目录可直接导入微信开发者工具的小游戏入口（game.js / game.json / project.config.json）
 import { build } from 'esbuild';
-import { mkdirSync, copyFileSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,17 @@ const LIB_VERSION = '3.18.2';
 
 mkdirSync(r('dist/web'), { recursive: true });
 mkdirSync(r('dist/minigame'), { recursive: true });
+mkdirSync(r('dist/web/assets'), { recursive: true });
+mkdirSync(r('dist/minigame/assets'), { recursive: true });
+
+// 同步静态高清精灵图集与插画至双端产物目录
+if (existsSync(r('assets'))) {
+  for (const f of readdirSync(r('assets'))) {
+    if (!/\.(png|jpe?g|webp)$/i.test(f)) continue;
+    copyFileSync(r(`assets/${f}`), r(`dist/web/assets/${f}`));
+    copyFileSync(r(`assets/${f}`), r(`dist/minigame/assets/${f}`));
+  }
+}
 
 // 1) H5 浏览器版
 await build({

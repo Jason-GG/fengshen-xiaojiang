@@ -71,6 +71,8 @@ export class CityEngine {
     this.speed = 1; // 0 暂停 | 1 | 2 | 3
 
     this.cash = this.mapDef.startCash;
+    this.cityBills = 50;
+    this.cityGems = 100;
     this.mayorTier = 1;
     this.taxRate = 8;
     this.policies = {};
@@ -115,6 +117,7 @@ export class CityEngine {
       unpoweredCount: 0,
       unwateredCount: 0,
       noRoadCount: 0,
+      buildingScore: 0,
     };
 
     if (opts.savedCity) {
@@ -190,6 +193,8 @@ export class CityEngine {
     this.timeOfDay = clamp(Number(s.timeOfDay) || 0.28, 0, 1);
     this.lightingMode = ['day', 'dusk', 'auto'].includes(s.lightingMode) ? s.lightingMode : 'day';
     this.cash = Number.isFinite(s.cash) ? Math.round(s.cash) : this.mapDef.startCash;
+    this.cityBills = Number.isFinite(s.cityBills) ? Math.round(s.cityBills) : 50;
+    this.cityGems = Number.isFinite(s.cityGems) ? Math.round(s.cityGems) : 100;
     this.mayorTier = clamp(Math.floor(s.mayorTier || 1), 1, 5);
     this.taxRate = TAX_LEVELS.some((t) => t.rate === s.taxRate) ? s.taxRate : 8;
     this.policies = s.policies && typeof s.policies === 'object' ? { ...s.policies } : {};
@@ -265,6 +270,8 @@ export class CityEngine {
       timeOfDay: Number(this.timeOfDay.toFixed(3)),
       lightingMode: this.lightingMode,
       cash: Math.round(this.cash),
+      cityBills: Math.round(this.cityBills || 50),
+      cityGems: Math.round(this.cityGems || 100),
       mayorTier: this.mayorTier,
       taxRate: this.taxRate,
       policies: { ...this.policies },
@@ -357,8 +364,8 @@ export class CityEngine {
 
     const popBefore = this.stats.population;
     tile.building = this._makeBuilding(facilityId, 1);
-    if (def.zone === 'R') tile.building.pop = 12;
-    if (def.zone === 'C' || def.zone === 'I') tile.building.jobs = 10;
+    if (def.zone === 'R') tile.building.pop = def.popCap ? def.popCap[0] : 30;
+    if (def.zone === 'C' || def.zone === 'I') tile.building.jobs = 12;
 
     this.recompute();
     this._syncAmbientEntities();
@@ -381,14 +388,31 @@ export class CityEngine {
     return { ok: true, tile, cost: check.cost, waterfrontBonus: check.waterfrontBonus };
   }
 
-  grantBonus(amount, title = '市政专项奖励') {
+  grantBonus(amount, title = '市政专项奖励', bills = 0) {
     const val = Math.max(0, Math.round(amount || 0));
-    if (!val) return { ok: false };
+    const bVal = Math.max(0, Math.round(bills || 0));
+    if (!val && !bVal) return { ok: false };
     this.cash += val;
     this.totalEarned += val;
+    this.cityBills = (this.cityBills || 50) + bVal;
     const [hx, hy] = this.stats.cityHallPos;
-    this.events.push({ type: 'questClaim', title, reward: val, hallX: hx, hallY: hy });
-    return { ok: true, reward: val };
+    this.events.push({ type: 'questClaim', title, reward: val, bills: bVal, hallX: hx, hallY: hy });
+    return { ok: true, reward: val, bills: bVal };
+  }
+
+  // 批量确认拖拽道路走廊（复刻参考视频：拉出红旗虚线走廊 -> 点击绿色 ✓ 一次性筑路）
+  buildRoadLine(cells, facilityId = 'road') {
+    if (!Array.isArray(cells) || !cells.length) return { ok: false, built: 0, cost: 0 };
+    let built = 0;
+    let totalCost = 0;
+    for (const c of cells) {
+      const res = this.build(c.x, c.y, facilityId);
+      if (res.ok) {
+        built += 1;
+        totalCost += res.cost || 0;
+      }
+    }
+    return { ok: built > 0, built, cost: totalCost };
   }
 
   bulldoze(x, y) {
@@ -828,10 +852,14 @@ export class CityEngine {
     let tourismRev = 0;
     let facilityUpkeep = 0;
 
+    let buildingScore = 0;
     for (const tile of this.grid) {
       const b = tile.building;
       if (!b) continue;
       const def = FACILITY_MAP[b.id];
+      if (!def.isRoad && b.id !== 'city_hall') {
+        buildingScore += b.level || 1;
+      }
       facilityUpkeep += def.upkeep || 0;
 
       if (def.tourism && b.powered && b.watered && b.hasRoad) {
@@ -938,6 +966,7 @@ export class CityEngine {
       unpoweredCount,
       unwateredCount,
       noRoadCount,
+      buildingScore,
     };
   }
 

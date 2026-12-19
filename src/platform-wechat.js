@@ -112,6 +112,14 @@ export function createPlatform() {
         /* ignore */
       }
     },
+    createImage() {
+      try {
+        if (typeof wx.createImage === 'function') return wx.createImage();
+      } catch (e) {
+        /* ignore */
+      }
+      return null;
+    },
     createAudioContext() {
       try {
         if (typeof wx.createWebAudioContext === 'function') return wx.createWebAudioContext();

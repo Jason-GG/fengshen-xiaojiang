@@ -149,6 +149,9 @@ export function createPlatform(canvas) {
         /* ignore */
       }
     },
+    createImage() {
+      return typeof Image !== 'undefined' ? new Image() : null;
+    },
     createAudioContext() {
       try {
         const AC = window.AudioContext || window.webkitAudioContext;

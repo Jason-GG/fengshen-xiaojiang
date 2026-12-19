@@ -107,7 +107,7 @@ export const FACILITIES = [
     needsRoad: true,
     powerUse: 5,
     waterUse: 5,
-    popCap: [26, 72, 155],
+    popCap: [30, 76, 160],
     taxBase: [18, 46, 98],
     color: '#10B981',
     accent: '#A7F3D0',

@@ -202,20 +202,20 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
     guide.start(eng, { skipIntro: false });
     assert.equal(guide.isIntro, true);
 
-    // 2.0 秒后自动进入道路引导步
-    guide.step(2.1, eng);
+    // 2.2 秒后自动进入道路引导步
+    guide.step(2.3, eng);
     assert.equal(guide.currentStep.id, 'road');
     const roadTargets = guide.getTargetTiles(eng);
     assert.ok(roadTargets.length >= 2, `${map.id} 应推荐至少 2 格道路引导点`);
 
-    for (const pt of roadTargets.slice(0, 2)) eng.build(pt.x, pt.y, 'road');
+    const lineRes = eng.buildRoadLine(roadTargets.slice(0, 3), 'road');
+    assert.equal(lineRes.ok, true);
     guide.syncProgress(eng);
     assert.equal(guide.currentStep.id, 'residential');
 
     const resTargets = guide.getTargetTiles(eng);
     assert.ok(resTargets.length >= 2);
     for (const pt of resTargets) eng.build(pt.x, pt.y, 'residential');
-    // 若首批推荐不足 3 格，补寻临路空地建满 3 处住宅
     for (const t of eng.grid) {
       if ((eng.stats.counts.residential || 0) >= 3) break;
       if (eng.isAdjacentToRoad(t.x, t.y) && eng.canBuild(t.x, t.y, 'residential').ok) {
@@ -235,12 +235,9 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
     assert.ok(watPt);
     eng.build(watPt.x, watPt.y, 'water_tower');
     guide.syncProgress(eng);
-    assert.equal(guide.currentStep.id, 'commercial');
+    assert.equal(guide.currentStep.id, 'visit');
 
-    const comPt = guide.getTargetTiles(eng)[0];
-    assert.ok(comPt);
-    eng.build(comPt.x, comPt.y, 'commercial');
-    guide.syncProgress(eng);
+    guide.markShowcaseVisited(eng);
     assert.equal(guide.currentStep.id, 'finale');
 
     const cashBefore = eng.cash;
@@ -251,9 +248,10 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
     assert.equal(guide.active, false);
   }
 
-  // 验证示范大都会生成器：Lv.5、高人口、高幸福、独立于玩家城市
+  // 验证 Lv.36 示范大都会生成器：高人口、高幸福、独立于玩家城市
   const showcase = createShowcaseCity('sunny_bay');
   assert.equal(showcase.mayorTier, 5);
+  assert.equal(showcase.displayLevel, 36);
   assert.ok(showcase.stats.population >= 1000, `示范大都会人口应 >= 1000，实测 ${showcase.stats.population}`);
   assert.ok(showcase.stats.happiness >= 85, `示范大都会幸福度应 >= 85%，实测 ${showcase.stats.happiness}%`);
   assert.ok(showcase.highwayCars.length >= 8, '区域高速车流应初始化完毕');

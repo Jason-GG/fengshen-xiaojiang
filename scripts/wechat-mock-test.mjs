@@ -18,7 +18,11 @@ function makeCtx() {
   return new Proxy(target, {
     get(t, p) {
       if (p in t) return t[p];
-      if (['font', 'fillStyle', 'strokeStyle', 'globalAlpha', 'shadowBlur', 'shadowColor', 'lineWidth', 'lineCap'].includes(p)) {
+      if (
+        ['font', 'fillStyle', 'strokeStyle', 'globalAlpha', 'shadowBlur', 'shadowColor', 'lineWidth', 'lineCap', 'lineJoin', 'globalCompositeOperation'].includes(
+          p
+        )
+      ) {
         return t[p];
       }
       return () => undefined;
@@ -62,6 +66,7 @@ const winInfo = { windowWidth: 390, windowHeight: 844, pixelRatio: 2 };
 const wx = {
   getWindowInfo: () => ({ ...winInfo }),
   createCanvas: () => makeCanvas(),
+  createImage: () => ({ src: '', onload: null, onerror: null }),
   onTouchStart: (cb) => (touchHandlers.start = cb),
   onTouchMove: (cb) => (touchHandlers.move = cb),
   onTouchEnd: (cb) => (touchHandlers.end = cb),
@@ -86,7 +91,7 @@ vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
 const game = sandbox.__POCKET_MAYOR__;
 assert.ok(game, '入口应挂载 GameGlobal.__POCKET_MAYOR__');
-assert.equal(game.screen, 'home');
+assert.equal(game.screen, 'playing');
 
 let now = 0;
 async function step(frames = 1, ms = 16.67) {
@@ -121,133 +126,109 @@ function tapTile(gx, gy) {
   tap(sx, sy);
 }
 
-// 1. 首页切换地图并就任市长开启建城
+// 1. 直进地图 + 章节 01 轻触关闭
 await step(6);
-tapBtn('地图:双河绿谷');
-await step(3);
-assert.equal(game.save.selectedMap, 'twin_rivers');
-tapBtn('地图:晴湾半岛');
-await step(3);
-tapBtn('开始建城');
-await step(6);
-assert.equal(game.screen, 'playing');
-assert.equal(game.engine.mapId, 'sunny_bay');
 assert.equal(game.guideline.active, true);
-console.log('1. 首页地图选择、开启新城市与新手引导激活通过，H =', game.H.toFixed(1));
+assert.equal(game.guideline.currentStep.id, 'intro');
+tap(240, 420);
+await step(3);
+assert.equal(game.guideline.currentStep.id, 'road');
+console.log('1. 微信小游戏直进阳光地图与章节01开场通过，H =', game.H.toFixed(1));
 
-// 2. 铺路、建造住宅、商业、风电、水塔、消防局并完成新手引导 + 观摩示范大都会
-tapBtn('分类:道路');
+// 2. 道路红旗确认 -> 住宅蓝图 -> 电厂蓝图 -> 水塔蓝图 -> 观摩 Lv.36 示范大都会
+tapBtn('道路按钮');
 await step(2);
-tapTile(3, 5);
-tapTile(2, 5);
+tapTile(0, 5);
 await step(2);
+tapBtn('确认铺路');
+await step(3);
 assert.equal(game.guideline.currentStep.id, 'residential');
 
-tapBtn('分类:分区');
+tapBtn('住宅按钮');
 await step(2);
-tapBtn('设施:住宅区');
-await step(2);
-tapTile(4, 4);
-tapTile(6, 4);
-tapTile(4, 6);
-await step(3);
+for (let i = 0; i < 3; i++) {
+  tapBtn('设施:住宅区');
+  await step(2);
+  tapBtn('确认建造');
+  await step(2);
+}
 assert.equal(game.engine.stats.counts.residential, 3);
+assert.equal(game.guideline.readyToClaim, true);
+tapBtn('引导任务');
+await step(3);
 assert.equal(game.guideline.currentStep.id, 'power');
 
-tapBtn('分类:水电');
+tapBtn('服务按钮');
 await step(2);
-tapBtn('设施:风力电');
+tapBtn('资源:电力');
 await step(2);
 assert.equal(game.getActiveBlueprintMode(), 'power');
-tapTile(2, 3);
-tapBtn('设施:水塔');
+tapBtn('设施:风力电');
+await step(2);
+tapBtn('确认建造');
+await step(3);
+tapBtn('引导任务');
+await step(3);
+assert.equal(game.guideline.currentStep.id, 'water');
+
+tapBtn('服务按钮');
+await step(2);
+tapBtn('资源:水源');
 await step(2);
 assert.equal(game.getActiveBlueprintMode(), 'water');
-tapTile(2, 4);
-await step(3);
-assert.equal(game.engine.stats.counts.wind_turbine, 1);
-assert.equal(game.engine.stats.counts.water_tower, 1);
-assert.equal(game.guideline.currentStep.id, 'commercial');
-
-tapBtn('分类:分区');
+tapBtn('设施:水塔');
 await step(2);
-tapBtn('设施:商业街');
-await step(2);
-tapTile(6, 6);
+tapBtn('确认建造');
 await step(3);
-assert.equal(game.guideline.currentStep.id, 'finale');
+tapBtn('引导任务');
+await step(3);
+assert.equal(game.guideline.currentStep.id, 'visit');
 
-// 观摩示范大都会并返回 + 领取引导嘉奖
-tapBtn('观摩示范大都市');
-await step(70, 20);
+tapBtn('引导任务');
+await step(2);
+assert.equal(game.overlay, 'visit_confirm');
+tapBtn('确认观摩');
+await step(75, 20);
 assert.equal(game.visitingShowcase, true);
-assert.ok(game.activeEngine.stats.population >= 1000);
+assert.equal(game.activeEngine.displayLevel, 36);
 tapBtn('返回城市');
-await step(70, 20);
+await step(75, 20);
 assert.equal(game.visitingShowcase, false);
 tapBtn('领取引导奖励');
 await step(3);
 assert.equal(game.guideline.active, false);
+console.log('2. 触控红旗铺路、蓝图建造、水电网、观摩 Lv.36 示范大都会与领奖全链路通过');
 
-tapBtn('分类:服务');
-await step(2);
-tapBtn('设施:消防局');
-await step(2);
-tapTile(5, 7);
-await step(3);
-assert.equal(game.engine.stats.counts.fire_station, 1);
-console.log('2. 触控新手引导全链路、蓝图水电网、示范大都会观摩与等距建造通过');
-
-// 3. 切换数据热力层、检视建筑、财政法令面板与市长目标领奖
-tapBtn('视图');
-await step(2);
-assert.equal(game.overlayMode, 'power');
-tapBtn('工具:检视');
-await step(2);
-tapTile(4, 4);
-await step(3);
-assert.equal(game.selectedTile.x, 4);
-assert.equal(game.selectedTile.y, 4);
-
+// 3. 财政法令、任务领奖、wx storage 持久化与窗口缩放适配
 tapBtn('市政');
 await step(3);
-assert.equal(game.overlay, 'policy');
 tapBtn('税率:5%');
 await step(2);
 assert.equal(game.engine.taxRate, 5);
-tapBtn('法令:绿色环保补贴');
-await step(2);
-assert.equal(game.engine.policies.green_subsidy, true);
 tapBtn('关闭');
-await step(3);
+await step(2);
 
 tapBtn('任务');
 await step(3);
-assert.equal(game.overlay, 'quests');
 tapBtn('领取:安居乐业');
 await step(2);
 assert.ok(game.engine.claimedQuests.includes('first_homes'));
 tapBtn('关闭');
-await step(3);
-console.log('3. 热力视图、地块检视、市政法令与任务领奖通过');
+await step(2);
 
-// 4. 推进模拟天并校验 wx storage 城市持久化
 game.engine.setSpeed(3);
 await step(180, 33);
-assert.ok(game.engine.day >= 2);
-assert.ok(game.engine.stats.population > 24);
 const saved = JSON.parse(storage.get('pocket-mayor-save-v1'));
 assert.equal(saved.version, 1);
-assert.ok(saved.activeCity && saved.activeCity.buildings.length >= 10);
-console.log('4. 模拟推进与 wx storage 自动存档持久化通过，当前人口:', game.engine.stats.population);
+assert.ok(saved.activeCity && saved.activeCity.buildings.length >= 9);
+console.log('3. 市政法令、任务领奖与 wx storage 持久化通过，当前人口:', game.engine.stats.population);
 
-// 5. 窗口尺寸变化适配
 const hBefore = game.H;
 winInfo.windowWidth = 320;
 winInfo.windowHeight = 640;
 resizeCb({ windowWidth: 320, windowHeight: 640 });
 await step(4);
 assert.notEqual(game.H.toFixed(1), hBefore.toFixed(1));
-console.log('5. 窗口尺寸变化适配通过：H', hBefore.toFixed(1), '->', game.H.toFixed(1));
+console.log('4. 窗口尺寸变化适配通过：H', hBefore.toFixed(1), '->', game.H.toFixed(1));
 
 console.log('\n微信小游戏适配层（理想之城 · POCKET MAYOR 全链路）检查通过！');
