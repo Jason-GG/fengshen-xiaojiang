@@ -7,6 +7,9 @@ export function createPlatform(canvas) {
   let dpr = 1;
   let pointerCb = null;
   let wheelCb = null;
+  let pinchCb = null;
+  const activeTouches = new Map();
+  let lastPinchDist = 0;
   const resizeCbs = [];
 
   const measure = () => {
@@ -33,6 +36,14 @@ export function createPlatform(canvas) {
         /* ignore */
       }
       const [x, y] = getLogical(e.clientX, e.clientY);
+      if (e.pointerType === 'touch') {
+        activeTouches.set(e.pointerId, [x, y]);
+        if (activeTouches.size === 2) {
+          const pts = Array.from(activeTouches.values());
+          lastPinchDist = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+          return;
+        }
+      }
       if (pointerCb) pointerCb('down', x, y);
     },
     { passive: false }
@@ -42,6 +53,17 @@ export function createPlatform(canvas) {
     'pointermove',
     (e) => {
       const [x, y] = getLogical(e.clientX, e.clientY);
+      if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, [x, y]);
+        if (activeTouches.size === 2) {
+          e.preventDefault();
+          const pts = Array.from(activeTouches.values());
+          const d = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+          if (lastPinchDist > 8 && d > 8 && pinchCb) pinchCb(d / lastPinchDist);
+          lastPinchDist = d;
+          return;
+        }
+      }
       if (e.pointerType === 'mouse' && e.buttons === 0) {
         if (pointerCb) pointerCb('hover', x, y);
         return;
@@ -53,6 +75,10 @@ export function createPlatform(canvas) {
   );
 
   const end = (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) lastPinchDist = 0;
+    }
     const [x, y] = getLogical(e.clientX, e.clientY);
     if (pointerCb) pointerCb('up', x, y);
   };
@@ -102,6 +128,9 @@ export function createPlatform(canvas) {
     },
     onWheel(cb) {
       wheelCb = cb;
+    },
+    onPinch(cb) {
+      pinchCb = cb;
     },
     onResize(cb) {
       resizeCbs.push(cb);

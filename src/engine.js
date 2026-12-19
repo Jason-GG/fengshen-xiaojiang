@@ -28,6 +28,7 @@ export function createDefaultSave() {
     version: 1,
     soundOn: true,
     selectedMap: 'sunny_bay',
+    tutorialDone: false,
     bestPop: 0,
     bestTier: 1,
     bestCash: 0,
@@ -43,6 +44,7 @@ export function normalizeSave(raw) {
     version: 1,
     soundOn: typeof raw.soundOn === 'boolean' ? raw.soundOn : true,
     selectedMap: MAP_BY_ID[raw.selectedMap] ? raw.selectedMap : 'sunny_bay',
+    tutorialDone: typeof raw.tutorialDone === 'boolean' ? raw.tutorialDone : false,
     bestPop: Number.isFinite(raw.bestPop) ? Math.max(0, Math.floor(raw.bestPop)) : 0,
     bestTier: Number.isFinite(raw.bestTier) ? Math.max(1, Math.min(5, Math.floor(raw.bestTier))) : 1,
     bestCash: Number.isFinite(raw.bestCash) ? Math.max(0, Math.floor(raw.bestCash)) : 0,
@@ -79,11 +81,13 @@ export class CityEngine {
     this.eventCooldown = 8;
     this.totalBuilt = 0;
     this.totalEarned = 0;
+    this.tutorialDone = false;
 
     this.grid = [];
     this.fields = this._createEmptyFields();
     this.events = [];
     this.cars = [];
+    this.highwayCars = [];
     this.walkers = [];
     this._roadIndices = [];
     this._parkIndices = [];
@@ -209,6 +213,7 @@ export class CityEngine {
     this.eventCooldown = Number.isFinite(s.eventCooldown) ? Math.max(1, Math.floor(s.eventCooldown)) : 8;
     this.totalBuilt = Math.max(0, Math.floor(s.totalBuilt || 0));
     this.totalEarned = Math.max(0, Math.floor(s.totalEarned || 0));
+    this.tutorialDone = !!s.tutorialDone;
 
     this.grid = [];
     for (let y = 0; y < GRID_SIZE; y++) {
@@ -270,6 +275,7 @@ export class CityEngine {
       eventCooldown: this.eventCooldown,
       totalBuilt: this.totalBuilt,
       totalEarned: Math.round(this.totalEarned),
+      tutorialDone: !!this.tutorialDone,
       buildings,
     };
   }
@@ -349,12 +355,14 @@ export class CityEngine {
     this.cash -= check.cost;
     this.totalBuilt += 1;
 
+    const popBefore = this.stats.population;
     tile.building = this._makeBuilding(facilityId, 1);
-    if (def.zone === 'R') tile.building.pop = 8;
-    if (def.zone === 'C' || def.zone === 'I') tile.building.jobs = 8;
+    if (def.zone === 'R') tile.building.pop = 12;
+    if (def.zone === 'C' || def.zone === 'I') tile.building.jobs = 10;
 
     this.recompute();
     this._syncAmbientEntities();
+    const popDelta = Math.max(0, this.stats.population - popBefore);
     this.events.push({
       type: 'build',
       x,
@@ -364,9 +372,23 @@ export class CityEngine {
       cost: check.cost,
       color: def.color,
       isRoad: !!def.isRoad,
+      popDelta,
+      powerGen: def.powerGen || 0,
+      waterGen: (def.waterGen || 0) + (check.waterfrontBonus ? def.waterfrontBonusGen || 0 : 0),
+      networkPulse: def.powerGen ? 'power' : def.waterGen ? 'water' : null,
     });
     this._checkTierUps();
     return { ok: true, tile, cost: check.cost, waterfrontBonus: check.waterfrontBonus };
+  }
+
+  grantBonus(amount, title = '市政专项奖励') {
+    const val = Math.max(0, Math.round(amount || 0));
+    if (!val) return { ok: false };
+    this.cash += val;
+    this.totalEarned += val;
+    const [hx, hy] = this.stats.cityHallPos;
+    this.events.push({ type: 'questClaim', title, reward: val, hallX: hx, hallY: hy });
+    return { ok: true, reward: val };
   }
 
   bulldoze(x, y) {
@@ -1076,6 +1098,19 @@ export class CityEngine {
       });
     }
 
+    // 区域高速路来往车流（始终流动，赋予画面持久城市生机）
+    const wantHwCars = 10;
+    while (this.highwayCars.length < wantHwCars) {
+      const dir = this.highwayCars.length % 2 === 0 ? 1 : -1;
+      this.highwayCars.push({
+        lane: dir > 0 ? -1.48 : -2.02,
+        pos: -3 + this.rng() * 18,
+        dir,
+        speed: 1.55 + this.rng() * 0.9,
+        color: CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)],
+      });
+    }
+
     const wantWalkers = Math.min(16, Math.max(0, this._parkIndices.length * 3 + Math.floor(this.stats.population / 90)));
     while (this.walkers.length > wantWalkers) this.walkers.pop();
     const anchors = this._parkIndices.length ? this._parkIndices : this._roadIndices;
@@ -1134,6 +1169,12 @@ export class CityEngine {
       }
       c.x = c.fromX + (c.toX - c.fromX) * c.t;
       c.y = c.fromY + (c.toY - c.fromY) * c.t;
+    }
+
+    for (const hw of this.highwayCars) {
+      hw.pos += hw.dir * hw.speed * dt;
+      if (hw.dir > 0 && hw.pos > 15.5) hw.pos = -3.5;
+      else if (hw.dir < 0 && hw.pos < -3.5) hw.pos = 15.5;
     }
 
     for (const w of this.walkers) {

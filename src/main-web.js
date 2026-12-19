@@ -11,6 +11,9 @@ platform.onResize(() => game.resize());
 if (typeof platform.onWheel === 'function') {
   platform.onWheel((dy) => game.onWheel(dy));
 }
+if (typeof platform.onPinch === 'function') {
+  platform.onPinch((ratio) => game.onPinch(ratio));
+}
 
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {

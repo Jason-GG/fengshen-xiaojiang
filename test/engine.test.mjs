@@ -13,6 +13,7 @@ import {
   CITY_EVENTS,
 } from '../src/config.js';
 import { CityEngine, createDefaultSave, normalizeSave } from '../src/engine.js';
+import { GUIDELINE_STEPS, GuidelineController, createShowcaseCity } from '../src/tutorial.js';
 
 function makeRng(seed = 202612) {
   let s = seed >>> 0;
@@ -191,4 +192,69 @@ test('市长晋升、任务领奖、市民请愿决策与城市存档无损恢�
   const norm = normalizeSave({ ...createDefaultSave(), activeCity: snapshot, bestPop: eng.stats.population });
   assert.equal(norm.version, 1);
   assert.equal(norm.bestPop, eng.stats.population);
+});
+
+test('新手市长引导状态机（全6步推进、3图动态选点、奖励领取）与示范大都会生成', () => {
+  assert.equal(GUIDELINE_STEPS.length, 7);
+  for (const map of MAPS) {
+    const eng = new CityEngine({ mapId: map.id, rng: makeRng(11) });
+    const guide = new GuidelineController();
+    guide.start(eng, { skipIntro: false });
+    assert.equal(guide.isIntro, true);
+
+    // 2.0 秒后自动进入道路引导步
+    guide.step(2.1, eng);
+    assert.equal(guide.currentStep.id, 'road');
+    const roadTargets = guide.getTargetTiles(eng);
+    assert.ok(roadTargets.length >= 2, `${map.id} 应推荐至少 2 格道路引导点`);
+
+    for (const pt of roadTargets.slice(0, 2)) eng.build(pt.x, pt.y, 'road');
+    guide.syncProgress(eng);
+    assert.equal(guide.currentStep.id, 'residential');
+
+    const resTargets = guide.getTargetTiles(eng);
+    assert.ok(resTargets.length >= 2);
+    for (const pt of resTargets) eng.build(pt.x, pt.y, 'residential');
+    // 若首批推荐不足 3 格，补寻临路空地建满 3 处住宅
+    for (const t of eng.grid) {
+      if ((eng.stats.counts.residential || 0) >= 3) break;
+      if (eng.isAdjacentToRoad(t.x, t.y) && eng.canBuild(t.x, t.y, 'residential').ok) {
+        eng.build(t.x, t.y, 'residential');
+      }
+    }
+    guide.syncProgress(eng);
+    assert.equal(guide.currentStep.id, 'power');
+
+    const powPt = guide.getTargetTiles(eng)[0];
+    assert.ok(powPt);
+    eng.build(powPt.x, powPt.y, 'wind_turbine');
+    guide.syncProgress(eng);
+    assert.equal(guide.currentStep.id, 'water');
+
+    const watPt = guide.getTargetTiles(eng)[0];
+    assert.ok(watPt);
+    eng.build(watPt.x, watPt.y, 'water_tower');
+    guide.syncProgress(eng);
+    assert.equal(guide.currentStep.id, 'commercial');
+
+    const comPt = guide.getTargetTiles(eng)[0];
+    assert.ok(comPt);
+    eng.build(comPt.x, comPt.y, 'commercial');
+    guide.syncProgress(eng);
+    assert.equal(guide.currentStep.id, 'finale');
+
+    const cashBefore = eng.cash;
+    const claim = guide.claimReward(eng);
+    assert.equal(claim.ok, true);
+    assert.equal(eng.cash, cashBefore + claim.reward);
+    assert.equal(eng.tutorialDone, true);
+    assert.equal(guide.active, false);
+  }
+
+  // 验证示范大都会生成器：Lv.5、高人口、高幸福、独立于玩家城市
+  const showcase = createShowcaseCity('sunny_bay');
+  assert.equal(showcase.mayorTier, 5);
+  assert.ok(showcase.stats.population >= 1000, `示范大都会人口应 >= 1000，实测 ${showcase.stats.population}`);
+  assert.ok(showcase.stats.happiness >= 85, `示范大都会幸福度应 >= 85%，实测 ${showcase.stats.happiness}%`);
+  assert.ok(showcase.highwayCars.length >= 8, '区域高速车流应初始化完毕');
 });

@@ -8,23 +8,40 @@ export function createPlatform() {
   const dpr = Math.min(win.pixelRatio || 2, 3);
   const canvas = wx.createCanvas();
   let pointerCb = null;
+  let pinchCb = null;
+  let lastPinchDist = 0;
   const resizeCbs = [];
 
   const toLogical = (touch) => [(touch.clientX * LOGICAL_W) / cssW, (touch.clientY * LOGICAL_W) / cssW];
 
   wx.onTouchStart((e) => {
+    if (e.touches && e.touches.length >= 2) {
+      const a = toLogical(e.touches[0]);
+      const b = toLogical(e.touches[1]);
+      lastPinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      return;
+    }
     const t = e.touches && e.touches[0];
     if (!t) return;
     const [x, y] = toLogical(t);
     if (pointerCb) pointerCb('down', x, y);
   });
   wx.onTouchMove((e) => {
+    if (e.touches && e.touches.length >= 2) {
+      const a = toLogical(e.touches[0]);
+      const b = toLogical(e.touches[1]);
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (lastPinchDist > 8 && d > 8 && pinchCb) pinchCb(d / lastPinchDist);
+      lastPinchDist = d;
+      return;
+    }
     const t = e.touches && e.touches[0];
     if (!t) return;
     const [x, y] = toLogical(t);
     if (pointerCb) pointerCb('move', x, y);
   });
   const end = (e) => {
+    if (!e.touches || e.touches.length < 2) lastPinchDist = 0;
     const t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
     if (!t) return;
     const [x, y] = toLogical(t);
@@ -74,6 +91,9 @@ export function createPlatform() {
     },
     onPointer(cb) {
       pointerCb = cb;
+    },
+    onPinch(cb) {
+      pinchCb = cb;
     },
     onResize(cb) {
       resizeCbs.push(cb);

@@ -1,10 +1,12 @@
 // 《理想之城 · POCKET MAYOR》核心配置：22项市政设施、3大地图、5级市长头衔、法令、任务与事件
 export const LOGICAL_W = 480;
-export const TOP_HUD_H = 114;
-export const DOCK_H = 166;
+export const TOP_HUD_H = 92;
+export const DOCK_H = 152;
 export const GRID_SIZE = 12;
 export const ISO_TW = 32; // 等距菱形半宽
 export const ISO_TH = 16; // 等距菱形半高
+export const DEFAULT_ZOOM = 1.02; // 移动端满屏沉浸默认缩放
+export const GUIDELINE_REWARD = 500; // 新手引导完成建城嘉奖
 
 export const SAVE_KEY = 'pocket-mayor-save-v1';
 export const DAY_DURATION = 3.6; // 1x 速度下每个城市日秒数
@@ -727,6 +729,7 @@ export const MAPS = [
     tourismBonus: 1.0,
     color: '#0EA5E9',
     cityHallPos: [5, 4],
+    highwayRow: 5,
     starterRoads: [
       [5, 5],
       [4, 5],
@@ -756,6 +759,7 @@ export const MAPS = [
     tourismBonus: 1.08,
     color: '#10B981',
     cityHallPos: [4, 4],
+    highwayRow: 5,
     starterRoads: [
       [4, 5],
       [3, 5],
@@ -781,6 +785,7 @@ export const MAPS = [
     tourismBonus: 1.2,
     color: '#8B5CF6',
     cityHallPos: [5, 5],
+    highwayRow: 6,
     starterRoads: [
       [5, 6],
       [4, 6],

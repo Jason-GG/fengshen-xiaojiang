@@ -1,4 +1,4 @@
-// 《理想之城 · POCKET MAYOR》2.5D 等距城市渲染器（零外部素材、22 项程序化微缩建筑、数据热力层、车流市民与市长移动端 UI）
+// 《理想之城 · POCKET MAYOR》高质感 2.5D 等距城市渲染器（零外部素材、全屏生态地形、高速互通立交、蓝图建造模式、交互式新手引导与移动端浮层 UI）
 import {
   LOGICAL_W,
   TOP_HUD_H,
@@ -6,6 +6,7 @@ import {
   GRID_SIZE,
   ISO_TW,
   ISO_TH,
+  GUIDELINE_REWARD,
   CATEGORIES,
   OVERLAY_MODES,
   FACILITIES,
@@ -38,6 +39,13 @@ function isoDiamond(ctx, cx, cy, hw, hh) {
   ctx.closePath();
 }
 
+function isoShadow(ctx, cx, cy, rx, ry, alpha = 0.22) {
+  ctx.fillStyle = `rgba(15, 28, 22, ${alpha})`;
+  ctx.beginPath();
+  ctx.ellipse(cx + rx * 0.22, cy + ry * 0.16, rx, ry, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function isoBox(ctx, cx, cy, hw, hh, h, topCol, leftCol, rightCol, strokeCol = null) {
   // 顶面
   ctx.beginPath();
@@ -54,7 +62,7 @@ function isoBox(ctx, cx, cy, hw, hh, h, topCol, leftCol, rightCol, strokeCol = n
     ctx.stroke();
   }
 
-  // 左侧面（向阳微暗）
+  // 左侧向阳面
   ctx.beginPath();
   ctx.moveTo(cx - hw, cy - h);
   ctx.lineTo(cx, cy - h + hh);
@@ -64,7 +72,7 @@ function isoBox(ctx, cx, cy, hw, hh, h, topCol, leftCol, rightCol, strokeCol = n
   ctx.fillStyle = leftCol;
   ctx.fill();
 
-  // 右侧面（背阴）
+  // 右侧背阴面
   ctx.beginPath();
   ctx.moveTo(cx + hw, cy - h);
   ctx.lineTo(cx, cy - h + hh);
@@ -74,54 +82,80 @@ function isoBox(ctx, cx, cy, hw, hh, h, topCol, leftCol, rightCol, strokeCol = n
   ctx.fillStyle = rightCol;
   ctx.fill();
 
-  // 前棱高光丝线
+  // 精致前棱高光丝线与顶边描光
   ctx.beginPath();
   ctx.moveTo(cx, cy - h + hh);
   ctx.lineTo(cx, cy + hh);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 0.85;
   ctx.stroke();
 }
 
-function isoWindows(ctx, cx, cy, hw, hh, h, rows, cols, nightFactor, dayCol = '#BAE6FD') {
+function isoWindows(ctx, cx, cy, hw, hh, h, rows, cols, nightFactor, dayCol = '#CFE9FC') {
   const lit = nightFactor > 0.25;
   for (let r = 0; r < rows; r++) {
     const ry = cy - h + ((r + 0.55) / (rows + 0.45)) * (h - 2);
     for (let c = 0; c < cols; c++) {
       const u = (c + 0.5) / cols;
-      // 左侧墙面窗
       const lx = cx - hw + u * hw;
       const ly = ry + u * hh;
-      const ww = Math.max(1.4, (hw / cols) * 0.46);
-      const wh = Math.max(1.6, (h / (rows + 1.2)) * 0.46);
-      ctx.fillStyle = lit && ((r * 3 + c * 7) % 5 !== 0) ? '#FDE68A' : dayCol;
+      const ww = Math.max(1.4, (hw / cols) * 0.48);
+      const wh = Math.max(1.6, (h / (rows + 1.15)) * 0.48);
+      ctx.fillStyle = lit && (r * 3 + c * 7) % 5 !== 0 ? '#FDE68A' : dayCol;
       ctx.fillRect(lx - ww * 0.5, ly - wh * 0.4, ww, wh);
-      // 右侧墙面窗
+
       const rx = cx + hw - u * hw;
       const ry2 = ry + u * hh;
-      ctx.fillStyle = lit && ((r * 5 + c * 3) % 4 !== 0) ? '#FCD34D' : 'rgba(186,230,253,0.72)';
+      ctx.fillStyle = lit && (r * 5 + c * 3) % 4 !== 0 ? '#FCD34D' : 'rgba(186,230,253,0.72)';
       ctx.fillRect(rx - ww * 0.5, ry2 - wh * 0.4, ww, wh);
     }
   }
 }
 
-function isoTree(ctx, x, y, s, colA = '#16A34A', colB = '#4ADE80') {
-  ctx.fillStyle = 'rgba(15,23,42,0.22)';
+function isoTree(ctx, x, y, s, colA = '#1E7A38', colB = '#4ADE80') {
+  ctx.fillStyle = 'rgba(12, 26, 18, 0.24)';
   ctx.beginPath();
-  ctx.ellipse(x + s * 0.18, y + s * 0.12, s * 0.55, s * 0.26, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + s * 0.28, y + s * 0.14, s * 0.58, s * 0.26, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#78350F';
-  ctx.fillRect(x - s * 0.12, y - s * 0.5, s * 0.24, s * 0.55);
+  ctx.fillStyle = '#6B3A1E';
+  ctx.fillRect(x - s * 0.11, y - s * 0.52, s * 0.22, s * 0.56);
 
   ctx.fillStyle = colA;
   ctx.beginPath();
-  ctx.arc(x, y - s * 0.85, s * 0.55, 0, Math.PI * 2);
+  ctx.arc(x, y - s * 0.86, s * 0.56, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = colB;
   ctx.beginPath();
-  ctx.arc(x - s * 0.16, y - s * 1.0, s * 0.34, 0, Math.PI * 2);
+  ctx.arc(x - s * 0.18, y - s * 1.02, s * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function isoPine(ctx, x, y, s, dark = '#1B5E2E', light = '#2E8B47') {
+  ctx.fillStyle = 'rgba(10, 24, 15, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(x + s * 0.32, y + s * 0.12, s * 0.58, s * 0.24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#5C3419';
+  ctx.fillRect(x - s * 0.1, y - s * 0.38, s * 0.2, s * 0.4);
+
+  // 两层立体针叶松塔
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s * 1.48);
+  ctx.lineTo(x + s * 0.6, y - s * 0.35);
+  ctx.lineTo(x - s * 0.6, y - s * 0.35);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s * 1.65);
+  ctx.lineTo(x + s * 0.46, y - s * 0.78);
+  ctx.lineTo(x - s * 0.46, y - s * 0.78);
+  ctx.closePath();
   ctx.fill();
 }
 
@@ -134,13 +168,47 @@ function lerpColor(a, b, t) {
   return `rgb(${r},${g},${bl})`;
 }
 
+// 场景外围装饰林木与岩石（确定性伪随机分布，零每帧分配）
+const SCENIC_TREES = [
+  [-3.8, -0.4, 'pine', 1.1],
+  [-3.2, 0.5, 'pine', 0.95],
+  [-4.1, 1.4, 'oak', 1.15],
+  [-3.0, 2.2, 'pine', 1.05],
+  [-3.6, 3.0, 'pine', 0.9],
+  [-2.9, 3.7, 'gold', 1.15],
+  [-3.5, 6.9, 'pine', 1.05],
+  [-2.9, 7.8, 'pine', 0.95],
+  [-3.6, 8.7, 'oak', 1.1],
+  [-2.8, 9.6, 'pine', 1.0],
+  [-3.4, 10.6, 'gold', 1.05],
+  [-0.9, -1.6, 'pine', 1.0],
+  [0.4, -1.8, 'pine', 1.1],
+  [1.6, -1.5, 'oak', 1.05],
+  [2.9, -1.9, 'pine', 0.95],
+  [4.3, -1.6, 'gold', 1.15],
+  [5.8, -1.8, 'pine', 1.0],
+  [7.2, -1.4, 'pine', 0.9],
+  [8.6, -1.7, 'oak', 1.05],
+  [10.2, -1.3, 'pine', 0.95],
+  [-0.8, 1.5, 'pine', 0.85],
+  [-0.8, 2.6, 'gold', 0.92],
+  [-0.8, 8.2, 'pine', 0.88],
+  [-0.8, 9.5, 'pine', 0.95],
+  [12.4, 1.2, 'pine', 0.95],
+  [12.6, 2.8, 'oak', 1.05],
+  [12.3, 4.4, 'pine', 0.9],
+  [12.7, 5.9, 'gold', 1.0],
+];
+
 export class Renderer {
   constructor() {
     this.buttons = [];
+    this._dockRects = {}; // 供新手引导精确定位手势指向的按钮位置
+    this._confirmBtnRect = null; // 拖放确认 ✓ 按钮中心坐标
   }
 
-  _addBtn(x, y, w, h, label, onClick, disabled = false) {
-    this.buttons.push({ x, y, w, h, label, onClick, disabled });
+  _addBtn(x, y, w, h, label, onClick, disabled = false, extra = null) {
+    this.buttons.push({ x, y, w, h, label, onClick, disabled, ...(extra || {}) });
   }
 
   // ============ 坐标投影（与 Game 指针拾取严格一致） ============
@@ -160,10 +228,7 @@ export class Renderer {
     const cy = vp.y + vp.h * 0.5 + cam.panY;
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
-    return [
-      cx + (gx - gy) * tw,
-      cy + (gx + gy - (GRID_SIZE - 1)) * th,
-    ];
+    return [cx + (gx - gy) * tw, cy + (gx + gy - (GRID_SIZE - 1)) * th];
   }
 
   screenToGrid(sx, sy, cam, H) {
@@ -184,6 +249,8 @@ export class Renderer {
 
   render(ctx, game, H) {
     this.buttons = [];
+    this._dockRects = {};
+    this._confirmBtnRect = null;
     ctx.textBaseline = 'middle';
     ctx.font = `600 13px ${FONT}`;
 
@@ -192,71 +259,83 @@ export class Renderer {
       return;
     }
 
-    this._renderCityScene(ctx, game, H);
-    this._renderTopHUD(ctx, game);
-    this._renderMapFloatingControls(ctx, game, H);
-    this._renderBottomDock(ctx, game, H);
+    const bpMode = game.getActiveBlueprintMode();
+    this._renderCityScene(ctx, game, H, bpMode);
+    this._renderTopHUD(ctx, game, bpMode);
+
+    if (game.visitingShowcase) {
+      this._renderShowcaseControls(ctx, game, H);
+    } else {
+      this._renderMapFloatingControls(ctx, game, H, bpMode);
+      this._renderBottomDock(ctx, game, H);
+      this._renderGuideline(ctx, game, H);
+    }
+
+    this._renderHudFlyers(ctx, game.vfx);
     this._renderBanners(ctx, game);
 
     if (game.overlay === 'policy') this._renderPolicyModal(ctx, game, H);
     else if (game.overlay === 'quests') this._renderQuestsModal(ctx, game, H);
     else if (game.overlay === 'event' && game.engine.pendingEvent) this._renderEventModal(ctx, game, H);
     else if (game.overlay === 'menu') this._renderMenuModal(ctx, game, H);
+
+    // 圆形城市天际线传送门转场（观摩示范大都会）
+    if (game.vfx.portal) {
+      this._renderPortalWipe(ctx, game.vfx.portal, H, game.vfx.time);
+    }
   }
 
-  // ============ 1. 首页（实时微缩城市展示 + 地图选择 + 继续/新建） ============
+  // ============ 1. 首页（阳光海滨微缩城市展示 + 地图选择 + 继续/新建） ============
 
   _renderHome(ctx, game, H) {
     const t = game.vfx.time;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#0C2D48');
-    sky.addColorStop(0.45, '#145374');
-    sky.addColorStop(1, '#0B1F33');
+    sky.addColorStop(0, '#0B3558');
+    sky.addColorStop(0.38, '#146B94');
+    sky.addColorStop(0.72, '#0E486B');
+    sky.addColorStop(1, '#082036');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, LOGICAL_W, H);
 
-    // 背景太阳光晕与云朵
-    const sunGrad = ctx.createRadialGradient(365, 110, 12, 365, 110, 170);
-    sunGrad.addColorStop(0, 'rgba(253, 224, 71, 0.32)');
-    sunGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.12)');
-    sunGrad.addColorStop(1, 'rgba(12, 45, 72, 0)');
+    // 温暖朝阳辉光
+    const sunGrad = ctx.createRadialGradient(365, 118, 12, 365, 118, 210);
+    sunGrad.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+    sunGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.16)');
+    sunGrad.addColorStop(1, 'rgba(11, 53, 88, 0)');
     ctx.fillStyle = sunGrad;
-    ctx.fillRect(0, 0, LOGICAL_W, 340);
+    ctx.fillRect(0, 0, LOGICAL_W, 380);
 
     for (const c of game.vfx.clouds) {
-      ctx.fillStyle = `rgba(255,255,255,${c.alpha * 0.7})`;
+      ctx.fillStyle = `rgba(255,255,255,${c.alpha * 1.15})`;
       ctx.beginPath();
       ctx.arc(c.x, c.y * 0.65, c.r, 0, Math.PI * 2);
       ctx.arc(c.x + c.r * 0.7, c.y * 0.65 + 4, c.r * 0.72, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 随屏幕高度弹性垂直居中排布，消除高屏底部空洞
     const extraH = Math.max(0, H - 780);
-    const padTop = Math.min(54, extraH * 0.16);
+    const padTop = Math.min(50, extraH * 0.15);
 
-    // 中央漂浮 2.5D 微缩示范岛屿（展示城市建设魅力）
-    this._renderHomeDiorama(ctx, LOGICAL_W * 0.5, 255 + padTop + Math.min(62, extraH * 0.2), t);
+    this._renderHomeDiorama(ctx, LOGICAL_W * 0.5, 255 + padTop + Math.min(60, extraH * 0.2), t);
 
-    // 标题区
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#7DD3FC';
-    ctx.font = `700 12px ${FONT}`;
-    ctx.fillText('2.5D ISOMETRIC CITY BUILDER · 模拟市长', LOGICAL_W / 2, 42 + padTop * 0.45);
+    ctx.fillStyle = '#BAE6FD';
+    ctx.font = `700 11.5px ${FONT}`;
+    ctx.fillText('2.5D ISOMETRIC CITY BUILDER · 新手引导 · 模拟市长', LOGICAL_W / 2, 40 + padTop * 0.45);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 36px ${FONT}`;
+    ctx.font = `900 38px ${FONT}`;
     ctx.fillText('理想之城', LOGICAL_W / 2, 82 + padTop * 0.45);
 
     ctx.fillStyle = '#FDE68A';
     ctx.font = `700 13px ${FONT}`;
-    ctx.fillText('POCKET MAYOR · 亲手规划建造你的梦想都市', LOGICAL_W / 2, 112 + padTop * 0.45);
+    ctx.fillText('POCKET MAYOR · 从零规划海滨大都会', LOGICAL_W / 2, 113 + padTop * 0.45);
 
-    // 音效小按钮（右上角）
-    roundRect(ctx, LOGICAL_W - 54, 24, 38, 34, 10);
-    ctx.fillStyle = 'rgba(15,23,42,0.52)';
+    // 音效切换按钮
+    roundRect(ctx, LOGICAL_W - 54, 24, 38, 34, 11);
+    ctx.fillStyle = 'rgba(15,23,42,0.48)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = '#F8FAFC';
@@ -264,20 +343,20 @@ export class Renderer {
     ctx.fillText(game.save.soundOn ? '🔊' : '🔇', LOGICAL_W - 35, 42);
     this._addBtn(LOGICAL_W - 54, 24, 38, 34, '音效', () => game.toggleSound());
 
-    // 最佳市长履历条
-    const statsY = 392 + padTop + Math.min(96, extraH * 0.32);
-    roundRect(ctx, 22, statsY, LOGICAL_W - 44, 54, 14);
-    ctx.fillStyle = 'rgba(15,23,42,0.55)';
+    // 市长履历条
+    const statsY = 392 + padTop + Math.min(92, extraH * 0.3);
+    roundRect(ctx, 22, statsY, LOGICAL_W - 44, 54, 15);
+    ctx.fillStyle = 'rgba(12, 28, 46, 0.62)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(125,211,252,0.28)';
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.3)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
     const tierObj = MAYOR_TIERS[Math.max(0, (game.save.bestTier || 1) - 1)];
     const cols = [
-      ['最高人口', `${game.save.bestPop || 0}`, '#34D399'],
-      ['最高头衔', `Lv.${tierObj.tier} ${tierObj.title}`, '#FBBF24'],
-      ['累计兴建', `${game.save.totalBuilt || 0} 处`, '#38BDF8'],
+      ['最高人口', `${game.save.bestPop || 0}`, '#4ADE80'],
+      ['最高头衔', `Lv.${tierObj.tier} ${tierObj.title}`, '#FDE047'],
+      ['累计兴建', `${game.save.totalBuilt || 0} 处`, '#7DD3FC'],
     ];
     cols.forEach(([k, v, col], i) => {
       const cx = 22 + ((LOGICAL_W - 44) / 3) * (i + 0.5);
@@ -290,9 +369,9 @@ export class Renderer {
     });
 
     // 3 大地图选择卡
-    const mapLabelY = statsY + 74;
+    const mapLabelY = statsY + 72;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#CBD5E1';
+    ctx.fillStyle = '#E2E8F0';
     ctx.font = `700 13px ${FONT}`;
     ctx.fillText('选择新城市地形', 24, mapLabelY);
 
@@ -302,47 +381,93 @@ export class Renderer {
     MAPS.forEach((m, idx) => {
       const x = 22 + idx * (cardW + 8);
       const selected = game.save.selectedMap === m.id;
-      roundRect(ctx, x, cardY, cardW, cardH, 14);
-      ctx.fillStyle = selected ? 'rgba(14,165,233,0.26)' : 'rgba(15,23,42,0.58)';
+      roundRect(ctx, x, cardY, cardW, cardH, 15);
+      ctx.fillStyle = selected ? 'rgba(14, 165, 233, 0.3)' : 'rgba(12, 28, 46, 0.62)';
       ctx.fill();
-      ctx.strokeStyle = selected ? '#38BDF8' : 'rgba(148,163,184,0.25)';
+      ctx.strokeStyle = selected ? '#7DD3FC' : 'rgba(148,163,184,0.28)';
       ctx.lineWidth = selected ? 2 : 1;
       ctx.stroke();
 
-      // 地图色标点
       ctx.fillStyle = m.color;
       ctx.beginPath();
-      ctx.arc(x + cardW / 2, cardY + 24, 13, 0, Math.PI * 2);
+      ctx.arc(x + cardW / 2, cardY + 25, 14, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // 精致纯矢量地形徽章（零模糊 emoji）
+      const icx = x + cardW / 2;
+      const icy = cardY + 25;
+      ctx.save();
+      if (idx === 0) {
+        // 阳光半岛：金色太阳 + 碧蓝海浪
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(icx + 4, icy - 4, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#86EFAC';
+        ctx.beginPath();
+        ctx.arc(icx - 2, icy + 4, 6.5, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(icx - 8, icy + 6);
+        ctx.quadraticCurveTo(icx, icy + 3, icx + 8, icy + 6);
+        ctx.stroke();
+      } else if (idx === 1) {
+        // 双河绿谷：双曲水带
+        ctx.strokeStyle = '#E0F2FE';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(icx - 5, icy - 7);
+        ctx.quadraticCurveTo(icx + 2, icy, icx - 4, icy + 7);
+        ctx.moveTo(icx + 4, icy - 7);
+        ctx.quadraticCurveTo(icx - 1, icy, icx + 5, icy + 7);
+        ctx.stroke();
+      } else {
+        // 翡翠群岛：双峰海岛 + 碧波
+        ctx.fillStyle = '#A7F3D0';
+        ctx.beginPath();
+        ctx.moveTo(icx - 8, icy + 4);
+        ctx.lineTo(icx - 2, icy - 6);
+        ctx.lineTo(icx + 3, icy + 1);
+        ctx.lineTo(icx + 7, icy - 4);
+        ctx.lineTo(icx + 10, icy + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(icx - 8, icy + 6.5);
+        ctx.lineTo(icx + 8, icy + 6.5);
+        ctx.stroke();
+      }
+      ctx.restore();
       ctx.textAlign = 'center';
-      ctx.font = `700 13px ${FONT}`;
-      ctx.fillText(idx === 0 ? '🏝' : idx === 1 ? '🏞' : '🌊', x + cardW / 2, cardY + 25);
 
       ctx.fillStyle = '#F8FAFC';
       ctx.font = `800 14px ${FONT}`;
-      ctx.fillText(m.name, x + cardW / 2, cardY + 54);
+      ctx.fillText(m.name, x + cardW / 2, cardY + 55);
 
       ctx.fillStyle = '#FDE68A';
       ctx.font = `700 11px ${FONT}`;
-      ctx.fillText(`启动 $${m.startCash}`, x + cardW / 2, cardY + 75);
+      ctx.fillText(`启动 $${m.startCash}`, x + cardW / 2, cardY + 76);
 
-      ctx.fillStyle = '#94A3B8';
+      ctx.fillStyle = '#CBD5E1';
       ctx.font = `600 10px ${FONT}`;
       const perk = idx === 0 ? '均衡开阔平原' : idx === 1 ? '双河亲水增产' : '文旅收益+20%';
-      ctx.fillText(perk, x + cardW / 2, cardY + 95);
+      ctx.fillText(perk, x + cardW / 2, cardY + 96);
 
       this._addBtn(x, cardY, cardW, cardH, `地图:${m.name}`, () => game.selectMap(m.id));
     });
 
-    // 当前所选地图简介
     const curMap = MAPS.find((m) => m.id === game.save.selectedMap) || MAPS[0];
     ctx.textAlign = 'center';
     ctx.fillStyle = '#BAE6FD';
     ctx.font = `500 12px ${FONT}`;
     ctx.fillText(curMap.desc, LOGICAL_W / 2, cardY + cardH + 22);
 
-    // 主行动按钮（有存档时提供「继续我的城市」+「新建城市」）
     const hasSave = !!game.save.activeCity;
     const btnY = Math.min(H - 138, cardY + cardH + 44);
     if (hasSave) {
@@ -353,8 +478,8 @@ export class Renderer {
       grad.addColorStop(1, '#0284C7');
       ctx.fillStyle = grad;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = 1.3;
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
@@ -365,17 +490,16 @@ export class Renderer {
       ctx.fillText(`第 ${sc.day || 1} 天 · 资金 $${sc.cash || 0} · 市长 Lv.${sc.mayorTier || 1}`, LOGICAL_W / 2, btnY + 42);
       this._addBtn(24, btnY, LOGICAL_W - 48, 56, '继续建设', () => game.continueSavedCity());
 
-      // 开启新城市次按钮
       const newY = btnY + 68;
       roundRect(ctx, 24, newY, LOGICAL_W - 48, 44, 14);
-      ctx.fillStyle = 'rgba(30,41,59,0.78)';
+      ctx.fillStyle = 'rgba(15, 30, 48, 0.8)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = '#E2E8F0';
       ctx.font = `700 14px ${FONT}`;
-      ctx.fillText(`开启新城市（${curMap.name}）`, LOGICAL_W / 2, newY + 23);
+      ctx.fillText(`开启新城市（${curMap.name} · 含新手引导）`, LOGICAL_W / 2, newY + 23);
       this._addBtn(24, newY, LOGICAL_W - 48, 44, '开始建城', () => game.startNewCity(curMap.id));
     } else {
       roundRect(ctx, 24, btnY + 8, LOGICAL_W - 48, 58, 16);
@@ -385,42 +509,52 @@ export class Renderer {
       grad.addColorStop(1, '#2563EB');
       ctx.fillStyle = grad;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `800 19px ${FONT}`;
       ctx.fillText(`就任市长 · 开启 ${curMap.name}`, LOGICAL_W / 2, btnY + 37);
       this._addBtn(24, btnY + 8, LOGICAL_W - 48, 58, '开始建城', () => game.startNewCity(curMap.id));
+
+      // 次级快捷入口：提前观摩示范大都会（均衡高屏留白）
+      const previewY = btnY + 78;
+      if (previewY + 42 < H - 42) {
+        roundRect(ctx, 24, previewY, LOGICAL_W - 48, 42, 14);
+        ctx.fillStyle = 'rgba(15, 34, 56, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.36)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#BAE6FD';
+        ctx.font = `700 13.5px ${FONT}`;
+        ctx.fillText('🌆 先逛逛「示范大都会 · 天际湾」获取规划灵感', LOGICAL_W / 2, previewY + 21);
+        this._addBtn(24, previewY, LOGICAL_W - 48, 42, '观摩示范大都市', () => game.enterShowcase());
+      }
     }
 
-    // 底部特色信息脚标（让高屏移动端上下视觉均衡收尾）
-    const footY = H - 30;
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
     ctx.font = `600 11px ${FONT}`;
-    ctx.fillText('22 项市政设施 · 4 大数据热力视图 · H5 / 微信小游戏实时自动存档', LOGICAL_W / 2, footY);
+    ctx.fillText('22 项市政设施 · 蓝图水电网 · 全程新手引导 · 示范大都会观摩', LOGICAL_W / 2, H - 28);
   }
 
   _renderHomeDiorama(ctx, cx, cy, t) {
     const bob = Math.sin(t * 1.6) * 3.5;
     const baseY = cy + bob;
-    const tw = 28;
-    const th = 14;
-    // 4x4 微缩漂浮海岛
+    const tw = 29;
+    const th = 14.5;
     const layout = [
       ['wind_turbine', 'residential', 'commercial', 'tower'],
-      ['park', 'road', 'road', 'hospital'],
-      ['water_tower', 'road', 'city_hall', 'plaza'],
-      ['residential', 'road', 'commercial', 'stadium'],
+      ['park', 'avenue', 'avenue', 'hospital'],
+      ['water_tower', 'avenue', 'city_hall', 'plaza'],
+      ['residential', 'avenue', 'commercial', 'stadium'],
     ];
-    // 底座阴影
-    ctx.fillStyle = 'rgba(2,6,23,0.34)';
+    ctx.fillStyle = 'rgba(2, 10, 24, 0.34)';
     ctx.beginPath();
-    ctx.ellipse(cx, baseY + 84, 108, 36, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, baseY + 86, 114, 37, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 岛屿立体土层边缘
     const slabH = 14;
     const topX = cx;
     const topY = baseY - 3 * th;
@@ -430,7 +564,7 @@ export class Renderer {
     ctx.lineTo(cx, baseY + 5 * th + slabH);
     ctx.lineTo(cx - 4 * tw, baseY + th + slabH);
     ctx.closePath();
-    ctx.fillStyle = '#854D0E';
+    ctx.fillStyle = '#925B28';
     ctx.fill();
 
     ctx.beginPath();
@@ -439,7 +573,7 @@ export class Renderer {
     ctx.lineTo(cx, baseY + 5 * th + slabH);
     ctx.lineTo(cx + 4 * tw, baseY + th + slabH);
     ctx.closePath();
-    ctx.fillStyle = '#713F12';
+    ctx.fillStyle = '#6B401B';
     ctx.fill();
 
     for (let gy = 0; gy < 4; gy++) {
@@ -447,17 +581,13 @@ export class Renderer {
         const sx = topX + (gx - gy) * tw;
         const sy = topY + (gx + gy) * th;
         isoDiamond(ctx, sx, sy, tw, th);
-        ctx.fillStyle = (gx + gy) % 2 === 0 ? '#4ADE80' : '#34D399';
+        ctx.fillStyle = (gx + gy) % 2 === 0 ? '#68AC4E' : '#5FA346';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-        ctx.lineWidth = 0.7;
-        ctx.stroke();
-
         const id = layout[gy][gx];
         const fakeBuilding = {
           id,
-          level: id === 'residential' || id === 'commercial' ? 3 : 1,
-          roadMask: id === 'road' ? 15 : 0,
+          level: id === 'residential' || id === 'commercial' || id === 'city_hall' ? 3 : 1,
+          roadMask: id === 'avenue' ? 15 : 0,
           powered: true,
           watered: true,
           hasRoad: true,
@@ -468,63 +598,43 @@ export class Renderer {
     }
   }
 
-  // ============ 2. 城市主地图（等距地形、22种设施、热力覆盖层、车流行人、建造预览） ============
+  // ============ 2. 城市主地图（满屏海滨生态地貌 + 区域高速立交 + 蓝图水电网 + 2.5D 微缩建筑） ============
 
-  _renderCityScene(ctx, game, H) {
-    const eng = game.engine;
+  _renderCityScene(ctx, game, H, bpMode) {
+    const eng = game.activeEngine;
     const t = game.vfx.time;
     const night = eng.getNightFactor();
     const cam = game.camera;
+    const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
+    const isOverlay = bpMode !== 'normal';
 
-    // 渐变海洋/天空背景
+    // 1) 满屏无缝大地底色（摒弃割裂的纯蓝大空洞）
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, lerpColor('#38BDF8', '#0F172A', night));
-    bg.addColorStop(0.55, lerpColor('#0284C7', '#1E293B', night));
-    bg.addColorStop(1, lerpColor('#0369A1', '#0B1120', night));
+    if (isBlueprint) {
+      bg.addColorStop(0, '#B9D1EC');
+      bg.addColorStop(0.55, '#CEDFF3');
+      bg.addColorStop(1, '#A4C3E4');
+    } else if (isOverlay) {
+      bg.addColorStop(0, '#1E293B');
+      bg.addColorStop(1, '#0F172A');
+    } else {
+      bg.addColorStop(0, lerpColor('#4D8E3C', '#14262E', night));
+      bg.addColorStop(0.52, lerpColor('#5B9F46', '#182C33', night));
+      bg.addColorStop(1, lerpColor('#3C7D36', '#0E1F2A', night));
+    }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, LOGICAL_W, H);
-
-    // 温和海面波纹线
-    ctx.strokeStyle = night > 0.4 ? 'rgba(148,163,184,0.1)' : 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 8; i++) {
-      const wy = TOP_HUD_H + 38 + i * 86;
-      const wx = ((i * 73 + t * 14) % 520) - 40;
-      ctx.beginPath();
-      ctx.moveTo(wx, wy);
-      ctx.quadraticCurveTo(wx + 24, wy - 5, wx + 48, wy);
-      ctx.stroke();
-    }
 
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
 
-    // 绘制整个 12x12 岛屿底座厚边（增强立体微缩模型质感）
-    const [topX, topY] = this.gridToScreen(0, 0, cam, H);
-    const [rightX, rightY] = this.gridToScreen(GRID_SIZE - 1, 0, cam, H);
-    const [leftX, leftY] = this.gridToScreen(0, GRID_SIZE - 1, cam, H);
-    const [botX, botY] = this.gridToScreen(GRID_SIZE - 1, GRID_SIZE - 1, cam, H);
-    const slabH = 14 * cam.zoom;
+    // 2) 外围生态地貌：南部绵延黄金沙滩与碧波海湾、北部山林池塘、西北 4 车道区域高速与互通立交
+    this._drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay);
 
-    ctx.fillStyle = lerpColor('#78350F', '#334155', night * 0.7);
-    ctx.beginPath();
-    ctx.moveTo(leftX - tw, leftY);
-    ctx.lineTo(botX, botY + th);
-    ctx.lineTo(botX, botY + th + slabH);
-    ctx.lineTo(leftX - tw, leftY + slabH);
-    ctx.closePath();
-    ctx.fill();
+    // 3) 画家算法绘制 12×12 可建设市政核心区（地形 + 热力/蓝图 + 高亮 + 建筑）
+    const guideTargets = !game.visitingShowcase && game.guideline.active ? game.guideline.getTargetTiles(eng) : [];
+    const guideSet = new Set(guideTargets.map((p) => `${p.x},${p.y}`));
 
-    ctx.fillStyle = lerpColor('#451A03', '#1E293B', night * 0.7);
-    ctx.beginPath();
-    ctx.moveTo(rightX + tw, rightY);
-    ctx.lineTo(botX, botY + th);
-    ctx.lineTo(botX, botY + th + slabH);
-    ctx.lineTo(rightX + tw, rightY + slabH);
-    ctx.closePath();
-    ctx.fill();
-
-    // 按画家算法从后往前绘制地块（x + y 从小到大）
     for (let s = 0; s <= (GRID_SIZE - 1) * 2; s++) {
       for (let gx = 0; gx < GRID_SIZE; gx++) {
         const gy = s - gx;
@@ -532,104 +642,370 @@ export class Renderer {
         const tile = eng.tileAt(gx, gy);
         const [sx, sy] = this.gridToScreen(gx, gy, cam, H);
 
-        // 1) 地表菱形（热力视图下将草地切换为深灰蓝底板以高对比突显热力分布）
-        this._drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, game.overlayMode !== 'normal');
+        // 地表（有机自然草地/沙滩/海面，蓝图模式切换冷蓝建筑网格）
+        this._drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode);
 
-        // 2) 数据视图热力层（power / water / services / happiness）
-        if (game.overlayMode !== 'normal' && tile.terrain !== 'water') {
-          this._drawOverlayTint(ctx, sx, sy, tw, th, tile, eng, game.overlayMode);
+        // 数据热力/蓝图着色层
+        if (bpMode !== 'normal' && tile.terrain !== 'water') {
+          this._drawOverlayTint(ctx, sx, sy, tw, th, tile, eng, bpMode);
         }
 
-        // 3) 选中或悬停高亮框
-        const isSelected = game.selectedTile && game.selectedTile.x === gx && game.selectedTile.y === gy;
-        const isHover = game.hoverTile && game.hoverTile.x === gx && game.hoverTile.y === gy;
+        // 选中或拆除悬停框
+        const isSelected = !game.visitingShowcase && game.selectedTile && game.selectedTile.x === gx && game.selectedTile.y === gy;
+        const isHover = !game.visitingShowcase && game.hoverTile && game.hoverTile.x === gx && game.hoverTile.y === gy;
         if (isSelected) {
           isoDiamond(ctx, sx, sy, tw * 0.98, th * 0.98);
-          ctx.fillStyle = 'rgba(56,189,248,0.22)';
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
           ctx.fill();
           ctx.strokeStyle = '#38BDF8';
           ctx.lineWidth = 2.2;
           ctx.stroke();
         } else if (isHover && game.tool === 'bulldoze') {
           isoDiamond(ctx, sx, sy, tw * 0.96, th * 0.96);
-          ctx.fillStyle = 'rgba(239,68,68,0.3)';
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
           ctx.fill();
           ctx.strokeStyle = '#EF4444';
           ctx.lineWidth = 2;
           ctx.stroke();
         }
 
-        // 4) 建筑绘制（含建造弹性缩放）
+        // 新手引导推荐金色虚线地块高亮
+        if (guideSet.has(`${gx},${gy}`) && !tile.building) {
+          const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
+          isoDiamond(ctx, sx, sy, tw * 0.95, th * 0.95);
+          ctx.fillStyle = `rgba(250, 204, 21, ${0.14 + pulse * 0.16})`;
+          ctx.fill();
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.72 + pulse * 0.28})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 建筑主体（含弹性落位缩放与高质感软阴影）
         if (tile.building) {
-          const bScale = game.vfx.getTileScale(tile.idx);
+          const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
           ctx.save();
           if (bScale !== 1) {
             ctx.translate(sx, sy);
             ctx.scale(1, bScale);
             ctx.translate(-sx, -sy);
           }
-          this._drawFacility(ctx, sx, sy, tw, th, tile.building, night, t);
+          this._drawFacility(ctx, sx, sy, tw, th, tile.building, night, t, isBlueprint);
           ctx.restore();
-        } else if (tile.terrain === 'hill') {
-          // 原始苍松装饰
-          isoTree(ctx, sx - tw * 0.22, sy, 8.5 * cam.zoom, '#15803D', '#22C55E');
-          isoTree(ctx, sx + tw * 0.2, sy + th * 0.14, 7 * cam.zoom, '#166534', '#4ADE80');
+        } else if (tile.terrain === 'hill' && !isOverlay) {
+          isoPine(ctx, sx - tw * 0.24, sy, 9.2 * cam.zoom);
+          isoPine(ctx, sx + tw * 0.22, sy + th * 0.16, 7.8 * cam.zoom, '#164E27', '#2A7A3F');
         }
       }
     }
 
-    // 绘制活跃车辆与市民
-    this._drawTrafficAndWalkers(ctx, eng, cam, H, night);
+    // 4) 城市边界白色规划虚线（清晰界定 12×12 建设区与外围自然风景）
+    this._drawMunicipalBorder(ctx, cam, H, isBlueprint);
 
-    // 绘制缺水/缺电/无路微型告警浮标（置于建造预览下方，确保价格气泡永不被遮挡）
-    this._drawStatusWarnings(ctx, eng, cam, H, t);
+    // 5) 蓝图水电管网流光脉冲线（电力黄线 / 供水青线沿路网跃动连通每栋建筑！）
+    if (bpMode === 'power' || bpMode === 'water' || game.vfx.networkPulses.length > 0) {
+      this._drawUtilityRoadLines(ctx, eng, game.vfx, cam, H, bpMode, t);
+    }
 
-    // 绘制建造预览幽灵与覆盖半径圈
-    if (game.tool === 'build' && game.hoverTile) {
-      this._drawPlacementPreview(ctx, game, cam, H, t);
-    } else if (game.selectedTile) {
-      const st = eng.tileAt(game.selectedTile.x, game.selectedTile.y);
-      if (st && st.building && FACILITY_MAP[st.building.id].radius) {
-        this._drawCoverageRing(ctx, st.x, st.y, FACILITY_MAP[st.building.id].radius, FACILITY_MAP[st.building.id].color, cam, H);
+    // 6) 道路拖拽起止小红旗（铺路测量标旗，复刻并超越视频手感）
+    if (game.roadDrag) {
+      this._drawSurveyFlag(ctx, game.roadDrag.start.x, game.roadDrag.start.y, cam, H, '#EF4444');
+      if (game.roadDrag.end.x !== game.roadDrag.start.x || game.roadDrag.end.y !== game.roadDrag.start.y) {
+        this._drawSurveyFlag(ctx, game.roadDrag.end.x, game.roadDrag.end.y, cam, H, '#22C55E');
       }
     }
 
-    // 绘制粒子与浮动收益文字
+    // 7) 活跃车流（市内 + 区域高速）与公园市民
+    this._drawTrafficAndWalkers(ctx, eng, cam, H, night);
+
+    // 8) 缺水/缺电/无路状态浮标
+    if (!game.visitingShowcase) {
+      this._drawStatusWarnings(ctx, eng, cam, H, t);
+    }
+
+    // 9) 建造预览 / 3D 拖放立方体与浮动 ✓/✕ 确认按钮 / 服务覆盖圈
+    if (!game.visitingShowcase) {
+      if (game.pendingPlacement) {
+        this._drawPendingPlacement(ctx, game, cam, H, t);
+      } else if (game.tool === 'build' && game.hoverTile) {
+        this._drawPlacementPreview(ctx, game, cam, H, t);
+      } else if (game.selectedTile) {
+        const st = eng.tileAt(game.selectedTile.x, game.selectedTile.y);
+        if (st && st.building && FACILITY_MAP[st.building.id].radius) {
+          this._drawCoverageRing(ctx, st.x, st.y, FACILITY_MAP[st.building.id].radius, FACILITY_MAP[st.building.id].color, cam, H);
+        }
+      }
+    }
+
+    // 10) 建造金色光柱、扩散冲击环、颗粒粒子与浮动文字
     this._drawVFX(ctx, game.vfx, cam, H);
 
-    // 淡雅漂浮高空云影
-    if (night < 0.5) {
-      for (const c of game.vfx.clouds) {
-        ctx.fillStyle = `rgba(255,255,255,${c.alpha * (1 - night)})`;
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-        ctx.arc(c.x + c.r * 0.65, c.y + 3, c.r * 0.72, 0, Math.PI * 2);
-        ctx.fill();
+    // 11) 海湾滑翔海鸥与柔和阳光云影
+    if (night < 0.5 && !isOverlay) {
+      this._drawCoastalBirdsAndClouds(ctx, game.vfx, night);
+    }
+  }
+
+  _drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay) {
+    const pt = (gx, gy) => this.gridToScreen(gx, gy, cam, H);
+    const s = cam.zoom;
+    const drawPoly = (pts, col) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+    };
+
+    // ---- A. 无缝绵延至屏幕之外的黄金海岸与广阔海湾（彻底消除双沙坝割裂与断头海面）----
+    const sandCol = isBlueprint
+      ? '#C3D7EC'
+      : isOverlay
+        ? '#263345'
+        : lerpColor('#EED797', '#3B424D', night * 0.72);
+    const wetSandCol = isBlueprint
+      ? '#B0CAE5'
+      : isOverlay
+        ? '#1E293B'
+        : lerpColor('#D1B16A', '#2B3442', night * 0.75);
+    const shallowCol = isBlueprint
+      ? '#94B8DF'
+      : isOverlay
+        ? '#13263D'
+        : lerpColor('#1DB7D0', '#0D334D', night * 0.8);
+    const deepCol = isBlueprint
+      ? '#7EA5D3'
+      : isOverlay
+        ? '#0D1B2A'
+        : lerpColor('#0B79B2', '#071E36', night * 0.82);
+
+    // 1) 外围连续海岸沙滩（西南陆地沙带对接城内 (2,10) 沙滩，东侧岬角沙带贴合东湾北岸，绝无游离色块）
+    drawPoly([pt(-26, 10.45), pt(2.35, 10.45), pt(2.35, 11.52), pt(-26, 11.52)], sandCol);
+    drawPoly([pt(-26, 11.28), pt(2.35, 11.28), pt(2.35, 11.68), pt(-26, 11.68)], wetSandCol);
+    drawPoly([pt(11.45, 5.8), pt(46, 5.8), pt(46, 6.72), pt(11.45, 6.72)], sandCol);
+
+    // 2) 统一深蓝大洋（先满铺整个海岸下半平面，彻底杜绝任何底草露出）
+    drawPoly(
+      [
+        pt(-32, 11.45),
+        pt(11.45, 11.45),
+        pt(11.45, 6.62),
+        pt(46, 6.62),
+        pt(46, 56),
+        pt(-32, 56),
+      ],
+      deepCol
+    );
+
+    // 3) 一体化 L 型浅海碧波浅滩（沿西南岸与东南岸平滑转角包裹，绝无交叉 "X" 溢出）
+    drawPoly(
+      [
+        pt(-30, 11.45),
+        pt(11.45, 11.45),
+        pt(11.45, 6.62),
+        pt(46, 6.62),
+        pt(46, 8.55),
+        pt(13.35, 8.55),
+        pt(13.35, 13.35),
+        pt(-30, 13.35),
+      ],
+      shallowCol
+    );
+
+    // 4) 贴合 L 型海岸线的动态白色浪花泡沫（于拐角优雅转折，不横穿深海）
+    if (!isOverlay) {
+      ctx.save();
+      ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.32)' : 'rgba(255,255,255,0.68)';
+      ctx.lineWidth = Math.max(1.8, 2.4 * s);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= 28; i++) {
+        const gx = -16 + (i / 28) * 27.65; // -16 -> 11.65
+        const gy = 11.65 + Math.sin(t * 2.2 + i * 0.65) * 0.08;
+        const [wx, wy] = pt(gx, gy);
+        if (i === 0) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      for (let i = 1; i <= 10; i++) {
+        const gy = 11.65 - (i / 10) * 4.8; // 11.65 -> 6.85
+        const gx = 11.65 + Math.sin(t * 2.2 + i * 0.7) * 0.08;
+        const [wx, wy] = pt(gx, gy);
+        ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+
+      // 外侧浅滩次级微浪
+      ctx.strokeStyle = 'rgba(224,242,254,0.32)';
+      ctx.lineWidth = 1.3 * s;
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const gx = -14 + (i / 24) * 26.8; // -14 -> 12.8
+        const gy = 12.8 + Math.cos(t * 1.85 + i * 0.75) * 0.08;
+        const [wx, wy] = pt(gx, gy);
+        if (i === 0) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      for (let i = 1; i <= 9; i++) {
+        const gy = 12.8 - (i / 9) * 4.6; // 12.8 -> 8.2
+        const gx = 12.8 + Math.cos(t * 1.85 + i * 0.75) * 0.08;
+        const [wx, wy] = pt(gx, gy);
+        ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ---- B. 北部自然池塘 ----
+    const [pondX, pondY] = pt(-3.5, 2.2);
+    ctx.fillStyle = isBlueprint ? '#91B4DC' : isOverlay ? '#162840' : lerpColor('#22A7D2', '#10314C', night * 0.78);
+    ctx.beginPath();
+    ctx.ellipse(pondX, pondY, 26 * s, 13 * s, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isOverlay) {
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+      ctx.lineWidth = 1.2 * s;
+      ctx.stroke();
+    }
+
+    // ---- C. 贯通画幅边缘的 4 车道区域高速公路 + 苜蓿叶互通立交 + 城市迎宾拱门 ----
+    const hwRow = eng.mapDef.highwayRow ?? 5;
+    const hwStart = pt(-1.75, -26);
+    const hwEnd = pt(-1.75, 28);
+
+    const drawRoadRibbon = (a, b, width, col) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    };
+
+    const asphaltCol = isBlueprint ? '#8DAAD0' : isOverlay ? '#273449' : lerpColor('#343D4B', '#18212E', night * 0.7);
+    const shoulderCol = isBlueprint ? '#B8D0EC' : isOverlay ? '#3B4A62' : lerpColor('#94A3B8', '#334155', night * 0.65);
+    const medianCol = isBlueprint ? '#E2EEF9' : isOverlay ? '#64748B' : '#F59E0B';
+
+    drawRoadRibbon(hwStart, hwEnd, 24 * s, shoulderCol);
+    drawRoadRibbon(hwStart, hwEnd, 20 * s, asphaltCol);
+
+    ctx.save();
+    drawRoadRibbon(hwStart, hwEnd, 1.5 * s, medianCol);
+    const laneA1 = pt(-1.52, -26);
+    const laneA2 = pt(-1.52, 28);
+    const laneB1 = pt(-1.98, -26);
+    const laneB2 = pt(-1.98, 28);
+    ctx.setLineDash([6 * s, 6 * s]);
+    drawRoadRibbon(laneA1, laneA2, 1.1 * s, isOverlay && !isBlueprint ? 'rgba(148,163,184,0.35)' : 'rgba(255,255,255,0.68)');
+    drawRoadRibbon(laneB1, laneB2, 1.1 * s, isOverlay && !isBlueprint ? 'rgba(148,163,184,0.35)' : 'rgba(255,255,255,0.68)');
+    ctx.restore();
+
+    // 苜蓿叶互通立交与贯通西侧远方的高架支线
+    const icCenter = pt(-1.75, hwRow);
+    const rampEntry = pt(-0.36, hwRow);
+    const rampLeft = pt(-20, hwRow);
+
+    ctx.save();
+    ctx.strokeStyle = asphaltCol;
+    ctx.lineWidth = 7.5 * s;
+    ctx.beginPath();
+    ctx.ellipse(icCenter[0] - 11 * s, icCenter[1] - 12 * s, 14 * s, 7.5 * s, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(icCenter[0] + 11 * s, icCenter[1] + 11 * s, 14 * s, 7.5 * s, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    drawRoadRibbon(rampLeft, rampEntry, 15 * s, shoulderCol);
+    drawRoadRibbon(rampLeft, rampEntry, 12 * s, asphaltCol);
+    ctx.save();
+    ctx.setLineDash([4 * s, 4 * s]);
+    drawRoadRibbon(rampLeft, rampEntry, 1.2 * s, isOverlay && !isBlueprint ? '#94A3B8' : '#FDE68A');
+    ctx.restore();
+
+    // 城市入城标志蓝白拱门与收费广场
+    const gate = pt(-0.56, hwRow);
+    ctx.fillStyle = isBlueprint ? '#60A5FA' : isOverlay ? '#334155' : '#0284C7';
+    ctx.beginPath();
+    ctx.ellipse(gate[0], gate[1] - 9 * s, 14 * s, 7 * s, 0.45, Math.PI, 0);
+    ctx.lineWidth = 4.6 * s;
+    ctx.strokeStyle = isBlueprint ? '#E0F2FE' : isOverlay ? '#64748B' : '#38BDF8';
+    ctx.stroke();
+    ctx.fillStyle = isBlueprint ? '#3B82F6' : isOverlay ? '#1E293B' : '#0369A1';
+    ctx.fillRect(gate[0] - 13 * s, gate[1] - 10 * s, 3.4 * s, 11 * s);
+    ctx.fillRect(gate[0] + 10 * s, gate[1] - 3 * s, 3.4 * s, 11 * s);
+
+    // ---- D. 外围郁郁葱葱的自然林木与秋日金橡树 ----
+    for (const [tx, ty, kind, scaleMul] of SCENIC_TREES) {
+      const [sx, sy] = pt(tx, ty);
+      const sz = 9.5 * s * scaleMul;
+      if (isBlueprint) {
+        isoPine(ctx, sx, sy, sz * 0.9, '#88A9CF', '#A7C3E3');
+      } else if (isOverlay) {
+        isoPine(ctx, sx, sy, sz * 0.85, '#1E293B', '#334155');
+      } else if (kind === 'pine') {
+        isoPine(ctx, sx, sy, sz, lerpColor('#1B5E2E', '#0F2A1D', night * 0.7), lerpColor('#2D8644', '#18422B', night * 0.7));
+      } else if (kind === 'gold') {
+        isoTree(ctx, sx, sy, sz * 0.95, lerpColor('#C98A1B', '#543A11', night * 0.7), lerpColor('#F4C44E', '#7E5A1E', night * 0.7));
+      } else {
+        isoTree(ctx, sx, sy, sz * 0.95, lerpColor('#237338', '#11301C', night * 0.7), lerpColor('#4BA856', '#214D2B', night * 0.7));
       }
     }
   }
 
-  _drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, isOverlay = false) {
-    isoDiamond(ctx, sx, sy, tw, th);
+  _drawMunicipalBorder(ctx, cam, H, isBlueprint) {
+    const p0 = this.gridToScreen(-0.5, -0.5, cam, H);
+    const p1 = this.gridToScreen(GRID_SIZE - 0.5, -0.5, cam, H);
+    const p2 = this.gridToScreen(GRID_SIZE - 0.5, GRID_SIZE - 0.5, cam, H);
+    const p3 = this.gridToScreen(-0.5, GRID_SIZE - 0.5, cam, H);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.lineTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.lineTo(p3[0], p3[1]);
+    ctx.closePath();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = isBlueprint ? 'rgba(37, 99, 235, 0.5)' : 'rgba(255, 255, 255, 0.58)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode) {
+    isoDiamond(ctx, sx, sy, tw + 0.4, th + 0.4);
     const checker = (tile.x + tile.y) % 2 === 0;
+    const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
+    const isOverlay = bpMode !== 'normal';
+
     if (tile.terrain === 'water') {
       const wave = Math.sin(t * 2.2 + tile.x * 0.7 + tile.y * 0.5) * 0.5 + 0.5;
-      ctx.fillStyle = isOverlay
-        ? '#0F2942'
-        : lerpColor(wave > 0.5 ? '#0EA5E9' : '#0284C7', '#0F2942', night * 0.8);
+      ctx.fillStyle = isBlueprint
+        ? '#9ABBE1'
+        : isOverlay
+          ? '#0F2942'
+          : lerpColor(wave > 0.5 ? '#1EB8D1' : '#129EC0', '#0D2F4A', night * 0.8);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
-      // 水面高光闪烁
-      if (!isOverlay && wave > 0.72) {
-        ctx.strokeStyle = 'rgba(224,242,254,0.45)';
-        ctx.lineWidth = 1;
+      if (!isOverlay && wave > 0.68) {
+        ctx.strokeStyle = 'rgba(224,242,254,0.52)';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(sx - tw * 0.25, sy);
-        ctx.lineTo(sx + tw * 0.2, sy - th * 0.12);
+        ctx.lineTo(sx + tw * 0.22, sy - th * 0.14);
         ctx.stroke();
       }
+      return;
+    }
+
+    if (isBlueprint) {
+      ctx.fillStyle = checker ? '#D8E7F7' : '#D0E2F5';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.22)';
+      ctx.lineWidth = 0.75;
+      ctx.stroke();
       return;
     }
 
@@ -642,15 +1018,25 @@ export class Renderer {
       return;
     }
 
-    let baseCol = checker ? '#4ADE80' : '#3ED374';
-    if (tile.terrain === 'sand') baseCol = checker ? '#FDE68A' : '#FCD34D';
-    else if (tile.terrain === 'hill') baseCol = checker ? '#22C55E' : '#16A34A';
+    // 自然有机草坪/黄金沙滩/森林缓坡（极柔微纹理，彻底消除生硬棋盘格！）
+    let baseCol = checker ? '#67AD4D' : '#61A648';
+    if (tile.terrain === 'sand') baseCol = checker ? '#F1DC9E' : '#EAD28E';
+    else if (tile.terrain === 'hill') baseCol = checker ? '#4F943E' : '#498A39';
 
-    ctx.fillStyle = lerpColor(baseCol, '#1E3A34', night * 0.62);
+    ctx.fillStyle = lerpColor(baseCol, '#1D3834', night * 0.68);
     ctx.fill();
-    ctx.strokeStyle = night > 0.4 ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 0.7;
+
+    // 极淡地块分隔线，保持空间可读性又不破坏自然质感
+    ctx.strokeStyle = night > 0.4 ? 'rgba(148,163,184,0.08)' : 'rgba(255,255,255,0.09)';
+    ctx.lineWidth = 0.55;
     ctx.stroke();
+
+    // 空草地上零星点缀野花与青草细节
+    if (!tile.building && tile.terrain === 'grass' && (tile.x * 13 + tile.y * 7) % 5 === 0) {
+      ctx.fillStyle = night > 0.4 ? 'rgba(134,239,172,0.18)' : 'rgba(254, 249, 195, 0.45)';
+      ctx.fillRect(sx - 4, sy - 1, 2, 2);
+      ctx.fillRect(sx + 5, sy + 2, 1.8, 1.8);
+    }
   }
 
   _drawOverlayTint(ctx, sx, sy, tw, th, tile, eng, mode) {
@@ -658,27 +1044,50 @@ export class Renderer {
     let stroke = null;
     const b = tile.building;
     const idx = tile.idx;
+
+    if (mode === 'zone') {
+      // 建筑蓝图模式：亮显所有临路可建地块虚线框
+      if (!b && eng.isAdjacentToRoad(tile.x, tile.y)) {
+        isoDiamond(ctx, sx, sy, tw * 0.9, th * 0.9);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+        ctx.fill();
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = '#EAB308';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
     if (mode === 'power') {
       if (b && FACILITY_MAP[b.id].powerGen) {
-        col = 'rgba(250, 204, 21, 0.78)';
-        stroke = '#FDE047';
+        col = 'rgba(250, 204, 21, 0.55)';
+        stroke = '#EAB308';
       } else if (b && !b.powered) {
-        col = 'rgba(239, 68, 68, 0.8)';
-        stroke = '#FCA5A5';
-      } else if (b) {
-        col = 'rgba(56, 189, 248, 0.56)';
-        stroke = '#7DD3FC';
+        col = 'rgba(239, 68, 68, 0.55)';
+        stroke = '#EF4444';
+      } else if (b && !FACILITY_MAP[b.id].isRoad) {
+        col = 'rgba(253, 224, 71, 0.28)';
+        stroke = '#FACC15';
+      } else if (!b && eng.isAdjacentToRoad(tile.x, tile.y)) {
+        col = 'rgba(59, 130, 246, 0.08)';
+        stroke = 'rgba(59, 130, 246, 0.35)';
       }
     } else if (mode === 'water') {
       if (b && FACILITY_MAP[b.id].waterGen) {
-        col = 'rgba(14, 165, 233, 0.8)';
-        stroke = '#7DD3FC';
+        col = 'rgba(14, 165, 233, 0.55)';
+        stroke = '#0284C7';
       } else if (b && !b.watered) {
-        col = 'rgba(249, 115, 22, 0.82)';
-        stroke = '#FDBA74';
-      } else if (b) {
-        col = 'rgba(45, 212, 191, 0.54)';
-        stroke = '#99F6E4';
+        col = 'rgba(249, 115, 22, 0.58)';
+        stroke = '#EA580C';
+      } else if (b && !FACILITY_MAP[b.id].isRoad) {
+        col = 'rgba(56, 189, 248, 0.28)';
+        stroke = '#0EA5E9';
+      } else if (!b && eng.isAdjacentToRoad(tile.x, tile.y)) {
+        col = 'rgba(14, 165, 233, 0.08)';
+        stroke = 'rgba(14, 165, 233, 0.35)';
       }
     } else if (mode === 'services') {
       const cov =
@@ -697,7 +1106,7 @@ export class Renderer {
         col = 'rgba(250, 204, 21, 0.6)';
         stroke = '#FDE047';
       } else {
-        col = 'rgba(239, 68, 68, 0.52)';
+        col = 'rgba(239, 68, 68, 0.5)';
         stroke = '#FCA5A5';
       }
     } else if (mode === 'happiness') {
@@ -722,9 +1131,105 @@ export class Renderer {
     ctx.fill();
     if (stroke) {
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = 0.85;
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
+  }
+
+  // 沿道路绘制流动的黄色电网线 / 青色供水管道（SimCity BuildIt 标志性清晰反馈）
+  _drawUtilityRoadLines(ctx, eng, vfx, cam, H, bpMode, t) {
+    const activeKinds = [];
+    if (bpMode === 'power') activeKinds.push({ kind: 'power', alpha: 0.92, col: '#FACC15', glow: '#FEF08A' });
+    if (bpMode === 'water') activeKinds.push({ kind: 'water', alpha: 0.92, col: '#0284C7', glow: '#7DD3FC' });
+    for (const np of vfx.networkPulses) {
+      if (activeKinds.some((k) => k.kind === np.kind)) continue;
+      const a = Math.max(0, 1 - np.t / np.dur);
+      activeKinds.push({
+        kind: np.kind,
+        alpha: a * 0.85,
+        col: np.kind === 'power' ? '#FACC15' : '#0EA5E9',
+        glow: np.kind === 'power' ? '#FEF08A' : '#BAE6FD',
+      });
+    }
+    if (!activeKinds.length) return;
+
+    const s = cam.zoom;
+    for (const item of activeKinds) {
+      const hasSupply = item.kind === 'power' ? eng.stats.powerSupply > 0 : eng.stats.waterSupply > 0;
+      ctx.save();
+      ctx.globalAlpha = item.alpha;
+
+      for (const tile of eng.grid) {
+        if (!tile.building) continue;
+        const def = FACILITY_MAP[tile.building.id];
+        const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
+
+        if (def.isRoad) {
+          // 沿道路连接相邻道路的亮色管线
+          const mask = tile.building.roadMask || 0;
+          const dirs = [
+            [1, 0, -1],
+            [2, 1, 0],
+            [4, 0, 1],
+            [8, -1, 0],
+          ];
+          for (const [bit, dx, dy] of dirs) {
+            if (!(mask & bit)) continue;
+            const [nx, ny] = this.gridToScreen(tile.x + dx * 0.5, tile.y + dy * 0.5, cam, H);
+            ctx.strokeStyle = hasSupply ? item.col : '#94A3B8';
+            ctx.lineWidth = Math.max(2.6, 3.6 * s);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(nx, ny);
+            ctx.stroke();
+
+            if (hasSupply) {
+              // 沿管道流动的能量光点
+              const flow = (t * 1.9 + tile.x * 0.35 + tile.y * 0.25) % 1;
+              const fx = sx + (nx - sx) * flow;
+              const fy = sy + (ny - sy) * flow;
+              ctx.fillStyle = item.glow;
+              ctx.beginPath();
+              ctx.arc(fx, fy, Math.max(1.8, 2.3 * s), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        } else if (
+          (item.kind === 'power' && (def.powerGen || tile.building.powered)) ||
+          (item.kind === 'water' && (def.waterGen || tile.building.watered))
+        ) {
+          // 建筑底座连入管网圆点
+          ctx.fillStyle = item.col;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2 * s, 5.5 * s, 2.8 * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = item.glow;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawSurveyFlag(ctx, gx, gy, cam, H, col) {
+    const [sx, sy] = this.gridToScreen(gx, gy, cam, H);
+    const s = cam.zoom;
+    ctx.save();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2 * s;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx, sy - 22 * s);
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 22 * s);
+    ctx.lineTo(sx + 12 * s, sy - 17 * s);
+    ctx.lineTo(sx, sy - 12 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   _drawCoverageRing(ctx, gx, gy, radius, color, cam, H) {
@@ -743,6 +1248,103 @@ export class Renderer {
     ctx.restore();
   }
 
+  // 拖放建筑时的 3D 透明绿/红立方体 + 浮动确认 ✓ / 取消 ✕ 按钮
+  _drawPendingPlacement(ctx, game, cam, H, t) {
+    const pp = game.pendingPlacement;
+    const eng = game.engine;
+    const def = FACILITY_MAP[pp.facilityId];
+    if (!def) return;
+    const check = eng.canBuild(pp.x, pp.y, def.id);
+    const [sx, sy] = this.gridToScreen(pp.x, pp.y, cam, H);
+    const tw = ISO_TW * cam.zoom;
+    const th = ISO_TH * cam.zoom;
+
+    if (def.radius) {
+      this._drawCoverageRing(ctx, pp.x, pp.y, def.radius, check.ok ? def.color : '#EF4444', cam, H);
+    }
+
+    // 3D 半透明体积放置盒（绿=可建，红=冲突）
+    const boxH = 26 * cam.zoom;
+    const fillTop = check.ok ? 'rgba(52, 211, 153, 0.34)' : 'rgba(248, 113, 113, 0.42)';
+    const fillSide = check.ok ? 'rgba(16, 185, 129, 0.24)' : 'rgba(239, 68, 68, 0.32)';
+    isoBox(ctx, sx, sy, tw * 0.96, th * 0.96, boxH, fillTop, fillSide, fillSide, check.ok ? '#34D399' : '#F87171');
+
+    // 预览实体建筑
+    ctx.save();
+    ctx.globalAlpha = check.ok ? 0.92 : 0.6;
+    this._drawFacility(
+      ctx,
+      sx,
+      sy,
+      tw,
+      th,
+      { id: def.id, level: 1, roadMask: 15, powered: true, watered: true, hasRoad: true, cleanTech: false },
+      eng.getNightFactor(),
+      t
+    );
+    ctx.restore();
+
+    // 浮动价格/原因胶囊
+    const label = check.ok
+      ? `${def.short} -$${check.cost}${check.waterfrontBonus ? ' (+45💧)' : ''}`
+      : check.reason;
+    ctx.font = `700 11px ${FONT}`;
+    const pw = Math.min(204, ctx.measureText(label).width + 18);
+    const py = sy - boxH - th - 14;
+    roundRect(ctx, sx - pw / 2, py - 11, pw, 22, 11);
+    ctx.fillStyle = check.ok ? 'rgba(6, 78, 59, 0.94)' : 'rgba(127, 29, 29, 0.94)';
+    ctx.fill();
+    ctx.strokeStyle = check.ok ? '#34D399' : '#F87171';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(label, sx, py);
+
+    // 释放手指后弹出光泽绿色 ✓ / 红色 ✕ 确认按钮（左右并排置于地块正下方，绝不遮挡邻近建筑屋顶）
+    if (!pp.dragging) {
+      const btnR = 19;
+      const btnY = Math.max(TOP_HUD_H + 34, Math.min(H - DOCK_H - 30, sy + th + 24));
+      const okX = Math.max(30, Math.min(LOGICAL_W - 82, sx - 26));
+      const noX = Math.min(LOGICAL_W - 30, okX + 52);
+
+      if (check.ok) {
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.arc(okX, btnY + 3, btnR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#16A34A';
+        ctx.beginPath();
+        ctx.arc(okX, btnY, btnR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 20px ${FONT}`;
+        ctx.fillText('✓', okX, btnY + 1);
+        this._confirmBtnRect = { x: okX, y: btnY };
+        this._addBtn(okX - btnR, btnY - btnR, btnR * 2, btnR * 2, '确认建造', () => game.confirmPendingPlacement());
+      }
+
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.arc(noX, btnY + 3, btnR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#DC2626';
+      ctx.beginPath();
+      ctx.arc(noX, btnY, btnR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 18px ${FONT}`;
+      ctx.fillText('✕', noX, btnY + 1);
+      this._addBtn(noX - btnR, btnY - btnR, btnR * 2, btnR * 2, '取消建造', () => game.cancelPendingPlacement());
+    }
+  }
+
   _drawPlacementPreview(ctx, game, cam, H, t) {
     const { x, y } = game.hoverTile;
     const eng = game.engine;
@@ -758,7 +1360,7 @@ export class Renderer {
     }
 
     isoDiamond(ctx, sx, sy, tw * 0.98, th * 0.98);
-    ctx.fillStyle = check.ok ? 'rgba(16,185,129,0.32)' : 'rgba(239,68,68,0.38)';
+    ctx.fillStyle = check.ok ? 'rgba(16, 185, 129, 0.34)' : 'rgba(239, 68, 68, 0.38)';
     ctx.fill();
     ctx.strokeStyle = check.ok ? '#34D399' : '#F87171';
     ctx.lineWidth = 2;
@@ -766,7 +1368,7 @@ export class Renderer {
 
     if (check.ok) {
       ctx.save();
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.82;
       this._drawFacility(
         ctx,
         sx,
@@ -780,18 +1382,17 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 预览价格气泡
     const label = check.ok
       ? `${def.short} -$${check.cost}${check.waterfrontBonus ? ' (+45💧)' : ''}`
       : check.reason;
     ctx.font = `700 11px ${FONT}`;
-    const pw = Math.min(200, ctx.measureText(label).width + 18);
+    const pw = Math.min(204, ctx.measureText(label).width + 18);
     const py = sy - th - 26;
     roundRect(ctx, sx - pw / 2, py - 12, pw, 22, 11);
-    ctx.fillStyle = check.ok ? 'rgba(6, 78, 59, 0.92)' : 'rgba(127, 29, 29, 0.92)';
+    ctx.fillStyle = check.ok ? 'rgba(6, 78, 59, 0.94)' : 'rgba(127, 29, 29, 0.94)';
     ctx.fill();
     ctx.strokeStyle = check.ok ? '#34D399' : '#F87171';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
@@ -799,34 +1400,58 @@ export class Renderer {
   }
 
   _drawTrafficAndWalkers(ctx, eng, cam, H, night) {
-    const z = cam.zoom;
-    // 汽车与公交
-    for (const c of eng.cars) {
-      const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
-      const r = (c.isBus ? 4.2 : 3.0) * z;
-      ctx.fillStyle = 'rgba(15,23,42,0.35)';
+    const s = cam.zoom;
+    // 区域高速来往车辆
+    for (const hw of eng.highwayCars || []) {
+      const [sx, sy] = this.gridToScreen(hw.lane, hw.pos, cam, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 1.5 * z, r * 1.15, r * 0.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx + 1 * s, sy + 1.5 * s, 3.6 * s, 2 * s, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.fillStyle = c.isBus ? '#F59E0B' : c.color;
-      roundRect(ctx, sx - r, sy - r * 1.1, r * 2, r * 1.35, 2 * z);
+      ctx.fillStyle = hw.color;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 0.5 * s, 3.4 * s, 1.9 * s, -0.42, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = night > 0.35 ? '#FEF08A' : 'rgba(255,255,255,0.65)';
-      ctx.fillRect(sx - r * 0.45, sy - r * 0.85, r * 0.9, r * 0.42);
+      if (night > 0.3) {
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(sx + hw.dir * 2.5 * s, sy - hw.dir * 1.2 * s, 1.3 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // 公园/街区散步市民
+    // 市内道路车流与公交
+    for (const c of eng.cars) {
+      const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
+      const r = c.isBus ? 4.4 * s : 3.2 * s;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(sx + 1 * s, sy + 1.6 * s, r, r * 0.54, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.isBus ? '#FACC15' : c.color;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 0.8 * s, r, r * 0.56, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(sx - r * 0.3, sy - 1.8 * s, r * 0.6, r * 0.32);
+      if (night > 0.3) {
+        ctx.fillStyle = '#FEF9C3';
+        ctx.beginPath();
+        ctx.arc(sx + r * 0.7, sy - 0.4 * s, 1.2 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 公园与街区行人
     for (const w of eng.walkers) {
       const [sx, sy] = this.gridToScreen(w.x, w.y, cam, H);
-      const r = 1.9 * z;
       ctx.fillStyle = w.color;
       ctx.beginPath();
-      ctx.arc(sx, sy - r * 1.5, r, 0, Math.PI * 2);
+      ctx.arc(sx, sy - 2.6 * s, 1.9 * s, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FDE68A';
       ctx.beginPath();
-      ctx.arc(sx, sy - r * 3.1, r * 0.68, 0, Math.PI * 2);
+      ctx.arc(sx, sy - 5.1 * s, 1.25 * s, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -837,141 +1462,270 @@ export class Renderer {
       const b = tile.building;
       if (!b) continue;
       const def = FACILITY_MAP[b.id];
-      let icon = null;
+      if (def.isRoad) continue;
+      let kind = null;
       let bg = '#EF4444';
       if (def.needsRoad && !b.hasRoad) {
-        icon = '🛣';
-        bg = '#D97706';
+        kind = 'road';
+        bg = '#F59E0B';
       } else if (!b.powered) {
-        icon = '⚡';
+        kind = 'power';
         bg = '#EF4444';
       } else if (!b.watered) {
-        icon = '💧';
+        kind = 'water';
         bg = '#0284C7';
       }
-      if (!icon) continue;
+      if (!kind) continue;
       const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
-      const wy = sy - 26 * cam.zoom + bob;
+      const wy = sy - 30 * cam.zoom + bob;
+
+      // 柔和投影 + 高对比度纯白矢量警示图标（杜绝灰暗模糊 emoji）
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath();
+      ctx.arc(sx, wy + 2, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = bg;
       ctx.beginPath();
-      ctx.arc(sx, wy, 9.5, 0, Math.PI * 2);
+      ctx.arc(sx, wy, 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.textAlign = 'center';
+
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 10px ${FONT}`;
-      ctx.fillText(icon, sx, wy + 0.5);
+      ctx.strokeStyle = '#FFFFFF';
+      if (kind === 'power') {
+        ctx.beginPath();
+        ctx.moveTo(sx + 1, wy - 5.5);
+        ctx.lineTo(sx - 3.8, wy + 0.6);
+        ctx.lineTo(sx - 0.3, wy + 0.6);
+        ctx.lineTo(sx - 1.4, wy + 5.6);
+        ctx.lineTo(sx + 3.8, wy - 0.8);
+        ctx.lineTo(sx + 0.4, wy - 0.8);
+        ctx.closePath();
+        ctx.fill();
+      } else if (kind === 'water') {
+        ctx.beginPath();
+        ctx.moveTo(sx, wy - 5.5);
+        ctx.quadraticCurveTo(sx + 4.8, wy + 0.5, sx, wy + 5);
+        ctx.quadraticCurveTo(sx - 4.8, wy + 0.5, sx, wy - 5.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // 无路警示：纯白双向道路符号 + 断路横杠
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sx - 3.8, wy + 4.5);
+        ctx.lineTo(sx - 1.5, wy - 4.5);
+        ctx.moveTo(sx + 3.8, wy + 4.5);
+        ctx.lineTo(sx + 1.5, wy - 4.5);
+        ctx.stroke();
+        ctx.fillRect(sx - 0.7, wy - 2.5, 1.4, 2.2);
+        ctx.fillRect(sx - 0.7, wy + 1.2, 1.4, 2.4);
+      }
     }
   }
 
   _drawVFX(ctx, vfx, cam, H) {
+    const s = cam.zoom;
+
+    // 1) 地表扩散冲击光环
+    for (const r of vfx.rings) {
+      const p = r.t / r.dur;
+      const [sx, sy] = this.gridToScreen(r.gx, r.gy, cam, H);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p) * 0.85;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = (3.2 - p * 2.2) * s;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, ISO_TW * s * (0.4 + p * r.maxR), ISO_TH * s * (0.4 + p * r.maxR), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2) 建造/升级金色通天光柱
+    for (const bm of vfx.beams) {
+      const p = bm.t / bm.dur;
+      const [sx, sy] = this.gridToScreen(bm.gx, bm.gy, cam, H);
+      const beamH = (90 + p * 60) * s;
+      const beamW = (18 * (1 - p * 0.72)) * s;
+      const g = ctx.createLinearGradient(sx, sy, sx, sy - beamH);
+      g.addColorStop(0, bm.color);
+      g.addColorStop(0.5, 'rgba(255,255,255,0.65)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save();
+      ctx.globalAlpha = Math.sin(Math.min(1, p) * Math.PI) * 0.85;
+      ctx.fillStyle = g;
+      ctx.fillRect(sx - beamW / 2, sy - beamH, beamW, beamH);
+      ctx.restore();
+    }
+
+    // 3) 粒子与星辉
     for (const p of vfx.particles) {
       const [sx, sy] = this.gridToScreen(p.gx, p.gy, cam, H);
       const a = Math.max(0, 1 - p.t / p.dur);
+      ctx.save();
       ctx.globalAlpha = a;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(sx + p.ox * cam.zoom, sy + p.oy * cam.zoom, p.r * cam.zoom, 0, Math.PI * 2);
+      ctx.arc(sx + p.ox, sy + p.oy, p.r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
 
-    ctx.textAlign = 'center';
+    // 4) 浮动收益/人口气泡文字
     for (const pop of vfx.popups) {
       const [sx, sy] = this.gridToScreen(pop.gx, pop.gy, cam, H);
-      const a = Math.max(0, 1 - Math.pow(pop.t / pop.dur, 1.8));
+      const a = Math.max(0, 1 - Math.max(0, (pop.t - 0.55) / (pop.dur - 0.55)));
+      ctx.save();
       ctx.globalAlpha = a;
-      ctx.font = `800 ${pop.size}px ${FONT}`;
-      ctx.strokeStyle = 'rgba(15,23,42,0.82)';
-      ctx.lineWidth = 3;
+      ctx.textAlign = 'center';
+      ctx.font = `900 ${pop.size}px ${FONT}`;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.lineWidth = 3.6;
       ctx.strokeText(pop.text, sx + pop.ox, sy + pop.oy);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, sx + pop.ox, sy + pop.oy);
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
   }
 
-  // ============ 22 项市政设施 2.5D 微缩程序化绘图 ============
+  _drawCoastalBirdsAndClouds(ctx, vfx, night) {
+    // 淡雅阳光高空云影
+    for (const c of vfx.clouds) {
+      ctx.fillStyle = `rgba(255,255,255,${c.alpha * (1 - night)})`;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.arc(c.x + c.r * 0.65, c.y + 3, c.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 海岸上方展翅滑翔的白鸥
+    ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+    ctx.lineWidth = 1.4;
+    for (const bd of vfx.birds) {
+      const flap = Math.sin(bd.phase) * bd.size * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(bd.x - bd.size, bd.y - flap);
+      ctx.quadraticCurveTo(bd.x - bd.size * 0.4, bd.y - bd.size * 0.45, bd.x, bd.y);
+      ctx.quadraticCurveTo(bd.x + bd.size * 0.4, bd.y - bd.size * 0.45, bd.x + bd.size, bd.y - flap);
+      ctx.stroke();
+    }
+  }
 
-  _drawFacility(ctx, sx, sy, tw, th, b, night, t) {
+  // ============ 2.5D 高精度微缩建筑绘制（覆盖全部 22 项设施） ============
+
+  _drawFacility(ctx, sx, sy, tw, th, b, night, t, isBlueprint = false) {
     const id = b.id;
     const lv = b.level || 1;
-    const s = tw / ISO_TW; // 相对缩放因子
+    const s = tw / ISO_TW;
 
-    // 1) 道路与林荫大道
     if (id === 'road' || id === 'avenue') {
-      this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id === 'avenue', night);
+      this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id === 'avenue', night, isBlueprint);
       return;
     }
 
-    // 建筑地基小垫台
+    // 柔和建筑落地阴影 + 精致石材/绿地地基
+    isoShadow(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.72, isBlueprint ? 0.1 : 0.2);
     isoDiamond(ctx, sx, sy, tw * 0.9, th * 0.9);
-    ctx.fillStyle = id === 'park' || id === 'central_park' ? '#22C55E' : lerpColor('#CBD5E1', '#334155', night * 0.65);
+    ctx.fillStyle =
+      id === 'park' || id === 'central_park'
+        ? lerpColor('#4BA850', '#1E3F2C', night * 0.68)
+        : isBlueprint
+          ? '#BDD4EE'
+          : lerpColor('#D9E1EA', '#334155', night * 0.65);
     ctx.fill();
 
     switch (id) {
       case 'bus_stop': {
-        isoBox(ctx, sx - 2 * s, sy + 2 * s, tw * 0.56, th * 0.45, 9 * s, '#38BDF8', '#0284C7', '#0369A1');
-        // 玻璃候车顶棚与黄色巴士
-        isoBox(ctx, sx + 5 * s, sy + 3 * s, tw * 0.28, th * 0.24, 6 * s, '#FDE047', '#EAB308', '#CA8A04');
+        isoBox(ctx, sx - 2 * s, sy + 2 * s, tw * 0.58, th * 0.46, 10 * s, '#7DD3FC', '#0284C7', '#0369A1');
+        isoBox(ctx, sx + 5.5 * s, sy + 3 * s, tw * 0.28, th * 0.24, 6.5 * s, '#FEF08A', '#EAB308', '#CA8A04');
         ctx.fillStyle = '#E0F2FE';
-        ctx.fillRect(sx - 10 * s, sy - 11 * s, 2.5 * s, 8 * s);
+        ctx.fillRect(sx - 10 * s, sy - 11 * s, 2.6 * s, 8 * s);
         break;
       }
 
       case 'residential': {
         if (lv === 1) {
-          // 温馨红顶洋房
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.54, th * 0.52, 13 * s, '#FB7185', '#FEF3C7', '#E2E8F0');
-          // 尖坡屋顶
+          // 双栋花园红顶洋房社区（庭院绿树+温暖屋顶）
+          isoBox(ctx, sx - 6.5 * s, sy + 0.5 * s, tw * 0.34, th * 0.34, 10 * s, '#FDBA74', '#FFF7ED', '#E2E8F0');
           ctx.beginPath();
-          ctx.moveTo(sx, sy - 20 * s);
-          ctx.lineTo(sx + tw * 0.56, sy - 11 * s);
-          ctx.lineTo(sx, sy - 5 * s);
-          ctx.lineTo(sx - tw * 0.56, sy - 11 * s);
+          ctx.moveTo(sx - 6.5 * s, sy - 15 * s);
+          ctx.lineTo(sx - 6.5 * s + tw * 0.36, sy - 9 * s);
+          ctx.lineTo(sx - 6.5 * s, sy - 4.5 * s);
+          ctx.lineTo(sx - 6.5 * s - tw * 0.36, sy - 9 * s);
           ctx.closePath();
-          ctx.fillStyle = '#E11D48';
+          ctx.fillStyle = '#DC2626';
           ctx.fill();
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.54, th * 0.52, 12 * s, 1, 2, night);
-          isoTree(ctx, sx + tw * 0.55, sy + 2 * s, 4.5 * s);
+
+          isoBox(ctx, sx + 6.5 * s, sy + 3.5 * s, tw * 0.34, th * 0.34, 11 * s, '#FDE68A', '#FEF9C3', '#CBD5E1');
+          ctx.beginPath();
+          ctx.moveTo(sx + 6.5 * s, sy - 13 * s);
+          ctx.lineTo(sx + 6.5 * s + tw * 0.36, sy - 7 * s);
+          ctx.lineTo(sx + 6.5 * s, sy - 2.5 * s);
+          ctx.lineTo(sx + 6.5 * s - tw * 0.36, sy - 7 * s);
+          ctx.closePath();
+          ctx.fillStyle = '#EA580C';
+          ctx.fill();
+
+          isoWindows(ctx, sx + 6.5 * s, sy + 3.5 * s, tw * 0.34, th * 0.34, 10 * s, 1, 2, night);
+          isoTree(ctx, sx + 1.5 * s, sy - 4 * s, 4.2 * s);
+          isoTree(ctx, sx - 12 * s, sy + 4.5 * s, 3.8 * s);
         } else if (lv === 2) {
-          // 花园公寓楼
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.62, th * 0.58, 25 * s, '#6EE7B7', '#ECFDF5', '#A7F3D0');
-          isoBox(ctx, sx, sy - 23 * s, tw * 0.42, th * 0.4, 4 * s, '#34D399', '#10B981', '#059669');
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.62, th * 0.58, 24 * s, 3, 2, night);
+          // 现代欧风花园洋楼公寓（挑檐+屋顶花坛）
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.6, 26 * s, '#FDE68A', '#FFFBEB', '#CBD5E1');
+          isoBox(ctx, sx, sy - 24 * s, tw * 0.48, th * 0.45, 5 * s, '#34D399', '#10B981', '#059669');
+          isoWindows(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.6, 25 * s, 3, 3, night);
+          isoTree(ctx, sx - 12 * s, sy + 4 * s, 3.8 * s);
         } else {
-          // 天际高端住宅塔楼
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.62, 36 * s, '#F8FAFC', '#E0F2FE', '#94A3B8');
-          isoBox(ctx, sx, sy - 34 * s, tw * 0.44, th * 0.42, 14 * s, '#34D399', '#A7F3D0', '#0D9488');
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.62, 35 * s, 5, 3, night);
-          isoWindows(ctx, sx, sy - 34 * s, tw * 0.44, th * 0.42, 13 * s, 2, 2, night);
+          // 高端双塔天际豪宅（空中连廊+无边泳池）
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, 38 * s, '#F8FAFC', '#E0F2FE', '#94A3B8');
+          isoBox(ctx, sx - 2 * s, sy - 36 * s, tw * 0.46, th * 0.44, 16 * s, '#38BDF8', '#CCFBF1', '#0D9488');
+          // 屋顶蔚蓝泳池
+          isoDiamond(ctx, sx - 2 * s, sy - 52 * s, tw * 0.25, th * 0.23);
+          ctx.fillStyle = '#0EA5E9';
+          ctx.fill();
+          isoWindows(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, 36 * s, 5, 3, night);
+          isoWindows(ctx, sx - 2 * s, sy - 36 * s, tw * 0.46, th * 0.44, 15 * s, 2, 2, night);
         }
         break;
       }
 
       case 'commercial': {
         if (lv === 1) {
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.58, th * 0.54, 15 * s, '#93C5FD', '#EFF6FF', '#BFDBFE');
-          // 商铺彩条遮阳篷
-          isoBox(ctx, sx - 2 * s, sy + 4 * s, tw * 0.62, th * 0.25, 4 * s, '#F97316', '#EA580C', '#C2410C');
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.58, th * 0.54, 14 * s, 1, 2, night);
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.6, th * 0.56, 16 * s, '#DBEAFE', '#EFF6FF', '#93C5FD');
+          // 彩色街角咖啡店遮阳篷
+          isoBox(ctx, sx - 2 * s, sy + 4 * s, tw * 0.64, th * 0.25, 4.5 * s, '#FB923C', '#EA580C', '#C2410C');
+          isoWindows(ctx, sx, sy + 2 * s, tw * 0.6, th * 0.56, 14 * s, 2, 2, night);
         } else if (lv === 2) {
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.6, 28 * s, '#60A5FA', '#3B82F6', '#1D4ED8');
-          isoBox(ctx, sx, sy - 26 * s, tw * 0.4, th * 0.36, 6 * s, '#FBBF24', '#F59E0B', '#D97706');
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.6, 27 * s, 4, 3, night, '#DBEAFE');
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.62, 30 * s, '#93C5FD', '#3B82F6', '#1D4ED8');
+          isoBox(ctx, sx, sy - 28 * s, tw * 0.42, th * 0.38, 7 * s, '#FDE047', '#F59E0B', '#B45309');
+          isoWindows(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.62, 28 * s, 4, 3, night, '#E0F2FE');
         } else {
-          // 金融中心玻璃摩天大楼
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, 42 * s, '#38BDF8', '#2563EB', '#1E3A8A');
-          isoBox(ctx, sx, sy - 40 * s, tw * 0.42, th * 0.4, 16 * s, '#FDE047', '#60A5FA', '#1D4ED8');
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, 40 * s, 6, 3, night, '#E0F2FE');
-          // 塔尖
+          // 标志性现代金融中心玻璃摩天大楼（楼顶 H 停机坪 + 天空幕墙反光 + 避雷塔尖）
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.7, th * 0.66, 46 * s, '#7DD3FC', '#1D4ED8', '#172554');
+          isoBox(ctx, sx + 2 * s, sy - 44 * s, tw * 0.48, th * 0.44, 18 * s, '#E0F2FE', '#38BDF8', '#1E3A8A');
+          isoWindows(ctx, sx, sy + 2 * s, tw * 0.7, th * 0.66, 44 * s, 6, 3, night, '#BAE6FD');
+          isoWindows(ctx, sx + 2 * s, sy - 44 * s, tw * 0.48, th * 0.44, 16 * s, 2, 2, night, '#F0F9FF');
+          // 绿色楼顶 H 停机坪
+          const hy = sy - 62 * s;
+          ctx.fillStyle = '#16A34A';
+          ctx.beginPath();
+          ctx.ellipse(sx + 2 * s, hy, 7.5 * s, 4 * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.1 * s;
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.font = `900 ${Math.max(5, Math.round(6.5 * s))}px ${FONT}`;
+          ctx.fillText('H', sx + 2 * s, hy + 0.5 * s);
+          // 镀金塔尖
           ctx.strokeStyle = '#FDE68A';
           ctx.lineWidth = 1.6 * s;
           ctx.beginPath();
-          ctx.moveTo(sx, sy - 56 * s);
-          ctx.lineTo(sx, sy - 68 * s);
+          ctx.moveTo(sx - 6 * s, sy - 58 * s);
+          ctx.lineTo(sx - 6 * s, sy - 73 * s);
           ctx.stroke();
         }
         break;
@@ -979,56 +1733,53 @@ export class Renderer {
 
       case 'industrial': {
         if (b.cleanTech || lv === 3) {
-          // 清洁高新科创园
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.62, 22 * s, '#38BDF8', '#F1F5F9', '#CBD5E1');
-          isoBox(ctx, sx - 6 * s, sy - 20 * s, tw * 0.32, th * 0.3, 12 * s, '#A78BFA', '#E0E7FF', '#818CF8');
-          isoWindows(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.62, 21 * s, 2, 3, night, '#7DD3FC');
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.7, th * 0.64, 23 * s, '#7DD3FC', '#F8FAFC', '#CBD5E1');
+          isoBox(ctx, sx - 5 * s, sy - 21 * s, tw * 0.34, th * 0.32, 12 * s, '#C4B5FD', '#EDE9FE', '#7C3AED');
+          isoWindows(ctx, sx, sy + 2 * s, tw * 0.7, th * 0.64, 21 * s, 2, 3, night, '#38BDF8');
         } else {
-          const h = lv === 1 ? 14 * s : 21 * s;
-          isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.6, h, '#F59E0B', '#D97706', '#92400E');
-          // 烟囱与轻微蒸汽
-          isoBox(ctx, sx + 8 * s, sy - h + 4 * s, 3.5 * s, 2 * s, 13 * s, '#CBD5E1', '#64748B', '#475569');
+          const h = lv === 1 ? 15 * s : 22 * s;
+          isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.62, h, '#FBBF24', '#D97706', '#92400E');
+          // 双红白烟囱 + 飘散蒸汽
+          isoBox(ctx, sx + 8 * s, sy - h + 4 * s, 3.6 * s, 2.2 * s, 14 * s, '#F8FAFC', '#EF4444', '#991B1B');
+          isoBox(ctx, sx + 1 * s, sy - h + 2 * s, 3.2 * s, 2 * s, 11 * s, '#F8FAFC', '#64748B', '#475569');
           const puff = (t * 14) % 14;
-          ctx.fillStyle = `rgba(226,232,240,${0.55 * (1 - puff / 14)})`;
+          ctx.fillStyle = `rgba(241,245,249,${0.55 * (1 - puff / 14)})`;
           ctx.beginPath();
-          ctx.arc(sx + 8 * s + puff * 0.3, sy - h - 10 * s - puff * s * 0.7, (2.5 + puff * 0.22) * s, 0, Math.PI * 2);
+          ctx.arc(sx + 8 * s + puff * 0.3, sy - h - 10 * s - puff * s * 0.7, (2.6 + puff * 0.22) * s, 0, Math.PI * 2);
           ctx.fill();
         }
         break;
       }
 
       case 'wind_turbine': {
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.32, th * 0.3, 4 * s, '#E2E8F0', '#94A3B8', '#64748B');
-        // 洁白塔杆
-        ctx.strokeStyle = '#F8FAFC';
-        ctx.lineWidth = 3 * s;
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.32, th * 0.3, 4.5 * s, '#F1F5F9', '#94A3B8', '#64748B');
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3.2 * s;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(sx, sy - 34 * s);
+        ctx.lineTo(sx, sy - 36 * s);
         ctx.stroke();
-        // 旋转三叶片
-        const hubY = sy - 34 * s;
+        const hubY = sy - 36 * s;
         ctx.save();
         ctx.translate(sx, hubY);
         ctx.strokeStyle = '#E0F2FE';
-        ctx.lineWidth = 2.2 * s;
+        ctx.lineWidth = 2.4 * s;
         for (let i = 0; i < 3; i++) {
-          const a = t * 3.1 + (i * Math.PI * 2) / 3;
+          const a = t * 3.2 + (i * Math.PI * 2) / 3;
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.lineTo(Math.cos(a) * 14 * s, Math.sin(a) * 14 * s);
+          ctx.lineTo(Math.cos(a) * 15 * s, Math.sin(a) * 15 * s);
           ctx.stroke();
         }
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = '#0EA5E9';
         ctx.beginPath();
-        ctx.arc(0, 0, 2.6 * s, 0, Math.PI * 2);
+        ctx.arc(0, 0, 2.8 * s, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         break;
       }
 
       case 'solar_plant': {
-        // 4 片倾斜晶硅蓝色光伏板
         const offs = [
           [-7, -3],
           [7, -3],
@@ -1036,171 +1787,186 @@ export class Renderer {
           [7, 4],
         ];
         for (const [ox, oy] of offs) {
-          isoBox(ctx, sx + ox * s, sy + oy * s, tw * 0.27, th * 0.24, 4.5 * s, '#2563EB', '#1E40AF', '#1E3A8A', '#93C5FD');
+          isoBox(ctx, sx + ox * s, sy + oy * s, tw * 0.28, th * 0.25, 4.8 * s, '#2563EB', '#1E40AF', '#172554', '#93C5FD');
         }
-        // 反光亮点
-        ctx.fillStyle = 'rgba(254,240,138,0.65)';
-        ctx.fillRect(sx - 9 * s, sy - 8 * s, 4 * s, 1.5 * s);
-        ctx.fillRect(sx + 5 * s, sy - 1 * s, 4 * s, 1.5 * s);
+        ctx.fillStyle = 'rgba(254,240,138,0.72)';
+        ctx.fillRect(sx - 9 * s, sy - 8 * s, 4.5 * s, 1.5 * s);
+        ctx.fillRect(sx + 5 * s, sy - 1 * s, 4.5 * s, 1.5 * s);
         break;
       }
 
       case 'power_plant': {
-        isoBox(ctx, sx - 2 * s, sy + 2 * s, tw * 0.66, th * 0.58, 18 * s, '#FB923C', '#EA580C', '#9A3412');
-        isoBox(ctx, sx - 8 * s, sy - 14 * s, 4 * s, 2.5 * s, 16 * s, '#F8FAFC', '#EF4444', '#991B1B');
-        isoBox(ctx, sx + 6 * s, sy - 16 * s, 4 * s, 2.5 * s, 18 * s, '#F8FAFC', '#EF4444', '#991B1B');
+        isoBox(ctx, sx - 2 * s, sy + 2 * s, tw * 0.68, th * 0.6, 19 * s, '#FB923C', '#EA580C', '#9A3412');
+        isoBox(ctx, sx - 8 * s, sy - 15 * s, 4.2 * s, 2.6 * s, 17 * s, '#F8FAFC', '#EF4444', '#991B1B');
+        isoBox(ctx, sx + 6 * s, sy - 17 * s, 4.2 * s, 2.6 * s, 19 * s, '#F8FAFC', '#EF4444', '#991B1B');
         const p2 = (t * 16) % 16;
-        ctx.fillStyle = `rgba(203,213,225,${0.55 * (1 - p2 / 16)})`;
+        ctx.fillStyle = `rgba(226,232,240,${0.58 * (1 - p2 / 16)})`;
         ctx.beginPath();
-        ctx.arc(sx + 6 * s + p2 * 0.3, sy - 35 * s - p2 * 0.6 * s, (3 + p2 * 0.2) * s, 0, Math.PI * 2);
+        ctx.arc(sx + 6 * s + p2 * 0.3, sy - 36 * s - p2 * 0.6 * s, (3 + p2 * 0.2) * s, 0, Math.PI * 2);
         ctx.fill();
         break;
       }
 
       case 'water_tower': {
-        // 支架
         ctx.strokeStyle = '#64748B';
-        ctx.lineWidth = 1.6 * s;
-        for (const dx of [-6, 0, 6]) {
+        ctx.lineWidth = 1.7 * s;
+        for (const dx of [-6.5, 0, 6.5]) {
           ctx.beginPath();
           ctx.moveTo(sx + dx * s, sy + 2 * s);
           ctx.lineTo(sx + dx * 0.5 * s, sy - 18 * s);
           ctx.stroke();
         }
-        // 高架蓝色蓄水罐
-        isoBox(ctx, sx, sy - 17 * s, tw * 0.4, th * 0.36, 12 * s, '#7DD3FC', '#0EA5E9', '#0284C7');
+        // 横撑加强梁
         ctx.beginPath();
-        ctx.moveTo(sx, sy - 36 * s);
-        ctx.lineTo(sx + tw * 0.4, sy - 29 * s);
-        ctx.lineTo(sx - tw * 0.4, sy - 29 * s);
+        ctx.moveTo(sx - 4.8 * s, sy - 8 * s);
+        ctx.lineTo(sx + 4.8 * s, sy - 8 * s);
+        ctx.stroke();
+        isoBox(ctx, sx, sy - 17 * s, tw * 0.42, th * 0.38, 13 * s, '#BAE6FD', '#0EA5E9', '#0369A1');
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 37 * s);
+        ctx.lineTo(sx + tw * 0.42, sy - 30 * s);
+        ctx.lineTo(sx - tw * 0.42, sy - 30 * s);
         ctx.closePath();
-        ctx.fillStyle = '#0369A1';
+        ctx.fillStyle = '#0284C7';
         ctx.fill();
         break;
       }
 
       case 'water_pump': {
-        isoBox(ctx, sx - 5 * s, sy + 1 * s, tw * 0.42, th * 0.38, 13 * s, '#E0F2FE', '#0284C7', '#0369A1');
-        // 圆形沉淀净水池
+        isoBox(ctx, sx - 6 * s, sy + 1 * s, tw * 0.42, th * 0.38, 14 * s, '#E0F2FE', '#0284C7', '#0369A1');
         ctx.fillStyle = '#0369A1';
         ctx.beginPath();
-        ctx.ellipse(sx + 7 * s, sy + 2 * s, 9 * s, 5 * s, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx + 7 * s, sy + 2 * s, 9.5 * s, 5.2 * s, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#38BDF8';
         ctx.beginPath();
-        ctx.ellipse(sx + 7 * s, sy + 0.8 * s, 7.2 * s, 3.8 * s, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx + 7 * s, sy + 0.8 * s, 7.6 * s, 4 * s, 0, 0, Math.PI * 2);
         ctx.fill();
+        // 旋转净水刮臂
+        ctx.strokeStyle = '#E0F2FE';
+        ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(sx + 7 * s, sy + 0.8 * s);
+        ctx.lineTo(sx + 7 * s + Math.cos(t * 1.4) * 6.5 * s, sy + 0.8 * s + Math.sin(t * 1.4) * 3.4 * s);
+        ctx.stroke();
         break;
       }
 
       case 'fire_station': {
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.58, 17 * s, '#FCA5A5', '#EF4444', '#B91C1C');
-        // 瞭望钟塔
-        isoBox(ctx, sx - 8 * s, sy - 14 * s, tw * 0.24, th * 0.22, 13 * s, '#FEF2F2', '#DC2626', '#991B1B');
-        // 消防车门与红色闪烁警灯
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.6, 18 * s, '#FECACA', '#EF4444', '#B91C1C');
+        isoBox(ctx, sx - 8 * s, sy - 15 * s, tw * 0.25, th * 0.23, 14 * s, '#FEF2F2', '#DC2626', '#991B1B');
         ctx.fillStyle = '#1E293B';
-        ctx.fillRect(sx + 2 * s, sy - 4 * s, 7 * s, 7 * s);
+        ctx.fillRect(sx + 1 * s, sy - 4 * s, 7.5 * s, 7.5 * s);
         ctx.fillStyle = Math.sin(t * 9) > 0 ? '#FEF08A' : '#EF4444';
         ctx.beginPath();
-        ctx.arc(sx - 8 * s, sy - 28 * s, 2.5 * s, 0, Math.PI * 2);
+        ctx.arc(sx - 8 * s, sy - 30 * s, 2.7 * s, 0, Math.PI * 2);
         ctx.fill();
         break;
       }
 
       case 'police_station': {
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.58, 19 * s, '#DBEAFE', '#3B82F6', '#1E40AF');
-        isoBox(ctx, sx, sy - 17 * s, tw * 0.34, th * 0.3, 6 * s, '#FACC15', '#2563EB', '#1E3A8A');
-        isoWindows(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.58, 18 * s, 2, 3, night);
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.6, 20 * s, '#DBEAFE', '#3B82F6', '#1E3A8A');
+        isoBox(ctx, sx, sy - 18 * s, tw * 0.36, th * 0.32, 6.5 * s, '#FACC15', '#2563EB', '#1E3A8A');
+        isoWindows(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.6, 18 * s, 2, 3, night);
         ctx.fillStyle = Math.sin(t * 8) > 0 ? '#38BDF8' : '#EF4444';
         ctx.beginPath();
-        ctx.arc(sx, sy - 25 * s, 2.5 * s, 0, Math.PI * 2);
+        ctx.arc(sx, sy - 26 * s, 2.6 * s, 0, Math.PI * 2);
         ctx.fill();
         break;
       }
 
       case 'hospital': {
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.72, th * 0.66, 26 * s, '#FFFFFF', '#F1F5F9', '#CBD5E1');
-        isoWindows(ctx, sx, sy + 2 * s, tw * 0.72, th * 0.66, 25 * s, 3, 3, night, '#93C5FD');
-        // 屋顶鲜明红十字 + H 停机坪
-        const ry = sy - 24 * s;
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.68, 28 * s, '#FFFFFF', '#F1F5F9', '#CBD5E1');
+        isoWindows(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.68, 26 * s, 3, 3, night, '#93C5FD');
+        const ry = sy - 26 * s;
         ctx.fillStyle = '#EF4444';
-        ctx.fillRect(sx - 6 * s, ry - 2 * s, 12 * s, 3.6 * s);
-        ctx.fillRect(sx - 2 * s, ry - 6 * s, 4 * s, 11.5 * s);
+        ctx.fillRect(sx - 6.5 * s, ry - 2 * s, 13 * s, 3.8 * s);
+        ctx.fillRect(sx - 2 * s, ry - 6.5 * s, 4.2 * s, 12.5 * s);
         break;
       }
 
       case 'school': {
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.58, 16 * s, '#FDE68A', '#F59E0B', '#B45309');
-        isoBox(ctx, sx, sy - 14 * s, tw * 0.25, th * 0.22, 9 * s, '#FEF3C7', '#D97706', '#92400E');
-        isoWindows(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.58, 15 * s, 2, 3, night);
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.6, 17 * s, '#FDE68A', '#F59E0B', '#B45309');
+        isoBox(ctx, sx, sy - 15 * s, tw * 0.26, th * 0.23, 10 * s, '#FEF3C7', '#D97706', '#92400E');
+        isoWindows(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.6, 15 * s, 2, 3, night);
         break;
       }
 
       case 'university': {
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.68, 22 * s, '#EDE9FE', '#A78BFA', '#6D28D9');
-        isoWindows(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.68, 21 * s, 3, 3, night);
-        // 紫色穹顶与学术尖塔
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.76, th * 0.7, 23 * s, '#EDE9FE', '#A78BFA', '#6D28D9');
+        isoWindows(ctx, sx, sy + 2 * s, tw * 0.76, th * 0.7, 22 * s, 3, 3, night);
         ctx.fillStyle = '#7C3AED';
         ctx.beginPath();
-        ctx.arc(sx, sy - 22 * s, 10 * s, Math.PI, 0);
+        ctx.arc(sx, sy - 23 * s, 10.5 * s, Math.PI, 0);
         ctx.fill();
         ctx.strokeStyle = '#FDE047';
-        ctx.lineWidth = 1.6 * s;
+        ctx.lineWidth = 1.7 * s;
         ctx.beginPath();
-        ctx.moveTo(sx, sy - 32 * s);
-        ctx.lineTo(sx, sy - 41 * s);
+        ctx.moveTo(sx, sy - 33 * s);
+        ctx.lineTo(sx, sy - 43 * s);
         ctx.stroke();
         break;
       }
 
       case 'park': {
-        // 池塘 + 三棵绿树
-        ctx.fillStyle = '#38BDF8';
+        // 樱花与碧池风景公园（呼应视频里的樱花池塘公园，更清新精致）
+        ctx.fillStyle = '#22B8CF';
         ctx.beginPath();
-        ctx.ellipse(sx + 2 * s, sy + 1 * s, 8 * s, 4 * s, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx + 1 * s, sy + 1 * s, 9 * s, 4.6 * s, 0, 0, Math.PI * 2);
         ctx.fill();
-        isoTree(ctx, sx - 10 * s, sy - 1 * s, 6.2 * s, '#15803D', '#4ADE80');
-        isoTree(ctx, sx + 10 * s, sy - 2 * s, 5.4 * s, '#16A34A', '#86EFAC');
-        isoTree(ctx, sx - 2 * s, sy - 7 * s, 5.8 * s, '#15803D', '#22C55E');
+        // 小木桥
+        ctx.strokeStyle = '#B45309';
+        ctx.lineWidth = 2.4 * s;
+        ctx.beginPath();
+        ctx.moveTo(sx - 4 * s, sy + 3 * s);
+        ctx.lineTo(sx + 5 * s, sy - 1 * s);
+        ctx.stroke();
+        isoTree(ctx, sx - 10 * s, sy - 1 * s, 6.2 * s, '#DB2777', '#F9A8D4'); // 樱花树
+        isoTree(ctx, sx + 10 * s, sy - 2 * s, 5.6 * s, '#15803D', '#4ADE80');
+        isoTree(ctx, sx - 2 * s, sy - 7.5 * s, 5.6 * s, '#E11D48', '#FBCFE8');
         break;
       }
 
       case 'plaza': {
-        isoDiamond(ctx, sx, sy, tw * 0.85, th * 0.85);
+        isoDiamond(ctx, sx, sy, tw * 0.86, th * 0.86);
         ctx.fillStyle = '#F1F5F9';
         ctx.fill();
-        // 中心喷泉
         ctx.fillStyle = '#0EA5E9';
         ctx.beginPath();
-        ctx.ellipse(sx, sy, 10 * s, 5 * s, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy, 10.5 * s, 5.3 * s, 0, 0, Math.PI * 2);
         ctx.fill();
-        const jet = 7 + Math.sin(t * 6) * 2.5;
+        const jet = 7.5 + Math.sin(t * 6) * 2.5;
         ctx.strokeStyle = '#E0F2FE';
-        ctx.lineWidth = 2 * s;
+        ctx.lineWidth = 2.2 * s;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(sx, sy - jet * s);
         ctx.stroke();
-        isoTree(ctx, sx - 14 * s, sy + 1 * s, 4.2 * s);
-        isoTree(ctx, sx + 14 * s, sy + 1 * s, 4.2 * s);
+        isoTree(ctx, sx - 14 * s, sy + 1 * s, 4.4 * s);
+        isoTree(ctx, sx + 14 * s, sy + 1 * s, 4.4 * s);
         break;
       }
 
       case 'stadium': {
-        // 椭圆形现代化宏伟体育场
         ctx.fillStyle = '#E11D48';
         ctx.beginPath();
-        ctx.ellipse(sx, sy - 2 * s, tw * 0.78, th * 0.78, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy - 2 * s, tw * 0.8, th * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#F8FAFC';
         ctx.beginPath();
-        ctx.ellipse(sx, sy - 9 * s, tw * 0.76, th * 0.72, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy - 9.5 * s, tw * 0.78, th * 0.74, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#16A34A';
         ctx.beginPath();
-        ctx.ellipse(sx, sy - 8.5 * s, tw * 0.5, th * 0.45, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy - 9 * s, tw * 0.52, th * 0.46, 0, 0, Math.PI * 2);
         ctx.fill();
-        // 4 座灯塔
+        // 球场中线
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = 0.9 * s;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 13 * s);
+        ctx.lineTo(sx, sy - 5 * s);
+        ctx.stroke();
         for (const [lx, ly] of [[-14, -14], [14, -14], [-14, -3], [14, -3]]) {
           ctx.strokeStyle = '#CBD5E1';
           ctx.lineWidth = 1.4 * s;
@@ -1210,76 +1976,70 @@ export class Renderer {
           ctx.stroke();
           ctx.fillStyle = '#FEF08A';
           ctx.beginPath();
-          ctx.arc(sx + lx * s, sy + (ly - 11) * s, 2.2 * s, 0, Math.PI * 2);
+          ctx.arc(sx + lx * s, sy + (ly - 11) * s, 2.3 * s, 0, Math.PI * 2);
           ctx.fill();
         }
         break;
       }
 
       case 'city_hall': {
-        const h = (20 + (lv - 1) * 7) * s;
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.68, h, '#FEF9C3', '#FFFBEB', '#E2E8F0');
-        isoWindows(ctx, sx, sy + 2 * s, tw * 0.74, th * 0.68, h - 2 * s, 2 + lv, 3, night, '#60A5FA');
-        // 金色圆顶 + 市长旗帜
+        const h = (21 + (lv - 1) * 7) * s;
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.76, th * 0.7, h, '#FEF9C3', '#FFFBEB', '#E2E8F0');
+        isoWindows(ctx, sx, sy + 2 * s, tw * 0.76, th * 0.7, h - 2 * s, 2 + lv, 3, night, '#60A5FA');
         ctx.fillStyle = '#EAB308';
         ctx.beginPath();
-        ctx.arc(sx, sy - h, 10.5 * s, Math.PI, 0);
+        ctx.arc(sx, sy - h, 11 * s, Math.PI, 0);
         ctx.fill();
         ctx.strokeStyle = '#FEF08A';
         ctx.lineWidth = 1.8 * s;
         ctx.beginPath();
-        ctx.moveTo(sx, sy - h - 10 * s);
-        ctx.lineTo(sx, sy - h - 22 * s);
+        ctx.moveTo(sx, sy - h - 11 * s);
+        ctx.lineTo(sx, sy - h - 23 * s);
         ctx.stroke();
         ctx.fillStyle = '#EF4444';
-        ctx.fillRect(sx, sy - h - 22 * s, 8 * s, 4.5 * s);
+        ctx.fillRect(sx, sy - h - 23 * s, 8.5 * s, 4.8 * s);
         break;
       }
 
       case 'tower': {
-        // 观光电视塔（地标超高建筑）
-        isoBox(ctx, sx, sy + 2 * s, tw * 0.52, th * 0.48, 10 * s, '#E9D5FF', '#9333EA', '#581C87');
+        isoBox(ctx, sx, sy + 2 * s, tw * 0.54, th * 0.5, 11 * s, '#E9D5FF', '#9333EA', '#581C87');
         ctx.strokeStyle = '#F8FAFC';
-        ctx.lineWidth = 3.2 * s;
+        ctx.lineWidth = 3.4 * s;
         ctx.beginPath();
         ctx.moveTo(sx, sy - 6 * s);
-        ctx.lineTo(sx, sy - 62 * s);
+        ctx.lineTo(sx, sy - 66 * s);
         ctx.stroke();
-        // 发光观光舱
         ctx.fillStyle = '#C084FC';
         ctx.beginPath();
-        ctx.ellipse(sx, sy - 44 * s, 11 * s, 5.5 * s, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy - 46 * s, 11.5 * s, 5.8 * s, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#FDE047';
         ctx.beginPath();
-        ctx.ellipse(sx, sy - 45 * s, 8 * s, 3 * s, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy - 47 * s, 8.5 * s, 3.2 * s, 0, 0, Math.PI * 2);
         ctx.fill();
-        // 顶部闪烁航空灯
         ctx.fillStyle = Math.sin(t * 6) > 0 ? '#F43F5E' : '#FDE047';
         ctx.beginPath();
-        ctx.arc(sx, sy - 64 * s, 2.8 * s, 0, Math.PI * 2);
+        ctx.arc(sx, sy - 68 * s, 2.9 * s, 0, Math.PI * 2);
         ctx.fill();
         break;
       }
 
       case 'central_park': {
-        // 玻璃穹顶植物园
-        isoTree(ctx, sx - 13 * s, sy + 1 * s, 5 * s, '#15803D', '#4ADE80');
-        isoTree(ctx, sx + 13 * s, sy + 1 * s, 5 * s, '#15803D', '#86EFAC');
-        ctx.fillStyle = 'rgba(167, 243, 208, 0.72)';
+        isoTree(ctx, sx - 13 * s, sy + 1 * s, 5.2 * s, '#15803D', '#4ADE80');
+        isoTree(ctx, sx + 13 * s, sy + 1 * s, 5.2 * s, '#15803D', '#86EFAC');
+        ctx.fillStyle = 'rgba(167, 243, 208, 0.78)';
         ctx.beginPath();
-        ctx.arc(sx, sy - 1 * s, 14 * s, Math.PI, 0);
+        ctx.arc(sx, sy - 1 * s, 14.5 * s, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.2 * s;
+        ctx.lineWidth = 1.3 * s;
         ctx.stroke();
-        // 穹顶网格肋条
         ctx.beginPath();
-        ctx.moveTo(sx, sy - 15 * s);
+        ctx.moveTo(sx, sy - 15.5 * s);
         ctx.lineTo(sx, sy - 1 * s);
-        ctx.moveTo(sx - 9 * s, sy - 10 * s);
-        ctx.lineTo(sx + 9 * s, sy - 10 * s);
+        ctx.moveTo(sx - 9.5 * s, sy - 10 * s);
+        ctx.lineTo(sx + 9.5 * s, sy - 10 * s);
         ctx.stroke();
         break;
       }
@@ -1290,40 +2050,43 @@ export class Renderer {
     }
   }
 
-  _drawRoad(ctx, sx, sy, tw, th, mask, isAvenue, night) {
-    // 人行道浅灰基座
+  _drawRoad(ctx, sx, sy, tw, th, mask, isAvenue, night, isBlueprint = false) {
+    // 浅石材人行道缘石
     isoDiamond(ctx, sx, sy, tw * 0.96, th * 0.96);
-    ctx.fillStyle = lerpColor(isAvenue ? '#94A3B8' : '#CBD5E1', '#334155', night * 0.7);
+    ctx.fillStyle = isBlueprint
+      ? '#B4CEE9'
+      : lerpColor(isAvenue ? '#CBD5E1' : '#D9E0E8', '#334155', night * 0.72);
     ctx.fill();
 
-    // 中央沥青主路
-    const roadCol = lerpColor(isAvenue ? '#1E293B' : '#334155', '#0F172A', night * 0.6);
-    isoDiamond(ctx, sx, sy, tw * 0.52, th * 0.52);
+    // 柏油主车道
+    const roadCol = isBlueprint
+      ? '#7FA1C9'
+      : lerpColor(isAvenue ? '#263242' : '#384353', '#0F172A', night * 0.65);
+    isoDiamond(ctx, sx, sy, tw * 0.54, th * 0.54);
     ctx.fillStyle = roadCol;
     ctx.fill();
 
-    // 按 N(1)/E(2)/S(4)/W(8) 连接四个方向等距路臂
     const arms = [
-      [1, 0.5, -0.5],  // N: 指向右上 (x, y-1) -> (+tw/2, -th/2)
-      [2, 0.5, 0.5],   // E: 指向右下 (x+1, y) -> (+tw/2, +th/2)
-      [4, -0.5, 0.5],  // S: 指向左下 (x, y+1) -> (-tw/2, +th/2)
-      [8, -0.5, -0.5], // W: 指向左上 (x-1, y) -> (-tw/2, -th/2)
+      [1, 0.5, -0.5],
+      [2, 0.5, 0.5],
+      [4, -0.5, 0.5],
+      [8, -0.5, -0.5],
     ];
 
     ctx.lineCap = 'butt';
     for (const [bit, dx, dy] of arms) {
       if (!(mask & bit)) continue;
       ctx.strokeStyle = roadCol;
-      ctx.lineWidth = Math.max(4, tw * 0.38);
+      ctx.lineWidth = Math.max(4, tw * 0.4);
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(sx + dx * tw, sy + dy * th);
       ctx.stroke();
 
-      // 车道标线
-      ctx.strokeStyle = isAvenue ? '#34D399' : '#FDE68A';
-      ctx.lineWidth = Math.max(1, tw * 0.045);
-      ctx.setLineDash([3, 3]);
+      // 清晰车道标线
+      ctx.strokeStyle = isBlueprint ? '#EFF6FF' : isAvenue ? '#34D399' : '#FEF08A';
+      ctx.lineWidth = Math.max(1.1, tw * 0.048);
+      ctx.setLineDash([3.2, 3]);
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(sx + dx * tw, sy + dy * th);
@@ -1331,247 +2094,346 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
-    // 林荫大道角落小绿树
-    if (isAvenue) {
-      isoTree(ctx, sx, sy - th * 0.56, 3.2 * (tw / ISO_TW), '#15803D', '#4ADE80');
-      isoTree(ctx, sx, sy + th * 0.56, 3.2 * (tw / ISO_TW), '#15803D', '#4ADE80');
+    // 十字/丁字路口温馨夜灯与林荫绿树
+    const s = tw / ISO_TW;
+    if (isAvenue && !isBlueprint) {
+      isoTree(ctx, sx, sy - th * 0.58, 3.3 * s, '#15803D', '#4ADE80');
+      isoTree(ctx, sx, sy + th * 0.58, 3.3 * s, '#15803D', '#4ADE80');
+    }
+    if (night > 0.3 && !isBlueprint) {
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.72)';
+      ctx.beginPath();
+      ctx.arc(sx - tw * 0.42, sy - 4 * s, 2.1 * s, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // ============ 3. 顶部市长信息 HUD ============
+  // ============ 3. 轻盈悬浮玻璃态顶部 HUD（彻底解放城市视野） ============
 
-  _renderTopHUD(ctx, game) {
-    const eng = game.engine;
+  _renderTopHUD(ctx, game, bpMode) {
+    const eng = game.activeEngine;
     const st = eng.stats;
     const tierObj = MAYOR_TIERS[Math.max(0, eng.mayorTier - 1)];
 
-    // 顶部玻璃质感深蓝底条
-    const grad = ctx.createLinearGradient(0, 0, 0, TOP_HUD_H);
-    grad.addColorStop(0, 'rgba(15, 23, 42, 0.94)');
-    grad.addColorStop(1, 'rgba(15, 23, 42, 0.84)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, LOGICAL_W, TOP_HUD_H);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.fillRect(0, TOP_HUD_H - 1, LOGICAL_W, 1);
+    // 顶部极轻柔和渐变暗角（无厚重实心黑条）
+    const topFade = ctx.createLinearGradient(0, 0, 0, TOP_HUD_H + 14);
+    topFade.addColorStop(0, 'rgba(10, 22, 38, 0.72)');
+    topFade.addColorStop(0.75, 'rgba(10, 22, 38, 0.28)');
+    topFade.addColorStop(1, 'rgba(10, 22, 38, 0)');
+    ctx.fillStyle = topFade;
+    ctx.fillRect(0, 0, LOGICAL_W, TOP_HUD_H + 14);
 
-    // ---- Row 1 (y: 8..52): 头衔 + 资金 + 速度/音效/菜单 ----
-    roundRect(ctx, 10, 10, 134, 42, 11);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+    // ---- 左上：圆形市长徽章 + 城市日历 + 表情幸福度 ----
+    const crestX = 28;
+    const crestY = 30;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.beginPath();
+    ctx.arc(crestX, crestY, 21, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = `${tierObj.badgeColor}66`;
+    ctx.strokeStyle = tierObj.badgeColor;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // 晋升进度外环
+    const nextTier = MAYOR_TIERS[eng.mayorTier];
+    const progress = nextTier ? Math.min(1, st.population / Math.max(1, nextTier.popReq)) : 1;
+    ctx.beginPath();
+    ctx.arc(crestX, crestY, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 13px ${FONT}`;
+    ctx.fillText(`Lv.${tierObj.tier}`, crestX, crestY + 0.5);
+    this._addBtn(crestX - 22, crestY - 22, 44, 44, '任务', () => {
+      if (!game.visitingShowcase) game.openOverlay('quests');
+    });
+
+    // 人口胶囊（平滑数字滚动 + maxWidth 严格防溢出）
+    roundRect(ctx, 56, 11, 108, 36, 18);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.36)';
     ctx.lineWidth = 1;
     ctx.stroke();
-
     ctx.textAlign = 'left';
-    ctx.fillStyle = tierObj.badgeColor;
-    ctx.font = `800 11px ${FONT}`;
-    ctx.fillText(`Lv.${tierObj.tier} ${tierObj.title}`, 20, 23);
-    ctx.fillStyle = '#E2E8F0';
+    ctx.fillStyle = '#7DD3FC';
     ctx.font = `700 12px ${FONT}`;
-    ctx.fillText(`${eng.cityName} · 第${eng.day}天`, 20, 41);
+    ctx.fillText('👥', 65, 29);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 15px ${FONT}`;
+    ctx.fillText(`${Math.round(game.displayPop).toLocaleString()}`, 85, 23, 72);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = `600 9.5px ${FONT}`;
+    const shortCity = eng.cityName.length > 4 ? eng.cityName.slice(0, 4) : eng.cityName;
+    ctx.fillText(`${shortCity}·第${eng.day}天`, 85, 38, 74);
 
-    // 资金胶囊
-    roundRect(ctx, 150, 10, 168, 42, 11);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+    // 资金 + 日净收益胶囊（轻点打开财政法令）
+    roundRect(ctx, 170, 11, 156, 36, 18);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
+    ctx.lineWidth = 1;
     ctx.stroke();
-
     ctx.fillStyle = '#FDE047';
-    ctx.font = `800 16px ${FONT}`;
-    ctx.fillText(`$${Math.round(eng.cash).toLocaleString()}`, 160, 25);
-
+    ctx.font = `900 15px ${FONT}`;
+    ctx.fillText(`$${Math.round(game.displayCash).toLocaleString()}`, 182, 23, 134);
     const net = st.netIncome;
     ctx.fillStyle = net >= 0 ? '#4ADE80' : '#FB7185';
-    ctx.font = `700 11px ${FONT}`;
-    ctx.fillText(`${net >= 0 ? '+' : ''}$${net}/日  (税${eng.taxRate}%)`, 160, 42);
-    this._addBtn(150, 10, 168, 42, '财政', () => game.openOverlay('policy'));
+    ctx.font = `700 10px ${FONT}`;
+    ctx.fillText(`${net >= 0 ? '+' : ''}$${net}/日 · 税${eng.taxRate}%`, 182, 38, 136);
+    if (!game.visitingShowcase) {
+      this._addBtn(170, 11, 156, 36, '财政', () => game.openOverlay('policy'));
+    }
 
-    // 速度按钮（⏸ / 1x / 2x / 3x）
+    // 速度 / 音效 / 菜单紧凑圆角按钮
     const spdLabel = eng.speed === 0 ? '⏸' : `${eng.speed}×`;
-    roundRect(ctx, 326, 10, 46, 42, 11);
-    ctx.fillStyle = eng.speed === 0 ? 'rgba(239,68,68,0.28)' : 'rgba(14,165,233,0.26)';
+    roundRect(ctx, 334, 11, 42, 36, 12);
+    ctx.fillStyle = eng.speed === 0 ? 'rgba(220,38,38,0.62)' : 'rgba(14,165,233,0.48)';
     ctx.fill();
-    ctx.strokeStyle = eng.speed === 0 ? '#F87171' : '#38BDF8';
+    ctx.strokeStyle = eng.speed === 0 ? '#FCA5A5' : '#7DD3FC';
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 14px ${FONT}`;
-    ctx.fillText(spdLabel, 349, 31);
-    this._addBtn(326, 10, 46, 42, '速度', () => game.cycleSpeed());
+    ctx.font = `800 13px ${FONT}`;
+    ctx.fillText(spdLabel, 355, 29);
+    this._addBtn(334, 11, 42, 36, '速度', () => game.cycleSpeed());
 
-    // 音效按钮
-    roundRect(ctx, 378, 10, 44, 42, 11);
-    ctx.fillStyle = 'rgba(30,41,59,0.92)';
+    roundRect(ctx, 382, 11, 40, 36, 12);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(148,163,184,0.3)';
+    ctx.strokeStyle = 'rgba(148,163,184,0.34)';
     ctx.stroke();
-    ctx.font = `600 16px ${FONT}`;
-    ctx.fillText(game.save.soundOn ? '🔊' : '🔇', 400, 32);
-    this._addBtn(378, 10, 44, 42, '音效', () => game.toggleSound());
+    ctx.font = `600 15px ${FONT}`;
+    ctx.fillText(game.save.soundOn ? '🔊' : '🔇', 402, 30);
+    this._addBtn(382, 11, 40, 36, '音效', () => game.toggleSound());
 
-    // 菜单按钮
-    roundRect(ctx, 428, 10, 42, 42, 11);
-    ctx.fillStyle = 'rgba(30,41,59,0.92)';
+    roundRect(ctx, 428, 11, 42, 36, 12);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(148,163,184,0.3)';
+    ctx.strokeStyle = 'rgba(148,163,184,0.34)';
     ctx.stroke();
-    ctx.fillStyle = '#E2E8F0';
-    ctx.font = `800 17px ${FONT}`;
-    ctx.fillText('☰', 449, 31);
-    this._addBtn(428, 10, 42, 42, '菜单', () => game.openOverlay('menu'));
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `800 16px ${FONT}`;
+    ctx.fillText('☰', 449, 29);
+    if (!game.visitingShowcase) {
+      this._addBtn(428, 11, 42, 36, '菜单', () => game.openOverlay('menu'));
+    }
 
-    // ---- Row 2 (y: 58..106): 人口、幸福度、电力、供水、RCI 需求柱 ----
-    const pills = [
-      { x: 10, w: 86, label: '人口', val: `${st.population}`, col: '#34D399', warn: false },
+    // ---- Row 2 (y: 54..84): 轻巧悬浮状态胶囊（表情幸福度 + 电力 + 供水 + RCI）----
+    const happyEmoji = st.happiness >= 75 ? '😊' : st.happiness >= 55 ? '😐' : '😟';
+    const happyCol = st.happiness >= 75 ? '#4ADE80' : st.happiness >= 55 ? '#FBBF24' : '#FB7185';
+    const microPills = [
+      { x: 10, w: 96, text: `${happyEmoji} ${st.happiness}%`, col: happyCol, warn: st.happiness < 55 },
       {
-        x: 102,
-        w: 84,
-        label: '幸福',
-        val: `${st.happiness}%`,
-        col: st.happiness >= 75 ? '#4ADE80' : st.happiness >= 58 ? '#FBBF24' : '#FB7185',
-        warn: st.happiness < 55,
-      },
-      {
-        x: 192,
-        w: 94,
-        label: '⚡电力',
-        val: `${st.powerDemand}/${st.powerSupply}`,
-        col: st.powerDemand <= st.powerSupply ? '#FDE047' : '#F87171',
+        x: 112,
+        w: 116,
+        text: `⚡ ${st.powerDemand}/${st.powerSupply}`,
+        col: st.powerDemand <= st.powerSupply ? '#FDE047' : '#FCA5A5',
         warn: st.powerDemand > st.powerSupply,
       },
       {
-        x: 292,
-        w: 94,
-        label: '💧供水',
-        val: `${st.waterDemand}/${st.waterSupply}`,
-        col: st.waterDemand <= st.waterSupply ? '#38BDF8' : '#FB923C',
+        x: 234,
+        w: 116,
+        text: `💧 ${st.waterDemand}/${st.waterSupply}`,
+        col: st.waterDemand <= st.waterSupply ? '#7DD3FC' : '#FDBA74',
         warn: st.waterDemand > st.waterSupply,
       },
     ];
-
-    for (const p of pills) {
-      roundRect(ctx, p.x, 59, p.w, 46, 10);
-      ctx.fillStyle = p.warn ? 'rgba(127, 29, 29, 0.72)' : 'rgba(30, 41, 59, 0.85)';
+    for (const p of microPills) {
+      roundRect(ctx, p.x, 54, p.w, 28, 14);
+      ctx.fillStyle = p.warn ? 'rgba(153, 27, 27, 0.88)' : 'rgba(15, 23, 42, 0.78)';
       ctx.fill();
-      ctx.strokeStyle = p.warn ? '#F87171' : 'rgba(148,163,184,0.22)';
+      ctx.strokeStyle = p.warn ? '#F87171' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
       ctx.stroke();
-
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = `600 10px ${FONT}`;
-      ctx.fillText(p.label, p.x + p.w / 2, 72);
       ctx.fillStyle = p.col;
-      ctx.font = `800 13px ${FONT}`;
-      ctx.fillText(p.val, p.x + p.w / 2, 92);
+      ctx.font = `800 12px ${FONT}`;
+      ctx.fillText(p.text, p.x + p.w / 2, 68);
     }
 
-    // R / C / I 需求迷你晴雨表 (x: 392..470)
-    roundRect(ctx, 392, 59, 78, 46, 10);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.88)';
+    // 迷你 R / C / I 需求胶囊
+    roundRect(ctx, 356, 54, 114, 28, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.stroke();
-
     const rci = [
-      ['住', st.demand.R, '#10B981'],
-      ['商', st.demand.C, '#3B82F6'],
-      ['产', st.demand.I, '#F59E0B'],
+      ['住', st.demand.R, '#34D399'],
+      ['商', st.demand.C, '#60A5FA'],
+      ['产', st.demand.I, '#FBBF24'],
     ];
     rci.forEach(([ch, val, col], idx) => {
-      const bx = 403 + idx * 23;
-      const barH = 22;
-      const by = 66;
-      ctx.fillStyle = 'rgba(15,23,42,0.75)';
-      roundRect(ctx, bx, by, 10, barH, 3);
+      const bx = 368 + idx * 32;
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = `700 10px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(ch, bx, 68);
+      const barH = 14;
+      ctx.fillStyle = '#1E293B';
+      roundRect(ctx, bx + 13, 61, 8, barH, 3);
       ctx.fill();
-      const fillRatio = Math.max(0.12, (val + 60) / 160);
-      const fh = barH * fillRatio;
+      ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      const fh = Math.max(3, barH * Math.max(0.15, (val + 60) / 160));
       ctx.fillStyle = col;
-      roundRect(ctx, bx, by + barH - fh, 10, fh, 3);
+      roundRect(ctx, bx + 13, 61 + barH - fh, 8, fh, 3);
       ctx.fill();
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = `700 9px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(ch, bx + 5, 97);
     });
+
+    // ---- 蓝图水电实时供需大条（与顶部 HUD 口径完全统一：需求/供给，且实时预览待建增产！）----
+    if ((bpMode === 'power' || bpMode === 'water') && !game.visitingShowcase) {
+      const barY = game.guideline.active && !game.guideline.isIntro ? TOP_HUD_H + 90 : TOP_HUD_H + 10;
+      this._renderUtilitySupplyBar(ctx, game, eng, bpMode, barY);
+    }
   }
 
-  // ============ 4. 地图左右悬浮快捷按钮（视图层、市政、目标、请愿、缩放、昼夜） ============
+  _renderUtilitySupplyBar(ctx, game, eng, kind, y) {
+    const isPow = kind === 'power';
+    const supply = isPow ? eng.stats.powerSupply : eng.stats.waterSupply;
+    const demand = isPow ? eng.stats.powerDemand : eng.stats.waterDemand;
 
-  _renderMapFloatingControls(ctx, game, H) {
+    // 若正在预览/拖放对应水电设施，实时显示建造后的预期供给增量（超越参考视频！）
+    let previewDelta = 0;
+    const previewFacId = game.pendingPlacement
+      ? game.pendingPlacement.facilityId
+      : game.tool === 'build'
+        ? game.selectedFacility
+        : null;
+    const previewPos = game.pendingPlacement || game.hoverTile;
+    if (previewFacId && previewPos) {
+      const def = FACILITY_MAP[previewFacId];
+      const chk = eng.canBuild(previewPos.x, previewPos.y, previewFacId);
+      if (def && chk.ok) {
+        if (isPow && def.powerGen) previewDelta = def.powerGen;
+        if (!isPow && def.waterGen) previewDelta = def.waterGen + (chk.waterfrontBonus ? def.waterfrontBonusGen || 0 : 0);
+      }
+    }
+
+    const effectiveSupply = supply + previewDelta;
+    const ok = effectiveSupply >= demand && effectiveSupply > 0;
+    const bw = 296;
+    const bx = (LOGICAL_W - bw) / 2;
+
+    roundRect(ctx, bx, y, bw, 50, 14);
+    ctx.fillStyle = 'rgba(13, 26, 48, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = ok ? (isPow ? '#FACC15' : '#38BDF8') : '#F87171';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 12px ${FONT}`;
+    ctx.fillText(isPow ? '⚡ 城市电力供给网络' : '💧 城市供水管网系统', bx + bw / 2, y + 15);
+
+    const barX = bx + 16;
+    const barW = 224;
+    const barY = y + 27;
+    roundRect(ctx, barX, barY, barW, 15, 7);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fill();
+
+    const ratio = demand <= 0 ? (effectiveSupply > 0 ? 1 : 0) : Math.min(1, effectiveSupply / Math.max(1, demand));
+    if (ratio > 0) {
+      roundRect(ctx, barX, barY, Math.max(14, barW * ratio), 15, 7);
+      ctx.fillStyle = ok ? '#22C55E' : '#F97316';
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 10.5px ${FONT}`;
+    const label =
+      previewDelta > 0
+        ? `需求 ${demand} / 供给 ${supply} → ${effectiveSupply} (+${previewDelta})`
+        : `需求 ${demand} / 供给 ${supply}`;
+    ctx.fillText(label, barX + barW / 2, barY + 7.5, barW - 10);
+
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(ok ? '😊' : '😟', barX + barW + 26, barY + 7.5);
+  }
+
+  // ============ 4. 地图悬浮操作胶囊（视图、市政、目标、昼夜、观摩、缩放） ============
+
+  _renderMapFloatingControls(ctx, game, H, bpMode) {
     const eng = game.engine;
-    const topY = TOP_HUD_H + 10;
-
-    // 左侧：当前首要市长目标胶囊 + 市民请愿提醒
+    const topY = TOP_HUD_H + 8;
     const quests = eng.getQuestStates();
     const claimable = quests.find((q) => q.canClaim);
     const activeQ = claimable || quests.find((q) => !q.claimed);
-    if (activeQ) {
-      const text = claimable ? `🎁 领奖：${activeQ.title} +$${activeQ.reward}` : `🎯 ${activeQ.title} · ${activeQ.progressText}`;
-      ctx.font = `700 11px ${FONT}`;
-      const bw = Math.min(248, ctx.measureText(text).width + 24);
-      roundRect(ctx, 10, topY, bw, 32, 16);
-      ctx.fillStyle = claimable ? 'rgba(6, 95, 70, 0.94)' : 'rgba(15, 23, 42, 0.84)';
-      ctx.fill();
-      ctx.strokeStyle = claimable ? '#34D399' : 'rgba(125,211,252,0.4)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.textAlign = 'left';
-      ctx.fillStyle = claimable ? '#A7F3D0' : '#E2E8F0';
-      ctx.fillText(text, 21, topY + 16);
-      this._addBtn(10, topY, bw, 32, '目标', () => game.openOverlay('quests'));
+
+    // 非新手引导阶段且非水电蓝图供需条展示时：左侧显示当前市长任务胶囊与请愿提醒（彻底避免与中央水电供给条重叠）
+    const hideLeftPillsForUtilityBar = bpMode === 'power' || bpMode === 'water';
+    if (!game.guideline.active && !hideLeftPillsForUtilityBar) {
+      if (activeQ) {
+        const text = claimable ? `🎁 领奖：${activeQ.title} +$${activeQ.reward}` : `🎯 ${activeQ.title} · ${activeQ.progressText}`;
+        ctx.font = `700 11px ${FONT}`;
+        const bw = Math.min(252, ctx.measureText(text).width + 24);
+        roundRect(ctx, 10, topY, bw, 32, 16);
+        ctx.fillStyle = claimable ? 'rgba(6, 95, 70, 0.94)' : 'rgba(15, 23, 42, 0.84)';
+        ctx.fill();
+        ctx.strokeStyle = claimable ? '#34D399' : 'rgba(125,211,252,0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = claimable ? '#A7F3D0' : '#F8FAFC';
+        ctx.fillText(text, 21, topY + 16);
+        this._addBtn(10, topY, bw, 32, '目标', () => game.openOverlay('quests'));
+      }
+
+      if (game.overlayMode !== 'normal') {
+        const ov = OVERLAY_MODES.find((o) => o.id === game.overlayMode);
+        const legends = {
+          power: '黄发电 · 亮通电 · 红缺电',
+          water: '蓝水厂 · 青通水 · 橙缺水',
+          services: '绿满 · 蓝良 · 黄低 · 红缺',
+          happiness: '绿高 · 黄中 · 红低',
+        };
+        const ovText = `🗺 ${ov.name}：${legends[ov.id] || ''}`;
+        ctx.font = `700 11px ${FONT}`;
+        const ow = Math.min(266, ctx.measureText(ovText).width + 22);
+        const oy = topY + 40;
+        roundRect(ctx, 10, oy, ow, 28, 14);
+        ctx.fillStyle = 'rgba(15,23,42,0.9)';
+        ctx.fill();
+        ctx.strokeStyle = ov.color;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = ov.color;
+        ctx.fillText(ovText, 20, oy + 14);
+      }
+
+      if (eng.pendingEvent) {
+        const py = topY + (game.overlayMode !== 'normal' ? 76 : 42);
+        const evText = `🔔 请愿：${eng.pendingEvent.title}`;
+        ctx.font = `800 12px ${FONT}`;
+        const pw = Math.min(260, ctx.measureText(evText).width + 26);
+        roundRect(ctx, 10, py, pw, 34, 17);
+        ctx.fillStyle = 'rgba(124, 45, 18, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText(evText, 22, py + 17);
+        this._addBtn(10, py, pw, 34, '请愿', () => game.openOverlay('event'));
+      }
     }
 
-    // 若处于非实景热力视图，在左上角显示带图例的高对比视图条
-    if (game.overlayMode !== 'normal') {
-      const ov = OVERLAY_MODES.find((o) => o.id === game.overlayMode);
-      const legends = {
-        power: '黄发电 · 蓝通电 · 红缺电',
-        water: '蓝水厂 · 青通水 · 橙缺水',
-        services: '绿满 · 蓝良 · 黄低 · 红缺',
-        happiness: '绿高 · 黄中 · 红低',
-      };
-      const ovText = `🗺 ${ov.name}：${legends[ov.id] || ''}`;
-      ctx.font = `700 11px ${FONT}`;
-      const ow = Math.min(266, ctx.measureText(ovText).width + 22);
-      const oy = topY + 40;
-      roundRect(ctx, 10, oy, ow, 28, 14);
-      ctx.fillStyle = 'rgba(15,23,42,0.92)';
-      ctx.fill();
-      ctx.strokeStyle = ov.color;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.textAlign = 'left';
-      ctx.fillStyle = ov.color;
-      ctx.fillText(ovText, 20, oy + 14);
-    }
-
-    // 若有待处理市民请愿，动态计算胶囊宽度完整显示标题
-    if (eng.pendingEvent) {
-      const py = topY + (game.overlayMode !== 'normal' ? 76 : 42);
-      const evText = `🔔 请愿：${eng.pendingEvent.title}`;
-      ctx.font = `800 12px ${FONT}`;
-      const pw = Math.min(260, ctx.measureText(evText).width + 26);
-      roundRect(ctx, 10, py, pw, 36, 18);
-      ctx.fillStyle = 'rgba(124, 45, 18, 0.94)';
-      ctx.fill();
-      ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillText(evText, 22, py + 18);
-      this._addBtn(10, py, pw, 36, '请愿', () => game.openOverlay('event'));
-    }
-
-    // 右侧竖排操作胶囊（视图、市政、目标、昼夜、+、-、复位）
+    // 右侧竖排操作胶囊
     const curOv = OVERLAY_MODES.find((o) => o.id === game.overlayMode) || OVERLAY_MODES[0];
     const claimCount = quests.filter((q) => q.canClaim).length;
     const lightIcon = eng.lightingMode === 'day' ? '☀' : eng.lightingMode === 'dusk' ? '🌙' : '🌓';
 
     const rightBtns = [
-      { id: '视图', icon: '🗺', sub: curOv.short, col: curOv.color, fn: () => game.cycleOverlay() },
+      { id: '视图', icon: '🗺', sub: curOv.short, col: bpMode !== 'normal' ? '#FDE047' : curOv.color, fn: () => game.cycleOverlay() },
       { id: '市政', icon: '🏛', sub: '法令', col: '#FBBF24', fn: () => game.openOverlay('policy') },
       { id: '任务', icon: '📋', sub: '目标', col: '#34D399', badge: claimCount, fn: () => game.openOverlay('quests') },
       { id: '昼夜', icon: lightIcon, sub: eng.lightingMode === 'day' ? '晴昼' : eng.lightingMode === 'dusk' ? '暮光' : '自动', col: '#BAE6FD', fn: () => game.cycleLighting() },
@@ -1579,21 +2441,21 @@ export class Renderer {
 
     const rx = LOGICAL_W - 52;
     rightBtns.forEach((b, idx) => {
-      const y = topY + idx * 48;
-      roundRect(ctx, rx, y, 42, 42, 12);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      const y = topY + idx * 46;
+      roundRect(ctx, rx, y, 42, 40, 12);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
       ctx.fill();
-      ctx.strokeStyle = `${b.col}66`;
+      ctx.strokeStyle = `${b.col}77`;
       ctx.lineWidth = 1.1;
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.font = `600 15px ${FONT}`;
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(b.icon, rx + 21, y + 16);
+      ctx.fillText(b.icon, rx + 21, y + 15);
       ctx.font = `700 9px ${FONT}`;
       ctx.fillStyle = b.col;
-      ctx.fillText(b.sub, rx + 21, y + 33);
+      ctx.fillText(b.sub, rx + 21, y + 31);
 
       if (b.badge > 0) {
         ctx.fillStyle = '#EF4444';
@@ -1605,42 +2467,114 @@ export class Renderer {
         ctx.fillText(String(b.badge), rx + 38, y + 5.5);
       }
 
-      this._addBtn(rx, y, 42, 42, b.id, b.fn);
+      this._addBtn(rx, y, 42, 40, b.id, b.fn);
     });
 
-    // 右下角紧凑缩放控制（+ / - / 居中）
-    const zoomBaseY = H - DOCK_H - 116;
+    // 右下角缩放按钮
+    const zoomBaseY = H - DOCK_H - 114;
     const zoomBtns = [
       { label: '放大', text: '+', fn: () => game.zoomBy(0.14) },
       { label: '缩小', text: '−', fn: () => game.zoomBy(-0.14) },
       { label: '居中', text: '⌖', fn: () => game.resetCamera() },
     ];
     zoomBtns.forEach((zb, idx) => {
-      const y = zoomBaseY + idx * 36;
-      roundRect(ctx, rx + 4, y, 36, 32, 10);
-      ctx.fillStyle = 'rgba(15,23,42,0.82)';
+      const y = zoomBaseY + idx * 35;
+      roundRect(ctx, rx + 4, y, 36, 31, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148,163,184,0.34)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#F8FAFC';
       ctx.font = `800 16px ${FONT}`;
-      ctx.fillText(zb.text, rx + 22, y + 16);
-      this._addBtn(rx + 4, y, 36, 32, zb.label, zb.fn);
+      ctx.fillText(zb.text, rx + 22, y + 15.5);
+      this._addBtn(rx + 4, y, 36, 31, zb.label, zb.fn);
     });
   }
 
-  // ============ 5. 底部建设工具栏与地块检视器 ============
+  // ============ 5. 示范大都会观摩模式专属悬浮控件 ============
+
+  _renderShowcaseControls(ctx, game, H) {
+    const t = game.vfx.time;
+    const topY = TOP_HUD_H + 10;
+
+    // 顾问寄语卡片（宽裕右边距 + 简洁引导）
+    roundRect(ctx, 10, topY, 344, 68, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.fill();
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    this._drawAdvisorAvatar(ctx, 40, topY + 34, 24, 'secretary');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0369A1';
+    ctx.font = `800 12px ${FONT}`;
+    ctx.fillText('🌆 正在观摩：示范大都会 · 天际湾', 72, topY + 18, 266);
+    ctx.fillStyle = '#1E293B';
+    ctx.font = `600 11.5px ${FONT}`;
+    ctx.fillText('自由拖动或双指缩放漫游天际线，带着新的规划', 72, topY + 38, 266);
+    ctx.fillText('灵感，把您的理想之城建设得更加精彩！', 72, topY + 55, 266);
+
+    // 右侧昼夜切换，方便欣赏示范都市夜景
+    const rx = LOGICAL_W - 52;
+    const eng = game.activeEngine;
+    roundRect(ctx, rx, topY, 42, 42, 12);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fill();
+    ctx.strokeStyle = '#7DD3FC';
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `600 16px ${FONT}`;
+    ctx.fillText(eng.lightingMode === 'day' ? '☀' : '🌙', rx + 21, topY + 16);
+    ctx.font = `700 9px ${FONT}`;
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillText(eng.lightingMode === 'day' ? '晴昼' : '夜景', rx + 21, topY + 33);
+    this._addBtn(rx, topY, 42, 42, '昼夜', () => game.cycleLighting());
+
+    // 右下角醒目蓝色「↩ 返回我的城市」圆形按钮 + 脉动光圈
+    const bx = LOGICAL_W - 96;
+    const by = H - 72;
+    const pulse = 1 + Math.sin(t * 5) * 0.08;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 3;
+    roundRect(ctx, bx - 4 * pulse, by - 4 * pulse, 168 + 8 * pulse, 48 + 8 * pulse, 26);
+    ctx.stroke();
+    ctx.restore();
+
+    roundRect(ctx, bx - 84, by, 164, 46, 23);
+    const g = ctx.createLinearGradient(bx - 84, by, bx + 80, by + 46);
+    g.addColorStop(0, '#0EA5E9');
+    g.addColorStop(1, '#2563EB');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 15px ${FONT}`;
+    ctx.fillText('↩ 返回我的城市', bx - 2, by + 23);
+    this._addBtn(bx - 84, by, 164, 46, '返回城市', () => game.exitShowcase());
+  }
+
+  // ============ 6. 底部精致浮层建造栏与地块检视器 ============
 
   _renderBottomDock(ctx, game, H) {
     const dockY = H - DOCK_H;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
-    ctx.fillRect(0, dockY, LOGICAL_W, DOCK_H);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
-    ctx.fillRect(0, dockY, LOGICAL_W, 1.5);
+    // 顶部微光玻璃渐变底板
+    const dGrad = ctx.createLinearGradient(0, dockY, 0, H);
+    dGrad.addColorStop(0, 'rgba(13, 24, 42, 0.93)');
+    dGrad.addColorStop(1, 'rgba(9, 17, 32, 0.97)');
+    ctx.fillStyle = dGrad;
+    roundRect(ctx, 0, dockY, LOGICAL_W, DOCK_H + 14, 16);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.35)';
+    ctx.fillRect(16, dockY, LOGICAL_W - 32, 1.5);
 
-    // ---- Row 1: 6 大分类标签 + 检视 + 拆除（8 个均分按钮，清爽无重叠） ----
     const tabs = [
       ...CATEGORIES.map((c) => ({ id: c.id, name: c.name, color: c.color, isTool: false })),
       { id: 'inspect', name: '检视', color: '#38BDF8', isTool: true },
@@ -1656,53 +2590,55 @@ export class Renderer {
         ? game.tool === tb.id
         : game.tool === 'build' && game.activeCategory === tb.id;
 
-      roundRect(ctx, x, tabY, tabW, 34, 9);
-      ctx.fillStyle = active ? tb.color : 'rgba(30, 41, 59, 0.9)';
+      roundRect(ctx, x, tabY, tabW, 32, 10);
+      ctx.fillStyle = active ? tb.color : 'rgba(30, 41, 59, 0.85)';
       ctx.fill();
       ctx.strokeStyle = active ? '#FFFFFF' : 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = active ? 1.3 : 1;
+      ctx.lineWidth = active ? 1.4 : 1;
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.fillStyle = active ? '#FFFFFF' : '#CBD5E1';
       ctx.font = `700 12px ${FONT}`;
-      ctx.fillText(tb.name, x + tabW / 2, tabY + 17);
+      ctx.fillText(tb.name, x + tabW / 2, tabY + 16);
 
-      this._addBtn(x, tabY, tabW, 34, tb.isTool ? `工具:${tb.name}` : `分类:${tb.name}`, () => {
+      if (!tb.isTool) {
+        this._dockRects[`cat:${tb.id}`] = { x, y: tabY, w: tabW, h: 32 };
+      }
+
+      this._addBtn(x, tabY, tabW, 32, tb.isTool ? `工具:${tb.name}` : `分类:${tb.name}`, () => {
         if (tb.isTool) game.selectTool(tb.id);
         else game.selectCategory(tb.id);
       });
     });
 
-    // ---- Row 2: 设施建造卡片 / 地块检视卡片 / 拆除提示 ----
-    const stripY = dockY + 49;
-    const stripH = 108;
+    const stripY = dockY + 46;
+    const stripH = 98;
 
     if (game.tool === 'inspect') {
       this._renderInspectorStrip(ctx, game, stripY, stripH);
       return;
     }
     if (game.tool === 'bulldoze') {
-      roundRect(ctx, 10, stripY, LOGICAL_W - 20, stripH, 12);
-      ctx.fillStyle = 'rgba(69, 10, 10, 0.72)';
+      roundRect(ctx, 10, stripY, LOGICAL_W - 20, stripH, 13);
+      ctx.fillStyle = 'rgba(69, 10, 10, 0.78)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(248, 113, 113, 0.5)';
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.52)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FECACA';
-      ctx.font = `800 16px ${FONT}`;
-      ctx.fillText('🚜 拆除模式已开启', LOGICAL_W / 2, stripY + 34);
+      ctx.font = `800 15px ${FONT}`;
+      ctx.fillText('🚜 拆除模式已开启', LOGICAL_W / 2, stripY + 30);
       ctx.fillStyle = '#FCA5A5';
       ctx.font = `600 12px ${FONT}`;
-      ctx.fillText('轻点地图上任意已建建筑即可拆除，自动返还 50% 建造成本', LOGICAL_W / 2, stripY + 60);
+      ctx.fillText('轻点任意已建建筑拆除并返还 50% 成本（市政厅不可拆除）', LOGICAL_W / 2, stripY + 56);
       ctx.fillStyle = '#94A3B8';
       ctx.font = `500 11px ${FONT}`;
-      ctx.fillText('提示：市政厅为城市核心不可拆除 · 拖动地图可平移视角', LOGICAL_W / 2, stripY + 84);
+      ctx.fillText('点击上方任意分类切换回建造 · 双指可缩放视角', LOGICAL_W / 2, stripY + 78);
       return;
     }
 
-    // 建造模式：展示当前分类的所有设施卡片（3~5 张全部一屏直显）
     const list = FACILITIES.filter((f) => f.cat === game.activeCategory);
     const gap = 6;
     const cardW = (LOGICAL_W - 20 - gap * (list.length - 1)) / list.length;
@@ -1717,23 +2653,22 @@ export class Renderer {
 
       roundRect(ctx, x, stripY, cardW, stripH, 12);
       ctx.fillStyle = selected
-        ? 'rgba(14, 165, 233, 0.25)'
+        ? 'rgba(14, 165, 233, 0.28)'
         : locked
           ? 'rgba(15, 23, 42, 0.72)'
-          : 'rgba(30, 41, 59, 0.92)';
+          : 'rgba(30, 41, 59, 0.88)';
       ctx.fill();
-      ctx.strokeStyle = selected ? '#38BDF8' : locked ? 'rgba(100,116,139,0.3)' : 'rgba(148,163,184,0.28)';
+      ctx.strokeStyle = selected ? '#7DD3FC' : locked ? 'rgba(100,116,139,0.28)' : 'rgba(148,163,184,0.26)';
       ctx.lineWidth = selected ? 2 : 1;
       ctx.stroke();
 
-      // 迷你等距 2.5D 建筑预览图
       ctx.save();
       if (locked) ctx.globalAlpha = 0.45;
-      const iconScale = list.length >= 5 ? 0.52 : 0.62;
+      const iconScale = list.length >= 5 ? 0.48 : 0.56;
       this._drawFacility(
         ctx,
         x + cardW / 2,
-        stripY + 40,
+        stripY + 37,
         ISO_TW * iconScale,
         ISO_TH * iconScale,
         { id: fac.id, level: 1, roadMask: 10, powered: true, watered: true, hasRoad: true, cleanTech: false },
@@ -1745,29 +2680,37 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = locked ? '#94A3B8' : '#F8FAFC';
       ctx.font = `800 ${list.length >= 5 ? 11 : 12}px ${FONT}`;
-      ctx.fillText(fac.short, x + cardW / 2, stripY + 67);
+      ctx.fillText(fac.short, x + cardW / 2, stripY + 60);
 
-      // 费用或解锁状态
       if (locked) {
         ctx.fillStyle = '#F59E0B';
         ctx.font = `700 10px ${FONT}`;
-        ctx.fillText(`🔒Lv.${fac.tier}解锁`, x + cardW / 2, stripY + 83);
+        ctx.fillText(`🔒Lv.${fac.tier}解锁`, x + cardW / 2, stripY + 75);
       } else if (uniqueBuilt) {
         ctx.fillStyle = '#34D399';
         ctx.font = `700 10px ${FONT}`;
-        ctx.fillText('✓ 已建成', x + cardW / 2, stripY + 83);
+        ctx.fillText('✓ 已建成', x + cardW / 2, stripY + 75);
       } else {
         ctx.fillStyle = affordable ? '#FDE047' : '#F87171';
         ctx.font = `800 11px ${FONT}`;
-        ctx.fillText(`$${fac.cost}`, x + cardW / 2, stripY + 83);
+        ctx.fillText(`$${fac.cost}`, x + cardW / 2, stripY + 75);
       }
 
-      // 特性短签（完整显示，使用 maxWidth 防溢出，不硬截断 UTF-16 emoji）
       ctx.fillStyle = '#CBD5E1';
       ctx.font = `600 9.5px ${FONT}`;
-      ctx.fillText(fac.tag, x + cardW / 2, stripY + 98, cardW - 8);
+      ctx.fillText(fac.tag, x + cardW / 2, stripY + 89, cardW - 8);
 
-      this._addBtn(x, stripY, cardW, stripH, `设施:${fac.short}`, () => game.selectFacility(fac.id));
+      this._dockRects[`fac:${fac.id}`] = { x, y: stripY, w: cardW, h: stripH };
+      this._addBtn(
+        x,
+        stripY,
+        cardW,
+        stripH,
+        `设施:${fac.short}`,
+        () => game.selectFacility(fac.id),
+        false,
+        !locked && !uniqueBuilt && !fac.paintable ? { dragFacilityId: fac.id } : null
+      );
     });
   }
 
@@ -1776,32 +2719,34 @@ export class Renderer {
     const sel = game.selectedTile;
     const tile = sel ? eng.tileAt(sel.x, sel.y) : null;
 
-    roundRect(ctx, 10, stripY, LOGICAL_W - 20, stripH, 12);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.94)';
+    roundRect(ctx, 10, stripY, LOGICAL_W - 20, stripH, 13);
+    ctx.fillStyle = 'rgba(24, 36, 56, 0.94)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
     if (!tile || !tile.building) {
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = `700 14px ${FONT}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `700 13.5px ${FONT}`;
       ctx.fillText(
-        tile ? `空地（${tile.terrain === 'water' ? '水域' : tile.terrain === 'sand' ? '沙滩' : tile.terrain === 'hill' ? '缓坡' : '草地'}）` : '🔍 检视模式 · 拖动地图浏览，轻点任意建筑查看详情',
+        tile
+          ? `空地（${tile.terrain === 'water' ? '水域' : tile.terrain === 'sand' ? '沙滩' : tile.terrain === 'hill' ? '缓坡' : '草地'}）`
+          : '🔍 检视模式 · 拖动地图漫游，轻点任意建筑查看详情',
         LOGICAL_W / 2,
-        stripY + 34
+        stripY + 30
       );
       ctx.fillStyle = '#94A3B8';
-      ctx.font = `600 12px ${FONT}`;
+      ctx.font = `600 11.5px ${FONT}`;
       ctx.fillText(
         `全城岗位 ${eng.stats.jobs} · 收入 $${eng.stats.revenue}/日 · 维护 $${eng.stats.upkeep}/日 · 净收支 ${eng.stats.netIncome >= 0 ? '+' : ''}$${eng.stats.netIncome}`,
         LOGICAL_W / 2,
-        stripY + 64
+        stripY + 56
       );
-      ctx.fillStyle = '#38BDF8';
-      ctx.font = `600 11px ${FONT}`;
-      ctx.fillText('提示：点击下方任意分类标签即可立刻开始建造对应市政设施', LOGICAL_W / 2, stripY + 88);
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = `600 10.5px ${FONT}`;
+      ctx.fillText('提示：点选分类后可单点直建，也可按住设施卡拖到地图微调确认！', LOGICAL_W / 2, stripY + 80);
       return;
     }
 
@@ -1809,36 +2754,32 @@ export class Renderer {
     const def = FACILITY_MAP[b.id];
     const up = eng.getUpgradeInfo(tile.x, tile.y);
 
-    // 左侧迷你 2.5D 图标
-    this._drawFacility(ctx, 52, stripY + 62, ISO_TW * 0.65, ISO_TH * 0.65, b, 0, game.vfx.time);
+    this._drawFacility(ctx, 50, stripY + 58, ISO_TW * 0.62, ISO_TH * 0.62, b, 0, game.vfx.time);
 
-    // 中部详情文字
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 15px ${FONT}`;
+    ctx.font = `800 14.5px ${FONT}`;
     const lvStr = def.zone || b.id === 'city_hall' ? ` Lv.${b.level}` : '';
-    ctx.fillText(`${def.name}${lvStr}`, 94, stripY + 23);
+    ctx.fillText(`${def.name}${lvStr}`, 92, stripY + 20);
 
-    // 状态胶囊（水、电、路、幸福）
     const badges = [
       [b.powered ? '⚡有电' : '⚡缺电', b.powered ? '#4ADE80' : '#F87171'],
       [b.watered ? '💧有水' : '💧缺水', b.watered ? '#38BDF8' : '#FB923C'],
       [b.hasRoad ? '🛣通路' : '🛣无路', b.hasRoad ? '#A7F3D0' : '#FBBF24'],
       [`☺${b.happiness}%`, b.happiness >= 70 ? '#4ADE80' : '#FBBF24'],
     ];
-    let bx = 94;
+    let bx = 92;
     ctx.font = `700 10px ${FONT}`;
     for (const [txt, col] of badges) {
       const tw = ctx.measureText(txt).width + 10;
-      roundRect(ctx, bx, stripY + 38, tw, 20, 6);
-      ctx.fillStyle = 'rgba(15,23,42,0.8)';
+      roundRect(ctx, bx, stripY + 34, tw, 19, 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
       ctx.fill();
       ctx.fillStyle = col;
-      ctx.fillText(txt, bx + 5, stripY + 48);
+      ctx.fillText(txt, bx + 5, stripY + 43.5);
       bx += tw + 5;
     }
 
-    // 详情数值行
     ctx.fillStyle = '#CBD5E1';
     ctx.font = `600 11px ${FONT}`;
     let detail = def.desc.slice(0, 22);
@@ -1847,9 +2788,8 @@ export class Renderer {
     else if (def.powerGen) detail = `供电 +${def.powerGen} MW · 维护 $${def.upkeep}/日`;
     else if (def.waterGen) detail = `供水 +${def.waterGen} kL · 维护 $${def.upkeep}/日`;
     else if (def.radius) detail = `覆盖半径 ${def.radius} 格 · 维护 $${def.upkeep}/日`;
-    ctx.fillText(detail, 94, stripY + 74);
+    ctx.fillText(detail, 92, stripY + 64, LOGICAL_W - 210);
 
-    // 公共服务覆盖提示
     const idx = tile.idx;
     const covList = [
       eng.fields.fire[idx] > 0.18 ? '消防✓' : '',
@@ -1858,45 +2798,521 @@ export class Renderer {
       eng.fields.edu[idx] > 0.18 ? '教育✓' : '',
       eng.fields.park[idx] > 0.18 ? '绿地✓' : '',
     ].filter(Boolean);
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = `600 10px ${FONT}`;
-    ctx.fillText(covList.length ? `覆盖：${covList.join(' ')}` : '暂无公共服务覆盖（可建公园/消防局）', 94, stripY + 94);
+    ctx.fillStyle = covList.length ? '#6EE7B7' : '#CBD5E1';
+    ctx.font = `700 11px ${FONT}`;
+    ctx.fillText(
+      covList.length ? `覆盖：${covList.join(' · ')}` : '暂无服务覆盖（可建公园/消防局）',
+      92,
+      stripY + 83,
+      LOGICAL_W - 208
+    );
 
-    // 右侧操作按钮（升级 / 拆除）
     const btnX = LOGICAL_W - 104;
     if (up.cost) {
-      roundRect(ctx, btnX, stripY + 14, 84, 36, 9);
+      roundRect(ctx, btnX, stripY + 12, 84, 34, 9);
       ctx.fillStyle = up.canUpgrade ? '#10B981' : 'rgba(51,65,85,0.85)';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = up.canUpgrade ? '#FFFFFF' : '#94A3B8';
       ctx.font = `800 11px ${FONT}`;
-      ctx.fillText(`升级 $${up.cost}`, btnX + 42, stripY + 32);
-      this._addBtn(btnX, stripY + 14, 84, 36, '升级建筑', () => game.upgradeSelected(), !up.canUpgrade);
+      ctx.fillText(`升级 $${up.cost}`, btnX + 42, stripY + 29);
+      this._addBtn(btnX, stripY + 12, 84, 34, '升级建筑', () => game.upgradeSelected(), !up.canUpgrade);
     }
 
     if (!def.indestructible) {
-      const dy = up.cost ? stripY + 58 : stripY + 36;
-      roundRect(ctx, btnX, dy, 84, 36, 9);
-      ctx.fillStyle = 'rgba(185, 28, 28, 0.88)';
+      const dy = up.cost ? stripY + 52 : stripY + 32;
+      roundRect(ctx, btnX, dy, 84, 34, 9);
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.9)';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEE2E2';
       ctx.font = `800 11px ${FONT}`;
-      ctx.fillText(`拆除 +$${Math.round(def.cost * 0.5)}`, btnX + 42, dy + 18);
-      this._addBtn(btnX, dy, 84, 36, '拆除当前', () => game.bulldozeSelected());
+      ctx.fillText(`拆除 +$${Math.round(def.cost * 0.5)}`, btnX + 42, dy + 17);
+      this._addBtn(btnX, dy, 84, 34, '拆除当前', () => game.bulldozeSelected());
     }
   }
 
-  // ============ 6. 庆典/提示横幅 ============
+  // ============ 7. 新手市长引导层（章节开场卡 + 顾问气泡 + 任务进度条 + 动效指引手势） ============
+
+  _renderGuideline(ctx, game, H) {
+    const g = game.guideline;
+    if (!g.active || !g.currentStep) return;
+    const st = g.currentStep;
+    const t = game.vfx.time;
+    const eng = game.engine;
+
+    // ---- 7A. 章节开场过场卡片「01 · 章节 · 小镇初建」（全屏电影感暗角 + 精致 2.5D 等距微缩建城插画）----
+    if (st.id === 'intro') {
+      const alpha = g.introTimer < 0.25 ? g.introTimer / 0.25 : g.introTimer > 1.65 ? Math.max(0, (2.0 - g.introTimer) / 0.35) : 1;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // 全屏柔和电影暗角遮罩，避免底部栏孤立过亮
+      const vig = ctx.createRadialGradient(LOGICAL_W / 2, H * 0.46, 36, LOGICAL_W / 2, H * 0.46, 460);
+      vig.addColorStop(0, 'rgba(9, 19, 34, 0.86)');
+      vig.addColorStop(1, 'rgba(9, 19, 34, 0.62)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, LOGICAL_W, H);
+
+      const cy = H * 0.44;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 38px ${FONT}`;
+      ctx.fillText(st.chapter, LOGICAL_W / 2, cy - 102);
+
+      const lineGrad = ctx.createLinearGradient(LOGICAL_W / 2 - 130, 0, LOGICAL_W / 2 + 130, 0);
+      lineGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      lineGrad.addColorStop(0.5, 'rgba(253,224,71,0.9)');
+      lineGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = lineGrad;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(LOGICAL_W / 2 - 130, cy - 72);
+      ctx.lineTo(LOGICAL_W / 2 + 130, cy - 72);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = `700 13px ${FONT}`;
+      ctx.fillText('章  节', LOGICAL_W / 2, cy - 52);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 24px ${FONT}`;
+      ctx.fillText(`—  ${st.chapterTitle}  —`, LOGICAL_W / 2, cy - 22);
+
+      // 精致 2.5D 等距建筑工地微缩画框（使用同源 2.5D 建筑与松林、格构塔吊、朝阳海岸）
+      const cardX = LOGICAL_W / 2 - 136;
+      const cardY = cy + 8;
+      const cardW = 272;
+      const cardH = 148;
+      roundRect(ctx, cardX, cardY, cardW, cardH, 20);
+      ctx.save();
+      ctx.clip();
+
+      const skyG = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+      skyG.addColorStop(0, '#0E4C75');
+      skyG.addColorStop(0.45, '#F59E0B');
+      skyG.addColorStop(0.7, '#FDE68A');
+      skyG.addColorStop(1, '#1E7A56');
+      ctx.fillStyle = skyG;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+
+      // 朝阳与海面倒影
+      const sunG = ctx.createRadialGradient(cardX + 196, cardY + 52, 6, cardX + 196, cardY + 52, 68);
+      sunG.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+      sunG.addColorStop(0.45, 'rgba(253, 224, 71, 0.45)');
+      sunG.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = sunG;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+
+      // 远景海岸线与山峦
+      ctx.fillStyle = '#0D7AA8';
+      ctx.fillRect(cardX, cardY + 98, cardW, 50);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+      ctx.fillRect(cardX + 174, cardY + 104, 44, 3);
+      ctx.fillRect(cardX + 182, cardY + 112, 28, 2);
+
+      // 2.5D 等距建设基地台地
+      const dCx = LOGICAL_W / 2 - 12;
+      const dCy = cardY + 102;
+      isoDiamond(ctx, dCx, dCy, 86, 42);
+      ctx.fillStyle = '#5BA145';
+      ctx.fill();
+      isoDiamond(ctx, dCx + 24, dCy + 8, 28, 14);
+      ctx.fillStyle = '#475569';
+      ctx.fill();
+
+      // 2.5D 市政洋房、起建中的公寓与翠松
+      isoPine(ctx, dCx - 58, dCy - 2, 11);
+      isoPine(ctx, dCx - 42, dCy - 14, 9.5);
+      isoPine(ctx, dCx + 58, dCy - 4, 10);
+      this._drawFacility(ctx, dCx - 24, dCy - 4, 26, 13, { id: 'residential', level: 1 }, 0, t);
+      this._drawFacility(ctx, dCx + 12, dCy - 14, 26, 13, { id: 'city_hall', level: 1 }, 0, t);
+      this._drawFacility(ctx, dCx + 42, dCy + 6, 22, 11, { id: 'wind_turbine', level: 1 }, 0, t);
+
+      // 精细格构钢架建筑塔吊
+      const crX = dCx - 4;
+      const crBase = dCy + 14;
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(crX - 3, crBase);
+      ctx.lineTo(crX - 2, crBase - 62);
+      ctx.moveTo(crX + 3, crBase);
+      ctx.lineTo(crX + 2, crBase - 62);
+      ctx.moveTo(crX - 22, crBase - 58);
+      ctx.lineTo(crX + 54, crBase - 58);
+      ctx.moveTo(crX, crBase - 68);
+      ctx.lineTo(crX + 46, crBase - 58);
+      ctx.moveTo(crX, crBase - 68);
+      ctx.lineTo(crX - 18, crBase - 58);
+      ctx.stroke();
+      // 格构斜撑与吊钩
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 5; i++) {
+        const y0 = crBase - 8 - i * 10;
+        ctx.beginPath();
+        ctx.moveTo(crX - 2.5, y0);
+        ctx.lineTo(crX + 2.5, y0 - 8);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.beginPath();
+      ctx.moveTo(crX + 36, crBase - 58);
+      ctx.lineTo(crX + 36, crBase - 34);
+      ctx.stroke();
+
+      ctx.restore();
+      roundRect(ctx, cardX, cardY, cardW, cardH, 20);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = `600 12px ${FONT}`;
+      ctx.fillText(`欢迎来到 ${eng.cityName} · 轻触屏幕立即开建`, LOGICAL_W / 2, cardY + cardH + 26);
+      ctx.restore();
+      return;
+    }
+
+    // ---- 7B. 顶部左侧市长顾问头像 + 清晰对话气泡 + 「跳过 >>」----
+    const cardX = 10;
+    const cardY = TOP_HUD_H + 8;
+    const cardW = 398;
+    const cardH = 74;
+
+    roundRect(ctx, cardX, cardY, cardW, cardH, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(14, 165, 233, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    this._drawAdvisorAvatar(ctx, cardX + 34, cardY + 37, 25, st.advisorRole || 'secretary');
+
+    // 步骤胶囊
+    ctx.textAlign = 'left';
+    const stepNo = Math.max(1, g.stepIndex);
+    ctx.fillStyle = '#0284C7';
+    ctx.font = `800 10.5px ${FONT}`;
+    ctx.fillText(`新手引导 ${stepNo}/6 · ${st.title}`, cardX + 68, cardY + 17);
+
+    // 清晰双行对白（按宽度自动分行）
+    const speech = st.speech(eng.cityName);
+    const l1 = speech.slice(0, 22);
+    const l2 = speech.slice(22);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `600 12px ${FONT}`;
+    ctx.fillText(l1, cardX + 68, cardY + 38);
+    if (l2) ctx.fillText(l2, cardX + 68, cardY + 56);
+
+    // 右上角「跳过 >>」按钮
+    const skipX = cardX + cardW - 68;
+    const skipY = cardY + 7;
+    roundRect(ctx, skipX, skipY, 58, 22, 11);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = `700 10px ${FONT}`;
+    ctx.fillText('跳过 >>', skipX + 29, skipY + 11.5);
+    this._addBtn(skipX, skipY, 58, 22, '跳过引导', () => game.skipGuideline());
+
+    // ---- 7C. 左下角实时引导任务胶囊（带进度与一键领奖/观摩）----
+    const prog = g.getProgress(eng);
+    const pillY = H - DOCK_H - 46;
+
+    if (st.id === 'finale') {
+      // 双大按钮：领 $500 嘉奖 + 观摩示范大都会
+      roundRect(ctx, 10, pillY, 178, 38, 19);
+      const gr = ctx.createLinearGradient(10, pillY, 188, pillY + 38);
+      gr.addColorStop(0, '#10B981');
+      gr.addColorStop(1, '#059669');
+      ctx.fillStyle = gr;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 12.5px ${FONT}`;
+      ctx.fillText(`🎁 领取 $${GUIDELINE_REWARD} 嘉奖`, 99, pillY + 19);
+      this._addBtn(10, pillY, 178, 38, '领取引导奖励', () => game.claimGuidelineReward());
+
+      roundRect(ctx, 196, pillY, 172, 38, 19);
+      const gv = ctx.createLinearGradient(196, pillY, 368, pillY + 38);
+      gv.addColorStop(0, '#0EA5E9');
+      gv.addColorStop(1, '#2563EB');
+      ctx.fillStyle = gv;
+      ctx.fill();
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 12.5px ${FONT}`;
+      ctx.fillText('🌆 观摩示范大都市', 282, pillY + 19);
+      this._addBtn(196, pillY, 172, 38, '观摩示范大都市', () => game.enterShowcase());
+
+      this._drawPointerHand(ctx, g.visitedShowcase ? 100 : 282, pillY - 6, t);
+      return;
+    }
+
+    const taskText = `📋 ${st.shortTask} (${prog.cur}/${prog.target})`;
+    ctx.font = `800 12px ${FONT}`;
+    const pw = Math.min(310, ctx.measureText(taskText).width + 32);
+    roundRect(ctx, 10, pillY, pw, 36, 18);
+    ctx.fillStyle = 'rgba(15, 29, 52, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillText(taskText, 24, pillY + 18);
+    this._addBtn(10, pillY, pw, 36, '引导任务', () => game.focusGuidelineAction());
+
+    // ---- 7D. 动效指引小手（待确认 ✓ 按钮优先，其次分类 / 设施卡 / 地图推荐地块）----
+    if (game.pendingPlacement && !game.pendingPlacement.dragging && this._confirmBtnRect) {
+      this._drawPointerHand(ctx, this._confirmBtnRect.x, this._confirmBtnRect.y + 4, t);
+    } else if (st.category && (game.tool !== 'build' || game.activeCategory !== st.category)) {
+      const rect = this._dockRects[`cat:${st.category}`];
+      if (rect) {
+        this._drawSpotlightBox(ctx, rect, t);
+        this._drawPointerHand(ctx, rect.x + rect.w / 2, rect.y + 4, t);
+      }
+    } else if (st.facility && game.selectedFacility !== st.facility) {
+      const rect = this._dockRects[`fac:${st.facility}`];
+      if (rect) {
+        this._drawSpotlightBox(ctx, rect, t);
+        this._drawPointerHand(ctx, rect.x + rect.w / 2, rect.y + 18, t);
+      }
+    } else {
+      const targets = g.getTargetTiles(eng);
+      if (targets.length) {
+        if (st.id === 'road' && targets.length >= 2) {
+          // 演示道路拖铺滑动手势
+          const p0 = this.gridToScreen(targets[0].x, targets[0].y, game.camera, H);
+          const p1 = this.gridToScreen(targets[1].x, targets[1].y, game.camera, H);
+          const slide = (Math.sin(t * 2.8 - Math.PI / 2) + 1) * 0.5;
+          this._drawPointerHand(ctx, p0[0] + (p1[0] - p0[0]) * slide, p0[1] + (p1[1] - p0[1]) * slide, t);
+        } else {
+          const p0 = this.gridToScreen(targets[0].x, targets[0].y, game.camera, H);
+          this._drawPointerHand(ctx, p0[0], p0[1], t);
+        }
+      }
+    }
+  }
+
+  _drawSpotlightBox(ctx, rect, t) {
+    const p = 0.5 + 0.5 * Math.sin(t * 6.5);
+    ctx.save();
+    roundRect(ctx, rect.x - 2, rect.y - 2, rect.w + 4, rect.h + 4, 11);
+    ctx.strokeStyle = `rgba(253, 224, 71, ${0.65 + p * 0.35})`;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 零外部素材矢量拟人指引小手（带暖色柔影与轻快点击弹跳）
+  _drawPointerHand(ctx, x, y, t) {
+    const bob = Math.sin(t * 6.2) * 5;
+    const hx = x + 6;
+    const hy = y + 8 + bob;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(-0.32);
+
+    // 点击波纹圈
+    const rp = (t * 1.6) % 1;
+    ctx.strokeStyle = `rgba(254, 240, 138, ${Math.max(0, 1 - rp) * 0.9})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-4, -8, 4 + rp * 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 手掌与食指矢量轮廓
+    ctx.fillStyle = '#FDBA8C';
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -6, -12, 7.5, 18, 3.8);
+    ctx.fill();
+    ctx.stroke();
+    roundRect(ctx, -9, 2, 18, 15, 6);
+    ctx.fill();
+    ctx.stroke();
+    // 袖口
+    roundRect(ctx, -7, 15, 14, 7, 3);
+    ctx.fillStyle = '#0EA5E9';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 精致矢量市长顾问头像（4种专业角色：市政秘书 / 施工工长 / 电力专家 / 水务工程师）
+  _drawAdvisorAvatar(ctx, cx, cy, r, role) {
+    ctx.save();
+    // 圆形底盘
+    const bgCols = {
+      secretary: '#0284C7',
+      foreman: '#D97706',
+      power: '#7C3AED',
+      water: '#0D9488',
+    };
+    ctx.fillStyle = bgCols[role] || '#0284C7';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 剪裁在圆内绘制半身肖像
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 衣服/制服
+    ctx.fillStyle = role === 'foreman' ? '#EA580C' : role === 'water' ? '#1E40AF' : role === 'power' ? '#0EA5E9' : '#1E293B';
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.95, r * 0.78, Math.PI, 0);
+    ctx.fill();
+
+    // 白衬衫领 / 反光背心条
+    ctx.fillStyle = role === 'foreman' ? '#FDE047' : '#FFFFFF';
+    ctx.fillRect(cx - 4, cy + 8, 8, 14);
+
+    // 头发（后层）
+    if (role === 'secretary' || role === 'power') {
+      ctx.fillStyle = role === 'power' ? '#1E1B4B' : '#5C2D16';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 3, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 温暖脸庞与微笑
+    ctx.fillStyle = '#FCD3B5';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, 9.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 双眼与亲切笑容
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(cx - 3.2, cy - 2.5, 1.3, 0, Math.PI * 2);
+    ctx.arc(cx + 3.2, cy - 2.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#B91C1C';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 0.8, 3.2, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+
+    // 头顶安全帽（施工工长黄帽 / 水务白帽）或发髻
+    if (role === 'foreman' || role === 'water') {
+      ctx.fillStyle = role === 'foreman' ? '#FACC15' : '#F8FAFC';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 7, 9.5, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(cx - 11.5, cy - 8, 23, 2.8);
+    } else {
+      ctx.fillStyle = role === 'power' ? '#1E1B4B' : '#5C2D16';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 8, 9.5, Math.PI, 0);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _renderHudFlyers(ctx, vfx) {
+    for (const f of vfx.hudFlyers) {
+      if (f.delay > 0) continue;
+      const p = Math.min(1, f.t / f.dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      const x = f.x0 + (f.x1 - f.x0) * ease;
+      const y = f.y0 + (f.y1 - f.y0) * ease - Math.sin(p * Math.PI) * 34;
+      ctx.save();
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FEF9C3';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#92400E';
+      ctx.textAlign = 'center';
+      ctx.font = `900 8px ${FONT}`;
+      ctx.fillText('$', x, y + 0.5);
+      ctx.restore();
+    }
+  }
+
+  // 观摩示范大都会时的圆形天际线传送门转场（呼应视频 01:19）
+  _renderPortalWipe(ctx, portal, H, t) {
+    const p = Math.min(1, portal.t / portal.dur);
+    const alpha = portal.phase === 'in' ? p : 1 - p;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0B2F52');
+    bg.addColorStop(0.5, '#1D749E');
+    bg.addColorStop(1, '#5CD6C4');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, LOGICAL_W, H);
+
+    // 圆形城市天际线徽章
+    const cx = LOGICAL_W / 2;
+    const cy = H * 0.46;
+    const r = 82 + Math.sin(alpha * Math.PI * 0.5) * 14;
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
+    ctx.clip();
+    // 简约天际线高楼剪影
+    const bars = [
+      [-62, 10, 18, 66, '#0284C7'],
+      [-40, -14, 22, 90, '#1D4ED8'],
+      [-14, -36, 26, 112, '#0EA5E9'],
+      [16, -18, 22, 94, '#2563EB'],
+      [42, 4, 20, 72, '#38BDF8'],
+    ];
+    for (const [bx, by, bw, bh, col] of bars) {
+      ctx.fillStyle = col;
+      ctx.fillRect(cx + bx, cy + by, bw, bh);
+    }
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(cx - r, cy + 48, r * 2, 50);
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 16px ${FONT}`;
+    ctx.fillText('正在前往示范大都会...', cx, cy + r + 34);
+
+    // 闪烁星光
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8 + t * 1.4;
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * (r + 24), cy + Math.sin(a) * (r + 24), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ============ 8. 庆典/提示横幅 ============
 
   _renderBanners(ctx, game) {
+    const baseTop = game.guideline.active && !game.guideline.isIntro ? TOP_HUD_H + 92 : TOP_HUD_H + 50;
     game.vfx.banners.forEach((b, i) => {
       const a = b.t < 0.2 ? b.t / 0.2 : b.t > b.dur - 0.35 ? Math.max(0, (b.dur - b.t) / 0.35) : 1;
-      const y = TOP_HUD_H + 54 + i * 54;
+      const y = baseTop + i * 52;
       ctx.save();
       ctx.globalAlpha = a;
-      roundRect(ctx, 74, y, LOGICAL_W - 148, 46, 14);
+      roundRect(ctx, 74, y, LOGICAL_W - 148, 44, 14);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
       ctx.fill();
       ctx.strokeStyle = b.color;
@@ -1905,26 +3321,26 @@ export class Renderer {
 
       ctx.textAlign = 'center';
       ctx.fillStyle = b.color;
-      ctx.font = `800 14px ${FONT}`;
-      ctx.fillText(b.text, LOGICAL_W / 2, y + (b.sub ? 17 : 23));
+      ctx.font = `800 13.5px ${FONT}`;
+      ctx.fillText(b.text, LOGICAL_W / 2, y + (b.sub ? 16 : 22));
       if (b.sub) {
         ctx.fillStyle = '#E2E8F0';
-        ctx.font = `600 11px ${FONT}`;
-        ctx.fillText(b.sub, LOGICAL_W / 2, y + 35);
+        ctx.font = `600 10.5px ${FONT}`;
+        ctx.fillText(b.sub, LOGICAL_W / 2, y + 33);
       }
       ctx.restore();
     });
   }
 
-  // ============ 7. 弹窗：市政财政与法令 ============
+  // ============ 9. 弹窗：市政财政与法令 ============
 
   _renderPolicyModal(ctx, game, H) {
     const eng = game.engine;
     const st = eng.stats;
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
     ctx.fillRect(0, 0, LOGICAL_W, H);
 
-    const mw = 440;
+    const mw = 452;
     const mh = Math.min(620, H - 70);
     const mx = (LOGICAL_W - mw) / 2;
     const my = (H - mh) / 2;
@@ -1932,11 +3348,10 @@ export class Renderer {
     roundRect(ctx, mx, my, mw, mh, 18);
     ctx.fillStyle = '#0F172A';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 标题与关闭
     ctx.textAlign = 'left';
     ctx.fillStyle = '#F8FAFC';
     ctx.font = `800 18px ${FONT}`;
@@ -1944,10 +3359,9 @@ export class Renderer {
     this._drawCloseBtn(ctx, mx + mw - 46, my + 12, () => game.closeOverlay());
     ctx.textAlign = 'left';
 
-    // 收支明细卡片
     const revY = my + 54;
     roundRect(ctx, mx + 16, revY, mw - 32, 92, 12);
-    ctx.fillStyle = 'rgba(30,41,59,0.85)';
+    ctx.fillStyle = 'rgba(30,41,59,0.88)';
     ctx.fill();
 
     const rb = st.revenueBreakdown;
@@ -1966,7 +3380,6 @@ export class Renderer {
     ctx.font = `500 11px ${FONT}`;
     ctx.fillText(`设施维护$${ub.facilities} · 市政法令$${ub.policies} · 债息$${ub.bonds}`, mx + 28, revY + 80);
 
-    // 税率三档调节
     const taxY = revY + 108;
     ctx.fillStyle = '#E2E8F0';
     ctx.font = `700 13px ${FONT}`;
@@ -1987,12 +3400,11 @@ export class Renderer {
       ctx.font = `800 13px ${FONT}`;
       ctx.fillText(tx.label, bx + tw / 2, taxY + 32);
       ctx.fillStyle = active ? '#E0F2FE' : '#94A3B8';
-      ctx.font = `600 10px ${FONT}`;
-      ctx.fillText(tx.desc.slice(0, 9), bx + tw / 2, taxY + 50);
+      ctx.font = `600 9.5px ${FONT}`;
+      ctx.fillText(tx.desc.slice(0, 9), bx + tw / 2, taxY + 50, tw - 10);
       this._addBtn(bx, taxY + 14, tw, 48, `税率:${tx.rate}%`, () => game.setTaxRate(tx.rate));
     });
 
-    // 5 项市政法令开关
     const polY = taxY + 78;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#E2E8F0';
@@ -2029,7 +3441,6 @@ export class Renderer {
       this._addBtn(mx + 16, py, mw - 32, 46, `法令:${p.name}`, () => game.togglePolicy(p.id), locked);
     });
 
-    // 底部发行市政债应急融资
     const bondY = my + mh - 56;
     const canBond = eng.bonds.length < 2;
     roundRect(ctx, mx + 16, bondY, mw - 32, 42, 11);
@@ -2050,17 +3461,17 @@ export class Renderer {
     this._addBtn(mx + 16, bondY, mw - 32, 42, '发行市政债', () => game.issueBond(), !canBond);
   }
 
-  // ============ 8. 弹窗：市长任期晋升与任务 ============
+  // ============ 10. 弹窗：市长任期晋升与任务 ============
 
   _renderQuestsModal(ctx, game, H) {
     const eng = game.engine;
     const curTier = MAYOR_TIERS[Math.max(0, eng.mayorTier - 1)];
     const nextTier = MAYOR_TIERS[eng.mayorTier] || null;
 
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
     ctx.fillRect(0, 0, LOGICAL_W, H);
 
-    const mw = 440;
+    const mw = 452;
     const mh = Math.min(604, H - 64);
     const mx = (LOGICAL_W - mw) / 2;
     const my = (H - mh) / 2;
@@ -2079,7 +3490,6 @@ export class Renderer {
     this._drawCloseBtn(ctx, mx + mw - 46, my + 12, () => game.closeOverlay());
     ctx.textAlign = 'left';
 
-    // 市长头衔与下一级晋升卡
     const ty = my + 54;
     roundRect(ctx, mx + 16, ty, mw - 32, 96, 12);
     ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
@@ -2103,11 +3513,25 @@ export class Renderer {
       ctx.fillText(`解锁：${nextTier.unlockText.slice(0, 30)}`, mx + 28, ty + 84);
     } else {
       ctx.fillStyle = '#4ADE80';
-      ctx.font = `700 13px ${FONT}`;
-      ctx.fillText('🏆 已荣膺最高「国际名城」传奇市长！', mx + 28, ty + 56);
+      ctx.font = `800 13px ${FONT}`;
+      ctx.fillText('🏆 已荣膺最高「国际名城」传奇市长！', mx + 28, ty + 48);
+      // 金色满级进度勋章条
+      const maxBarX = mx + 28;
+      const maxBarW = mw - 88;
+      roundRect(ctx, maxBarX, ty + 66, maxBarW, 16, 8);
+      const maxGrad = ctx.createLinearGradient(maxBarX, 0, maxBarX + maxBarW, 0);
+      maxGrad.addColorStop(0, '#F59E0B');
+      maxGrad.addColorStop(0.5, '#FDE047');
+      maxGrad.addColorStop(1, '#F43F5E');
+      ctx.fillStyle = maxGrad;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `900 10px ${FONT}`;
+      ctx.fillText('★ MAX · 传奇市长无尽理想大都会 ★', maxBarX + maxBarW / 2, ty + 74.5);
+      ctx.textAlign = 'left';
     }
 
-    // 8 项市政任务（分页或紧凑展示全部 8 项）
     const quests = eng.getQuestStates();
     const listY = ty + 110;
     const rowH = Math.min(54, Math.floor((mh - 178) / quests.length));
@@ -2148,7 +3572,7 @@ export class Renderer {
     });
   }
 
-  // ============ 9. 弹窗：市民请愿决策 ============
+  // ============ 11. 弹窗：市民请愿决策 ============
 
   _renderEventModal(ctx, game, H) {
     const ev = game.engine.pendingEvent;
@@ -2178,16 +3602,12 @@ export class Renderer {
     ctx.font = `800 20px ${FONT}`;
     ctx.fillText(ev.title, mx + 22, my + 60);
 
-    // 简单换行展示事件描述
     ctx.fillStyle = '#CBD5E1';
     ctx.font = `500 13px ${FONT}`;
     const desc = ev.desc;
-    const line1 = desc.slice(0, 24);
-    const line2 = desc.slice(24);
-    ctx.fillText(line1, mx + 22, my + 96);
-    if (line2) ctx.fillText(line2, mx + 22, my + 118);
+    ctx.fillText(desc.slice(0, 24), mx + 22, my + 96);
+    if (desc.length > 24) ctx.fillText(desc.slice(24), mx + 22, my + 118);
 
-    // 方案 A
     roundRect(ctx, mx + 20, my + 150, mw - 40, 50, 12);
     ctx.fillStyle = '#0284C7';
     ctx.fill();
@@ -2197,7 +3617,6 @@ export class Renderer {
     ctx.fillText(ev.choiceA.label, mx + mw / 2, my + 175);
     this._addBtn(mx + 20, my + 150, mw - 40, 50, '批示A', () => game.resolveEvent('A'));
 
-    // 方案 B
     roundRect(ctx, mx + 20, my + 212, mw - 40, 50, 12);
     ctx.fillStyle = 'rgba(51, 65, 85, 0.95)';
     ctx.fill();
@@ -2209,14 +3628,14 @@ export class Renderer {
     this._addBtn(mx + 20, my + 212, mw - 40, 50, '批示B', () => game.resolveEvent('B'));
   }
 
-  // ============ 10. 弹窗：市长菜单 ============
+  // ============ 12. 弹窗：市长菜单（含示范大都会观摩与重温新手引导） ============
 
   _renderMenuModal(ctx, game, H) {
     ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
     ctx.fillRect(0, 0, LOGICAL_W, H);
 
-    const mw = 340;
-    const mh = 320;
+    const mw = 356;
+    const mh = 424;
     const mx = (LOGICAL_W - mw) / 2;
     const my = (H - mh) / 2;
 
@@ -2231,23 +3650,26 @@ export class Renderer {
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 19px ${FONT}`;
     ctx.fillText('市长办公室菜单', mx + mw / 2, my + 34);
+    this._drawCloseBtn(ctx, mx + mw - 46, my + 14, () => game.closeOverlay());
 
     const items = [
       { label: '继续治理城市', col: '#10B981', fn: () => game.closeOverlay() },
+      { label: '🌆 观摩示范大都市', col: '#0EA5E9', fn: () => game.enterShowcase() },
+      { label: '🧭 重温新手引导', col: '#6366F1', fn: () => game.restartGuideline() },
       { label: '保存并查看财政法令', col: '#0284C7', fn: () => game.openOverlay('policy') },
       { label: '重建当前地形新城市', col: '#D97706', fn: () => game.startNewCity(game.engine.mapId) },
       { label: '保存并返回首页', col: '#475569', fn: () => game.goHome() },
     ];
 
     items.forEach((it, idx) => {
-      const y = my + 68 + idx * 58;
-      roundRect(ctx, mx + 24, y, mw - 48, 46, 12);
+      const y = my + 66 + idx * 56;
+      roundRect(ctx, mx + 24, y, mw - 48, 44, 12);
       ctx.fillStyle = it.col;
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `800 14px ${FONT}`;
-      ctx.fillText(it.label, mx + mw / 2, y + 23);
-      this._addBtn(mx + 24, y, mw - 48, 46, it.label, it.fn);
+      ctx.fillText(it.label, mx + mw / 2, y + 22);
+      this._addBtn(mx + 24, y, mw - 48, 44, it.label, it.fn);
     });
   }
 

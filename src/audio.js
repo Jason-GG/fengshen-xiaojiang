@@ -4,6 +4,8 @@ export class SoundEngine {
     this.platform = platform;
     this.ctx = null;
     this.enabled = true;
+    this._roadStreak = 0;
+    this._lastRoadTs = 0;
   }
 
   setEnabled(flag) {
@@ -50,19 +52,33 @@ export class SoundEngine {
   }
 
   playClick() {
-    this._tone(580, 0.055, 'triangle', 0.05, 0, 740);
+    this._tone(620, 0.05, 'triangle', 0.048, 0, 780);
   }
 
   playError() {
-    this._tone(210, 0.11, 'sawtooth', 0.05, 0, 150);
+    this._tone(210, 0.11, 'sawtooth', 0.048, 0, 145);
   }
 
-  playBuild(isRoad = false) {
+  playBuild(isRoad = false, networkPulse = null) {
     if (isRoad) {
-      this._tone(240, 0.05, 'triangle', 0.06, 0, 320);
+      const now = Date.now();
+      this._roadStreak = now - this._lastRoadTs < 420 ? Math.min(7, this._roadStreak + 1) : 0;
+      this._lastRoadTs = now;
+      const pitch = 260 + this._roadStreak * 34;
+      this._tone(pitch, 0.055, 'triangle', 0.058, 0, pitch * 1.24);
+      return;
+    }
+    // 沉稳建造落地重音 + 清脆悦耳和声铃音
+    this._tone(150, 0.09, 'triangle', 0.085, 0, 82);
+    if (networkPulse === 'power') {
+      this._tone(440, 0.12, 'sine', 0.065, 0.03, 880);
+      this._tone(659.25, 0.16, 'triangle', 0.06, 0.09, 1318.5);
+    } else if (networkPulse === 'water') {
+      this._tone(587.33, 0.09, 'sine', 0.06, 0.03, 783.99);
+      this._tone(880, 0.14, 'sine', 0.06, 0.09, 1174.66);
     } else {
-      this._tone(160, 0.08, 'triangle', 0.08, 0, 95);
       this._tone(523.25, 0.11, 'sine', 0.07, 0.04, 659.25);
+      this._tone(783.99, 0.13, 'triangle', 0.05, 0.09, 1046.5);
     }
   }
 
@@ -82,9 +98,19 @@ export class SoundEngine {
     this._tone(1318.5, 0.12, 'sine', 0.05, 0.05);
   }
 
+  playStepComplete() {
+    this._tone(587.33, 0.09, 'triangle', 0.065, 0);
+    this._tone(880, 0.14, 'sine', 0.07, 0.07);
+  }
+
+  playPortal() {
+    this._tone(392, 0.22, 'sine', 0.06, 0, 784);
+    this._tone(523.25, 0.24, 'triangle', 0.055, 0.06, 1046.5);
+  }
+
   playFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, i) => this._tone(n, 0.2, 'triangle', 0.08, i * 0.09));
+    notes.forEach((n, i) => this._tone(n, 0.2, 'triangle', 0.08, i * 0.085));
   }
 
   handleEvents(events) {
@@ -97,7 +123,7 @@ export class SoundEngine {
 
     for (const ev of events) {
       if (ev.type === 'build' && !built) {
-        this.playBuild(ev.isRoad);
+        this.playBuild(ev.isRoad, ev.networkPulse);
         built = true;
       } else if (ev.type === 'bulldoze' && !bulldozed) {
         this.playBulldoze();

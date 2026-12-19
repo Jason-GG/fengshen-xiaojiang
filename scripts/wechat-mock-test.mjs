@@ -132,9 +132,17 @@ tapBtn('开始建城');
 await step(6);
 assert.equal(game.screen, 'playing');
 assert.equal(game.engine.mapId, 'sunny_bay');
-console.log('1. 首页地图选择与开启新城市通过，H =', game.H.toFixed(1));
+assert.equal(game.guideline.active, true);
+console.log('1. 首页地图选择、开启新城市与新手引导激活通过，H =', game.H.toFixed(1));
 
-// 2. 建造住宅、商业、风电、水塔、公园与消防局
+// 2. 铺路、建造住宅、商业、风电、水塔、消防局并完成新手引导 + 观摩示范大都会
+tapBtn('分类:道路');
+await step(2);
+tapTile(3, 5);
+tapTile(2, 5);
+await step(2);
+assert.equal(game.guideline.currentStep.id, 'residential');
+
 tapBtn('分类:分区');
 await step(2);
 tapBtn('设施:住宅区');
@@ -144,27 +152,51 @@ tapTile(6, 4);
 tapTile(4, 6);
 await step(3);
 assert.equal(game.engine.stats.counts.residential, 3);
+assert.equal(game.guideline.currentStep.id, 'power');
 
 tapBtn('分类:水电');
 await step(2);
 tapBtn('设施:风力电');
 await step(2);
+assert.equal(game.getActiveBlueprintMode(), 'power');
 tapTile(2, 3);
 tapBtn('设施:水塔');
 await step(2);
+assert.equal(game.getActiveBlueprintMode(), 'water');
 tapTile(2, 4);
 await step(3);
 assert.equal(game.engine.stats.counts.wind_turbine, 1);
 assert.equal(game.engine.stats.counts.water_tower, 1);
+assert.equal(game.guideline.currentStep.id, 'commercial');
+
+tapBtn('分类:分区');
+await step(2);
+tapBtn('设施:商业街');
+await step(2);
+tapTile(6, 6);
+await step(3);
+assert.equal(game.guideline.currentStep.id, 'finale');
+
+// 观摩示范大都会并返回 + 领取引导嘉奖
+tapBtn('观摩示范大都市');
+await step(70, 20);
+assert.equal(game.visitingShowcase, true);
+assert.ok(game.activeEngine.stats.population >= 1000);
+tapBtn('返回城市');
+await step(70, 20);
+assert.equal(game.visitingShowcase, false);
+tapBtn('领取引导奖励');
+await step(3);
+assert.equal(game.guideline.active, false);
 
 tapBtn('分类:服务');
 await step(2);
 tapBtn('设施:消防局');
 await step(2);
-tapTile(6, 6);
+tapTile(5, 7);
 await step(3);
 assert.equal(game.engine.stats.counts.fire_station, 1);
-console.log('2. 触控分类切换与等距地块建造全套基础设施通过');
+console.log('2. 触控新手引导全链路、蓝图水电网、示范大都会观摩与等距建造通过');
 
 // 3. 切换数据热力层、检视建筑、财政法令面板与市长目标领奖
 tapBtn('视图');
