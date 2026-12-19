@@ -236,13 +236,27 @@ assert.ok(game.engine.claimedQuests.includes('first_homes'));
 tapBtn('关闭');
 await step(2);
 
+// 领土扩建触控交互：服务按钮 -> 扩建领土 -> 批准扩地 -> 持久化校验
+tapBtn('服务按钮');
+await step(2);
+tapBtn('分类:扩建领土');
+await step(2);
+assert.equal(game.buildPanel, 'expand');
+tapBtn('确认扩地');
+await step(3);
+assert.equal(game.engine.stats.expandedSectors, 1);
+assert.equal(game.engine.stats.unlockedTiles, 160);
+tapBtn('关闭面板');
+await step(2);
+
 game.engine.setSpeed(3);
 await step(180, 33);
 const saved = JSON.parse(storage.get('pocket-mayor-save-v1'));
 assert.equal(saved.version, 1);
 assert.ok(saved.activeCity && saved.activeCity.buildings.length >= 9);
 assert.ok(saved.activeCity.solvedQuizzes && saved.activeCity.solvedQuizzes.length >= 1);
-console.log('3. 市长法典、百科问答、市政法令与 wx storage 持久化通过，当前人口:', game.engine.stats.population);
+assert.ok(Array.isArray(saved.activeCity.unlockedSectors) && saved.activeCity.unlockedSectors.length >= 10);
+console.log('3. 市长法典、百科问答、市政法令、领土扩建与 wx storage 持久化通过，当前人口:', game.engine.stats.population);
 
 const hBefore = game.H;
 winInfo.windowWidth = 320;

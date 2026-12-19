@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  BASE_GRID_SIZE,
+  MAX_GRID_SIZE,
+  LAND_SECTORS,
   CATEGORIES,
   OVERLAY_MODES,
   FACILITIES,
@@ -28,17 +31,20 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：6大类22项设施、7大视图、28建筑精灵零复用、知识卡与听证事件齐全', () => {
+test('配置完整性：6大类22项设施、7大视图、28建筑精灵零复用、16块扩建领土、知识卡与听证事件齐全', () => {
+  assert.equal(BASE_GRID_SIZE, 12);
+  assert.equal(MAX_GRID_SIZE, 20);
+  assert.equal(LAND_SECTORS.length, 16);
   assert.equal(CATEGORIES.length, 6);
   assert.equal(OVERLAY_MODES.length, 7);
   assert.equal(FACILITIES.length, 22);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
-  assert.equal(MAYOR_QUESTS.length, 8);
+  assert.equal(MAYOR_QUESTS.length, 9);
   assert.equal(POLICIES.length, 5);
   assert.equal(CITY_EVENTS.length, 10);
   assert.equal(MAYOR_RULEBOOK_TABS.length, 5);
-  assert.equal(URBAN_DISCOVERIES.length, 8);
+  assert.equal(URBAN_DISCOVERIES.length, 9);
   assert.equal(KNOWLEDGE_QUIZZES.length, 10);
 
   for (const cat of CATEGORIES) {
@@ -369,4 +375,104 @@ test('城市知识百科解锁、8大实时现象发现、互动规划问答与�
   assert.ok(restored.unlockedKnowledge.includes('water_pump'));
   assert.ok(restored.discoveries.includes('disc_sponge'));
   assert.ok(restored.solvedQuizzes.includes(q0.id));
+});
+
+test('城市领土扩建：12×12 起步锁边界、邻接/等级/资金校验、逐块拓城、全图陆路连通与存档恢复', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(99) });
+  assert.equal(eng.stats.unlockedSectors, 9);
+  assert.equal(eng.stats.expandedSectors, 0);
+  assert.equal(eng.stats.unlockedTiles, 144);
+  assert.equal(eng.tileAt(11, 5).unlocked, true);
+  assert.equal(eng.tileAt(12, 5).unlocked, false);
+  assert.equal(eng.canBuild(12, 5, 'road').ok, false, '未解锁领土应禁止直接建造');
+
+  // 非邻接外环地块不可越级解锁；Lv.2 门槛地块在 Lv.1 时被拦截
+  const farCheck = eng.canExpandSector(4, 1);
+  assert.equal(farCheck.ok, false);
+  assert.equal(farCheck.adjacent, false);
+  const tierGate = eng.canExpandSector(3, 2);
+  assert.equal(tierGate.ok, false);
+  assert.equal(tierGate.adjacent, true);
+
+  // 扩建内环 Lv.1 邻接地块 (3,1) 东城商贸平原（$800）
+  const cashBefore = eng.cash;
+  const exp1 = eng.expandSector(3, 1);
+  assert.equal(exp1.ok, true);
+  assert.equal(eng.stats.unlockedSectors, 10);
+  assert.equal(eng.stats.expandedSectors, 1);
+  assert.equal(eng.stats.unlockedTiles, 160);
+  assert.equal(eng.tileAt(12, 5).unlocked, true);
+  assert.equal(eng.tileAt(15, 7).unlocked, true);
+  assert.ok(eng.discoveries.includes('disc_expansion'), '首次扩建领土应触发组团拓城现象发现');
+  assert.equal(eng.cash, cashBefore - 800 + 250, '扣减 $800 扩地费并获首次发现 $250 奖金');
+
+  // 「开疆拓土」任务应可立即领奖
+  const qExp = eng.claimQuest('expand_land');
+  assert.equal(qExp.ok, true);
+  assert.equal(qExp.reward, 600);
+
+  // 沿中轴线将道路延伸至新扩建的 (12, 5)，并在 (12, 4) 建造住宅，验证路网直连市政厅
+  for (let x = 7; x <= 12; x++) {
+    assert.equal(eng.build(x, 5, 'road').ok, true, `应在 (${x},5) 成功铺路`);
+  }
+  assert.equal(eng.build(12, 4, 'residential').ok, true, '扩建后新领土应可正常建造住宅');
+  assert.equal(eng.tileAt(12, 4).building.roadConnected, true, '新领土住宅应通过延伸道路与市政厅连通');
+
+  // 解锁 (3,1) 后，外环 (4,1) 变为邻接，晋升 Lv.3 且补足资金后可继续向外扩建至 x=19
+  eng.mayorTier = 3;
+  eng.cash = 5000;
+  const exp2 = eng.expandSector(4, 1);
+  assert.equal(exp2.ok, true);
+  assert.equal(eng.getUnlockedBounds().maxX, 19);
+  assert.equal(eng.tileAt(19, 5).unlocked, true);
+
+  // 存档导出与无损恢复：已扩建地块与新领土上的建筑应完整保留
+  const snap = eng.exportState();
+  const restored = new CityEngine({ savedCity: snap, rng: makeRng(99) });
+  assert.equal(restored.stats.unlockedSectors, 11);
+  assert.equal(restored.stats.expandedSectors, 2);
+  assert.equal(restored.tileAt(12, 4).unlocked, true);
+  assert.equal(restored.tileAt(12, 4).building.id, 'residential');
+  assert.equal(restored.tileAt(19, 5).unlocked, true);
+
+  // 验证全部 3 张地图的 16 块扩建领土均含充足可建用地，且全部从市政厅陆路可达
+  for (const map of MAPS) {
+    const mEng = new CityEngine({ mapId: map.id, rng: makeRng(123) });
+    mEng.mayorTier = 5;
+    mEng.cash = 100000;
+    // 逐轮解锁全部 16 块邻接领土
+    for (let pass = 0; pass < 6; pass++) {
+      for (const item of mEng.getExpandableSectors({ adjacentOnly: true })) {
+        if (item.ok) mEng.expandSector(item.def.sx, item.def.sy);
+      }
+    }
+    assert.equal(mEng.stats.unlockedSectors, 25, `${map.id} 应可解锁全部 25 块领土`);
+    assert.equal(mEng.stats.unlockedTiles, 400);
+
+    // 从市政厅出发做非水域 BFS，验证 16 块扩建新区均有陆路可达地块且可建地块 >= 8
+    const visited = new Uint8Array(MAX_GRID_SIZE * MAX_GRID_SIZE);
+    const [hx, hy] = mEng.mapDef.cityHallPos;
+    const q = [[hx, hy]];
+    visited[hy * MAX_GRID_SIZE + hx] = 1;
+    for (let head = 0; head < q.length; head++) {
+      const [cx, cy] = q[head];
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        const nt = mEng.tileAt(cx + dx, cy + dy);
+        if (!nt || nt.terrain === 'water' || visited[nt.idx]) continue;
+        visited[nt.idx] = 1;
+        q.push([nt.x, nt.y]);
+      }
+    }
+    for (const sec of LAND_SECTORS) {
+      const st = mEng.getSectorStats(sec.sx, sec.sy);
+      assert.ok(st.buildable >= 8, `${map.id} 新区 ${sec.id} 可建格数应 >= 8（实测 ${st.buildable}）`);
+      let reachable = 0;
+      for (let y = sec.y0; y <= sec.y1; y++) {
+        for (let x = sec.x0; x <= sec.x1; x++) {
+          if (visited[y * MAX_GRID_SIZE + x]) reachable += 1;
+        }
+      }
+      assert.ok(reachable >= 8, `${map.id} 新区 ${sec.id} 应与市政厅陆路连通（可达 ${reachable} 格）`);
+    }
+  }
 });

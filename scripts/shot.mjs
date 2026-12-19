@@ -206,5 +206,41 @@ await page.evaluate(() => {
 await page.waitForTimeout(160);
 await page.screenshot({ path: resolve('screenshots/dusk-city-mobile.png') });
 
-console.log('理想之城 POCKET MAYOR 全套 15 张新版移动端 UX 截图已生成至 screenshots/');
+// 11. 城市领土扩建规划视图（选中东城商贸平原 + 四角勘测旗 + 浮动扩地胶囊 + 底部扩建批复卡）
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.exitShowcase(true);
+  g.guideline.stop(g.engine, true);
+  g.engine.mayorTier = 3;
+  g.engine.cash = 6000;
+  g.engine.drainEvents();
+  g.vfx.reset();
+  g.openExpandMode(3, 1);
+});
+await page.waitForTimeout(160);
+await page.screenshot({ path: resolve('screenshots/land-expansion-mobile.png') });
+
+// 12. 领土扩建完成后实景（解锁东城商贸平原 + 晴湾滨海走廊，动态 L 形边界与新领土建筑群！）
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.confirmLandExpansion();
+  g.engine.expandSector(1, 3);
+  g.closeBuildPanel(true);
+  for (let x = 7; x <= 14; x++) g.engine.build(x, 5, 'avenue');
+  g.engine.build(12, 4, 'commercial');
+  g.engine.build(13, 4, 'residential');
+  g.engine.build(14, 4, 'plaza');
+  g.engine.build(13, 6, 'residential');
+  for (let y = 7; y <= 13; y++) g.engine.build(5, y, 'avenue');
+  g.engine.build(4, 12, 'residential');
+  g.engine.build(6, 12, 'park');
+  g.engine.build(6, 13, 'commercial');
+  g.engine.drainEvents();
+  g.vfx.reset();
+  g.panToTile(8.5, 7.5, { targetZoom: 0.7 });
+});
+await page.waitForTimeout(160);
+await page.screenshot({ path: resolve('screenshots/land-expanded-mobile.png') });
+
+console.log('理想之城 POCKET MAYOR 全套 17 张新版移动端 UX 截图已生成至 screenshots/');
 await browser.close();

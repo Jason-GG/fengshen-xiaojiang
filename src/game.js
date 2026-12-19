@@ -5,7 +5,10 @@ import {
   OVERLAY_MODES,
   FACILITIES,
   FACILITY_MAP,
-  GRID_SIZE,
+  BASE_GRID_SIZE,
+  MAX_GRID_SIZE,
+  ISO_TW,
+  ISO_TH,
 } from './config.js';
 import { KNOWLEDGE_QUIZZES } from './knowledge.js';
 import { CityEngine, createDefaultSave, normalizeSave } from './engine.js';
@@ -63,13 +66,14 @@ export class Game {
     this.renderer = new Renderer(this.assets);
 
     // 核心建造面板状态（彻底移除常驻黑底 Dock！）
-    // null | 'road' | 'zones' | 'services_menu' | 'power' | 'water' | 'services' | 'leisure' | 'landmarks' | 'bulldoze'
+    // null | 'road' | 'zones' | 'services_menu' | 'power' | 'water' | 'services' | 'leisure' | 'landmarks' | 'bulldoze' | 'expand'
     this.buildPanel = null;
     this.tool = 'inspect'; // inspect | build | bulldoze
     this.activeCategory = 'roads';
     this.selectedFacility = 'road';
     this.overlayMode = 'normal'; // normal | power | water | services | happiness
     this.selectedTile = null; // { x, y }
+    this.selectedExpansion = null; // { sx, sy }
     this.hoverTile = null; // { x, y }
 
     // 3D 蓝图待确认建筑预览（支持从托盘拖出 / 地图任意拖动微调 + 浮动 ✓/✕ 确认）
@@ -241,6 +245,7 @@ export class Game {
     this.selectedFacility = 'road';
     this.overlayMode = 'normal';
     this.selectedTile = null;
+    this.selectedExpansion = null;
     this.hoverTile = null;
     this.pendingPlacement = null;
     this.pendingRoad = null;
@@ -269,6 +274,7 @@ export class Game {
     this.tool = 'inspect';
     this.overlayMode = 'normal';
     this.selectedTile = null;
+    this.selectedExpansion = null;
     this.hoverTile = null;
     this.pendingPlacement = null;
     this.pendingRoad = null;
@@ -289,6 +295,7 @@ export class Game {
     this.showcaseEngine = null;
     this.pendingPlacement = null;
     this.pendingRoad = null;
+    this.selectedExpansion = null;
     this.buildPanel = null;
     this.persistSave();
     this.overlay = null;
@@ -306,6 +313,7 @@ export class Game {
     this.overlay = null;
     this.closeBuildPanel(true);
     this.selectedTile = null;
+    this.selectedExpansion = null;
     const apply = () => {
       const mapId = this.engine ? this.engine.mapId : this.save.selectedMap;
       this.showcaseEngine = createShowcaseCity(mapId);
@@ -427,12 +435,14 @@ export class Game {
   openOverlay(name) {
     this.sound.playClick();
     this.closeBuildPanel(true);
+    this.selectedExpansion = null;
     this.overlay = name;
   }
 
   openRules(tab = 'core') {
     this.sound.playClick();
     this.closeBuildPanel(true);
+    this.selectedExpansion = null;
     this.rulesTab = tab;
     this.overlay = 'rules';
   }
@@ -445,6 +455,7 @@ export class Game {
   openAlmanac(cardId = null, tab = 'cards') {
     this.sound.playClick();
     this.closeBuildPanel(true);
+    this.selectedExpansion = null;
     this.almanacTab = tab;
     this.quizFeedback = null;
     if (cardId) {
@@ -561,8 +572,14 @@ export class Game {
     }
     this.overlay = null;
     this.selectedTile = null;
+    this.selectedExpansion = null;
     this.pendingPlacement = null;
     this.pendingRoad = null;
+
+    if (panelId === 'expand') {
+      this.openExpandMode();
+      return;
+    }
 
     if (panelId === 'services_menu') {
       this.buildPanel = this.buildPanel === 'services_menu' ? null : 'services_menu';
@@ -601,7 +618,76 @@ export class Game {
     this.buildPanel = null;
     this.pendingPlacement = null;
     this.pendingRoad = null;
+    this.selectedExpansion = null;
     this.tool = 'inspect';
+  }
+
+  // ============ 城市领土扩建交互（点击边界新区或进入领土规划模式） ============
+
+  openExpandMode(sx = null, sy = null) {
+    if (!this.engine) return;
+    this.sound.playClick();
+    if (this.guideline.isIntro) this.guideline.dismissIntro();
+    this.overlay = null;
+    this.selectedTile = null;
+    this.pendingPlacement = null;
+    this.pendingRoad = null;
+    this.buildPanel = 'expand';
+    this.tool = 'inspect';
+
+    if (Number.isInteger(sx) && Number.isInteger(sy)) {
+      this.selectExpansionSector(sx, sy, { focus: true });
+      return;
+    }
+    const candidates = this.engine.getExpandableSectors({ adjacentOnly: true });
+    if (candidates.length > 0) {
+      const pick = candidates[0].def;
+      this.selectedExpansion = { sx: pick.sx, sy: pick.sy };
+      this.panToTile(pick.x0 + 1.5, pick.y0 + 1.5, { targetZoom: Math.min(this.camera.zoom, 0.84) });
+    } else {
+      this.selectedExpansion = null;
+      this.vfx.addBanner('🏆 全城 25 块领土已全部解锁！', '#FBBF24');
+    }
+  }
+
+  selectExpansionSector(sx, sy, { focus = false } = {}) {
+    if (!this.engine) return;
+    const chk = this.engine.canExpandSector(sx, sy);
+    if (!chk || !chk.def) return;
+    if (chk.alreadyUnlocked) {
+      this.selectedExpansion = null;
+      return;
+    }
+    if (!chk.adjacent) {
+      this.sound.playError();
+      this.vfx.addBanner('请先解锁与之相邻的领土', '#FBBF24');
+      return;
+    }
+    this.sound.playClick();
+    this.selectedTile = null;
+    this.selectedExpansion = { sx, sy };
+    if (focus) {
+      this.panToTile(chk.def.x0 + 1.5, chk.def.y0 + 1.5, { targetZoom: Math.min(this.camera.zoom, 0.88) });
+    }
+  }
+
+  confirmLandExpansion() {
+    if (!this.selectedExpansion || !this.engine) return;
+    const { sx, sy } = this.selectedExpansion;
+    const res = this.engine.expandSector(sx, sy);
+    if (res.ok) {
+      this.selectedExpansion = null;
+      this._flushEngineEvents();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '暂不可扩建该领土', '#F87171');
+    }
+  }
+
+  cancelLandExpansion() {
+    this.sound.playClick();
+    this.selectedExpansion = null;
   }
 
   // 兼容旧测试与快捷键的分类/工具切换接口
@@ -689,12 +775,12 @@ export class Game {
     if (Math.abs(dx) >= Math.abs(dy)) {
       const step = dx >= 0 ? 1 : -1;
       for (let x = start.x; x !== end.x + step; x += step) {
-        if (x >= 0 && x < GRID_SIZE) cells.push({ x, y: start.y });
+        if (x >= 0 && x < MAX_GRID_SIZE) cells.push({ x, y: start.y });
       }
     } else {
       const step = dy >= 0 ? 1 : -1;
       for (let y = start.y; y !== end.y + step; y += step) {
-        if (y >= 0 && y < GRID_SIZE) cells.push({ x: start.x, y });
+        if (y >= 0 && y < MAX_GRID_SIZE) cells.push({ x: start.x, y });
       }
     }
     return cells;
@@ -773,13 +859,50 @@ export class Game {
     this.persistSave();
   }
 
+  _getCameraPanBounds() {
+    const eng = this.activeEngine;
+    const b =
+      eng && typeof eng.getUnlockedBounds === 'function'
+        ? eng.getUnlockedBounds()
+        : { maxX: BASE_GRID_SIZE - 1, maxY: BASE_GRID_SIZE - 1 };
+    const extra = Math.max(0, b.maxX - (BASE_GRID_SIZE - 1)) + Math.max(0, b.maxY - (BASE_GRID_SIZE - 1));
+    const z = Math.max(0.65, this.camera.zoom);
+    return {
+      minX: -(460 + extra * 28) * z,
+      maxX: (460 + extra * 28) * z,
+      minY: -(420 + extra * 28) * z,
+      maxY: (340 + extra * 16) * z,
+    };
+  }
+
+  _clampCamera() {
+    const pb = this._getCameraPanBounds();
+    this.camera.panX = clamp(this.camera.panX, pb.minX, pb.maxX);
+    this.camera.panY = clamp(this.camera.panY, pb.minY, pb.maxY);
+  }
+
+  panToTile(gx, gy, { targetZoom = null } = {}) {
+    if (targetZoom !== null) {
+      this.camera.zoom = clamp(targetZoom, 0.48, 1.65);
+    }
+    const vp = this.renderer.getViewport(this.H);
+    const tw = ISO_TW * this.camera.zoom;
+    const th = ISO_TH * this.camera.zoom;
+    this.camera.panX = -(gx - gy) * tw;
+    this.camera.panY = this.H * 0.4 - vp.cy - (gx + gy - (BASE_GRID_SIZE - 1)) * th;
+    this._camVel = { x: 0, y: 0 };
+    this._clampCamera();
+  }
+
   zoomBy(delta) {
-    this.camera.zoom = clamp(this.camera.zoom + delta, 0.72, 1.65);
+    this.camera.zoom = clamp(this.camera.zoom + delta, 0.48, 1.65);
+    this._clampCamera();
   }
 
   onPinch(ratio) {
     if (this.screen !== 'playing' || this.overlay) return;
-    this.camera.zoom = clamp(this.camera.zoom * ratio, 0.72, 1.65);
+    this.camera.zoom = clamp(this.camera.zoom * ratio, 0.48, 1.65);
+    this._clampCamera();
   }
 
   resetCamera() {
@@ -891,12 +1014,15 @@ export class Game {
 
   _inMapViewport(y) {
     if (this.visitingShowcase) return y >= 58 && y <= this.H - 12;
-    const bottomReserve =
-      this.buildPanel && this.buildPanel !== 'road' && this.buildPanel !== 'services_menu' && this.buildPanel !== 'bulldoze'
-        ? 160
-        : this.buildPanel === 'road' || this.buildPanel === 'bulldoze'
-          ? 76
-          : 12;
+    const bottomReserve = this.selectedExpansion
+      ? 176
+      : this.buildPanel === 'expand'
+        ? 152
+        : this.buildPanel && this.buildPanel !== 'road' && this.buildPanel !== 'services_menu' && this.buildPanel !== 'bulldoze'
+          ? 160
+          : this.buildPanel === 'road' || this.buildPanel === 'bulldoze'
+            ? 76
+            : 12;
     return y >= 56 && y <= this.H - bottomReserve;
   }
 
@@ -905,6 +1031,16 @@ export class Game {
 
     if (this.buildPanel === 'services_menu') {
       this.buildPanel = null;
+      return;
+    }
+
+    if (this.buildPanel === 'expand') {
+      const tile = this.engine.tileAt(gx, gy);
+      if (tile && !tile.unlocked) {
+        this.selectExpansionSector(tile.sectorX, tile.sectorY, { focus: false });
+      } else {
+        this.selectedExpansion = null;
+      }
       return;
     }
 
@@ -962,8 +1098,15 @@ export class Game {
       return;
     }
 
-    // 自由浏览模式：点击建筑弹出轻巧检视卡片，点击空地关闭检视卡片
+    // 自由浏览模式：点击边界外未解锁领土直接唤起扩建确认卡；点击建筑弹出轻巧检视卡片
     const tile = this.engine.tileAt(gx, gy);
+    if (tile && !tile.unlocked) {
+      if (!this.guideline.active) {
+        this.selectExpansionSector(tile.sectorX, tile.sectorY, { focus: false });
+      }
+      return;
+    }
+    this.selectedExpansion = null;
     if (tile && tile.building) {
       this.selectedTile = { x: gx, y: gy };
       this.sound.playClick();
@@ -1114,8 +1257,9 @@ export class Game {
       if (this._ptr.panning) {
         const dx = x - this._ptr.lastX;
         const dy = y - this._ptr.lastY;
-        this.camera.panX = clamp(this.camera.panX + dx, -360, 360);
-        this.camera.panY = clamp(this.camera.panY + dy, -280, 280);
+        this.camera.panX += dx;
+        this.camera.panY += dy;
+        this._clampCamera();
         this._camVel.x = dx * 16;
         this._camVel.y = dy * 16;
       }
@@ -1170,6 +1314,7 @@ export class Game {
     if (!isDown || this.screen !== 'playing') return;
     if (code === 'Escape') {
       if (this.visitingShowcase) this.exitShowcase();
+      else if (this.selectedExpansion) this.cancelLandExpansion();
       else if (this.pendingPlacement) this.cancelPendingPlacement();
       else if (this.pendingRoad) this.cancelPendingRoad();
       else if (this.buildPanel) this.closeBuildPanel();
@@ -1179,10 +1324,11 @@ export class Game {
     }
     if (this.overlay) return;
     const panStep = 28;
-    if (code === 'ArrowUp' || code === 'KeyW') this.camera.panY = clamp(this.camera.panY + panStep, -280, 280);
-    if (code === 'ArrowDown' || code === 'KeyS') this.camera.panY = clamp(this.camera.panY - panStep, -280, 280);
-    if (code === 'ArrowLeft' || code === 'KeyA') this.camera.panX = clamp(this.camera.panX + panStep, -360, 360);
-    if (code === 'ArrowRight' || code === 'KeyD') this.camera.panX = clamp(this.camera.panX - panStep, -360, 360);
+    if (code === 'ArrowUp' || code === 'KeyW') this.camera.panY += panStep;
+    if (code === 'ArrowDown' || code === 'KeyS') this.camera.panY -= panStep;
+    if (code === 'ArrowLeft' || code === 'KeyA') this.camera.panX += panStep;
+    if (code === 'ArrowRight' || code === 'KeyD') this.camera.panX -= panStep;
+    this._clampCamera();
     if (code === 'Equal' || code === 'NumpadAdd') this.zoomBy(0.12);
     if (code === 'Minus' || code === 'NumpadSubtract') this.zoomBy(-0.12);
     if (code === 'Space') this.cycleSpeed();
@@ -1210,8 +1356,9 @@ export class Game {
 
     // 相机惯性滑动阻尼
     if (!this._ptr.down && (Math.abs(this._camVel.x) > 1 || Math.abs(this._camVel.y) > 1)) {
-      this.camera.panX = clamp(this.camera.panX + this._camVel.x * dt, -360, 360);
-      this.camera.panY = clamp(this.camera.panY + this._camVel.y * dt, -280, 280);
+      this.camera.panX += this._camVel.x * dt;
+      this.camera.panY += this._camVel.y * dt;
+      this._clampCamera();
       const decay = Math.pow(0.04, dt);
       this._camVel.x *= decay;
       this._camVel.y *= decay;

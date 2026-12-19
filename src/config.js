@@ -2,11 +2,52 @@
 export const LOGICAL_W = 480;
 export const TOP_HUD_H = 92;
 export const DOCK_H = 152;
-export const GRID_SIZE = 12;
+export const BASE_GRID_SIZE = 12; // 初始核心城区 12×12（3×3 = 9 个核心地块）
+export const SECTOR_SIZE = 4; // 每个可扩建领土地块 4×4（16 格）
+export const SECTORS_PER_SIDE = 5; // 满版图 5×5 = 25 个地块（9 核心 + 16 扩建区）
+export const MAX_GRID_SIZE = SECTOR_SIZE * SECTORS_PER_SIDE; // 20×20 = 400 格
+export const GRID_SIZE = MAX_GRID_SIZE;
 export const ISO_TW = 32; // 等距菱形半宽
 export const ISO_TH = 16; // 等距菱形半高
 export const DEFAULT_ZOOM = 1.02; // 移动端满屏沉浸默认缩放
 export const GUIDELINE_REWARD = 500; // 新手引导完成建城嘉奖
+
+// 初始已解锁的 3×3 核心城区（0..11 × 0..11）
+export const CORE_SECTOR_IDS = [
+  '0,0', '1,0', '2,0',
+  '0,1', '1,1', '2,1',
+  '0,2', '1,2', '2,2',
+];
+
+// 16 块可逐步扩建的 4×4 城市新领土（内环 7 块 + 外环大都会 9 块，总版图从 12×12 扩展至 20×20！）
+export const LAND_SECTORS = [
+  // ---- 内环扩建带（Ring 1：紧邻初始 12×12 东翼与南岸）----
+  { id: '3,0', sx: 3, sy: 0, ring: 1, cost: 800, reqTier: 1, badge: '🌲', name: '东麓松林区', desc: '背倚苍松缓坡的清新东翼平地，适合拓展花园社区与新能源电站。' },
+  { id: '3,1', sx: 3, sy: 1, ring: 1, cost: 800, reqTier: 1, badge: '🏙', name: '东城商贸平原', desc: '直连市政中轴大道的宽阔平坦新区，最适合布局现代 CBD 与公交枢纽。' },
+  { id: '0,3', sx: 0, sy: 3, ring: 1, cost: 800, reqTier: 1, badge: '🛣', name: '南门迎宾新区', desc: '紧邻西部高速廊道南延的门户用地，交通高效便捷，适合产商融合。' },
+  { id: '1,3', sx: 1, sy: 3, ring: 1, cost: 950, reqTier: 1, badge: '🌊', name: '晴湾滨海走廊', desc: '面向南部水岸的景观新区，适合规划亲水步道、文娱广场与高档住宅。' },
+  { id: '3,2', sx: 3, sy: 2, ring: 1, cost: 1100, reqTier: 2, badge: '⛵', name: '东湾海景半岛', desc: '环抱内湾碧水的海景半岛，紧邻天然水岸可激活滨水增产与地价溢价。' },
+  { id: '2,3', sx: 2, sy: 3, ring: 1, cost: 1100, reqTier: 2, badge: '🌴', name: '南岬生态绿洲', desc: '连接海湾与南岸的生态绿洲组团，适合公园群落、学校与观光文旅。' },
+  { id: '3,3', sx: 3, sy: 3, ring: 1, cost: 1400, reqTier: 2, badge: '✨', name: '璀璨海湾岛心', desc: '东南双轴交汇的海湾核心地块，视野开阔，是地标摩天群首选。' },
+  // ---- 外环大都会扩建带（Ring 2：国际名城 20×20 终极版图）----
+  { id: '4,0', sx: 4, sy: 0, ring: 2, cost: 1600, reqTier: 3, badge: '🔬', name: '东北科创谷', desc: '静谧开阔的东北高地，适合大学城、零碳生态科创园与光伏矩阵。' },
+  { id: '4,1', sx: 4, sy: 1, ring: 2, cost: 1600, reqTier: 3, badge: '🏢', name: '东郊总部基地', desc: '宽广规整的大都会东扩腹地，可容纳成片 Lv.3 商业与高密住宅组团。' },
+  { id: '0,4', sx: 0, sy: 4, ring: 2, cost: 1600, reqTier: 3, badge: '🚌', name: '西南交通枢纽', desc: '紧贴区域高速南段的综合开发新区，打造南部副中心交通门户。' },
+  { id: '1,4', sx: 1, sy: 4, ring: 2, cost: 1800, reqTier: 3, badge: '🏖', name: '南湾度假长滩', desc: '坐拥绵长黄金沙滩的滨海度假带，文旅地标与海景洋房收益极佳。' },
+  { id: '4,2', sx: 4, sy: 2, ring: 2, cost: 1900, reqTier: 3, badge: '⚓', name: '东方航运港区', desc: '面向东海的广阔滨海平原，适合现代智造产业与滨水泵站群。' },
+  { id: '2,4', sx: 2, sy: 4, ring: 2, cost: 1900, reqTier: 3, badge: '🎡', name: '碧海观光新区', desc: '南临碧海的阳光旅游新城，布局体育中心与市民广场可引爆客流。' },
+  { id: '4,3', sx: 4, sy: 3, ring: 2, cost: 2200, reqTier: 4, badge: '🗼', name: '翡翠灯塔岬角', desc: '视野横跨东海与内湾的黄金岬角，天际线地标与生态植物园绝佳选址。' },
+  { id: '3,4', sx: 3, sy: 4, ring: 2, cost: 2200, reqTier: 4, badge: '🌅', name: '黄金沙滩湾畔', desc: '绝美日落海岸线与细腻金沙，构筑大都会最令人向往的滨海豪宅区。' },
+  { id: '4,4', sx: 4, sy: 4, ring: 2, cost: 2800, reqTier: 4, badge: '👑', name: '天际传奇海角', desc: '大都会版图的终极滨海明珠，双面观海，见证国际名城的传奇封顶！' },
+].map((sec) => ({
+  ...sec,
+  x0: sec.sx * SECTOR_SIZE,
+  y0: sec.sy * SECTOR_SIZE,
+  x1: (sec.sx + 1) * SECTOR_SIZE - 1,
+  y1: (sec.sy + 1) * SECTOR_SIZE - 1,
+}));
+
+export const LAND_SECTOR_BY_ID = Object.fromEntries(LAND_SECTORS.map((s) => [s.id, s]));
 
 export const SAVE_KEY = 'pocket-mayor-save-v1';
 export const DAY_DURATION = 3.6; // 1x 速度下每个城市日秒数
@@ -641,6 +682,14 @@ export const MAYOR_QUESTS = [
     progress: (s) => `消防${Math.min(1, s.counts.fire_station)}/1 绿地${Math.min(2, s.counts.park + s.counts.plaza)}/2`,
   },
   {
+    id: 'expand_land',
+    title: '开疆拓土',
+    desc: '完成至少 1 次城市领土扩建（解锁 4×4 新区）',
+    reward: 600,
+    check: (s) => (s.expandedSectors || 0) >= 1,
+    progress: (s) => `${Math.min(1, s.expandedSectors || 0)}/1 新区`,
+  },
+  {
     id: 'upgrade_skyline',
     title: '拔地而起',
     desc: '至少 4 处分区自然升级至 Lv.2 或以上',
@@ -804,13 +853,13 @@ export const CITY_EVENTS = [
   },
 ];
 
-// 3 大特色初始海滨/河流地形地图（12x12）
+// 3 大特色可扩建海滨/河流地形地图（初始 12×12 核心，可逐步拓城至 20×20 大都会）
 export const MAPS = [
   {
     id: 'sunny_bay',
     name: '晴湾半岛',
     en: 'SUNNY BAY',
-    desc: '南临碧海、北倚苍松，地势平坦开阔，最适合新手市长大展宏图。',
+    desc: '南临碧海、北倚苍松，地势平坦开阔，支持东扩南拓至 20×20 滨海大都会。',
     startCash: 3400,
     tourismBonus: 1.0,
     color: '#0EA5E9',
@@ -822,17 +871,31 @@ export const MAPS = [
       [6, 5],
       [5, 6],
     ],
-    // 返回 'grass' | 'water' | 'sand' | 'hill'
+    // 返回 'grass' | 'water' | 'sand' | 'hill'（完整覆盖 20×20 可扩建世界，全部新区陆路连通）
     terrainAt(x, y) {
-      // 南部海湾与东南角水面
-      if (y === 11 && x >= 2) return 'water';
-      if (y === 10 && x >= 6) return 'water';
-      if (x === 11 && y >= 7) return 'water';
-      if ((y === 10 && x >= 2 && x <= 5) || (y === 9 && x >= 6 && x <= 10) || (x === 10 && y >= 7 && y <= 8)) {
+      // 1) 晴湾核心内湾泻湖（(10,11),(11,10),(11,11),(12,11)）——开局即享滨水加成，且南/东主通道完全畅通
+      if ((x === 10 && y === 11) || (x === 11 && (y === 10 || y === 11)) || (x === 12 && y === 11)) {
+        return 'water';
+      }
+      // 2) 外环东南碧海海岸线（20×20 版图外缘）
+      if (y === 19 && x >= 8) return 'water';
+      if (x === 19 && y >= 14) return 'water';
+      // 3) 细腻金沙滩（紧贴内湾与外环海岸）
+      if (
+        (x === 9 && y === 11) ||
+        (x === 10 && y === 10) ||
+        (x === 11 && y === 9) ||
+        (x === 12 && (y === 10 || y === 12)) ||
+        (x === 13 && y === 11) ||
+        ((x === 10 || x === 11) && y === 12) ||
+        (y === 18 && x >= 8 && x <= 18) ||
+        (x === 18 && y >= 14 && y <= 18)
+      ) {
         return 'sand';
       }
-      // 西北角苍松缓坡
+      // 4) 西北与东北苍松缓坡
       if (x + y <= 3) return 'hill';
+      if (x >= 17 && y <= 2 && x - y >= 16) return 'hill';
       return 'grass';
     },
   },
@@ -840,7 +903,7 @@ export const MAPS = [
     id: 'twin_rivers',
     name: '双河绿谷',
     en: 'TWIN RIVERS',
-    desc: '清澈双河穿城汇流，滨水泵站与亲水住宅可享超高水岸加成。',
+    desc: '清澈双河穿城汇流并向南东延伸，滨水泵站与亲水新区可享超高水岸加成。',
     startCash: 3600,
     tourismBonus: 1.08,
     color: '#10B981',
@@ -853,12 +916,21 @@ export const MAPS = [
       [6, 5],
     ],
     terrainAt(x, y) {
-      // 贯穿南北的优雅河流（第 6 列，y=5 留作天然陆桥便于连接东西岸）
-      if (x === 7 && y !== 5 && y !== 6) return 'water';
-      if (x === 8 && (y <= 2 || y >= 9)) return 'water';
-      if (y === 11 && x >= 7) return 'water';
-      if ((x === 6 && y !== 5 && y !== 6) || (x === 8 && y >= 3 && y <= 8)) return 'sand';
-      if (x <= 1 && y <= 2) return 'hill';
+      // 主河道贯穿南北（第 7 列，y=5..6 与 y=14..15 留天然陆桥保证全城东西贯通）
+      if (x === 7 && y !== 5 && y !== 6 && y !== 14 && y !== 15) return 'water';
+      if (x === 8 && (y <= 2 || (y >= 9 && y <= 11) || y >= 17)) return 'water';
+      // 东扩新区景观支流（第 15 列，y=13..14 留天然陆桥）
+      if (x === 15 && y >= 8 && y <= 19 && y !== 13 && y !== 14) return 'water';
+      if (y === 19 && (x === 7 || x === 8 || x === 15)) return 'water';
+      // 滨河浅滩
+      if (
+        (x === 6 && y !== 5 && y !== 6 && y !== 14 && y !== 15) ||
+        (x === 8 && y >= 3 && y <= 8) ||
+        (x === 14 && y >= 8 && y <= 18 && y !== 13 && y !== 14)
+      ) {
+        return 'sand';
+      }
+      if ((x <= 1 && y <= 2) || (x >= 18 && y <= 2)) return 'hill';
       return 'grass';
     },
   },
@@ -866,7 +938,7 @@ export const MAPS = [
     id: 'emerald_coast',
     name: '翡翠群岛',
     en: 'EMERALD COAST',
-    desc: '三面环海的阳光度假半岛，文旅观光收入 +20%，地标之城首选！',
+    desc: '三面环海的阳光度假群岛，东扩南拓解锁珊瑚海湾，文旅观光收入 +20%！',
     startCash: 3800,
     tourismBonus: 1.2,
     color: '#8B5CF6',
@@ -879,15 +951,25 @@ export const MAPS = [
       [5, 7],
     ],
     terrainAt(x, y) {
-      if (x === 0 && y >= 8) return 'water';
-      if (y === 11 && x <= 4) return 'water';
-      if (y === 11 && x >= 7) return 'water';
-      if (x === 11 && (y <= 3 || y >= 8)) return 'water';
-      if (y === 0 && x >= 8) return 'water';
+      // 核心区景观海湾（保留 x=4..7 南部陆堤与 y=3..8 东部陆堤连通全部新区）
+      if (x === 0 && y >= 9 && y <= 11) return 'water';
+      if (y === 0 && x >= 9 && x <= 11) return 'water';
+      if (x === 11 && (y <= 2 || (y >= 9 && y <= 11))) return 'water';
+      if (y === 11 && ((x >= 1 && x <= 3) || (x >= 8 && x <= 10))) return 'water';
+      // 东南扩建区翡翠中心泻湖（四面沙滩环绕、陆路贯通）
+      if ((x === 14 || x === 15) && (y === 14 || y === 15)) return 'water';
+      // 外环度假海湾
+      if (y === 19 && (x <= 5 || x >= 12)) return 'water';
+      if (x === 19 && (y <= 4 || y >= 13)) return 'water';
+      // 金沙滩岸线
       if (
-        (y === 10 && (x <= 4 || x >= 7)) ||
-        (x === 10 && (y <= 3 || y >= 8)) ||
-        (y === 1 && x >= 8)
+        (y === 10 && ((x >= 1 && x <= 3) || (x >= 8 && x <= 10))) ||
+        (x === 10 && (y <= 2 || (y >= 9 && y <= 10))) ||
+        (y === 1 && x >= 9 && x <= 10) ||
+        ((x === 13 || x === 16) && y >= 13 && y <= 16) ||
+        ((y === 13 || y === 16) && x >= 14 && x <= 15) ||
+        (y === 18 && (x <= 5 || x >= 12)) ||
+        (x === 18 && (y <= 4 || y >= 13))
       ) {
         return 'sand';
       }

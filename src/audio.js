@@ -146,6 +146,14 @@ export class SoundEngine {
     notes.forEach((n, i) => this._tone(n, 0.2, 'triangle', 0.08, i * 0.085));
   }
 
+  playExpand() {
+    // 沉稳拓土鼓点 + 明亮上升大三和弦
+    this._tone(130.81, 0.14, 'triangle', 0.085, 0, 98);
+    [392, 523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+      this._tone(n, 0.2, 'triangle', 0.072, 0.04 + i * 0.06);
+    });
+  }
+
   handleEvents(events) {
     if (!events || !events.length) return;
     let built = false;
@@ -171,6 +179,8 @@ export class SoundEngine {
         this.playDiscovery();
       } else if (ev.type === 'festival') {
         this.playFestival();
+      } else if (ev.type === 'expandLand') {
+        this.playExpand();
       } else if ((ev.type === 'tierUp' || ev.type === 'questClaim') && !fanfare) {
         this.playFanfare();
         fanfare = true;

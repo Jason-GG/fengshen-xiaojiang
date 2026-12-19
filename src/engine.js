@@ -1,6 +1,13 @@
-// 《理想之城 · POCKET MAYOR》纯逻辑城市模拟引擎（12x12 等距网格、水电网、服务覆盖、RCI 成长、预算税收、市长晋升与车辆行人模拟）
+// 《理想之城 · POCKET MAYOR》纯逻辑城市模拟引擎（12x12 起步可扩建至 20x20 等距网格、水电网、服务覆盖、RCI 成长、预算税收、市长晋升与车辆行人模拟）
 import {
+  BASE_GRID_SIZE,
+  SECTOR_SIZE,
+  SECTORS_PER_SIDE,
+  MAX_GRID_SIZE,
   GRID_SIZE,
+  CORE_SECTOR_IDS,
+  LAND_SECTORS,
+  LAND_SECTOR_BY_ID,
   DAY_DURATION,
   FACILITIES,
   FACILITY_MAP,
@@ -97,6 +104,9 @@ export class CityEngine {
     this.bailoutCount = 0;
     this._suppressDiscoveries = !!opts.suppressDiscoveries;
 
+    this.gridSize = MAX_GRID_SIZE;
+    this.baseGridSize = BASE_GRID_SIZE;
+    this.unlockedSectors = new Set(CORE_SECTOR_IDS);
     this.grid = [];
     this.fields = this._createEmptyFields();
     this.events = [];
@@ -145,6 +155,14 @@ export class CityEngine {
       synergyCounts: { min15: 0, tod: 0, greenbelt: 0, waterfront: 0, innovation: 0 },
       deficitWarning: false,
       bailoutNeeded: false,
+      unlockedSectors: CORE_SECTOR_IDS.length,
+      expandedSectors: 0,
+      totalSectors: SECTORS_PER_SIDE * SECTORS_PER_SIDE,
+      unlockedTiles: BASE_GRID_SIZE * BASE_GRID_SIZE,
+      buildableTiles: 0,
+      usedBuildableTiles: 0,
+      maxUnlockedX: BASE_GRID_SIZE - 1,
+      maxUnlockedY: BASE_GRID_SIZE - 1,
     };
 
     if (opts.savedCity) {
@@ -175,12 +193,26 @@ export class CityEngine {
   }
 
   _initFreshMap() {
+    this.unlockedSectors = new Set(CORE_SECTOR_IDS);
     this.grid = [];
-    for (let y = 0; y < GRID_SIZE; y++) {
-      for (let x = 0; x < GRID_SIZE; x++) {
-        const idx = y * GRID_SIZE + x;
+    for (let y = 0; y < MAX_GRID_SIZE; y++) {
+      for (let x = 0; x < MAX_GRID_SIZE; x++) {
+        const idx = y * MAX_GRID_SIZE + x;
+        const sectorX = Math.floor(x / SECTOR_SIZE);
+        const sectorY = Math.floor(y / SECTOR_SIZE);
+        const sectorId = `${sectorX},${sectorY}`;
         const terrain = this.mapDef.terrainAt(x, y);
-        this.grid.push({ x, y, idx, terrain, building: null });
+        this.grid.push({
+          x,
+          y,
+          idx,
+          sectorX,
+          sectorY,
+          sectorId,
+          terrain,
+          unlocked: this.unlockedSectors.has(sectorId),
+          building: null,
+        });
       }
     }
     // 预置市政厅与初始迎宾大道，让开局 1 秒就有城市生气
@@ -188,7 +220,7 @@ export class CityEngine {
     this.tileAt(hx, hy).building = this._makeBuilding('city_hall', 1);
     for (const [rx, ry] of this.mapDef.starterRoads) {
       const t = this.tileAt(rx, ry);
-      if (t && t.terrain !== 'water' && !t.building) {
+      if (t && t.unlocked && t.terrain !== 'water' && !t.building) {
         t.building = this._makeBuilding('road', 1);
       }
     }
@@ -265,12 +297,34 @@ export class CityEngine {
     this.deficitDays = Math.max(0, Math.floor(s.deficitDays || 0));
     this.bailoutCount = Math.max(0, Math.floor(s.bailoutCount || 0));
 
+    this.unlockedSectors = new Set(CORE_SECTOR_IDS);
+    if (Array.isArray(s.unlockedSectors)) {
+      for (const sid of s.unlockedSectors) {
+        if (LAND_SECTOR_BY_ID[sid] || CORE_SECTOR_IDS.includes(sid)) {
+          this.unlockedSectors.add(sid);
+        }
+      }
+    }
+
     this.grid = [];
-    for (let y = 0; y < GRID_SIZE; y++) {
-      for (let x = 0; x < GRID_SIZE; x++) {
-        const idx = y * GRID_SIZE + x;
+    for (let y = 0; y < MAX_GRID_SIZE; y++) {
+      for (let x = 0; x < MAX_GRID_SIZE; x++) {
+        const idx = y * MAX_GRID_SIZE + x;
+        const sectorX = Math.floor(x / SECTOR_SIZE);
+        const sectorY = Math.floor(y / SECTOR_SIZE);
+        const sectorId = `${sectorX},${sectorY}`;
         const terrain = this.mapDef.terrainAt(x, y);
-        this.grid.push({ x, y, idx, terrain, building: null });
+        this.grid.push({
+          x,
+          y,
+          idx,
+          sectorX,
+          sectorY,
+          sectorId,
+          terrain,
+          unlocked: this.unlockedSectors.has(sectorId),
+          building: null,
+        });
       }
     }
     let hasHall = false;
@@ -278,7 +332,7 @@ export class CityEngine {
       for (const item of s.buildings) {
         if (!item || !FACILITY_MAP[item.id]) continue;
         const t = this.tileAt(item.x, item.y);
-        if (!t || t.terrain === 'water') continue;
+        if (!t || !t.unlocked || t.terrain === 'water') continue;
         const b = this._makeBuilding(item.id, clamp(Math.floor(item.level || 1), 1, 3));
         b.pop = Math.max(0, Number(item.pop) || 0);
         b.jobs = Math.max(0, Number(item.jobs) || 0);
@@ -339,8 +393,184 @@ export class CityEngine {
       festivalCooldown: this.festivalCooldown,
       deficitDays: this.deficitDays,
       bailoutCount: this.bailoutCount,
+      unlockedSectors: Array.from(this.unlockedSectors).sort(),
       buildings,
     };
+  }
+
+  // ============ 城市领土扩建系统（12×12 起步 -> 20×20，16 块 4×4 可解锁新区） ============
+
+  getSectorDef(sx, sy) {
+    if (sx < 0 || sy < 0 || sx >= SECTORS_PER_SIDE || sy >= SECTORS_PER_SIDE) return null;
+    const id = `${sx},${sy}`;
+    if (LAND_SECTOR_BY_ID[id]) return LAND_SECTOR_BY_ID[id];
+    return {
+      id,
+      sx,
+      sy,
+      ring: 0,
+      cost: 0,
+      reqTier: 1,
+      badge: '🏛',
+      name: '核心老城区',
+      desc: '城市初始核心规划区',
+      x0: sx * SECTOR_SIZE,
+      y0: sy * SECTOR_SIZE,
+      x1: (sx + 1) * SECTOR_SIZE - 1,
+      y1: (sy + 1) * SECTOR_SIZE - 1,
+    };
+  }
+
+  isSectorUnlocked(sx, sy) {
+    if (sx < 0 || sy < 0 || sx >= SECTORS_PER_SIDE || sy >= SECTORS_PER_SIDE) return false;
+    return this.unlockedSectors.has(`${sx},${sy}`);
+  }
+
+  isSectorAdjacentToUnlocked(sx, sy) {
+    if (sx < 0 || sy < 0 || sx >= SECTORS_PER_SIDE || sy >= SECTORS_PER_SIDE) return false;
+    return (
+      this.isSectorUnlocked(sx - 1, sy) ||
+      this.isSectorUnlocked(sx + 1, sy) ||
+      this.isSectorUnlocked(sx, sy - 1) ||
+      this.isSectorUnlocked(sx, sy + 1)
+    );
+  }
+
+  getSectorStats(sx, sy) {
+    const def = this.getSectorDef(sx, sy);
+    if (!def) return null;
+    let grass = 0;
+    let sand = 0;
+    let hill = 0;
+    let water = 0;
+    let waterfront = 0;
+    for (let y = def.y0; y <= def.y1; y++) {
+      for (let x = def.x0; x <= def.x1; x++) {
+        const t = this.tileAt(x, y);
+        if (!t) continue;
+        if (t.terrain === 'water') water += 1;
+        else {
+          if (t.terrain === 'sand') sand += 1;
+          else if (t.terrain === 'hill') hill += 1;
+          else grass += 1;
+          if (this.isAdjacentToWater(x, y)) waterfront += 1;
+        }
+      }
+    }
+    const buildable = grass + sand + hill;
+    return { total: SECTOR_SIZE * SECTOR_SIZE, grass, sand, hill, water, buildable, waterfront };
+  }
+
+  getUnlockedBounds() {
+    let maxX = BASE_GRID_SIZE - 1;
+    let maxY = BASE_GRID_SIZE - 1;
+    for (const sid of this.unlockedSectors) {
+      const [sxStr, syStr] = sid.split(',');
+      const sx = Number(sxStr);
+      const sy = Number(syStr);
+      if (Number.isFinite(sx)) maxX = Math.max(maxX, (sx + 1) * SECTOR_SIZE - 1);
+      if (Number.isFinite(sy)) maxY = Math.max(maxY, (sy + 1) * SECTOR_SIZE - 1);
+    }
+    return { minX: 0, minY: 0, maxX, maxY };
+  }
+
+  canExpandSector(sx, sy) {
+    const def = this.getSectorDef(sx, sy);
+    if (!def) return { ok: false, reason: '无效领土地块' };
+    const terrainSummary = this.getSectorStats(sx, sy);
+    if (this.isSectorUnlocked(sx, sy)) {
+      return { ok: false, alreadyUnlocked: true, adjacent: true, cost: 0, reqTier: def.reqTier, def, terrainSummary, reason: '该领土已解锁' };
+    }
+    const adjacent = this.isSectorAdjacentToUnlocked(sx, sy);
+    if (!adjacent) {
+      return { ok: false, alreadyUnlocked: false, adjacent: false, cost: def.cost, reqTier: def.reqTier, def, terrainSummary, reason: '需先解锁与之相邻的领土' };
+    }
+    if (this.mayorTier < def.reqTier) {
+      return {
+        ok: false,
+        alreadyUnlocked: false,
+        adjacent: true,
+        cost: def.cost,
+        reqTier: def.reqTier,
+        def,
+        terrainSummary,
+        reason: `需晋升至 Lv.${def.reqTier} 市长`,
+      };
+    }
+    if (this.cash < def.cost) {
+      return {
+        ok: false,
+        alreadyUnlocked: false,
+        adjacent: true,
+        cost: def.cost,
+        reqTier: def.reqTier,
+        def,
+        terrainSummary,
+        reason: `资金不足（需要 $${def.cost.toLocaleString()}）`,
+      };
+    }
+    return { ok: true, alreadyUnlocked: false, adjacent: true, cost: def.cost, reqTier: def.reqTier, def, terrainSummary, reason: '' };
+  }
+
+  expandSector(sx, sy) {
+    const check = this.canExpandSector(sx, sy);
+    if (!check.ok) return { ok: false, reason: check.reason };
+    const def = check.def;
+    this.cash -= def.cost;
+    this.unlockedSectors.add(def.id);
+
+    const tiles = [];
+    for (let y = def.y0; y <= def.y1; y++) {
+      for (let x = def.x0; x <= def.x1; x++) {
+        const t = this.tileAt(x, y);
+        if (t) {
+          t.unlocked = true;
+          tiles.push({ x, y });
+        }
+      }
+    }
+
+    this.recompute();
+    this._syncAmbientEntities();
+    this.events.push({
+      type: 'expandLand',
+      sx,
+      sy,
+      sectorId: def.id,
+      name: def.name,
+      cost: def.cost,
+      centerX: def.x0 + (SECTOR_SIZE - 1) * 0.5,
+      centerY: def.y0 + (SECTOR_SIZE - 1) * 0.5,
+      tiles,
+      unlockedSectors: this.unlockedSectors.size,
+      totalSectors: SECTORS_PER_SIDE * SECTORS_PER_SIDE,
+    });
+    this._checkUrbanDiscoveries();
+    this._checkTierUps();
+    return {
+      ok: true,
+      sector: def,
+      cost: def.cost,
+      unlockedSectors: this.unlockedSectors.size,
+      expandedSectors: this.unlockedSectors.size - CORE_SECTOR_IDS.length,
+    };
+  }
+
+  getExpandableSectors({ adjacentOnly = false } = {}) {
+    const list = [];
+    for (const sec of LAND_SECTORS) {
+      if (this.unlockedSectors.has(sec.id)) continue;
+      const check = this.canExpandSector(sec.sx, sec.sy);
+      if (adjacentOnly && !check.adjacent) continue;
+      list.push(check);
+    }
+    list.sort((a, b) => {
+      if (a.ok !== b.ok) return a.ok ? -1 : 1;
+      if (a.adjacent !== b.adjacent) return a.adjacent ? -1 : 1;
+      if (a.def.reqTier !== b.def.reqTier) return a.def.reqTier - b.def.reqTier;
+      return a.cost - b.cost;
+    });
+    return list;
   }
 
   tileAt(x, y) {
@@ -380,6 +610,7 @@ export class CityEngine {
     if (!def) return { ok: false, reason: '未知设施' };
     const tile = this.tileAt(x, y);
     if (!tile) return { ok: false, reason: '超出城市范围' };
+    if (!tile.unlocked) return { ok: false, reason: '该地块尚未扩建解锁，请先扩建领土' };
     if (tile.terrain === 'water') return { ok: false, reason: '水域不可直接建造' };
     if (def.tier > this.mayorTier) {
       return { ok: false, reason: `需晋升至 Lv.${def.tier} 市长解锁` };
@@ -893,6 +1124,9 @@ export class CityEngine {
     if ((s.counts.tower || 0) >= 1 || (s.counts.central_park || 0) >= 1) {
       unlock('disc_landmark');
     }
+    if ((s.expandedSectors || 0) >= 1) {
+      unlock('disc_expansion');
+    }
   }
 
   // ============ 税收、法令、市政债、任务与市民请愿 ============
@@ -1177,12 +1411,17 @@ export class CityEngine {
 
       if (def.radius && (def.serviceType || def.happyBonus || def.scrub || def.isUniversity)) {
         const rad = def.radius;
-        for (let y = 0; y < GRID_SIZE; y++) {
-          for (let x = 0; x < GRID_SIZE; x++) {
+        const rCeil = Math.ceil(rad);
+        const y0 = Math.max(0, tile.y - rCeil);
+        const y1 = Math.min(MAX_GRID_SIZE - 1, tile.y + rCeil);
+        const x0 = Math.max(0, tile.x - rCeil);
+        const x1 = Math.min(MAX_GRID_SIZE - 1, tile.x + rCeil);
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
             const d = Math.hypot(x - tile.x, y - tile.y);
             if (d > rad) continue;
             const falloff = 1 - (d / (rad + 0.6)) * 0.5;
-            const idx = y * GRID_SIZE + x;
+            const idx = y * MAX_GRID_SIZE + x;
             if (def.serviceType === 'fire') f.fire[idx] = Math.min(1, f.fire[idx] + falloff);
             if (def.serviceType === 'police') f.police[idx] = Math.min(1, f.police[idx] + falloff);
             if (def.serviceType === 'health') f.health[idx] = Math.min(1, f.health[idx] + falloff);
@@ -1213,11 +1452,16 @@ export class CityEngine {
       const filterMult = b.ecoFilter ? 0.6 : 1.0;
       const polBase = def.pollution * (cleanTech ? 0.28 : 1.0) * filterMult * greenPolMult;
       const rad = def.radius;
-      for (let y = 0; y < GRID_SIZE; y++) {
-        for (let x = 0; x < GRID_SIZE; x++) {
+      const rCeil = Math.ceil(rad);
+      const y0 = Math.max(0, tile.y - rCeil);
+      const y1 = Math.min(MAX_GRID_SIZE - 1, tile.y + rCeil);
+      const x0 = Math.max(0, tile.x - rCeil);
+      const x1 = Math.min(MAX_GRID_SIZE - 1, tile.x + rCeil);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
           const d = Math.hypot(x - tile.x, y - tile.y);
           if (d > rad) continue;
-          const idx = y * GRID_SIZE + x;
+          const idx = y * MAX_GRID_SIZE + x;
           const addPol = polBase * (1 - d / (rad + 0.5));
           f.rawPollution[idx] += addPol;
           f.pollution[idx] += addPol;
@@ -1519,6 +1763,20 @@ export class CityEngine {
       100
     );
 
+    // 统计已解锁领土与可建土地占用率
+    let unlockedTiles = 0;
+    let buildableTiles = 0;
+    let usedBuildableTiles = 0;
+    for (const t of this.grid) {
+      if (!t.unlocked) continue;
+      unlockedTiles += 1;
+      if (t.terrain !== 'water') {
+        buildableTiles += 1;
+        if (t.building) usedBuildableTiles += 1;
+      }
+    }
+    const unlockedBounds = this.getUnlockedBounds();
+
     this.stats = {
       population: Math.round(totalPop),
       jobs: Math.round(totalJobs),
@@ -1568,6 +1826,14 @@ export class CityEngine {
       synergyCounts,
       deficitWarning: this.cash < 0,
       bailoutNeeded: this.cash <= -300 || this.deficitDays >= 3,
+      unlockedSectors: this.unlockedSectors.size,
+      expandedSectors: Math.max(0, this.unlockedSectors.size - CORE_SECTOR_IDS.length),
+      totalSectors: SECTORS_PER_SIDE * SECTORS_PER_SIDE,
+      unlockedTiles,
+      buildableTiles,
+      usedBuildableTiles,
+      maxUnlockedX: unlockedBounds.maxX,
+      maxUnlockedY: unlockedBounds.maxY,
     };
   }
 
@@ -1843,13 +2109,19 @@ export class CityEngine {
       this.resolveEvent(this.cash >= 600 ? 'A' : 'B');
     }
 
-    // 2) 找到可用空地（优先邻近道路，或延伸道路）
+    // 2) 找到可用空地（仅限已解锁领土，优先邻近道路，或延伸道路）
     const roadAdjEmpty = [];
     const anyEmpty = [];
     for (const t of this.grid) {
-      if (t.terrain === 'water' || t.building) continue;
+      if (!t.unlocked || t.terrain === 'water' || t.building) continue;
       anyEmpty.push(t);
       if (this.isAdjacentToRoad(t.x, t.y)) roadAdjEmpty.push(t);
+    }
+
+    // 当可用空地趋紧且财政充裕时，主动扩建城市新领土！
+    if (anyEmpty.length < 22 && this.cash >= 1300) {
+      const nextExp = this.getExpandableSectors({ adjacentOnly: true }).find((e) => e.ok);
+      if (nextExp) return this.expandSector(nextExp.def.sx, nextExp.def.sy).ok;
     }
     if (!anyEmpty.length) return false;
 

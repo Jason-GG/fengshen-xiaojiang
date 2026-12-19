@@ -192,10 +192,22 @@ await tapButton('领取:安居乐业');
 assert.ok(await page.evaluate(() => window.__POCKET_MAYOR__.engine.claimedQuests.includes('first_homes')));
 await tapButton('关闭');
 
+console.log('6. 城市领土扩建：服务菜单进入扩建模式 -> 批准扩地 -> 新领土筑路建宅 -> 刷新存档保留');
+await tapButton('关闭'); // 关闭当前建筑检视卡，露出右下角服务按钮
+await tapButton('服务按钮');
+await tapButton('分类:扩建领土');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.buildPanel), 'expand');
+assert.ok(await page.evaluate(() => !!window.__POCKET_MAYOR__.selectedExpansion));
+await tapButton('确认扩地');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.unlockedTiles), 160);
+await tapButton('关闭面板');
+
 await page.reload();
 await page.waitForTimeout(350);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'playing');
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.residential), 3);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.guideline.active), false);
 assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.solvedQuizzes.length)) >= 1);
 

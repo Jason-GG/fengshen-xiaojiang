@@ -244,6 +244,23 @@ export class VFXSystem {
         this.addRing(ev.x, ev.y, '#34D399', 2.2);
         this.spawnBurst(ev.x, ev.y, '#34D399', 16, 'spark');
         this.addPopup(ev.x, ev.y, '🌿 减污 -40%', '#4ADE80', 14);
+      } else if (ev.type === 'expandLand') {
+        this.addHologram(ev.centerX, ev.centerY, '#34D399');
+        this.addBeam(ev.centerX, ev.centerY, '#FDE047');
+        this.addRing(ev.centerX, ev.centerY, '#34D399', 3.6);
+        this.spawnBurst(ev.centerX, ev.centerY, '#FDE047', 26, 'confetti');
+        this.spawnBurst(ev.centerX, ev.centerY, '#86EFAC', 18, 'dust');
+        if (Array.isArray(ev.tiles)) {
+          for (const pt of ev.tiles) {
+            if ((pt.x + pt.y) % 3 === 0) this.spawnBurst(pt.x, pt.y, '#A7F3D0', 4, 'dust');
+          }
+        }
+        this.addPopup(ev.centerX, ev.centerY, `🗺 +16格「${ev.name}」`, '#4ADE80', 15);
+        this.addBanner(
+          `🗺 领土扩建成功：解锁「${ev.name}」`,
+          '#34D399',
+          `新增 16 格可建规划用地（版图 ${ev.unlockedSectors}/${ev.totalSectors} 区）`
+        );
       } else if (ev.type === 'synergy') {
         this.addPopup(ev.x, ev.y, ev.label, ev.color || '#34D399', 13);
       } else if (ev.type === 'eventNotice') {
