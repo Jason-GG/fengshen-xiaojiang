@@ -309,6 +309,79 @@ export class BattleEngine {
     this.heroBanner = null;
     this.aiDifficulty = options.aiDifficulty ?? 1.0;
     this.enemyAIEnabled = options.enemyAIEnabled !== false;
+
+    // 爽感与商业化实战增效状态（连斩、天赐仙桃次数、绝境天兵救援）
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.playerKills = 0;
+    this.spiritBoostUsed = 0;
+    this.maxSpiritBoosts = 2;
+    this.crisisRescueAvailable = false;
+    this.crisisRescueUsed = false;
+  }
+
+  // 战局激励视频：天赐仙桃（立即获得灵力补给）
+  grantBonusSpirit(side = 'player', amount = 25) {
+    if (this.winner) return { ok: false, reason: '对局已结束' };
+    if (side === 'player' && this.spiritBoostUsed >= this.maxSpiritBoosts) {
+      return { ok: false, reason: '本局天赐仙桃次数已用完' };
+    }
+    const s = this.sides[side];
+    if (side === 'player') this.spiritBoostUsed++;
+    s.spirit = Math.min(s.maxSpirit, s.spirit + amount);
+    s.commander.speech = `天赐仙桃 +${amount} 灵力！`;
+    s.commander.speechTimer = 2.6;
+    this.effects.push({
+      id: this.nextEffectId++,
+      kind: 'heal_pulse',
+      side,
+      x: ARENA_W / 2,
+      y: side === 'player' ? ARENA_H - 40 : 40,
+      radius: 130,
+      timer: 0.9,
+      duration: 0.9,
+    });
+    this.emit({ type: 'spell', side, artId: 'bonus_spirit', name: '天赐仙桃' });
+    return { ok: true, spirit: s.spirit, remaining: this.maxSpiritBoosts - this.spiritBoostUsed };
+  }
+
+  // 战局激励视频：绝境天兵（主营残血 <35% 触发，回血 35% + 清退先锋 + 急召满威封神神将）
+  triggerCrisisRescue() {
+    if (this.winner || this.crisisRescueUsed) return { ok: false, reason: '本局已使用绝境救援' };
+    const p = this.sides.player;
+    this.crisisRescueUsed = true;
+    this.crisisRescueAvailable = false;
+    const healAmt = Math.round(p.maxHp * 0.35);
+    p.hp = Math.min(p.maxHp, p.hp + healAmt);
+    p.spirit = Math.min(p.maxSpirit, p.spirit + 15);
+    p.commander.speech = '天兵降临，逆转乾坤！';
+    p.commander.speechTimer = 3.2;
+
+    // 击退并重创靠近我方营门的敌军先锋
+    for (const u of this.units) {
+      if (u.side === 'enemy' && u.hp > 0 && u.y > ARENA_H * 0.48) {
+        this._damageUnit(u, Math.round(u.maxHp * 0.45 + 65), 'player', true);
+        u.y = Math.max(40, u.y - 72);
+        u.stunTimer = Math.max(u.stunTimer, 1.4);
+      }
+    }
+
+    // 立即派遣哪吒神将降临支援
+    const heroId = p.heroWeapons && p.heroWeapons.nezha ? 'nezha' : HEROES[0].id;
+    const fakeShrine = { heroId, c: 3 };
+    this._spawnHeroFromShrine(p, fakeShrine);
+    this.effects.push({
+      id: this.nextEffectId++,
+      kind: 'fire_rain',
+      side: 'player',
+      x: ARENA_W / 2,
+      y: ARENA_H * 0.65,
+      radius: 170,
+      timer: 1.2,
+      duration: 1.2,
+    });
+    this.emit({ type: 'rescue', side: 'player', healAmt, heroId });
+    return { ok: true, healAmt, heroId };
   }
 
   drainEvents() {
@@ -1272,6 +1345,11 @@ export class BattleEngine {
       if (this.heroBanner.timer <= 0) this.heroBanner = null;
     }
 
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - clampedDt);
+      if (this.comboTimer === 0) this.comboCount = 0;
+    }
+
     // 1. 双方灵力恢复、神通冷却、兵营/神坛出兵、巡逻主将更新
     for (const sideName of ['player', 'enemy']) {
       const s = this.sides[sideName];
@@ -1351,6 +1429,11 @@ export class BattleEngine {
     for (let i = this.units.length - 1; i >= 0; i--) {
       const u = this.units[i];
       if (u.hp <= 0) {
+        if (u.side === 'enemy') {
+          this.playerKills++;
+          this.comboCount++;
+          this.comboTimer = 3.4;
+        }
         if (u.side === 'enemy' && this.collectedLoot.length < MAX_LIVE_LOOT_DROPS) {
           const dropChance = u.isHero ? 0.55 : 0.065;
           if (this.rng() < dropChance) {
@@ -1399,6 +1482,17 @@ export class BattleEngine {
         });
       }
       this.emit({ type: 'spell', side: 'enemy', artId: 'fengshenzhujian', name: '封神竹简护城' });
+    }
+
+    // 8b. 玩家主营残血（<=35%）激活绝境天兵救援契机（不中断战斗，由玩家自选是否触发）
+    if (
+      !this.crisisRescueUsed &&
+      this.sides.player.hp > 0 &&
+      this.sides.player.hp <= this.sides.player.maxHp * 0.35
+    ) {
+      this.crisisRescueAvailable = true;
+    } else if (this.sides.player.hp > this.sides.player.maxHp * 0.45) {
+      this.crisisRescueAvailable = false;
     }
 
     // 9. 胜负判定
@@ -1685,7 +1779,26 @@ export class BattleEngine {
             });
             this.emit({ type: 'arrow', side: u.side });
           } else {
-            this._damageUnit(target, dmg, u.side, false);
+            const critChance = u.isHero || (u.level || 1) >= 4 ? 0.22 : 0.12;
+            const isCrit = this.rng() < critChance;
+            const finalDmg = isCrit ? Math.round(dmg * 1.38) : dmg;
+            this._damageUnit(target, finalDmg, u.side, isCrit);
+            if (this.effects.length < 30 && (isCrit || u.isHero)) {
+              this.effects.push({
+                id: this.nextEffectId++,
+                kind: 'slash_arc',
+                side: u.side,
+                x: target.x,
+                y: target.y,
+                color: isCrit ? '#FFE066' : u.side === 'player' ? '#7CE8FF' : '#FF7B72',
+                radius: u.isHero ? 30 : 20,
+                timer: 0.26,
+                duration: 0.26,
+              });
+            }
+            if (isCrit && u.side === 'player') {
+              this.emit({ type: 'crit', side: u.side, x: target.x, y: target.y, dmg: finalDmg });
+            }
           }
           if (u.isHero) this._onHeroAttack(u, target, oppSide);
         }

@@ -11,6 +11,12 @@ import {
   MAX_STAMINA,
   LEADERBOARD_BOTS,
 } from './config.js';
+import {
+  createDefaultCommercialState,
+  ensureDailyReset,
+  grantWeaponToSave,
+  trackQuestProgress,
+} from './monetization.js';
 
 export function getRankByStars(stars) {
   let rank = RANKS[0];
@@ -79,16 +85,19 @@ export function createDefaultSave() {
     ownedArts: ['qianghua', 'tianhuofencheng', 'huichunlingjiu'],
     equippedActive: ['tianhuofencheng', 'qianghua'],
     equippedPassive: ['huichunlingjiu'],
+    ...createDefaultCommercialState(),
   };
 }
 
 export function normalizeSave(raw) {
   const base = createDefaultSave();
   if (!raw || typeof raw !== 'object' || raw.version !== 2) return base;
+  const commBase = createDefaultCommercialState();
   const out = {
     ...base,
     playerName: typeof raw.playerName === 'string' && raw.playerName ? raw.playerName : base.playerName,
     coins: Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : base.coins,
+    jade: Number.isFinite(raw.jade) ? Math.max(0, Math.floor(raw.jade)) : commBase.jade,
     stamina: Number.isFinite(raw.stamina)
       ? Math.max(0, Math.min(MAX_STAMINA, Math.floor(raw.stamina)))
       : base.stamina,
@@ -96,6 +105,33 @@ export function normalizeSave(raw) {
     wins: Number.isFinite(raw.wins) ? Math.max(0, Math.floor(raw.wins)) : base.wins,
     losses: Number.isFinite(raw.losses) ? Math.max(0, Math.floor(raw.losses)) : base.losses,
     muted: Boolean(raw.muted),
+    bgmEnabled: raw.bgmEnabled === undefined ? true : Boolean(raw.bgmEnabled),
+    guideDone: Boolean(raw.guideDone),
+    showcaseHeroId: typeof raw.showcaseHeroId === 'string' && raw.showcaseHeroId ? raw.showcaseHeroId : 'nezha',
+    vipUntil: Number.isFinite(raw.vipUntil) ? Math.max(0, Math.floor(raw.vipUntil)) : 0,
+    vipDailyDay: typeof raw.vipDailyDay === 'string' ? raw.vipDailyDay : '',
+    firstCharged: Boolean(raw.firstCharged),
+    goldFrame: Boolean(raw.goldFrame),
+    battlePassUnlocked: Boolean(raw.battlePassUnlocked),
+    battlePassXp: Number.isFinite(raw.battlePassXp) ? Math.max(0, Math.floor(raw.battlePassXp)) : commBase.battlePassXp,
+    battlePassClaimedFree: Array.isArray(raw.battlePassClaimedFree) ? [...raw.battlePassClaimedFree] : [],
+    battlePassClaimedGold: Array.isArray(raw.battlePassClaimedGold) ? [...raw.battlePassClaimedGold] : [],
+    purchasedSkus: Array.isArray(raw.purchasedSkus) ? [...raw.purchasedSkus] : [],
+    gacha: raw.gacha && typeof raw.gacha === 'object' ? { ...commBase.gacha, ...raw.gacha } : commBase.gacha,
+    signIn: raw.signIn && typeof raw.signIn === 'object' ? { ...commBase.signIn, ...raw.signIn } : commBase.signIn,
+    idle: raw.idle && typeof raw.idle === 'object' && Number.isFinite(raw.idle.lastClaimAt)
+      ? { lastClaimAt: raw.idle.lastClaimAt }
+      : commBase.idle,
+    quests: raw.quests && typeof raw.quests === 'object'
+      ? {
+          day: typeof raw.quests.day === 'string' ? raw.quests.day : commBase.quests.day,
+          progress: raw.quests.progress && typeof raw.quests.progress === 'object' ? { ...raw.quests.progress } : {},
+          claimed: Array.isArray(raw.quests.claimed) ? [...raw.quests.claimed] : [],
+        }
+      : commBase.quests,
+    analytics: raw.analytics && typeof raw.analytics === 'object'
+      ? { ...commBase.analytics, ...raw.analytics }
+      : commBase.analytics,
     weapons: { ...base.weapons },
     heroLoadout: { ...base.heroLoadout },
     ownedArts: Array.isArray(raw.ownedArts)
@@ -108,6 +144,7 @@ export function normalizeSave(raw) {
       ? raw.equippedPassive.filter((id) => DIVINE_ART_MAP[id]?.type === 'passive').slice(0, 5)
       : base.equippedPassive,
   };
+  ensureDailyReset(out);
   if (raw.weapons && typeof raw.weapons === 'object') {
     const cleanW = {};
     for (const [id, rec] of Object.entries(raw.weapons)) {
@@ -186,23 +223,32 @@ export function computeBattleRewards(won, save, rng = Math.random, collectedLoot
   };
 }
 
-// 将战后奖励写入存档
+// 将战后奖励写入存档（doubleCoins 支持 boolean 或倍率数值如 3，高倍领取额外赠仙玉与传说碎片）
 export function applyBattleRewards(save, rewards, doubleCoins = false) {
-  const coinGain = rewards.coins * (doubleCoins ? 2 : 1);
+  const mult = typeof doubleCoins === 'number' ? Math.max(1, doubleCoins) : doubleCoins ? 2 : 1;
+  const coinGain = rewards.coins * mult;
+  const jadeGain = (rewards.won ? 15 : 8) * (mult >= 3 ? 2 : 1);
   save.coins = (save.coins || 0) + coinGain;
+  save.jade = (save.jade || 0) + jadeGain;
   save.stars = rewards.nextStars;
   if (rewards.won) save.wins = (save.wins || 0) + 1;
   else save.losses = (save.losses || 0) + 1;
 
   for (const wid of rewards.drops) {
     if (!WEAPON_MAP[wid]) continue;
-    if (!save.weapons[wid]) {
-      save.weapons[wid] = { count: 1, level: 1, frags: 1 };
-    } else {
-      save.weapons[wid].count += 1;
-      save.weapons[wid].frags += 1;
-    }
+    grantWeaponToSave(save, wid, 1, 1, 1);
   }
+  if (mult >= 3) {
+    // 激励视频三倍领取：额外赠送 1 枚传说神兵碎片
+    const bonusPool = ['huojianqiang', 'sanjianliangrendao', 'dashenbian', 'fantianyin'];
+    const bonusWid = bonusPool[(save.wins + save.losses) % bonusPool.length];
+    grantWeaponToSave(save, bonusWid, 0, 1, 1);
+  }
+
+  trackQuestProgress(save, 'battle_play', 1);
+  if (rewards.won) trackQuestProgress(save, 'battle_win', 1);
+  save.analytics = save.analytics || createDefaultCommercialState().analytics;
+  save.analytics.matchesPlayed = (save.analytics.matchesPlayed || 0) + 1;
   return coinGain;
 }
 

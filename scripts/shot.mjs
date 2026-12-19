@@ -46,7 +46,29 @@ await page.waitForTimeout(250);
 await page.screenshot({ path: resolve('screenshots/shop-mobile.png') });
 
 await page.evaluate(() => {
+  window.__YUNSHAN__.goHome();
+  window.__YUNSHAN__.overlay = 'gacha';
+});
+await page.waitForTimeout(200);
+await page.screenshot({ path: resolve('screenshots/gacha-mobile.png') });
+
+await page.evaluate(() => {
+  window.__YUNSHAN__.goHome();
+  window.__YUNSHAN__.overlay = 'mall';
+});
+await page.waitForTimeout(200);
+await page.screenshot({ path: resolve('screenshots/mall-mobile.png') });
+
+await page.evaluate(() => {
+  window.__YUNSHAN__.goHome();
+  window.__YUNSHAN__.overlay = 'signin';
+});
+await page.waitForTimeout(200);
+await page.screenshot({ path: resolve('screenshots/signin-mobile.png') });
+
+await page.evaluate(() => {
   const g = window.__YUNSHAN__;
+  g.save.guideDone = true;
   g.startBattle();
   const b = g.battle;
   // 展示 7×4 扩张、多品质兵营、横向 2×1 哪吒合体与实战激战
@@ -71,5 +93,5 @@ await page.evaluate(() => {
 await page.waitForTimeout(200);
 await page.screenshot({ path: resolve('screenshots/battle-mobile.png') });
 
-console.log('截图已更新至 screenshots/（home, warehouse, armory, shop, battle）');
+console.log('截图已更新至 screenshots/（home, warehouse, armory, shop, gacha, mall, signin, battle）');
 await browser.close();

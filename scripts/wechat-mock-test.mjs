@@ -74,6 +74,9 @@ const wx = {
   getStorageSync: (k) => storage.get(k) || '',
   setStorageSync: (k, v) => storage.set(k, v),
   createWebAudioContext: () => makeAudioCtx(),
+  showShareMenu: () => {},
+  onShareAppMessage: () => {},
+  shareAppMessage: () => {},
 };
 
 const sandbox = {

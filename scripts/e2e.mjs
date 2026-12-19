@@ -88,6 +88,27 @@ assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'shop');
 await tapButton('关闭商店');
 assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), null);
 
+console.log('1b. 商业化大厅体验：七日签到、封神宝匣、聚宝盆与仙玉商城');
+await tapButton('七日签到');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'signin');
+await tapButton('签到领取');
+await tapButton('关闭签到');
+
+await tapButton('封神宝匣');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'gacha');
+await tapButton('宝匣单抽');
+await tapButton('关闭宝匣');
+
+await tapButton('聚宝盆');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'idle');
+await tapButton('聚宝盆普通领');
+await tapButton('关闭聚宝盆');
+
+await tapButton('特惠商城入口');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), 'mall');
+await tapButton('关闭商城');
+assert.equal(await page.evaluate(() => window.__YUNSHAN__.overlay), null);
+
 console.log('2. 武器装备库、藏兵阁与一键回收');
 await tapButton('武器背包');
 assert.equal(await page.evaluate(() => window.__YUNSHAN__.screen), 'warehouse');

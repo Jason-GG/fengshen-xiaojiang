@@ -31,6 +31,21 @@ import {
   toggleEquipArt,
   getRankByStars,
 } from '../src/meta.js';
+import {
+  computeCombatPower,
+  rollGachaPull,
+  claimSignIn,
+  getIdleTreasuryStatus,
+  claimIdleTreasury,
+  trackQuestProgress,
+  claimQuest,
+  claimBattlePassTier,
+  fulfillPurchase,
+  isVipActive,
+  claimVipDaily,
+  recordAdEvent,
+  getRevenueSummary,
+} from '../src/monetization.js';
 
 function seeded(seed = 42) {
   let s = seed >>> 0;
@@ -427,4 +442,79 @@ test('装备库养成：战利品结算、升阶、装备、一键回收与神�
   const t2 = toggleEquipArt(save, offers[0].artId);
   assert.equal(t2.ok, true);
   assert.equal(t2.equipped, true);
+});
+
+test('商业化变现系统：抽卡保底、七日签到、聚宝盆挂机、任务战令、首充/VIP免广告发货与战局救援', () => {
+  const now = Date.UTC(2026, 11, 18, 12, 0, 0);
+  const save = createDefaultSave();
+  assert.ok(computeCombatPower(save) > 1000, '总战力应为正值');
+
+  // 1) 封神宝匣十连必出史诗+与免费广告抽
+  const freePull = rollGachaPull(save, 1, { freeAd: true, rng: seeded(11), now });
+  assert.equal(freePull.ok, true);
+  assert.equal(freePull.results.length, 1);
+  save.jade = 2000;
+  const tenPull = rollGachaPull(save, 10, { rng: seeded(12), now });
+  assert.equal(tenPull.ok, true);
+  assert.equal(tenPull.results.length, 10);
+  assert.ok(
+    tenPull.results.some((r) => r.rarity === 'epic' || r.rarity === 'legendary'),
+    '十连抽应触发保底必出史诗或传说'
+  );
+
+  // 2) 七日登仙双倍签到
+  const s1 = claimSignIn(save, true, now);
+  assert.equal(s1.ok, true);
+  assert.equal(s1.day, 1);
+  assert.equal(s1.mult, 2);
+  assert.equal(claimSignIn(save, false, now).ok, false, '同日不可重复签到');
+
+  // 3) 聚宝盆离线挂机双倍领取
+  save.idle.lastClaimAt = now - 60 * 60 * 1000;
+  const st = getIdleTreasuryStatus(save, now);
+  assert.equal(st.ready, true);
+  assert.ok(st.coins > 500);
+  const idleClaim = claimIdleTreasury(save, true, now, seeded(13));
+  assert.equal(idleClaim.ok, true);
+  assert.equal(idleClaim.coins, st.coins * 2);
+
+  // 4) 首充豪礼 + 免广告月卡 VIP + 封神战令发货与收益统计
+  const fc = fulfillPurchase(save, 'first_charge_6', now);
+  assert.equal(fc.ok, true);
+  assert.equal(save.firstCharged, true);
+  assert.equal(save.goldFrame, true);
+  assert.ok(save.weapons.huojianqiang.level >= 3);
+  assert.equal(fulfillPurchase(save, 'first_charge_6', now).ok, false, '首充不可重复购买');
+
+  const vipBuy = fulfillPurchase(save, 'vip_adfree_18', now);
+  assert.equal(vipBuy.ok, true);
+  assert.equal(isVipActive(save, now), true);
+  assert.equal(claimVipDaily(save, now).ok, true);
+
+  fulfillPurchase(save, 'battle_pass_30', now);
+  trackQuestProgress(save, 'battle_play', 1, now);
+  const qRes = claimQuest(save, 'q_play', now);
+  assert.equal(qRes.ok, true);
+  assert.equal(claimBattlePassTier(save, 1, 'free').ok, true);
+  assert.equal(claimBattlePassTier(save, 1, 'gold').ok, true);
+
+  recordAdEvent(save, 'battle_triple', true, 'rewarded');
+  const rev = getRevenueSummary(save);
+  assert.equal(rev.adCompletions, 1);
+  assert.equal(rev.iapOrders, 3);
+  assert.ok(rev.iapGrossCny >= 54);
+
+  // 5) 战局天赐仙桃与绝境天兵救援
+  const engine = new BattleEngine({ rng: seeded(14), enemyAIEnabled: false, save });
+  const spBefore = engine.sides.player.spirit;
+  assert.equal(engine.grantBonusSpirit('player', 25).ok, true);
+  assert.ok(engine.sides.player.spirit > spBefore);
+
+  engine.sides.player.hp = Math.round(engine.sides.player.maxHp * 0.25);
+  engine.step(0.05);
+  assert.equal(engine.crisisRescueAvailable, true);
+  const rescueRes = engine.triggerCrisisRescue();
+  assert.equal(rescueRes.ok, true);
+  assert.ok(engine.sides.player.hp > engine.sides.player.maxHp * 0.5);
+  assert.ok(engine.units.some((u) => u.side === 'player' && u.isHero), '绝境救援应立即急召神将出阵');
 });
