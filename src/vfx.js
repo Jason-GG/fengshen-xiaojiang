@@ -241,26 +241,52 @@ export class VfxSystem {
       ctx.restore();
     }
 
-    // 2. 月牙刀剑光弧
+    // 2. 刀客狂墨寒芒月牙刀光（黑墨飞溅残影 + 朱砂血刃 + 冷铁白芯！）
     if (this.slashes.length) {
+      // 先在正常混合层绘黑墨残弧与溅墨点
+      ctx.save();
+      for (const s of this.slashes) {
+        const prog = 1 - s.life / s.maxLife;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle + prog * 0.55);
+        ctx.globalAlpha = Math.max(0, (1 - prog) * 0.78);
+        ctx.strokeStyle = '#0A0908';
+        ctx.lineWidth = s.width * 1.45 * (1 - prog * 0.6);
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius * (0.76 + prog * 0.4), -1.25, 1.05);
+        ctx.stroke();
+        // 飞溅墨点
+        ctx.fillStyle = '#0D0B0A';
+        for (let k = 0; k < 3; k++) {
+          const da = -0.7 + k * 0.75;
+          const dr = s.radius * (0.95 + prog * 0.48) + k * 3;
+          ctx.fillRect(Math.cos(da) * dr, Math.sin(da) * dr, 3.2, 1.6);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 再叠加冷铁白刃与朱砂血锋
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const s of this.slashes) {
         const prog = 1 - s.life / s.maxLife;
         ctx.save();
         ctx.translate(s.x, s.y);
-        ctx.rotate(s.angle + prog * 0.5);
+        ctx.rotate(s.angle + prog * 0.55);
         ctx.globalAlpha = Math.max(0, 1 - prog);
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.width * (1 - prog * 0.7);
-        ctx.lineCap = 'round';
+        ctx.strokeStyle = s.color || '#D93829';
+        ctx.lineWidth = s.width * 0.92 * (1 - prog * 0.7);
+        ctx.lineCap = 'butt';
         ctx.beginPath();
-        ctx.arc(0, 0, s.radius * (0.78 + prog * 0.36), -1.15, 0.95);
+        ctx.arc(0, 0, s.radius * (0.8 + prog * 0.36), -1.12, 0.92);
         ctx.stroke();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = Math.max(1, s.width * 0.38 * (1 - prog));
+        ctx.strokeStyle = '#F7EFE0';
+        ctx.lineWidth = Math.max(1.1, s.width * 0.36 * (1 - prog));
         ctx.beginPath();
-        ctx.arc(0, 0, s.radius * (0.82 + prog * 0.36), -0.9, 0.7);
+        ctx.arc(0, 0, s.radius * (0.84 + prog * 0.36), -0.88, 0.68);
         ctx.stroke();
         ctx.restore();
       }
@@ -330,7 +356,7 @@ export class VfxSystem {
       ctx.restore();
     }
 
-    // 2. 动漫玄金斜切「奥义大招特写横幅」
+    // 2. 硬派水墨刀客斜切「血墨奥义特写横幅」
     const u = this.ultCutIn;
     if (!u) return;
     const prog = 1 - u.timer / u.duration;
@@ -343,79 +369,82 @@ export class VfxSystem {
     ctx.globalAlpha = Math.max(0, fadeOut);
     ctx.translate((1 - ease) * (u.side === 'player' ? -W * 0.7 : W * 0.7), 0);
 
-    // 炫酷斜切墨金大带
+    // 浓墨血红斜切刀锋幕布
     ctx.beginPath();
     ctx.moveTo(0, cy - 42);
-    ctx.lineTo(W, cy - 58);
-    ctx.lineTo(W, cy + 44);
+    ctx.lineTo(W, cy - 60);
+    ctx.lineTo(W, cy + 42);
     ctx.lineTo(0, cy + 60);
     ctx.closePath();
     const bg = ctx.createLinearGradient(0, cy - 50, W, cy + 50);
-    bg.addColorStop(0, 'rgba(10, 16, 26, 0.94)');
-    bg.addColorStop(0.5, u.color || '#C83222');
-    bg.addColorStop(1, 'rgba(10, 16, 26, 0.94)');
+    bg.addColorStop(0, '#090807');
+    bg.addColorStop(0.45, '#5C110D');
+    bg.addColorStop(0.7, '#241410');
+    bg.addColorStop(1, '#090807');
     ctx.fillStyle = bg;
     ctx.fill();
 
-    // 鎏金上下光边
-    ctx.strokeStyle = u.accent || '#FFE066';
-    ctx.lineWidth = 3;
+    // 寒铁暗金上下刃边
+    ctx.strokeStyle = '#CFA258';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.moveTo(0, cy - 42);
-    ctx.lineTo(W, cy - 58);
+    ctx.lineTo(W, cy - 60);
     ctx.moveTo(0, cy + 60);
-    ctx.lineTo(W, cy + 44);
+    ctx.lineTo(W, cy + 42);
     ctx.stroke();
 
-    // 极速放射速度线
+    // 极速冷铁干笔速度线
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(255, 240, 180, 0.34)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(234, 224, 200, 0.26)';
+    ctx.lineWidth = 1.4;
     for (let i = 0; i < 8; i++) {
       const ly = cy - 34 + i * 11;
-      const sx = ((prog * 700 + i * 87) % (W + 140)) - 140;
+      const sx = ((prog * 760 + i * 87) % (W + 140)) - 140;
       ctx.beginPath();
       ctx.moveTo(sx, ly);
-      ctx.lineTo(sx + 110, ly - 3.5);
+      ctx.lineTo(sx + 118, ly - 4.5);
       ctx.stroke();
     }
     ctx.restore();
 
-    // 武将特写头像
+    // 刀客八角铁框大肖像
     if (drawHeroAvatarFn) {
-      ctx.save();
-      ctx.shadowColor = u.accent || '#FFE066';
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = '#121D2B';
-      ctx.beginPath();
-      ctx.arc(82, cy + 4, 38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = u.accent || '#FFE066';
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
-      ctx.restore();
-      drawHeroAvatarFn(ctx, u.heroId, 82, cy + 4, 31);
+      drawHeroAvatarFn(ctx, u.heroId, 82, cy + 4, 34);
     }
 
-    // 奥义名书法大字
+    // 右侧朱砂方印「奥义」
+    ctx.save();
+    ctx.fillStyle = '#B8231B';
+    ctx.fillRect(W - 58, cy - 34, 32, 32);
+    ctx.strokeStyle = '#EED49B';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(W - 56, cy - 32, 28, 28);
+    ctx.font = `900 13px ${FONT_CALLI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F5ECD8';
+    ctx.fillText('奥义', W - 42, cy - 17.5);
+    ctx.restore();
+
+    // 绝学名书法大字
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 12px ${FONT_SANS}`;
-    ctx.fillStyle = '#FFF0A8';
-    ctx.fillText(`✦ ${u.heroName} · 封神奥义 ✦`, 134, cy - 22);
+    ctx.font = `900 12px ${FONT_CALLI}`;
+    ctx.fillStyle = '#E8C684';
+    ctx.fillText(`${u.heroName} · 刀意破阵`, 132, cy - 22);
 
-    ctx.font = `900 28px ${FONT_CALLI}`;
+    ctx.font = `900 29px ${FONT_CALLI}`;
     ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(12, 16, 24, 0.92)';
-    ctx.strokeText(u.ultName, 132, cy + 8);
-    ctx.fillStyle = '#FFF9DC';
-    ctx.fillText(u.ultName, 132, cy + 8);
+    ctx.strokeStyle = 'rgba(8, 6, 5, 0.96)';
+    ctx.strokeText(u.ultName, 130, cy + 8);
+    ctx.fillStyle = '#F6EFE0';
+    ctx.fillText(u.ultName, 130, cy + 8);
 
     if (u.quote) {
       ctx.font = `700 11.5px ${FONT_SANS}`;
-      ctx.fillStyle = 'rgba(255, 245, 214, 0.9)';
-      ctx.fillText(`「${u.quote}」`, 134, cy + 32);
+      ctx.fillStyle = '#D8C7A4';
+      ctx.fillText(`「${u.quote}」`, 132, cy + 32);
     }
     ctx.restore();
   }

@@ -827,13 +827,13 @@ export class Game {
           this._playSfx('heroEnter');
           this.vfx.spawnRing(ev.x, sy, 95, '#FF6838', 4.5, 0.55);
           this.vfx.spawnBurst(ev.x, sy, '#FFE066', 22, { shape: 'diamond' });
-          this.showToast(`🔥 莲花重生！${ev.heroName}浴火归来！`, '#FFE88A');
+          this.showToast(`莲花重生！${ev.heroName}浴火归来！`, '#EED49B');
         } else if (ev.type === 'altarCapture') {
           this._playSfx('altarCapture');
-          this.vfx.triggerFlash(ev.side === 'player' ? '#5CEEC0' : '#FF5A52', 0.25);
+          this.vfx.triggerFlash(ev.side === 'player' ? '#7CC4B2' : '#D93829', 0.22);
           this.showToast(
-            ev.side === 'player' ? '☯️ 占领封神灵坛！灵力 +65% & 天威助阵！' : '⚠️ 敌军夺取了封神灵坛！',
-            ev.side === 'player' ? '#7CFFD2' : '#FFB8B2'
+            ev.side === 'player' ? '占领封神灵坛！真气 +65% 且天威助阵！' : '敌军夺取了封神灵坛！',
+            ev.side === 'player' ? '#B8E8DA' : '#F5AEA4'
           );
         } else if (ev.type === 'blessingOpen') {
           this.toast = null; // 弹出肉鸽三选一时清空旧提示，避免遮挡天命标题
@@ -841,27 +841,27 @@ export class Game {
         } else if (ev.type === 'blessingPick') {
           if (ev.side === 'player') {
             this._playSfx('blessingPick');
-            this.vfx.triggerFlash('#FFE066', 0.26);
-            this.showToast(`✦ 获得天命【${ev.blessing.name}】！`, '#FFE88A');
+            this.vfx.triggerFlash('#CFA258', 0.22);
+            this.showToast(`领悟天命【${ev.blessing.name}】！`, '#EED49B');
           }
         } else if (ev.type === 'bossWarn') {
           this._playSfx('bossWarn');
-          this.showToast(`⚠️ ${ev.bossName} 正在蓄力【${ev.skillName}】！`, '#FFB8A8');
+          this.showToast(`${ev.bossName} 正在蓄力【${ev.skillName}】！`, '#F5B0A6');
         } else if (ev.type === 'bossSlam') {
           this._playSfx('bossSlam');
           this.vfx.triggerShake(11);
           const sy = this.arenaToScreenY(ev.y);
-          this.vfx.spawnRing(ev.x, sy, ev.radius + 18, ev.color || '#FF5858', 5.5, 0.5);
-          this.vfx.spawnBurst(ev.x, sy, '#FF6848', 24, { speed: 210 });
+          this.vfx.spawnRing(ev.x, sy, ev.radius + 18, ev.color || '#D93829', 5.5, 0.5);
+          this.vfx.spawnBurst(ev.x, sy, '#E04B34', 24, { speed: 210 });
         } else if (ev.type === 'bossPhase') {
           this._playSfx('bossWarn');
           this.vfx.triggerShake(8);
-          this.showToast(`🛡️ ${ev.bossName} 开启半血护体仙盾 (+${ev.shieldHp})！`, '#7CE8FF');
+          this.showToast(`${ev.bossName} 开启半血护体铁盾 (+${ev.shieldHp})！`, '#C6DCE0');
         } else if (ev.type === 'overdrive') {
           this._playSfx('overdrive');
           this.vfx.triggerShake(9);
-          this.vfx.triggerFlash('#FF6030', 0.34);
-          this.showToast('🔥 55秒·天劫狂暴！灵力翻倍，全军攻速暴涨！', '#FFE066');
+          this.vfx.triggerFlash('#C4251C', 0.28);
+          this.showToast('55秒·天劫狂暴！真气翻倍，全军拔刀暴走！', '#EED49B');
         } else if (ev.type === 'crisisRescue') {
           this._playSfx('rescue');
           this.vfx.triggerShake(11);
@@ -1625,35 +1625,33 @@ export class Game {
     drawMatchmakingBg(ctx, H, this.time);
     if (!m) return;
 
-    // 右上：敌方名片（磨砂墨漆鎏金卡）
+    // 右上：敌方名片（刀客冷铁切角帖）
     const opp = m.opponent;
     drawLacquerCapsule(ctx, 198, H * 0.19, 258, 88, {
-      radius: 16,
-      border: 'rgba(130, 222, 232, 0.72)',
-      bgTop: 'rgba(22, 46, 54, 0.88)',
-      bgBot: 'rgba(12, 24, 30, 0.92)',
+      radius: 8,
+      border: 'rgba(182, 168, 146, 0.65)',
+      bgTop: 'rgba(26, 23, 20, 0.94)',
+      bgBot: 'rgba(12, 10, 9, 0.96)',
     });
-    drawCornerFiligree(ctx, 198, H * 0.19, 258, 88, 8, 'rgba(130, 222, 232, 0.45)', 6);
-    drawLacquerMedallion(ctx, 412, H * 0.19 + 44, 32, { border: '#9AE6EC' });
-    drawHeroAvatar(ctx, opp.heroId, 412, H * 0.19 + 44, 28);
+    drawCornerFiligree(ctx, 198, H * 0.19, 258, 88, 8, 'rgba(182, 168, 146, 0.45)', 6);
+    drawHeroAvatar(ctx, opp.heroId, 412, H * 0.19 + 44, 30);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.font = `900 21px ${FONT_CALLI}`;
-    drawCleanText(ctx, opp.rankName, 368, H * 0.19 + 29, '#FFF0B8', 'rgba(8, 14, 18, 0.8)', 1.4);
+    drawCleanText(ctx, opp.rankName, 368, H * 0.19 + 29, '#EED49B', 'rgba(8, 7, 6, 0.9)', 1.4);
     ctx.font = `700 14.5px ${FONT_SANS}`;
-    ctx.fillStyle = '#E4F4F6';
+    ctx.fillStyle = '#DCD0B8';
     ctx.fillText(`${opp.name} · 胜率 ${opp.winRate}%`, 368, H * 0.19 + 58);
 
-    // 左下：我方名片（磨砂墨漆朱金卡）
+    // 左下：我方名片（血墨朱金战帖）
     drawLacquerCapsule(ctx, 24, H * 0.68, 258, 88, {
-      radius: 16,
-      border: 'rgba(242, 196, 102, 0.76)',
-      bgTop: 'rgba(56, 26, 22, 0.88)',
-      bgBot: 'rgba(24, 12, 12, 0.92)',
+      radius: 8,
+      border: 'rgba(207, 162, 88, 0.78)',
+      bgTop: 'rgba(56, 20, 16, 0.94)',
+      bgBot: 'rgba(22, 9, 8, 0.96)',
     });
-    drawCornerFiligree(ctx, 24, H * 0.68, 258, 88, 8, 'rgba(242, 196, 102, 0.45)', 6);
-    drawLacquerMedallion(ctx, 68, H * 0.68 + 44, 32, { border: '#F5CB69' });
-    drawHeroAvatar(ctx, 'nezha', 68, H * 0.68 + 44, 28);
+    drawCornerFiligree(ctx, 24, H * 0.68, 258, 88, 8, 'rgba(207, 162, 88, 0.5)', 6);
+    drawHeroAvatar(ctx, 'nezha', 68, H * 0.68 + 44, 30);
     ctx.textAlign = 'left';
     ctx.font = `900 21px ${FONT_CALLI}`;
     drawCleanText(ctx, m.playerRank.name, 112, H * 0.68 + 29, '#FFF0B8', 'rgba(18, 8, 6, 0.8)', 1.4);
@@ -2299,17 +2297,18 @@ export class Game {
     ctx.font = `900 26px ${FONT_CALLI}`;
     strokeTextBold(ctx, '装备库', W / 2 + 2, 36, '#FFF4C4', 'rgba(10, 18, 28, 0.92)', 3.8);
 
-    // 右上「藏兵阁」齐平横版朱金牌匾（与顶栏等高，不再下探挤压首排武器卡）
+    // 右上「藏兵阁」齐平横版血铁牌匾
     const armX = W - 108;
-    const armG = ctx.createLinearGradient(0, 17, 0, 55);
-    armG.addColorStop(0, '#B83428');
-    armG.addColorStop(1, '#6E1814');
-    fillRR(ctx, armX, 17, 94, 38, 11, armG);
-    strokeRR(ctx, armX + 0.5, 17.5, 93, 37, 11, '#FFE07A', 1.7);
+    drawLacquerCapsule(ctx, armX, 17, 94, 38, {
+      radius: 7,
+      border: '#CFA258',
+      bgTop: '#8C1E17',
+      bgBot: '#4A0E0B',
+    });
     drawWeaponArt(ctx, 'sanjianliangrendao', armX + 20, 36, 26);
-    ctx.font = `800 13px ${FONT_SANS}`;
+    ctx.font = `800 13px ${FONT_CALLI}`;
     ctx.textAlign = 'left';
-    drawCleanText(ctx, '藏兵阁', armX + 37, 36.5, '#FFF3C4', 'rgba(16, 6, 4, 0.85)', 1.1);
+    drawCleanText(ctx, '藏兵阁', armX + 37, 36.5, '#F5ECD8', 'rgba(12, 5, 4, 0.92)', 1.1);
     this._addBtn(armX, 16, 94, 40, '藏兵阁', () => {
       this.overlay = 'armory';
     });
@@ -2335,53 +2334,45 @@ export class Game {
       const need = w.fragNeed || rar.fragNeed;
       const canUp = w.frags >= need;
 
-      fillRR(ctx, cx, cy + 2, g.cardW, g.cardH, 10, 'rgba(4, 10, 16, 0.35)');
-      const cardG = ctx.createLinearGradient(cx, cy, cx, cy + g.cardH);
-      cardG.addColorStop(0, '#FFFDF7');
-      cardG.addColorStop(1, rar.bg);
-      fillRR(ctx, cx, cy, g.cardW, g.cardH, 10, cardG);
-      fillRR(ctx, cx + 1, cy + 1, g.cardW - 2, 3.8, 2, rar.color);
-      strokeRR(
-        ctx,
-        cx + 0.5,
-        cy + 0.5,
-        g.cardW - 1,
-        g.cardH - 1,
-        10,
-        isPick ? '#FFE066' : rar.border,
-        isPick ? 2.6 : 1.4
-      );
+      drawLacquerCapsule(ctx, cx, cy, g.cardW, g.cardH, {
+        radius: 6,
+        border: isPick ? '#EED49B' : rar.color,
+        bgTop: '#241E1A',
+        bgBot: '#13100E',
+      });
+      ctx.fillStyle = rar.color;
+      ctx.fillRect(cx + 6, cy + 1, g.cardW - 12, 2.8);
 
-      const iconS = Math.min(34, g.cardH * 0.54);
-      drawWeaponArt(ctx, w.id, cx + 21, cy + g.cardH * 0.44, iconS);
+      const iconS = Math.min(28, g.cardH * 0.46);
+      drawWeaponArt(ctx, w.id, cx + 19, cy + g.cardH * 0.45, iconS);
 
-      ctx.font = `800 ${w.name.length >= 5 ? 10.5 : 12}px ${FONT_SANS}`;
+      ctx.font = `800 ${w.name.length >= 5 ? 9.8 : 11.5}px ${FONT_SANS}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = rar.text;
-      ctx.fillText(w.name.slice(0, 5), cx + 38, cy + g.cardH * 0.34);
+      ctx.fillStyle = '#F2E7CF';
+      ctx.fillText(w.name.slice(0, 5), cx + 36, cy + g.cardH * 0.34);
 
-      ctx.font = `800 10px ${FONT_SANS}`;
-      ctx.fillStyle = canUp ? '#C9382B' : '#4E5860';
-      ctx.fillText(`Lv.${w.level}`, cx + 38, cy + g.cardH * 0.62);
+      ctx.font = `800 9.5px ${FONT_SANS}`;
+      ctx.fillStyle = canUp ? '#E87058' : '#B8AC96';
+      ctx.fillText(`Lv.${w.level}`, cx + 36, cy + g.cardH * 0.62);
       ctx.textAlign = 'right';
-      ctx.fillStyle = canUp ? '#C9382B' : '#58626A';
+      ctx.fillStyle = canUp ? '#E87058' : '#A89E8E';
       ctx.fillText(`${w.frags}/${need}`, cx + g.cardW - 7, cy + g.cardH * 0.62);
 
-      drawSlimProgressBar(ctx, cx + 8, cy + g.cardH - 10, g.cardW - 16, 5, w.frags / Math.max(1, need), {
-        trackBg: 'rgba(20, 30, 38, 0.16)',
-        fillTop: canUp ? '#5CE59E' : '#F5C445',
-        fillBot: canUp ? '#1E9A60' : rar.color,
-        border: 'rgba(20, 30, 38, 0.12)',
+      drawSlimProgressBar(ctx, cx + 8, cy + g.cardH - 10, g.cardW - 16, 4.5, w.frags / Math.max(1, need), {
+        trackBg: 'rgba(6, 5, 4, 0.85)',
+        fillTop: canUp ? '#7CC4B2' : '#E8C684',
+        fillBot: canUp ? '#2C6A5E' : rar.color,
+        border: 'rgba(207, 162, 88, 0.28)',
       });
 
       if (w.count > 1) {
-        fillRR(ctx, cx + g.cardW - 23, cy + 5, 20, 13.5, 6.5, '#162432');
-        strokeRR(ctx, cx + g.cardW - 23, cy + 5, 20, 13.5, 6.5, '#E5B44C', 0.9);
-        ctx.fillStyle = '#FFF4C4';
-        ctx.font = `800 9px ${FONT_SANS}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(`×${w.count}`, cx + g.cardW - 13, cy + 12);
+        drawPillBadge(ctx, cx + g.cardW - 24, cy + 4, 21, 13, `×${w.count}`, {
+          bg: '#14110E',
+          border: '#CFA258',
+          textColor: '#F2E7CF',
+          fontSize: 8.5,
+        });
       }
     }
 
@@ -2490,39 +2481,29 @@ export class Game {
       const rar = RARITIES[eqW.rarity] || RARITIES.common;
       const isSig = eqW.exclusiveHero === hero.id;
 
-      fillRR(ctx, cx, cy + 2, g.heroCardW, g.heroCardH, 11, 'rgba(4, 8, 14, 0.38)');
-      const hcG = ctx.createLinearGradient(cx, cy, cx, cy + g.heroCardH);
-      hcG.addColorStop(0, '#22364A');
-      hcG.addColorStop(1, '#121E2B');
-      fillRR(ctx, cx, cy, g.heroCardW, g.heroCardH, 11, hcG);
-      strokeRR(
-        ctx,
-        cx + 0.5,
-        cy + 0.5,
-        g.heroCardW - 1,
-        g.heroCardH - 1,
-        11,
-        this.equipPickWeaponId ? '#FFE066' : isSig ? '#E8B548' : 'rgba(154, 178, 194, 0.36)',
-        this.equipPickWeaponId ? 2.4 : isSig ? 1.8 : 1.2
-      );
+      drawLacquerCapsule(ctx, cx, cy, g.heroCardW, g.heroCardH, {
+        radius: 7,
+        border: this.equipPickWeaponId ? '#EED49B' : isSig ? '#CFA258' : 'rgba(148, 134, 112, 0.38)',
+        bgTop: '#241E1A',
+        bgBot: '#120F0D',
+      });
 
-      const avR = Math.min(15, Math.max(12, g.heroCardH * 0.17));
-      drawHeroAvatar(ctx, hero.id, cx + 20, cy + g.heroCardH * 0.35, avR);
+      const avR = Math.min(13.5, Math.max(11.5, g.heroCardH * 0.155));
+      drawHeroAvatar(ctx, hero.id, cx + 18, cy + g.heroCardH * 0.34, avR);
 
-      ctx.font = `900 ${hero.name.length >= 4 ? 11.5 : hero.name.length === 3 ? 13 : 14.5}px ${FONT_CALLI}`;
+      ctx.font = `900 ${hero.name.length >= 4 ? 10.5 : hero.name.length === 3 ? 12.5 : 14}px ${FONT_CALLI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      drawCleanText(ctx, hero.name, cx + 38, cy + g.heroCardH * 0.35, '#FFF2C2', 'rgba(8, 12, 18, 0.85)', 1.1);
+      drawCleanText(ctx, hero.name, cx + 35, cy + g.heroCardH * 0.34, '#F5ECD8', 'rgba(8, 6, 5, 0.92)', 1.1);
 
-      const pillH = Math.min(25, Math.max(20, g.heroCardH * 0.27));
-      const pillY = cy + g.heroCardH - pillH - 7;
-      fillRR(ctx, cx + 6, pillY, g.heroCardW - 12, pillH, 7, rar.bg);
-      strokeRR(ctx, cx + 6, pillY, g.heroCardW - 12, pillH, 7, rar.border, 1.3);
-      const pillTxt = (isSig ? '★' : '') + eqW.name.slice(0, 5);
-      ctx.font = `800 ${pillTxt.length >= 6 ? 9.5 : 10.5}px ${FONT_SANS}`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = rar.text;
-      ctx.fillText(pillTxt, cx + g.heroCardW / 2, pillY + pillH / 2 + 0.5);
+      const pillH = Math.min(24, Math.max(19, g.heroCardH * 0.26));
+      const pillY = cy + g.heroCardH - pillH - 6;
+      drawPillBadge(ctx, cx + 6, pillY, g.heroCardW - 12, pillH, (isSig ? '★' : '') + eqW.name.slice(0, 5), {
+        bg: '#16120F',
+        border: rar.color,
+        textColor: '#EFE6D2',
+        fontSize: eqW.name.length >= 5 ? 9.2 : 10,
+      });
 
       this._addBtn(cx, cy, g.heroCardW, g.heroCardH, `武将:${hero.name}`, () => {
         if (this.equipPickWeaponId) {
@@ -2871,7 +2852,7 @@ export class Game {
           });
         } else {
           ctx.font = `700 10.5px ${FONT_SANS}`;
-          ctx.fillStyle = 'rgba(78, 86, 94, 0.52)';
+          ctx.fillStyle = '#5C4D3B';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('待解锁', sx + 29, row.y + 24);
@@ -4564,17 +4545,17 @@ export class Game {
     fillRR(ctx, mx, my, mw, mh, 18, '#132030');
     strokeRR(ctx, mx, my, mw, mh, 18, '#FFE066', 2.2);
 
-    drawPillBadge(ctx, mx + 18, my + 16, 132, 24, '🎬 激励视频广告位', {
-      bg: '#C93224',
-      border: '#FFE07A',
-      textColor: '#FFFDF0',
+    drawPillBadge(ctx, mx + 18, my + 16, 128, 24, '激励视频赏契', {
+      bg: '#9E1F18',
+      border: '#CFA258',
+      textColor: '#F5ECD8',
       fontSize: 11.5,
     });
     const secLeft = Math.ceil(ad.timer);
-    drawPillBadge(ctx, mx + mw - 104, my + 16, 86, 24, `${secLeft}s 后领奖`, {
-      bg: '#1D3346',
-      border: '#4CE8E0',
-      textColor: '#C8FFFF',
+    drawPillBadge(ctx, mx + mw - 104, my + 16, 86, 24, `${secLeft}s 后领赏`, {
+      bg: '#221D18',
+      border: '#7CC4B2',
+      textColor: '#CBE8DF',
       fontSize: 11.5,
     });
 
@@ -4631,16 +4612,17 @@ export class Game {
     ctx.save();
     ctx.globalAlpha = a;
     const tw = Math.min(W - 40, Math.max(180, this.toast.text.length * 14.5 + 36));
-    drawLacquerCapsule(ctx, (W - tw) / 2, 128, tw, 36, {
-      border: '#F2C65E',
-      bgTop: 'rgba(24, 36, 48, 0.94)',
-      bgBot: 'rgba(12, 20, 28, 0.96)',
+    drawLacquerCapsule(ctx, (W - tw) / 2, 128, tw, 34, {
+      radius: 7,
+      border: '#CFA258',
+      bgTop: 'rgba(26, 20, 16, 0.96)',
+      bgBot: 'rgba(11, 9, 8, 0.98)',
     });
-    ctx.font = `800 13.5px ${FONT_SANS}`;
+    ctx.font = `800 13px ${FONT_SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = this.toast.color;
-    ctx.fillText(this.toast.text, W / 2, 146.5);
+    ctx.fillText(this.toast.text, W / 2, 145.5);
     ctx.restore();
   }
 }
