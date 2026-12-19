@@ -85,6 +85,10 @@ export function createDefaultSave() {
     ownedArts: ['qianghua', 'tianhuofencheng', 'huichunlingjiu'],
     equippedActive: ['tianhuofencheng', 'qianghua'],
     equippedPassive: ['huichunlingjiu'],
+    gameMode: 'campaign',
+    campaignChapter: 0,
+    clearedChapters: [],
+    autoUlt: false,
     ...createDefaultCommercialState(),
   };
 }
@@ -143,6 +147,10 @@ export function normalizeSave(raw) {
     equippedPassive: Array.isArray(raw.equippedPassive)
       ? raw.equippedPassive.filter((id) => DIVINE_ART_MAP[id]?.type === 'passive').slice(0, 5)
       : base.equippedPassive,
+    gameMode: raw.gameMode === 'arena' ? 'arena' : 'campaign',
+    campaignChapter: Number.isFinite(raw.campaignChapter) ? Math.max(0, Math.min(4, Math.floor(raw.campaignChapter))) : 0,
+    clearedChapters: Array.isArray(raw.clearedChapters) ? [...new Set(raw.clearedChapters)] : [],
+    autoUlt: Boolean(raw.autoUlt),
   };
   ensureDailyReset(out);
   if (raw.weapons && typeof raw.weapons === 'object') {
@@ -227,12 +235,27 @@ export function computeBattleRewards(won, save, rng = Math.random, collectedLoot
 export function applyBattleRewards(save, rewards, doubleCoins = false) {
   const mult = typeof doubleCoins === 'number' ? Math.max(1, doubleCoins) : doubleCoins ? 2 : 1;
   const coinGain = rewards.coins * mult;
-  const jadeGain = (rewards.won ? 15 : 8) * (mult >= 3 ? 2 : 1);
+  const jadeGain = (rewards.jadeBonus || (rewards.won ? 18 : 8)) * (mult >= 3 ? 2 : 1);
   save.coins = (save.coins || 0) + coinGain;
   save.jade = (save.jade || 0) + jadeGain;
   save.stars = rewards.nextStars;
   if (rewards.won) save.wins = (save.wins || 0) + 1;
   else save.losses = (save.losses || 0) + 1;
+
+  // 闯关首通推进章节并赠首通神兵
+  if (rewards.won && rewards.chapter && rewards.chapter.id) {
+    save.clearedChapters = Array.isArray(save.clearedChapters) ? save.clearedChapters : [];
+    const isFirst = !save.clearedChapters.includes(rewards.chapter.id);
+    if (isFirst) {
+      save.clearedChapters.push(rewards.chapter.id);
+      if (rewards.chapter.firstClearWeapon && WEAPON_MAP[rewards.chapter.firstClearWeapon]) {
+        grantWeaponToSave(save, rewards.chapter.firstClearWeapon, 1, 2, 1);
+      }
+    }
+    if ((save.campaignChapter || 0) <= rewards.chapter.index - 1 && rewards.chapter.index < 5) {
+      save.campaignChapter = rewards.chapter.index;
+    }
+  }
 
   for (const wid of rewards.drops) {
     if (!WEAPON_MAP[wid]) continue;

@@ -239,4 +239,50 @@ export class Sfx {
       this.tone(f, 0.32, { type: 'triangle', vol: 0.26, delay: i * 0.16 })
     );
   }
+
+  // 封神天命三选一弹出（仙乐和弦）
+  blessingOpen() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+      this.tone(f, 0.24, { type: 'sine', vol: 0.24, slideTo: f * 1.03, delay: i * 0.045 })
+    );
+  }
+
+  // 选定天命强化（鎏金爆发升调）
+  blessingPick() {
+    this.tone(587.33, 0.22, { type: 'triangle', vol: 0.3, slideTo: 1174.66 });
+    this.tone(880, 0.28, { type: 'sine', vol: 0.26, slideTo: 1567.98, delay: 0.065 });
+  }
+
+  // 封神奥义大招释放（重鼓 + 极光冲击）
+  ultimate() {
+    this.tone(145, 0.42, { type: 'sawtooth', vol: 0.34, slideTo: 58 });
+    this.tone(440, 0.26, { type: 'triangle', vol: 0.28, slideTo: 987.77, delay: 0.04 });
+    this.tone(783.99, 0.32, { type: 'sine', vol: 0.25, slideTo: 1567.98, delay: 0.11 });
+  }
+
+  // 占领中央封神灵坛
+  altarCapture() {
+    [440, 554.37, 659.25, 880].forEach((f, i) =>
+      this.tone(f, 0.24, { type: 'triangle', vol: 0.24, delay: i * 0.055 })
+    );
+  }
+
+  // Boss 预警号角
+  bossWarn() {
+    this.tone(220, 0.2, { type: 'sawtooth', vol: 0.22, slideTo: 175 });
+    this.tone(220, 0.24, { type: 'sawtooth', vol: 0.22, slideTo: 155, delay: 0.18 });
+  }
+
+  // Boss 重击轰爆
+  bossSlam() {
+    this.tone(118, 0.36, { type: 'sawtooth', vol: 0.34, slideTo: 38 });
+    this.tone(240, 0.24, { type: 'triangle', vol: 0.24, slideTo: 70, delay: 0.03 });
+  }
+
+  // 55 秒天劫狂暴号角
+  overdrive() {
+    [329.63, 392.0, 493.88, 659.25].forEach((f, i) =>
+      this.tone(f, 0.24, { type: 'sawtooth', vol: 0.24, slideTo: f * 1.05, delay: i * 0.07 })
+    );
+  }
 }

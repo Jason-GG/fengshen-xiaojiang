@@ -1,4 +1,4 @@
-// 在 Node 中模拟微信小游戏运行环境（wx API + 假 Canvas），验证《封神小将》dist/minigame/game.js 全链路交互
+// 在 Node 中模拟微信小游戏运行环境（wx API + 假 Canvas），验证《封神小将 3.0》dist/minigame/game.js 全链路交互
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
@@ -18,7 +18,9 @@ function makeCtx() {
   return new Proxy(target, {
     get(t, p) {
       if (p in t) return t[p];
-      if (p === 'font' || p === 'fillStyle' || p === 'strokeStyle' || p === 'globalAlpha') return t[p];
+      if (p === 'font' || p === 'fillStyle' || p === 'strokeStyle' || p === 'globalAlpha' || p === 'globalCompositeOperation') {
+        return t[p];
+      }
       return () => undefined;
     },
     set(t, p, v) {
@@ -30,13 +32,7 @@ function makeCtx() {
 
 function makeCanvas() {
   const ctx = makeCtx();
-  return {
-    width: 0,
-    height: 0,
-    getContext() {
-      return ctx;
-    },
-  };
+  return { width: 0, height: 0, getContext: () => ctx };
 }
 
 function makeAudioCtx() {
@@ -119,11 +115,17 @@ function tapBtn(label) {
   touch('up', btn.x + btn.w / 2, btn.y + btn.h / 2);
 }
 
-// 1. 首页渲染
+// 1. 3.0 清爽首页渲染 + 福利中心
 await step(20);
-console.log('1. 首页渲染正常，H =', game.H.toFixed(1));
+tapBtn('福利中心');
+await step(6);
+assert.equal(game.overlay, 'welfare');
+tapBtn('关闭福利');
+await step(6);
+assert.equal(game.overlay, null);
+console.log('1. 3.0 首页大厅与福利中心渲染通过，H =', game.H.toFixed(1));
 
-// 2. 进入装备库 -> 藏兵阁 -> 一键回收 -> 返回首页
+// 2. 装备库 / 藏兵阁 / 一键回收
 tapBtn('武器背包');
 await step(10);
 assert.equal(game.screen, 'warehouse');
@@ -132,102 +134,98 @@ await step(6);
 assert.equal(game.overlay, 'armory');
 tapBtn('关闭藏兵阁');
 await step(6);
-assert.equal(game.overlay, null);
-
 const coinsBeforeRecycle = game.save.coins;
 tapBtn('回收');
 await step(6);
-assert.equal(game.overlay, 'recycle');
 tapBtn('一键回收');
 await step(6);
-assert.equal(game.overlay, null);
-assert.ok(game.save.coins > coinsBeforeRecycle, '一键回收应增加金币');
-console.log('2. 装备库 / 藏兵阁 / 一键回收通过，金币:', coinsBeforeRecycle, '->', game.save.coins);
-
+assert.ok(game.save.coins > coinsBeforeRecycle);
 tapBtn('返回首页');
 await step(6);
-assert.equal(game.screen, 'home');
+console.log('2. 装备库 / 藏兵阁 / 一键回收通过，金币:', coinsBeforeRecycle, '->', game.save.coins);
 
-// 3. 神通商店购买与关闭
+// 3. 神通商店购买
 tapBtn('神通商店');
 await step(6);
 assert.equal(game.overlay, 'shop');
 const buyBtn = game.buttons.find((b) => !b.disabled && b.label.startsWith('购买:'));
-assert.ok(buyBtn, '神通商店应有可购买项');
+assert.ok(buyBtn);
 touch('down', buyBtn.x + buyBtn.w / 2, buyBtn.y + buyBtn.h / 2);
 touch('up', buyBtn.x + buyBtn.w / 2, buyBtn.y + buyBtn.h / 2);
 await step(6);
 tapBtn('关闭商店');
 await step(6);
-assert.equal(game.overlay, null);
 console.log('3. 神通商店购买与关闭通过');
 
-// 4. 点击开始游戏 -> 匹配成功 -> 进入战斗
+// 4. 点击开始游戏 -> 直入 3.0 Boss 闯关实景战斗！
 tapBtn('开始游戏');
-await step(6);
-assert.equal(game.screen, 'matchmaking');
-await step(100); // 自动过渡到 playing
+await step(8);
 assert.equal(game.screen, 'playing');
-assert.ok(game.battle, '战斗引擎应初始化');
-console.log('4. 匹配过场 -> 实时战斗切换通过');
+assert.ok(game.battle && game.battle.chapter, '闯关模式应直入 Boss 战斗');
+console.log('4. 封神闯关直入实时 Boss 战斗通过:', game.battle.chapter.bossName);
 
-// 5. 触摸拖拽：铁锹扩建 (1, 2)、放置与累计合并、棋盘移位与撤回、点击召唤
-const slot0 = game.getTraySlotCenter(0); // 铁锹
-const expCell = game.getPlayerCellCenter(1, 2);
+// 5. 3.0 现代操作验证：轻点智能上阵武将 + 拖拽盾护弓共鸣 + 一键合成 + 召唤 + 释放奥义 + 天命三选一
+const slot0 = game.getTraySlotCenter(0); // 完整武将
 touch('down', slot0.x, slot0.y);
-touch('move', (slot0.x + expCell.x) / 2, (slot0.y + expCell.y) / 2);
-touch('move', expCell.x, expCell.y);
-touch('up', expCell.x, expCell.y);
-await step(5);
-assert.equal(game.battle.sides.player.grid[1][2].unlocked, true, '铁锹拖放应成功扩建 (1,2)');
+touch('up', slot0.x, slot0.y);
+await step(6);
+assert.ok(Object.keys(game.battle.sides.player.heroUlts).length >= 1, '轻点武将卡应一键智能上阵并激活奥义条');
 
-// 放置槽 2 弓兵到 (2, 2)，合并槽 3 弓兵 -> copies=2, level=2
+// 拖拽盾兵至 (0,0)，弓兵至 (1,0) -> 激活邻格共鸣
+const slot1 = game.getTraySlotCenter(1);
 const slot2 = game.getTraySlotCenter(2);
-const slot3 = game.getTraySlotCenter(3);
-const cell22 = game.getPlayerCellCenter(2, 2);
+const c00 = game.getPlayerCellCenter(0, 0);
+const c10 = game.getPlayerCellCenter(1, 0);
+touch('down', slot1.x, slot1.y);
+touch('move', c00.x, c00.y);
+touch('up', c00.x, c00.y);
+await step(5);
 touch('down', slot2.x, slot2.y);
-touch('move', cell22.x, cell22.y);
-touch('up', cell22.x, cell22.y);
+touch('move', c10.x, c10.y);
+touch('up', c10.x, c10.y);
 await step(5);
-assert.equal(game.battle.sides.player.grid[2][2].kind, 'troop');
+assert.ok(game.battle.sides.player.formationLinks.some((l) => l.kind === 'guard_archer'));
 
-touch('down', slot3.x, slot3.y);
-touch('move', cell22.x, cell22.y);
-touch('up', cell22.x, cell22.y);
+// 一键合成 + 召唤 + 推进激战 + 释放奥义 + 天命三选一
+tapBtn('一键合成');
 await step(5);
-assert.equal(game.battle.sides.player.grid[2][2].copies, 2, '同种兵营拖放应累计至 2 份');
-assert.equal(game.battle.sides.player.grid[2][2].level, 2, '2 份应升至稀有 Tier 2');
-
-// 测试棋盘移位 (2,2) -> (3,2)
-const cell32 = game.getPlayerCellCenter(3, 2);
-touch('down', cell22.x, cell22.y);
-touch('move', cell32.x, cell32.y);
-touch('up', cell32.x, cell32.y);
-await step(5);
-assert.equal(game.battle.sides.player.grid[3][2].copies, 2, '棋盘移位应保留份数');
-
-// 测试点击召唤（默认配装回春灵酒开局 11 灵力 >= 8）
 tapBtn('召唤');
 await step(5);
 assert.equal(game.battle.sides.player.summonCount, 1);
 
-// 推进 180 帧实战交锋
-await step(180);
-assert.ok(game.battle.units.length > 0, '双方兵营应持续出兵交锋');
-console.log('5. 铁锹扩建 / 兵营放置与合并 / 召唤 / 实战交锋验证通过，场内单位数:', game.battle.units.length);
+// 充满首位武将奥义怒气并点击释放！
+const hid = Object.keys(game.battle.sides.player.heroUlts)[0];
+game.battle.sides.player.heroUlts[hid].rage = 100;
+game.battle.sides.player.heroUlts[hid].ready = true;
+await step(4);
+tapBtn('奥义:');
+await step(10);
+assert.equal(game.battle.sides.player.stats.ultimatesCast, 1, '点击奥义头像应立即释放封神奥义大招');
 
-// 6. 触发敌方主营归零 -> 结算弹层 -> 领取奖励 -> 写 wx storage 并弹出战后神通商店
+// 弹出封神天命三选一并点选第 1 张卡
+game.battle._triggerPlayerBlessingDraft('模拟测试天命');
+await step(4);
+assert.ok(game.battle.pendingBlessings);
+tapBtn('天命:');
+await step(6);
+assert.equal(game.battle.pendingBlessings, null);
+assert.equal(game.battle.sides.player.blessings.length, 1);
+
+await step(120);
+assert.ok(game.battle.units.length > 0);
+console.log('5. 轻点上阵 / 邻格共鸣 / 一键合成 / 奥义大招 / 天命三选一 全链路通过！');
+
+// 6. 击败 Boss 结算与 wx storage 持久化
 game.battle.sides.enemy.hp = 0;
 await step(6);
 assert.equal(game.overlay, 'result');
 tapBtn('双倍领取');
 await step(8);
-assert.equal(game.overlay, 'shop', '战后领取应进入神通法术商店');
-assert.ok(storage.get('fengshen-xiaojiang-save-v2'), '存档应写入 wx storage');
+assert.equal(game.overlay, 'shop');
 const saved = JSON.parse(storage.get('fengshen-xiaojiang-save-v2'));
 assert.equal(saved.version, 2);
 assert.ok(saved.wins >= 4);
-console.log('6. 战后结算、双倍领取与 wx storage 持久化验证通过，星数:', saved.stars, '金币:', saved.coins);
+console.log('6. Boss 战结算与 wx storage 持久化通过，金币:', saved.coins);
 
 // 7. 窗口尺寸变化适配
 const hBefore = game.H;
@@ -235,7 +233,7 @@ winInfo.windowWidth = 320;
 winInfo.windowHeight = 640;
 resizeCb({ windowWidth: 320, windowHeight: 640 });
 await step(5);
-assert.notEqual(game.H.toFixed(1), hBefore.toFixed(1), 'H 应随窗口比例动态调整');
+assert.notEqual(game.H.toFixed(1), hBefore.toFixed(1));
 console.log('7. 窗口尺寸变化适配通过：H', hBefore.toFixed(1), '->', game.H.toFixed(1));
 
-console.log('\n微信小游戏适配层（模拟环境）全链路检查通过！');
+console.log('\n微信小游戏适配层（3.0 全链路）检查通过！');

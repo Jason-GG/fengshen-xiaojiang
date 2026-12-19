@@ -883,7 +883,7 @@ export function drawCampfire(ctx, cx, cy, size = 34, t = 0) {
 }
 
 // ---------- 新国风青绿水墨山水背景（四层青黛远山 + 朝霞金边 + 宣丝纹理 + 灵气飘尘） ----------
-function drawInkMountainLayer(ctx, yBase, peaks, topColor, botColor, alpha = 1, rimColor = null) {
+export function drawInkMountainLayer(ctx, yBase, peaks, topColor, botColor, alpha = 1, rimColor = null) {
   ctx.save();
   ctx.globalAlpha = alpha;
   const minY = Math.min(yBase, ...peaks.map((p) => p[1])) - 24;
@@ -1225,7 +1225,7 @@ export function drawWarehouseBg(ctx, H, t = 0) {
 }
 
 // 辅助绘制：远景玉虚宫阙飞檐剪影（带温暖宫灯窗光）
-function drawCelestialPagoda(ctx, cx, baseY, scale = 1) {
+export function drawCelestialPagoda(ctx, cx, baseY, scale = 1) {
   ctx.save();
   ctx.translate(cx, baseY);
   ctx.scale(scale, scale);
@@ -1735,159 +1735,188 @@ export function drawCloudScrollButton(ctx, x, y, w, h, label, opts = {}) {
   ctx.restore();
 }
 
-// ---------- 12 位封神武将原创头像（鎏金微框 + 精致神采） ----------
+// ---------- 12 位封神武将 3.0 精绘国漫风头像（深邃星瞳 + 流光发丝 + 主题灵晕） ----------
 export function drawHeroAvatar(ctx, heroId, cx, cy, r = 24) {
   const hero = HERO_MAP[heroId] || HERO_MAP.nezha;
   ctx.save();
   ctx.translate(cx, cy);
-  const bgG = ctx.createRadialGradient(-r * 0.22, -r * 0.28, r * 0.08, 0, 0, r);
-  bgG.addColorStop(0, '#FFFDF7');
-  bgG.addColorStop(0.68, '#F0E7D2');
-  bgG.addColorStop(1, '#D7C8A8');
+
+  // 主题灵韵暗金渐变底圆
+  const bgG = ctx.createRadialGradient(-r * 0.25, -r * 0.3, r * 0.08, 0, 0, r);
+  bgG.addColorStop(0, hero.accent || '#FFE89E');
+  bgG.addColorStop(0.55, hero.color || '#C83B2B');
+  bgG.addColorStop(1, '#101826');
   circle(ctx, 0, 0, r, bgG);
 
-  // 裁切内部以保证战甲肩领严密贴合圆形徽章
   ctx.save();
   ctx.beginPath();
   ctx.arc(0, 0, r - 1.2, 0, TAU);
   ctx.clip();
 
-  // 战甲肩领与金领饰
-  ctx.fillStyle = hero.color;
+  // 背光仙光环
+  const halo = ctx.createRadialGradient(0, -r * 0.1, r * 0.1, 0, -r * 0.1, r * 0.85);
+  halo.addColorStop(0, 'rgba(255, 252, 230, 0.45)');
+  halo.addColorStop(1, 'rgba(255, 252, 230, 0)');
+  circle(ctx, 0, -r * 0.1, r * 0.85, halo);
+
+  // 立体铠甲肩领与丝绸领口
+  const armorG = ctx.createLinearGradient(0, r * 0.35, 0, r);
+  armorG.addColorStop(0, hero.color);
+  armorG.addColorStop(1, '#141A24');
+  ctx.fillStyle = armorG;
   ctx.beginPath();
-  ctx.arc(0, r * 0.92, r * 0.68, Math.PI * 1.12, Math.PI * 1.88);
+  ctx.moveTo(-r * 0.72, r);
+  ctx.quadraticCurveTo(-r * 0.55, r * 0.45, 0, r * 0.48);
+  ctx.quadraticCurveTo(r * 0.55, r * 0.45, r * 0.72, r);
+  ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 232, 166, 0.75)';
-  ctx.lineWidth = Math.max(1, r * 0.06);
-  ctx.beginPath();
-  ctx.arc(0, r * 0.92, r * 0.62, Math.PI * 1.2, Math.PI * 1.8);
-  ctx.stroke();
-
-  // 脸庞柔和立体受光
-  const faceG = ctx.createRadialGradient(-r * 0.14, -r * 0.06, r * 0.05, 0, r * 0.06, r * 0.56);
-  faceG.addColorStop(0, '#FFF0DC');
-  faceG.addColorStop(0.75, '#FFE0BE');
-  faceG.addColorStop(1, '#EBC096');
-  circle(ctx, 0, r * 0.06, r * 0.54, faceG);
-  ctx.strokeStyle = 'rgba(68, 46, 34, 0.58)';
-  ctx.lineWidth = 1.1;
-  ctx.stroke();
-
-  // 剑眉、星目与高光点
-  ctx.strokeStyle = '#1E1815';
+  ctx.strokeStyle = '#FFE496';
   ctx.lineWidth = Math.max(1.1, r * 0.065);
-  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-r * 0.32, -r * 0.07);
-  ctx.lineTo(-r * 0.1, -r * 0.02);
-  ctx.moveTo(r * 0.32, -r * 0.07);
-  ctx.lineTo(r * 0.1, -r * 0.02);
-  ctx.stroke();
-  circle(ctx, -r * 0.2, r * 0.08, r * 0.078, '#1E1815');
-  circle(ctx, r * 0.2, r * 0.08, r * 0.078, '#1E1815');
-  circle(ctx, -r * 0.22, r * 0.055, r * 0.026, '#FFFFFF');
-  circle(ctx, r * 0.18, r * 0.055, r * 0.026, '#FFFFFF');
-  ctx.strokeStyle = '#6E3E2E';
-  ctx.lineWidth = Math.max(1, r * 0.05);
-  ctx.beginPath();
-  ctx.arc(0, r * 0.25, r * 0.12, 0.18 * Math.PI, 0.82 * Math.PI);
+  ctx.moveTo(-r * 0.46, r * 0.56);
+  ctx.quadraticCurveTo(0, r * 0.74, r * 0.46, r * 0.56);
   ctx.stroke();
 
-  if (heroId === 'nezha') {
-    circle(ctx, -r * 0.44, -r * 0.42, r * 0.22, '#1B1A1C');
-    circle(ctx, r * 0.44, -r * 0.42, r * 0.22, '#1B1A1C');
-    ctx.strokeStyle = '#E03B2C';
-    ctx.lineWidth = Math.max(1.5, r * 0.08);
+  // 后发衬底（国漫蓬松黑发轮廓）
+  const hairCol = heroId === 'jiangziya' ? '#E4ECF2' : heroId === 'wenzhong' ? '#2A2530' : '#181A24';
+  ctx.fillStyle = hairCol;
+  ctx.beginPath();
+  ctx.ellipse(0, -r * 0.08, r * 0.58, r * 0.56, 0, 0, TAU);
+  ctx.fill();
+
+  // 精致瓜子幼态脸庞（柔光肌肤 + 微红腮晕）
+  const faceG = ctx.createRadialGradient(-r * 0.12, -r * 0.04, r * 0.06, 0, r * 0.06, r * 0.52);
+  faceG.addColorStop(0, '#FFF5E6');
+  faceG.addColorStop(0.75, '#FFE2C2');
+  faceG.addColorStop(1, '#E6B78D');
+  ctx.fillStyle = faceG;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.44, -r * 0.06);
+  ctx.quadraticCurveTo(-r * 0.46, r * 0.36, 0, r * 0.48);
+  ctx.quadraticCurveTo(r * 0.46, r * 0.36, r * 0.44, -r * 0.06);
+  ctx.quadraticCurveTo(0, -r * 0.44, -r * 0.44, -r * 0.06);
+  ctx.closePath();
+  ctx.fill();
+
+  // 腮红微晕
+  ellipse(ctx, -r * 0.28, r * 0.19, r * 0.1, r * 0.055, 'rgba(245, 118, 108, 0.34)');
+  ellipse(ctx, r * 0.28, r * 0.19, r * 0.1, r * 0.055, 'rgba(245, 118, 108, 0.34)');
+
+  // 灵动国漫大眼（双层虹膜 + 双高光星点）
+  for (const sx of [-1, 1]) {
+    const ex = sx * r * 0.2;
+    const ey = r * 0.06;
+    ellipse(ctx, ex, ey, r * 0.11, r * 0.12, '#FFFFFF');
+    ellipse(ctx, ex, ey + r * 0.01, r * 0.088, r * 0.1, '#1A1C28');
+    ellipse(ctx, ex, ey + r * 0.035, r * 0.062, r * 0.052, hero.color);
+    circle(ctx, ex - r * 0.035, ey - r * 0.035, r * 0.038, '#FFFFFF');
+    circle(ctx, ex + r * 0.03, ey + r * 0.035, r * 0.018, '#FFFFFF');
+    // 上睫毛与英气眉
+    ctx.strokeStyle = '#181620';
+    ctx.lineWidth = Math.max(1.2, r * 0.065);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(-r * 0.44, -r * 0.42, r * 0.22, 0, TAU);
-    ctx.arc(r * 0.44, -r * 0.42, r * 0.22, 0, TAU);
-    ctx.stroke();
-    circle(ctx, 0, -r * 0.13, r * 0.075, '#E03B2C');
-  } else if (heroId === 'yangjian') {
-    fillRR(ctx, -r * 0.36, -r * 0.65, r * 0.72, r * 0.34, 4, '#C8DCEB');
-    strokeRR(ctx, -r * 0.36, -r * 0.65, r * 0.72, r * 0.34, 4, '#245873', 1.2);
-    ellipse(ctx, 0, -r * 0.14, r * 0.06, r * 0.13, '#3CB8EC');
-  } else if (heroId === 'leizhenzi') {
-    ctx.fillStyle = '#3B64C8';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.48, 0);
-    ctx.lineTo(-r * 0.94, -r * 0.46);
-    ctx.lineTo(-r * 0.66, r * 0.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(r * 0.48, 0);
-    ctx.lineTo(r * 0.94, -r * 0.46);
-    ctx.lineTo(r * 0.66, r * 0.2);
-    ctx.closePath();
-    ctx.fill();
-    fillRR(ctx, -r * 0.35, -r * 0.58, r * 0.7, r * 0.22, 3, '#F0CA4A');
-  } else if (heroId === 'tuxingsun') {
-    fillRR(ctx, -r * 0.54, -r * 0.48, r * 1.08, r * 0.26, 5, '#A86E2D');
-    circle(ctx, r * 0.46, -r * 0.36, r * 0.14, '#D69950');
-  } else if (heroId === 'huangtianhua') {
-    fillRR(ctx, -r * 0.46, -r * 0.6, r * 0.92, r * 0.32, 6, '#E8AD30');
-    circle(ctx, 0, -r * 0.66, r * 0.15, '#D93A2B');
-  } else if (heroId === 'dengchanyu') {
-    circle(ctx, 0, -r * 0.62, r * 0.22, '#241E1C');
-    fillRR(ctx, -r * 0.48, -r * 0.44, r * 0.96, r * 0.18, 3, '#D64886');
-    circle(ctx, 0, -r * 0.35, r * 0.09, '#7AE8FF');
-  } else if (heroId === 'longji') {
-    ctx.fillStyle = '#E8B838';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.42, -r * 0.36);
-    ctx.lineTo(-r * 0.24, -r * 0.7);
-    ctx.lineTo(0, -r * 0.5);
-    ctx.lineTo(r * 0.24, -r * 0.7);
-    ctx.lineTo(r * 0.42, -r * 0.36);
-    ctx.closePath();
-    ctx.fill();
-    circle(ctx, 0, -r * 0.45, r * 0.1, '#44B4E8');
-  } else if (heroId === 'jinzha') {
-    fillRR(ctx, -r * 0.5, -r * 0.46, r * 1.0, r * 0.2, 4, '#E8AD30');
-    circle(ctx, 0, -r * 0.56, r * 0.18, '#231D1A');
-  } else if (heroId === 'muzha') {
-    fillRR(ctx, -r * 0.5, -r * 0.46, r * 1.0, r * 0.2, 4, '#2A945D');
-    circle(ctx, 0, -r * 0.36, r * 0.09, '#C6F7D5');
-  } else if (heroId === 'jiangziya') {
-    fillRR(ctx, -r * 0.26, -r * 0.74, r * 0.52, r * 0.38, 4, '#5B4EA6');
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.32, r * 0.34);
-    ctx.quadraticCurveTo(0, r * 0.96, r * 0.32, r * 0.34);
-    ctx.closePath();
-    ctx.fill();
-  } else if (heroId === 'wenzhong') {
-    fillRR(ctx, -r * 0.4, -r * 0.72, r * 0.8, r * 0.38, 4, '#3E2D28');
-    fillRR(ctx, -r * 0.4, -r * 0.44, r * 0.8, r * 0.1, 2, '#E5A832');
-    ellipse(ctx, 0, -r * 0.14, r * 0.05, r * 0.11, '#E5A832');
-    ctx.fillStyle = '#332C2A';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.26, r * 0.36);
-    ctx.quadraticCurveTo(0, r * 0.85, r * 0.26, r * 0.36);
-    ctx.closePath();
-    ctx.fill();
-  } else if (heroId === 'shengongbao') {
-    circle(ctx, 0, -r * 0.62, r * 0.22, '#2B2030');
-    ctx.strokeStyle = '#E5B44C';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.36, -r * 0.62);
-    ctx.lineTo(r * 0.36, -r * 0.62);
+    ctx.moveTo(ex - sx * r * 0.12, ey - r * 0.12);
+    ctx.lineTo(ex + sx * r * 0.11, ey - r * 0.08);
     ctx.stroke();
   }
+
+  // 自信笑口
+  ctx.strokeStyle = '#8A3E30';
+  ctx.lineWidth = Math.max(1, r * 0.048);
+  ctx.beginPath();
+  ctx.arc(0, r * 0.24, r * 0.1, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+
+  // 层次前刘海
+  ctx.fillStyle = hairCol;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.5, -r * 0.14);
+  ctx.quadraticCurveTo(-r * 0.36, -r * 0.58, 0, -r * 0.58);
+  ctx.quadraticCurveTo(r * 0.36, -r * 0.58, r * 0.5, -r * 0.14);
+  ctx.lineTo(r * 0.28, -r * 0.24);
+  ctx.lineTo(r * 0.14, -r * 0.08);
+  ctx.lineTo(0, -r * 0.25);
+  ctx.lineTo(-r * 0.15, -r * 0.08);
+  ctx.lineTo(-r * 0.28, -r * 0.24);
+  ctx.closePath();
+  ctx.fill();
+
+  // 角色专属标识头饰 / 天眼 / 双髻 / 仙冠
+  if (heroId === 'nezha') {
+    for (const sx of [-1, 1]) {
+      circle(ctx, sx * r * 0.44, -r * 0.46, r * 0.2, '#181A24');
+      ctx.strokeStyle = '#FF4838';
+      ctx.lineWidth = Math.max(1.8, r * 0.09);
+      ctx.beginPath();
+      ctx.arc(sx * r * 0.44, -r * 0.46, r * 0.2, 0, TAU);
+      ctx.stroke();
+    }
+    // 眉心火莲印
+    ctx.fillStyle = '#FF3828';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.18);
+    ctx.lineTo(r * 0.06, -r * 0.09);
+    ctx.lineTo(0, -r * 0.02);
+    ctx.lineTo(-r * 0.06, -r * 0.09);
+    ctx.closePath();
+    ctx.fill();
+  } else if (heroId === 'yangjian') {
+    fillRR(ctx, -r * 0.34, -r * 0.68, r * 0.68, r * 0.28, 4, '#DCEEFF');
+    strokeRR(ctx, -r * 0.34, -r * 0.68, r * 0.68, r * 0.28, 4, '#4CC9F0', 1.3);
+    // 发光竖立金色天眼
+    ellipse(ctx, 0, -r * 0.11, r * 0.055, r * 0.12, '#FFE066');
+    ellipse(ctx, 0, -r * 0.11, r * 0.03, r * 0.075, '#5CEEFF');
+  } else if (heroId === 'leizhenzi') {
+    fillRR(ctx, -r * 0.36, -r * 0.6, r * 0.72, r * 0.2, 4, '#FFE066');
+    for (const sx of [-1, 1]) {
+      ctx.fillStyle = '#5C88FF';
+      ctx.beginPath();
+      ctx.moveTo(sx * r * 0.46, -r * 0.1);
+      ctx.lineTo(sx * r * 0.92, -r * 0.48);
+      ctx.lineTo(sx * r * 0.68, r * 0.18);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (heroId === 'jiangziya') {
+    fillRR(ctx, -r * 0.24, -r * 0.76, r * 0.48, r * 0.34, 4, '#6A58D4');
+    circle(ctx, 0, -r * 0.56, r * 0.09, '#FFE066');
+    ctx.fillStyle = '#F2F6FA';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.28, r * 0.34);
+    ctx.quadraticCurveTo(0, r * 0.94, r * 0.28, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+  } else if (heroId === 'dengchanyu' || heroId === 'longji') {
+    ctx.fillStyle = '#FFE066';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.38, -r * 0.44);
+    ctx.lineTo(-r * 0.18, -r * 0.74);
+    ctx.lineTo(0, -r * 0.56);
+    ctx.lineTo(r * 0.18, -r * 0.74);
+    ctx.lineTo(r * 0.38, -r * 0.44);
+    ctx.closePath();
+    ctx.fill();
+    circle(ctx, 0, -r * 0.5, r * 0.09, hero.accent);
+  } else {
+    // 其余名将鎏金战冠
+    fillRR(ctx, -r * 0.4, -r * 0.66, r * 0.8, r * 0.24, 5, hero.accent || '#F5C445');
+    circle(ctx, 0, -r * 0.54, r * 0.09, hero.color);
+    if (heroId === 'wenzhong') ellipse(ctx, 0, -r * 0.11, r * 0.045, r * 0.1, '#FFE066');
+  }
+
   ctx.restore();
 
-  // 双层主题色 + 鎏金微光外框
-  ctx.strokeStyle = hero.color;
-  ctx.lineWidth = Math.max(1.8, r * 0.09);
+  // 双层鎏金流光外框
+  ctx.strokeStyle = hero.accent || '#FFE066';
+  ctx.lineWidth = Math.max(2, r * 0.095);
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, TAU);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 240, 194, 0.65)';
+  ctx.strokeStyle = 'rgba(255, 252, 232, 0.75)';
   ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.arc(0, 0, r - Math.max(1.5, r * 0.08), 0, TAU);
+  ctx.arc(0, 0, r - Math.max(1.8, r * 0.09), 0, TAU);
   ctx.stroke();
 
   ctx.restore();
@@ -3839,6 +3868,42 @@ export function drawBattleEffect(ctx, ef, arenaToScreenY, t = 0) {
     ctx.beginPath();
     ctx.arc(ef.x, sy, r * 0.88, 0, TAU);
     ctx.stroke();
+  } else if (ef.kind === 'ult_fire_vortex') {
+    const sy = arenaToScreenY(ef.y);
+    const r = (ef.radius || 140) * (0.38 + progress * 0.72);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * 0.92;
+    const fg = ctx.createRadialGradient(ef.x, sy, r * 0.1, ef.x, sy, r);
+    fg.addColorStop(0, 'rgba(255, 252, 200, 0.88)');
+    fg.addColorStop(0.42, 'rgba(255, 118, 34, 0.62)');
+    fg.addColorStop(0.8, 'rgba(218, 36, 22, 0.32)');
+    fg.addColorStop(1, 'rgba(218, 36, 22, 0)');
+    circle(ctx, ef.x, sy, r, fg);
+    for (let k = 0; k < 3; k++) {
+      const a0 = t * 7 + k * 2.1;
+      ctx.strokeStyle = k === 0 ? '#FFF2A0' : '#FF7630';
+      ctx.lineWidth = 4 - k;
+      ctx.beginPath();
+      ctx.arc(ef.x, sy, r * (0.52 + k * 0.18), a0, a0 + Math.PI * 1.15);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (ef.kind === 'ult_heaven_cleave') {
+    const sy = arenaToScreenY(ef.y);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * 0.95;
+    const bw = 46 * (1 - progress * 0.55);
+    const g = ctx.createLinearGradient(ef.x - bw, 0, ef.x + bw, 0);
+    g.addColorStop(0, 'rgba(72, 236, 255, 0)');
+    g.addColorStop(0.35, 'rgba(72, 236, 255, 0.75)');
+    g.addColorStop(0.5, 'rgba(255, 255, 240, 0.98)');
+    g.addColorStop(0.65, 'rgba(72, 236, 255, 0.75)');
+    g.addColorStop(1, 'rgba(72, 236, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(ef.x - bw, sy - 220, bw * 2, 440);
+    ctx.restore();
   } else if (ef.kind === 'weapon_burst') {
     const sy = arenaToScreenY(ef.y);
     const r = (ef.radius || 75) * (0.35 + progress * 0.75);

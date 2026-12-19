@@ -67,6 +67,20 @@ import {
 } from './monetization.js';
 import { BattleEngine, ARENA_W, ARENA_H } from './battle.js';
 import { Sfx } from './audio.js';
+import { VfxSystem } from './vfx.js';
+import { CAMPAIGN_CHAPTERS, getChapterByIndex } from './campaigns.js';
+import {
+  drawAnimeHeroBody,
+  drawLobbyBg3,
+  drawBattleArena3,
+  drawBossCitadel3,
+  drawTelegraphs3,
+  drawUnit3,
+  drawFormationBoard3,
+  drawSpellReticle3,
+  drawBlessingDraftModal3,
+} from './art3.js';
+import { renderHome3, renderWelfareModal3, renderPlaying3 } from './ui3.js';
 import {
   FONT_SANS,
   FONT_CALLI,
@@ -160,8 +174,9 @@ export class Game {
     this.recycleRarities = new Set(['common', 'rare', 'excellent']);
 
     // 炫酷动效与商业化运营状态
+    this.vfx = new VfxSystem();
     this.battleSpeed = 1;
-    this.speedUnlockedMatch = false;
+    this.speedUnlockedMatch = true; // 3.0 免费开放 1×/2× 战斗加速，绝不卡玩家体验！
     this.shakeTime = 0;
     this.shakeMag = 0;
     this.heroFlourish = 0;
@@ -172,6 +187,8 @@ export class Game {
     this.questTab = 'daily'; // 'daily' | 'pass'
     this.checkoutSkuId = null;
     this.adOverlay = null; // { placementId, title, desc, timer, duration, onComplete }
+    this.spellDrag = null; // { artId, art, x, y, startX, startY, moved }
+    this.spellButtons = []; // 实时记录主动神通按钮区域用于拖拽瞄准
 
     // 布局缓存
     this.layout = {};
@@ -399,96 +416,80 @@ export class Game {
 
   _computeLayout() {
     const H = this.H;
-    // 7×4 阵地自适应高度，确保 640~1100 屏幕均宽敞不遮挡
-    const cellW = 50;
-    const cellH = Math.min(44, Math.max(28, Math.floor((H - 350) / 10)));
-    const gridW = cellW * GRID_COLS;
-    const gridH = cellH * GRID_ROWS;
+    // 3.0 现代 5×3 大格战术阵地 + 宽阔实景中场灵坛布局
+    const cellW = 84;
+    const gap = 4;
+    const cellH = Math.min(48, Math.max(36, Math.floor((H - 420) / 10.5)));
+    const gridW = cellW * GRID_COLS + gap * (GRID_COLS - 1);
+    const gridH = cellH * GRID_ROWS + gap * (GRID_ROWS - 1);
     const gridX0 = Math.round((W - gridW) / 2);
 
-    const enemyGridY0 = 32;
-    const summonBtnH = 52;
+    const summonBtnH = 50;
     const summonBtnY = H - summonBtnH - 12;
-    const traySize = Math.min(54, Math.max(46, Math.floor(H * 0.06)));
-    const trayGap = 6;
+    const traySize = Math.min(58, Math.max(48, Math.floor(H * 0.062)));
+    const trayGap = 7;
     const trayTotalW = traySize * 5 + trayGap * 4;
-    const trayX0 = Math.round((W - trayTotalW) / 2) + 8;
-    const trayY = summonBtnY - traySize - 10;
+    const trayX0 = Math.round((W - trayTotalW) / 2) + 22;
+    const trayY = summonBtnY - traySize - 12;
 
     const playerGridY0 = trayY - gridH - 16;
-
-    const enemyHpY = enemyGridY0 + 2 * cellH + 9;
-    const playerHpY = playerGridY0 + 2 * cellH - 26;
-    const fieldTop = enemyHpY + 24;
-    const fieldBottom = Math.max(fieldTop + 120, playerHpY - 12);
+    const bondBarY = playerGridY0 - 34;
+    const playerHpY = playerGridY0 - 62;
+    const enemyCitadelY = 48;
+    const fieldTop = 94;
+    const fieldBottom = Math.max(fieldTop + 140, playerHpY - 12);
 
     this.layout = {
       cellW,
       cellH,
+      gap,
       gridW,
       gridH,
       gridX0,
-      enemyGrid: { x0: gridX0, y0: enemyGridY0, cellW, cellH },
-      enemyHpY,
-      playerGrid: { x0: gridX0, y0: playerGridY0, cellW, cellH },
+      enemyCitadelY,
+      playerGrid: { x0: gridX0, y0: playerGridY0, cellW, cellH, gap },
       playerHpY,
+      bondBarY,
       fieldTop,
       fieldBottom,
       trayX0,
       trayY,
       traySize,
       trayGap,
-      summonBtn: { x: Math.round(W / 2 - 82), y: summonBtnY, w: 164, h: summonBtnH },
+      mergeBtn: { x: 12, y: summonBtnY, w: 102, h: summonBtnH },
+      summonBtn: { x: 122, y: summonBtnY, w: 152, h: summonBtnH },
+      spellX0: 282,
     };
   }
 
   _getDynamicArenaMetrics() {
-    const { enemyGrid, playerGrid, cellW, cellH } = this.layout;
-    const wallT = 6;
-    const hpH = 17;
-    if (!this.battle) {
-      return {
-        enemyHpX: enemyGrid.x0 + 60,
-        enemyHpY: this.layout.enemyHpY,
-        enemyHpW: 230,
-        playerHpX: playerGrid.x0 + 60,
-        playerHpY: this.layout.playerHpY,
-        playerHpW: 230,
-        fieldTop: this.layout.fieldTop,
-        fieldBottom: this.layout.fieldBottom,
-      };
-    }
-    const eb = this.battle.getUnlockedBounds('enemy');
-    const pb = this.battle.getUnlockedBounds('player');
-    const enemyHpW = Math.min(240, Math.max(152, (eb.maxCol - eb.minCol + 1) * cellW + 12));
-    const enemyCenterX = enemyGrid.x0 + ((eb.minCol + eb.maxCol + 1) / 2) * cellW;
-    const enemyHpX = Math.max(24, Math.min(W - 24 - enemyHpW, Math.round(enemyCenterX - enemyHpW / 2)));
-    const enemyHpY = enemyGrid.y0 + (eb.maxRow + 1) * cellH + wallT + 7;
-
-    const playerHpW = Math.min(240, Math.max(152, (pb.maxCol - pb.minCol + 1) * cellW + 12));
-    const playerCenterX = playerGrid.x0 + ((pb.minCol + pb.maxCol + 1) / 2) * cellW;
-    const playerHpX = Math.max(24, Math.min(W - 24 - playerHpW, Math.round(playerCenterX - playerHpW / 2)));
-    const playerHpY = playerGrid.y0 + pb.minRow * cellH - wallT - hpH - 7;
-
-    const fieldTop = enemyHpY + hpH + 14;
-    const fieldBottom = Math.max(fieldTop + 110, playerHpY - 12);
-    return { enemyHpX, enemyHpY, enemyHpW, playerHpX, playerHpY, playerHpW, fieldTop, fieldBottom, hpH };
+    return {
+      fieldTop: this.layout.fieldTop,
+      fieldBottom: this.layout.fieldBottom,
+      enemyCitadelY: this.layout.enemyCitadelY,
+      playerHpY: this.layout.playerHpY,
+      bondBarY: this.layout.bondBarY,
+    };
   }
 
   arenaToScreenY(ay) {
-    const { fieldTop, fieldBottom } = this._getDynamicArenaMetrics();
+    const { fieldTop, fieldBottom } = this.layout;
     return fieldTop + (ay / ARENA_H) * (fieldBottom - fieldTop);
   }
 
   screenToArenaY(sy) {
-    const { fieldTop, fieldBottom } = this._getDynamicArenaMetrics();
+    const { fieldTop, fieldBottom } = this.layout;
     return ((sy - fieldTop) / Math.max(1, fieldBottom - fieldTop)) * ARENA_H;
   }
 
   // 便于自动化测试获取网格与槽位中心坐标
   getPlayerCellCenter(r, c) {
     const g = this.layout.playerGrid;
-    return { x: g.x0 + (c + 0.5) * g.cellW, y: g.y0 + (r + 0.5) * g.cellH };
+    const gap = g.gap || 0;
+    return {
+      x: g.x0 + c * (g.cellW + gap) + g.cellW / 2,
+      y: g.y0 + r * (g.cellH + gap) + g.cellH / 2,
+    };
   }
 
   getTraySlotCenter(idx) {
@@ -595,6 +596,13 @@ export class Game {
     this.save.stamina = Math.max(0, this.save.stamina - ENTRY_STAMINA_COST);
     this.persist();
 
+    // 闯关 Boss 模式直入激战，排位模式展示干脆的 0.9s 对决过场
+    if (this.save.gameMode !== 'arena') {
+      const ch = getChapterByIndex(this.save.campaignChapter || 0);
+      this.startBattle({ mode: 'campaign', chapter: ch });
+      return;
+    }
+
     const oppPool = [
       { name: '闻仲太师', heroId: 'wenzhong', rankName: '至尊王者', winRate: 75 },
       { name: '申公豹道友', heroId: 'shengongbao', rankName: '封神大将', winRate: 71 },
@@ -603,7 +611,7 @@ export class Game {
     ];
     const opp = oppPool[Math.floor(Math.random() * oppPool.length)];
     this.matchmaking = {
-      timer: 1.45,
+      timer: 0.95,
       opponent: opp,
       playerRank: getRankByStars(this.save.stars),
       playerWinRate: getWinRate(this.save),
@@ -614,11 +622,17 @@ export class Game {
   }
 
   startBattle(opts = {}) {
-    const oppName = this.matchmaking ? this.matchmaking.opponent.name : '殷商大将';
+    const mode = opts.mode || this.save.gameMode || 'campaign';
+    const chapter = mode === 'campaign' ? opts.chapter || getChapterByIndex(this.save.campaignChapter || 0) : null;
+    const oppName = chapter ? chapter.bossName : this.matchmaking ? this.matchmaking.opponent.name : '殷商大将';
+    this.vfx.reset();
     this.battle = new BattleEngine({
       save: this.save,
+      mode,
+      chapter,
       playerName: this.save.playerName,
       enemyName: oppName,
+      autoUlt: Boolean(this.save.autoUlt),
       ...opts,
     });
     this.screen = 'playing';
@@ -627,8 +641,9 @@ export class Game {
     this.selectedTrayIdx = -1;
     this.selectedSource = null;
     this.dragState = null;
-    this.speedUnlockedMatch = isVipActive(this.save);
-    this.battleSpeed = isVipActive(this.save) ? 2 : 1;
+    this.spellDrag = null;
+    this.speedUnlockedMatch = true;
+    this.battleSpeed = 1;
     this._playSfx('heroEnter');
     if (this.sfx && this.sfx.bgmEnabled && !this.save.muted) this.sfx.startBgm('battle');
   }
@@ -636,7 +651,15 @@ export class Game {
   finishBattle(won) {
     if (this.overlay === 'result') return;
     const loot = this.battle ? this.battle.collectedLoot : [];
-    this.pendingRewards = computeBattleRewards(won, this.save, Math.random, loot);
+    const rewards = computeBattleRewards(won, this.save, Math.random, loot);
+    if (this.battle && this.battle.chapter) {
+      rewards.chapter = this.battle.chapter;
+      if (won) {
+        rewards.coins = Math.max(rewards.coins, this.battle.chapter.rewardCoins);
+        rewards.jadeBonus = this.battle.chapter.rewardJade;
+      }
+    }
+    this.pendingRewards = rewards;
     this.overlay = 'result';
     this._playSfx(won ? 'win' : 'lose');
     if (this.sfx && this.sfx.bgmEnabled && !this.save.muted) this.sfx.startBgm('lobby');
@@ -728,26 +751,27 @@ export class Game {
       }
     }
 
+    // VFX 打击停顿与粒子更新
+    this.vfx.update(dt);
+
     if (this.screen === 'playing' && this.battle && !this.overlay && !this.adOverlay) {
-      const steps = this.battleSpeed >= 2 ? 2 : 1;
-      for (let sIdx = 0; sIdx < steps; sIdx++) {
-        this.battle.step(dt);
+      if (this.vfx.hitStopTimer <= 0) {
+        const steps = this.battleSpeed >= 2 ? 2 : 1;
+        for (let sIdx = 0; sIdx < steps; sIdx++) {
+          this.battle.step(dt);
+        }
       }
       const events = this.battle.drainEvents();
       for (const ev of events) {
-        if (ev.type === 'expand') {
-          this._playSfx('shovel');
+        if (ev.type === 'place' || ev.type === 'heroDeploy') {
           if (ev.side === 'player') {
             this.save.guideDone = true;
+            this._playSfx(ev.type === 'heroDeploy' ? 'heroEnter' : 'place');
             const pt = this.getPlayerCellCenter(ev.r, ev.c);
-            this.spawnInkBurst(pt.x, pt.y, '#5CE5C8', 12);
+            this.vfx.spawnBurst(pt.x, pt.y, ev.type === 'heroDeploy' ? '#FFE066' : '#5CEEC0', 14);
+            this.vfx.spawnRing(pt.x, pt.y, 44, ev.type === 'heroDeploy' ? '#FFE066' : '#5CEEC0', 3, 0.35);
           }
-        } else if (ev.type === 'place') {
-          if (ev.side === 'player') {
-            this.save.guideDone = true;
-            this._playSfx('place');
-          }
-        } else if (ev.type === 'swap' || ev.type === 'bench') {
+        } else if (ev.type === 'swap' || ev.type === 'bench' || ev.type === 'move') {
           if (ev.side === 'player') this._playSfx('select');
         } else if (ev.type === 'loot') {
           this._playSfx('coin');
@@ -755,41 +779,109 @@ export class Game {
           if (ev.side === 'player') {
             this.save.guideDone = true;
             trackQuestProgress(this.save, 'troop_merge', 1);
+            if (ev.kind === 'hero') trackQuestProgress(this.save, 'hero_fuse', 1);
             this._playSfx('merge', ev.level);
-            this.triggerShake(4, 0.14);
+            this.vfx.triggerShake(ev.starUp ? 7 : 4);
             const pt = this.getPlayerCellCenter(ev.r, ev.c);
-            this.spawnInkBurst(pt.x, pt.y, '#FFE066', 16);
+            this.vfx.spawnBurst(pt.x, pt.y, '#FFE066', ev.starUp ? 22 : 12, { shape: 'diamond' });
+            this.vfx.spawnRing(pt.x, pt.y, 58, '#FFE066', 4, 0.42);
+            if (ev.starUp) this.showToast(`★ 升星成功！已晋升 ${ev.level} 星！`, '#FFE88A');
           }
-        } else if (ev.type === 'heroEnter') {
+        } else if (ev.type === 'ultimate') {
+          this._playSfx('ultimate');
+          const sy = this.arenaToScreenY(ev.y);
           if (ev.side === 'player') {
-            this.save.guideDone = true;
-            trackQuestProgress(this.save, 'hero_fuse', 1);
+            this.vfx.triggerUltCutIn(ev);
+          } else {
+            this.vfx.triggerShake(7);
           }
-          this._playSfx('heroEnter');
-          this.triggerShake(9, 0.3);
-        } else if (ev.type === 'rescue') {
-          this._playSfx('rescue');
-          this.triggerShake(11, 0.38);
-          this.spawnInkBurst(W / 2, this.H * 0.62, '#FFE066', 24);
+          this.vfx.spawnRing(ev.x, sy, 145, ev.accent || '#FFE066', 5.5, 0.55);
+          this.vfx.spawnBurst(ev.x, sy, ev.accent || '#FFE066', 26, { speed: 220, size: 4.8, shape: 'diamond' });
+          this.vfx.spawnGroundZone(ev.x, ev.y, 92, ev.color === '#2B94D6' ? 'frost' : 'fire', 2.4);
+          if (ev.hitPoints && ev.hitPoints.length >= 2) {
+            this.vfx.spawnLightning(ev.hitPoints.map((p) => ({ x: p.x, y: this.arenaToScreenY(p.y) })), ev.accent || '#7CE8FF');
+          }
+        } else if (ev.type === 'slash') {
+          const sy = this.arenaToScreenY(ev.y);
+          this.vfx.spawnSlash(ev.x, sy, (Math.random() - 0.5) * 2.4, ev.color, ev.radius || 30, ev.isCrit ? 8 : 5);
         } else if (ev.type === 'crit') {
           this._playSfx('crit');
+          this.vfx.triggerHitStop(0.022);
+          this.vfx.triggerShake(4.2);
           const sy = this.arenaToScreenY(ev.y);
-          this.spawnInkBurst(ev.x, sy, '#FFE066', 6);
-        } else if (ev.type === 'hit') {
-          this._playSfx('clash');
+          this.vfx.spawnBurst(ev.x, sy, '#FFE066', 10, { speed: 170, size: 3.6 });
+        } else if (ev.type === 'critNova') {
+          const sy = this.arenaToScreenY(ev.y);
+          this.vfx.spawnRing(ev.x, sy, 75, '#FFE066', 3.5, 0.35);
+        } else if (ev.type === 'lightningChain') {
+          this._playSfx('spell');
+          this.vfx.spawnLightning(ev.points.map((p) => ({ x: p.x, y: this.arenaToScreenY(p.y) })), '#78EEFF', 0.38);
+        } else if (ev.type === 'meteor') {
+          const sy = this.arenaToScreenY(ev.y);
+          this.vfx.triggerShake(6);
+          this.vfx.spawnRing(ev.x, sy, 82, '#FF7A30', 4.5, 0.45);
+          this.vfx.spawnBurst(ev.x, sy, '#FF9E38', 18, { speed: 190 });
+          this.vfx.spawnGroundZone(ev.x, ev.y, 68, 'fire', 2.2);
+        } else if (ev.type === 'revive') {
+          const sy = this.arenaToScreenY(ev.y);
+          this._playSfx('heroEnter');
+          this.vfx.spawnRing(ev.x, sy, 95, '#FF6838', 4.5, 0.55);
+          this.vfx.spawnBurst(ev.x, sy, '#FFE066', 22, { shape: 'diamond' });
+          this.showToast(`🔥 莲花重生！${ev.heroName}浴火归来！`, '#FFE88A');
+        } else if (ev.type === 'altarCapture') {
+          this._playSfx('altarCapture');
+          this.vfx.triggerFlash(ev.side === 'player' ? '#5CEEC0' : '#FF5A52', 0.25);
+          this.showToast(
+            ev.side === 'player' ? '☯️ 占领封神灵坛！灵力 +65% & 天威助阵！' : '⚠️ 敌军夺取了封神灵坛！',
+            ev.side === 'player' ? '#7CFFD2' : '#FFB8B2'
+          );
+        } else if (ev.type === 'blessingOpen') {
+          this.toast = null; // 弹出肉鸽三选一时清空旧提示，避免遮挡天命标题
+          this._playSfx('blessingOpen');
+        } else if (ev.type === 'blessingPick') {
+          if (ev.side === 'player') {
+            this._playSfx('blessingPick');
+            this.vfx.triggerFlash('#FFE066', 0.26);
+            this.showToast(`✦ 获得天命【${ev.blessing.name}】！`, '#FFE88A');
+          }
+        } else if (ev.type === 'bossWarn') {
+          this._playSfx('bossWarn');
+          this.showToast(`⚠️ ${ev.bossName} 正在蓄力【${ev.skillName}】！`, '#FFB8A8');
+        } else if (ev.type === 'bossSlam') {
+          this._playSfx('bossSlam');
+          this.vfx.triggerShake(11);
+          const sy = this.arenaToScreenY(ev.y);
+          this.vfx.spawnRing(ev.x, sy, ev.radius + 18, ev.color || '#FF5858', 5.5, 0.5);
+          this.vfx.spawnBurst(ev.x, sy, '#FF6848', 24, { speed: 210 });
+        } else if (ev.type === 'bossPhase') {
+          this._playSfx('bossWarn');
+          this.vfx.triggerShake(8);
+          this.showToast(`🛡️ ${ev.bossName} 开启半血护体仙盾 (+${ev.shieldHp})！`, '#7CE8FF');
+        } else if (ev.type === 'overdrive') {
+          this._playSfx('overdrive');
+          this.vfx.triggerShake(9);
+          this.vfx.triggerFlash('#FF6030', 0.34);
+          this.showToast('🔥 55秒·天劫狂暴！灵力翻倍，全军攻速暴涨！', '#FFE066');
+        } else if (ev.type === 'crisisRescue') {
+          this._playSfx('rescue');
+          this.vfx.triggerShake(11);
+          this.vfx.spawnBurst(W / 2, this.H * 0.55, '#FFE066', 28, { shape: 'diamond' });
         } else if (ev.type === 'arrow') {
           this._playSfx('arrow');
         } else if (ev.type === 'weaponProc') {
           this._playSfx('weaponProc');
-          this.triggerShake(ev.exclusive ? 7 : 4, 0.18);
+          const sy = this.arenaToScreenY(ev.y || ARENA_H / 2);
+          this.vfx.spawnRing(ev.x || W / 2, sy, ev.isExclusive ? 82 : 56, ev.color || '#FFE066', 3.5, 0.38);
+          if (ev.isExclusive) this.vfx.triggerShake(5.5);
         } else if (ev.type === 'spell') {
           this._playSfx('spell');
-          this.triggerShake(6, 0.22);
-        } else if (ev.type === 'baseHit') {
-          if (ev.dmg >= 40) this.triggerShake(4.5, 0.14);
+          this.vfx.triggerShake(6.5);
+          const sy = this.arenaToScreenY(ev.y || ARENA_H / 2);
+          this.vfx.spawnRing(ev.x || W / 2, sy, 115, '#FFE066', 4.5, 0.45);
+          this.vfx.spawnBurst(ev.x || W / 2, sy, '#FF9E44', 20, { speed: 190 });
         } else if (ev.type === 'death') {
           const sy = this.arenaToScreenY(ev.y);
-          this.spawnInkBurst(ev.x, sy, ev.side === 'player' ? '#5CE5C8' : '#FF6B5C', ev.isHero ? 16 : 6);
+          this.vfx.spawnBurst(ev.x, sy, ev.side === 'player' ? '#5CEEC0' : '#FF6B5C', ev.isHero ? 20 : 8);
         } else if (ev.type === 'gameover') {
           this.finishBattle(ev.winner === 'player');
         }
@@ -821,11 +913,19 @@ export class Game {
         return;
       }
 
-      // 2. 战斗中（无弹层）：支持手牌槽拖拽 + 棋盘棋子拖拽（移位/互换/合并/撤回手牌）+ 单手点选
-      if (this.screen === 'playing' && !this.overlay && this.battle) {
+      // 2. 战斗中（无弹层 & 无天命三选一弹窗）：拖拽瞄准神通 + 托盘拖拽/轻点智能上阵 + 棋盘移位/合成/撤回
+      if (this.screen === 'playing' && !this.overlay && this.battle && !this.battle.pendingBlessings) {
+        // 2a. 主动神通按钮：按下后可拖拽到战场精准瞄准，或轻点自动轰击敌群
+        for (const sb of this.spellButtons || []) {
+          if (!sb.disabled && x >= sb.x && x <= sb.x + sb.w && y >= sb.y && y <= sb.y + sb.h) {
+            this.spellDrag = { artId: sb.artId, art: sb.art, x, y, startX: x, startY: y, moved: false };
+            this._playSfx('select');
+            return;
+          }
+        }
+
         const trayIdx = this._hitTraySlot(x, y);
         if (trayIdx >= 0) {
-          // 若当前已点选了棋盘棋子，轻点任意手牌槽直接执行撤回/互换
           if (this.selectedSource && this.selectedSource.kind === 'board') {
             this._tryBenchBoard(this.selectedSource.r, this.selectedSource.c, trayIdx);
             this._clearSelection();
@@ -851,7 +951,6 @@ export class Game {
         const cellPos = this._hitPlayerGrid(x, y);
         if (cellPos) {
           const cell = this.battle.sides.player.grid[cellPos.r][cellPos.c];
-          // 若已有选中来源，且点击目标并非自身，则执行单手点选放置/移动/交换/合并
           if (this.selectedSource) {
             if (this.selectedSource.kind === 'tray') {
               this._tryDropTray(this.selectedSource.idx, cellPos.r, cellPos.c);
@@ -868,12 +967,11 @@ export class Game {
               return;
             }
           }
-          // 若按在可移动的棋盘棋子（兵营或未合体武将半字）上，开始拖拽
-          if (cell.unlocked && (cell.kind === 'troop' || cell.kind === 'heroPart')) {
+          if (cell && !cell.isCampfire && (cell.kind === 'troop' || cell.kind === 'hero')) {
             const item =
               cell.kind === 'troop'
                 ? { kind: 'troop', troopId: cell.troopId, copies: cell.copies || 1, level: cell.level || 1 }
-                : { kind: 'heroPart', heroId: cell.heroId, half: cell.half, char: cell.char };
+                : { kind: 'hero', heroId: cell.heroId, copies: cell.copies || 1, level: cell.level || 1 };
             this.dragState = {
               kind: 'board',
               r: cellPos.r,
@@ -923,6 +1021,14 @@ export class Game {
     }
 
     if (type === 'move') {
+      if (this.spellDrag) {
+        this.spellDrag.x = x;
+        this.spellDrag.y = y;
+        if (Math.hypot(x - this.spellDrag.startX, y - this.spellDrag.startY) > 12) {
+          this.spellDrag.moved = true;
+        }
+        return;
+      }
       if (this.dragState) {
         this.dragState.x = x;
         this.dragState.y = y;
@@ -934,6 +1040,18 @@ export class Game {
     }
 
     if (type === 'up') {
+      if (this.spellDrag) {
+        const sd = this.spellDrag;
+        this.spellDrag = null;
+        if (this.battle && this.screen === 'playing') {
+          const inArena = sd.moved && y >= this.layout.fieldTop - 20 && y <= this.layout.fieldBottom + 24;
+          const tx = inArena ? Math.max(40, Math.min(ARENA_W - 40, x)) : null;
+          const ty = inArena ? Math.max(24, Math.min(ARENA_H - 24, this.screenToArenaY(y))) : null;
+          const res = this.battle.castDivineArt('player', sd.artId, tx, ty);
+          if (!res.ok) this._playSfx('invalid');
+        }
+        return;
+      }
       if (!this.dragState) return;
       const d = this.dragState;
       this.dragState = null;
@@ -944,11 +1062,14 @@ export class Game {
           this._tryDropTray(d.idx, cellPos.r, cellPos.c);
           this._clearSelection();
         } else if (!d.moved) {
-          if (this.selectedSource && this.selectedSource.kind === 'tray' && this.selectedSource.idx === d.idx) {
-            this._clearSelection();
-          } else {
+          // 3.0 极速单手体验：轻点手牌直接智能合成升星或优选共鸣格上阵！
+          const smart = this.battle.smartDeployTray('player', d.idx);
+          if (!smart.ok) {
             this.selectedSource = { kind: 'tray', idx: d.idx };
             this.selectedTrayIdx = d.idx;
+            if (smart.reason) this.showToast(smart.reason, '#FFBEB8');
+          } else {
+            this._clearSelection();
           }
         }
       } else if (d.kind === 'board' && this.battle && this.screen === 'playing') {
@@ -1024,8 +1145,12 @@ export class Game {
 
   _hitPlayerGrid(x, y) {
     const g = this.layout.playerGrid;
-    const c = Math.floor((x - g.x0) / g.cellW);
-    const r = Math.floor((y - g.y0) / g.cellH);
+    const gap = g.gap || 0;
+    const rx = x - g.x0;
+    const ry = y - g.y0;
+    if (rx < 0 || ry < 0) return null;
+    const c = Math.floor(rx / (g.cellW + gap));
+    const r = Math.floor(ry / (g.cellH + gap));
     if (r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS) return { r, c };
     return null;
   }
@@ -1081,13 +1206,12 @@ export class Game {
       this._renderMatchmaking(ctx);
     } else if (this.screen === 'playing') {
       ctx.save();
-      if (this.shakeTime > 0 && this.shakeMag > 0) {
-        const sx = (Math.random() - 0.5) * this.shakeMag;
-        const sy = (Math.random() - 0.5) * this.shakeMag;
-        ctx.translate(sx, sy);
-      }
+      const sx = this.vfx.shakeX + (this.shakeTime > 0 ? (Math.random() - 0.5) * this.shakeMag : 0);
+      const sy = this.vfx.shakeY + (this.shakeTime > 0 ? (Math.random() - 0.5) * this.shakeMag : 0);
+      if (sx || sy) ctx.translate(sx, sy);
       this._renderPlaying(ctx);
       ctx.restore();
+      this.vfx.renderScreenOverlay(ctx, this.H, drawHeroAvatar);
     } else if (this.screen === 'warehouse') {
       this._renderWarehouse(ctx);
     }
@@ -1108,6 +1232,7 @@ export class Game {
       else if (this.overlay === 'signin') this._renderSignInModal(ctx);
       else if (this.overlay === 'quest') this._renderQuestModal(ctx);
       else if (this.overlay === 'idle') this._renderIdleModal(ctx);
+      else if (this.overlay === 'welfare') this._renderWelfareModal(ctx);
       else if (this.overlay === 'checkout') this._renderCheckoutModal(ctx);
       else if (this.overlay === 'revenue') this._renderRevenueModal(ctx);
     }
@@ -1118,15 +1243,25 @@ export class Game {
       this._renderAdPreviewModal(ctx);
     }
 
-    // 全局粒子与提示飘条
+    // 全局粒子与提示飘条（天命三选一弹出期间隐藏飘条保持画面纯净）
     this._renderParticles(ctx);
-    this._renderToast(ctx);
+    if (!(this.screen === 'playing' && this.battle && this.battle.pendingBlessings)) {
+      this._renderToast(ctx);
+    }
 
     ctx.restore();
   }
 
-  // ---------- 1. 首页大厅 2.0（封神台·玄金宫阙商业化大厅 + 互动全身神将 + 全套运营入口） ----------
+  // ---------- 1. 首页大厅 3.0（委托至 src/ui3.js） ----------
   _renderHome(ctx) {
+    renderHome3(this, ctx);
+  }
+
+  _renderWelfareModal(ctx) {
+    renderWelfareModal3(this, ctx);
+  }
+
+  _renderHomeLegacyUnused(ctx) {
     const H = this.H;
     const badges = getHomeBadges(this.save);
     const vip = isVipActive(this.save);
@@ -1527,8 +1662,12 @@ export class Game {
     ctx.fillText(`${this.save.playerName} · 胜率 ${m.playerWinRate}%`, 112, H * 0.68 + 58);
   }
 
-  // ---------- 3. 实时战斗画面 ----------
+  // ---------- 3. 实时战斗画面 3.0（委托至 src/ui3.js） ----------
   _renderPlaying(ctx) {
+    renderPlaying3(this, ctx);
+  }
+
+  _renderPlayingLegacyUnused(ctx) {
     const H = this.H;
     const b = this.battle;
     if (!b) return;
