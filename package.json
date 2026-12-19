@@ -1,9 +1,9 @@
 {
   "name": "fengshen-xiaojiang",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
-  "description": "斩光 SLASH DRIFT - 极光星穹时停斩光肉鸽动作小游戏（H5 + 微信小游戏）",
+  "description": "理想之城 POCKET MAYOR - 2.5D 模拟市长城市建设小游戏（H5 + 微信小游戏）",
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --dev && node scripts/serve.mjs",

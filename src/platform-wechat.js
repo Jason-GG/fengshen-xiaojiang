@@ -47,7 +47,7 @@ export function createPlatform() {
     }
     if (typeof wx.onShareAppMessage === 'function') {
       wx.onShareAppMessage(() => ({
-        title: '斩光 SLASH DRIFT · 时停瞄准，一闪断空！',
+        title: '理想之城 POCKET MAYOR · 亲手建造你的梦想大都会！',
         query: '',
       }));
     }

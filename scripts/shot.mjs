@@ -1,6 +1,6 @@
-// 《斩光 · SLASH DRIFT》全场景 UX 视觉审查截图脚本：捕获首页、时停瞄准、高能连斩、首领战、肉鸽三选一、图鉴与结算截图
+// 《理想之城 · POCKET MAYOR》全场景移动端 UX 视觉审查截图脚本（7 张场景覆盖全部核心玩法）
 import { chromium } from 'playwright-core';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 function findChrome() {
@@ -17,6 +17,11 @@ function findChrome() {
 }
 
 mkdirSync(resolve('screenshots'), { recursive: true });
+for (const old of ['aim-mobile.png', 'boss-mobile.png', 'codex-mobile.png', 'combat-mobile.png', 'draft-mobile.png', 'summary-mobile.png']) {
+  const p = resolve('screenshots', old);
+  if (existsSync(p)) unlinkSync(p);
+}
+
 const browser = await chromium.launch({
   executablePath: findChrome(),
   headless: true,
@@ -25,171 +30,141 @@ const browser = await chromium.launch({
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
 await page.goto('file://' + resolve('dist/web/index.html'));
-await page.waitForTimeout(420);
+await page.waitForTimeout(350);
 
-// 1. 主页（填入美观示例战绩）
+// 1. 首页（展示漂浮 2.5D 微缩岛屿、履历与 3 张地形卡）
 await page.evaluate(() => {
-  const g = window.__SLASH_DRIFT__;
-  g.save.bestScore = 18450;
-  g.save.bestWave = 12;
-  g.save.bestCombo = 19;
-  g.save.seenRelics = ['wall_ricochet', 'echo_phantom', 'chain_lightning', 'blade_orbit', 'singularity_pull', 'parry_supernova'];
+  const g = window.__POCKET_MAYOR__;
+  g.save.bestPop = 1280;
+  g.save.bestTier = 5;
+  g.save.totalBuilt = 96;
 });
 await page.waitForTimeout(140);
 await page.screenshot({ path: resolve('screenshots/home-mobile.png') });
 
-// 2. 图鉴页
-await page.evaluate(() => window.__SLASH_DRIFT__.openCodex());
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/codex-mobile.png') });
-
-// 3. 时停瞄准 + 绝壁折光墙壁弹射预览！
+// 2. 起步繁荣海滨小镇（晴昼 + 放置消防局覆盖半径预览）
 await page.evaluate(() => {
-  const g = window.__SLASH_DRIFT__;
-  g.closeCodex();
-  g.save.selectedBlade = 'prism';
-  g.save.guideSeen = true;
-  g.startRun();
+  const g = window.__POCKET_MAYOR__;
+  g.startNewCity('sunny_bay');
   const e = g.engine;
-  e.relics.blade_orbit = 2;
-  e.relics.wall_ricochet = 1;
-  e.waveBannerTimer = 0;
-  e.enemies = [];
-  e.spawns = [];
-  e.player.x = 180;
-  e.player.y = 620;
-  e.player.charges = 2;
-  e.score = 4280;
-  e.combo = 5;
-  e.comboTimer = 3.1;
-
-  e._spawnEnemy('drone', 310, 505);
-  e._spawnEnemy('turret', 405, 420);
-  const aegis = e._spawnEnemy('aegis', 320, 325);
-  aegis.angle = Math.PI * 0.75;
-  e._spawnEnemy('bomber', 140, 360);
-  e._spawnEnemy('lancer', 120, 490);
-  e.bullets.push({
-    id: 7001,
-    x: 360,
-    y: 460,
-    vx: -90,
-    vy: 90,
-    radius: 7,
-    color: '#E879F9',
-    friendly: false,
-    parried: false,
-    damage: 1,
-    life: 5,
-  });
-  e.beginAim(380, 445);
-});
-await page.waitForTimeout(180);
-await page.screenshot({ path: resolve('screenshots/aim-mobile.png') });
-
-// 4. 高能超载连斩 + 刀光断体闪电实战瞬间！
-await page.evaluate(() => {
-  const g = window.__SLASH_DRIFT__;
-  const e = g.engine;
-  e.relics.chain_lightning = 2;
-  e.relics.cross_slash = 1;
-  e.overdrive = true;
-  e.combo = 11;
-  e.comboTimer = 3.6;
-  e.score = 9640;
-  e.releaseAim();
-  const evs = e.drainEvents();
-  g.vfx.handleEvents(evs);
-  g.vfx.addBanner('OVERDRIVE · 斩光超载！', '#FBBF24');
-  g.vfx.step(0.05, g.H);
-});
-await page.waitForTimeout(80);
-await page.screenshot({ path: resolve('screenshots/combat-mobile.png') });
-
-// 5. 第 5 波星穹首领「炽阳玄枢」Boss 战
-await page.evaluate(() => {
-  const g = window.__SLASH_DRIFT__;
-  const e = g.engine;
-  e.startWave(5);
-  e.waveBannerTimer = 0;
-  e.enemies = [];
-  e.spawns = [];
-  e.bullets = [];
-  e.lasers = [];
-  g.vfx.reset(e.arena);
-  e.player.x = 240;
-  e.player.y = 650;
-  e.player.barrier = 1;
-  e.score = 12400;
-  e.combo = 8;
-  e.overdrive = true;
-  const boss = e._spawnBoss(
-    {
-      id: 'solar_sentinel',
-      wave: 5,
-      name: '炽阳玄枢',
-      en: 'SOLAR SENTINEL',
-      subtitle: '星环护盾 · 弹反日轮',
-      hp: 1150,
-      radius: 36,
-      color: '#FBBF24',
-      accent: '#FB7185',
-      score: 1500,
-      petals: 3,
-    },
-    0,
-    240,
-    295
-  );
-  boss.hp = 680;
-  e._spawnEnemy('drone', 125, 445);
-  e._spawnEnemy('drone', 355, 445);
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI * 2) / 6 + 0.3;
-    e._spawnEnemyBullet(240 + Math.cos(a) * 96, 295 + Math.sin(a) * 96, a, 145, '#FBBF24');
-  }
-  e.lasers.push({
-    id: 8001,
-    ownerId: boss.id,
-    x: boss.x,
-    y: boss.y,
-    angle: Math.PI / 2 - 0.32,
-    rotSpeed: 0,
-    length: 520,
-    charge: 0.45,
-    active: 0.7,
-    color: '#FBBF24',
-  });
-  e.beginAim(138, 452);
+  e.cash = 6000;
+  for (let x = 2; x <= 8; x++) e.build(x, 5, 'road');
+  for (let y = 3; y <= 8; y++) e.build(5, y, 'road');
+  e.build(3, 4, 'residential');
+  e.build(4, 4, 'residential');
+  e.build(6, 4, 'commercial');
+  e.build(7, 4, 'commercial');
+  e.build(3, 6, 'residential');
+  e.build(4, 6, 'park');
+  e.build(6, 6, 'industrial');
+  e.build(7, 6, 'industrial');
+  e.build(1, 2, 'wind_turbine');
+  e.build(2, 2, 'wind_turbine');
+  e.build(8, 8, 'water_tower');
+  e.build(3, 7, 'residential');
+  for (let d = 0; d < 8; d++) e._advanceDay();
+  e.drainEvents();
+  g.vfx.banners = [];
+  g.selectCategory('services');
+  g.selectFacility('fire_station');
+  g.hoverTile = { x: 4, y: 7 };
+  g.camera.zoom = 0.78;
 });
 await page.waitForTimeout(160);
-await page.screenshot({ path: resolve('screenshots/boss-mobile.png') });
+await page.screenshot({ path: resolve('screenshots/city-early-mobile.png') });
 
-// 6. 肉鸽三选一圣遗物界面
+// 3. 宏伟国际大都会（暮光夜景 + 摩天楼、观光塔、体育馆、植物园、车流与林荫大道）
 await page.evaluate(() => {
-  const g = window.__SLASH_DRIFT__;
-  g.engine.cancelAim();
-  g.engine._openDraft();
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/draft-mobile.png') });
+  const g = window.__POCKET_MAYOR__;
+  const e = g.engine;
+  e.mayorTier = 4;
+  e.cash = 18000;
+  // 升级林荫大道主干道网
+  for (let x = 2; x <= 9; x++) e.build(x, 5, 'avenue');
+  for (let y = 2; y <= 8; y++) e.build(5, y, 'avenue');
+  for (let x = 2; x <= 8; x++) e.build(x, 8, 'road');
+  // 丰富所有核心市政设施
+  e.build(4, 7, 'fire_station');
+  e.build(6, 7, 'police_station');
+  e.build(4, 3, 'hospital');
+  e.build(6, 3, 'school');
+  e.build(7, 3, 'university');
+  e.build(8, 4, 'bus_stop');
+  e.build(2, 4, 'plaza');
+  e.build(2, 6, 'stadium');
+  e.build(8, 6, 'tower');
+  e.build(3, 3, 'central_park');
+  e.build(1, 3, 'solar_plant');
+  e.build(1, 4, 'solar_plant');
+  e.build(8, 9, 'water_pump');
+  e.build(2, 7, 'residential');
+  e.build(7, 7, 'commercial');
+  e.build(3, 9, 'residential');
+  e.build(4, 9, 'residential');
+  e.build(6, 9, 'commercial');
 
-// 7. 结算页面（完整通关 15 波状态）
+  // 将主力分区升至 Lv.2 / Lv.3 打造天际线
+  for (const t of e.grid) {
+    if (!t.building) continue;
+    if (t.building.id === 'city_hall') t.building.level = 3;
+    if (t.building.id === 'residential' || t.building.id === 'commercial') {
+      t.building.level = (t.x + t.y) % 2 === 0 ? 3 : 2;
+      t.building.pop = t.building.id === 'residential' ? 135 : 0;
+      t.building.jobs = t.building.id === 'commercial' ? 92 : 0;
+    }
+  }
+  e.lightingMode = 'dusk';
+  e.recompute();
+  e._checkTierUps();
+  e.drainEvents();
+  g.vfx.banners = [];
+  g.hoverTile = null;
+  g.selectCategory('landmarks');
+  g.camera.zoom = 0.74;
+  g.camera.panX = 0;
+  g.camera.panY = 14;
+});
+await page.waitForTimeout(180);
+await page.screenshot({ path: resolve('screenshots/city-metropolis-mobile.png') });
+
+// 4. 服务热力图层（晴昼服务覆盖热力视角）
 await page.evaluate(() => {
-  const g = window.__SLASH_DRIFT__;
-  g.engine.wave = 15;
-  g.engine.enemies = [];
-  g.engine.bullets = [];
-  g.engine.lasers = [];
-  g.engine.relics = { wall_ricochet: 2, echo_phantom: 1, chain_lightning: 2, blade_orbit: 1 };
-  g.engine.kills = 86;
-  g.engine.parries = 14;
-  g.engine.maxCombo = 19;
-  g.engine.score = 18450;
-  g.engine._finishRun('victory');
+  const g = window.__POCKET_MAYOR__;
+  g.engine.lightingMode = 'day';
+  g.overlayMode = 'services';
+  g.selectCategory('utilities');
 });
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/summary-mobile.png') });
+await page.waitForTimeout(140);
+await page.screenshot({ path: resolve('screenshots/overlay-services-mobile.png') });
 
-console.log('斩光 SLASH DRIFT 全套 7 张 UX 截图已生成至 screenshots/（home, codex, aim, combat, boss, draft, summary）');
+// 5. 地块检视卡片（点击 Lv.3 市政厅 / 住宅区 + 覆盖圈）
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.overlayMode = 'normal';
+  g.selectTool('inspect');
+  g.selectedTile = { x: 4, y: 3 }; // 中心医院（带 4.6 格覆盖圈与详情）
+});
+await page.waitForTimeout(140);
+await page.screenshot({ path: resolve('screenshots/inspector-mobile.png') });
+
+// 6. 市政财政与法令弹窗
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.engine.policies.green_subsidy = true;
+  g.engine.policies.free_transit = true;
+  g.engine.recompute();
+  g.openOverlay('policy');
+});
+await page.waitForTimeout(140);
+await page.screenshot({ path: resolve('screenshots/policy-mobile.png') });
+
+// 7. 市长晋升与建设目标弹窗
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.openOverlay('quests');
+});
+await page.waitForTimeout(140);
+await page.screenshot({ path: resolve('screenshots/quests-mobile.png') });
+
+console.log('理想之城 POCKET MAYOR 全套 7 张移动端 UX 截图已生成至 screenshots/');
 await browser.close();

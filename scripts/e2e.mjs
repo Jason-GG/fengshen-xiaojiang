@@ -1,4 +1,4 @@
-// 《斩光 · SLASH DRIFT》H5 浏览器 Playwright 端到端交互测试：node scripts/e2e.mjs
+// 《理想之城 · POCKET MAYOR》H5 浏览器 Playwright 端到端交互测试：node scripts/e2e.mjs
 import { chromium } from 'playwright-core';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,7 +32,7 @@ page.on('console', (m) => {
 });
 page.on('pageerror', (e) => errors.push('[pageerror] ' + e.message));
 await page.goto(url);
-await page.waitForTimeout(380);
+await page.waitForTimeout(320);
 
 async function logicalToCss(x, y) {
   return page.evaluate(
@@ -50,7 +50,7 @@ async function tapLogical(x, y) {
 }
 async function tapButton(label) {
   const b = await page.evaluate((lb) => {
-    const hit = window.__SLASH_DRIFT__.buttons.find(
+    const hit = window.__POCKET_MAYOR__.buttons.find(
       (btn) => !btn.disabled && (btn.label === lb || (btn.label || '').startsWith(lb))
     );
     return hit ? { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 } : null;
@@ -58,69 +58,86 @@ async function tapButton(label) {
   assert.ok(
     b,
     `找不到按钮：${label}；现有：` +
-      JSON.stringify(await page.evaluate(() => window.__SLASH_DRIFT__.buttons.map((x) => x.label)))
+      JSON.stringify(await page.evaluate(() => window.__POCKET_MAYOR__.buttons.map((x) => x.label)))
   );
   await tapLogical(b.x, b.y);
-  await page.waitForTimeout(130);
+  await page.waitForTimeout(110);
+}
+async function tapTile(gx, gy) {
+  const pos = await page.evaluate(
+    ([x, y]) => {
+      const g = window.__POCKET_MAYOR__;
+      return g.renderer.gridToScreen(x, y, g.camera, g.H);
+    },
+    [gx, gy]
+  );
+  await tapLogical(pos[0], pos[1]);
+  await page.waitForTimeout(100);
 }
 
-console.log('1. 首页流派选择、音效开关与星穹图鉴交互');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.screen), 'home');
-await tapButton('流派:绯影');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.save.selectedBlade), 'crimson');
-await tapButton('流派:青锋');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.save.selectedBlade), 'azure');
+console.log('1. 首页地形选择与就任市长开局');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'home');
+await tapButton('地图:翡翠群岛');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.save.selectedMap), 'emerald_coast');
+await tapButton('地图:晴湾半岛');
+await tapButton('开始建城');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'playing');
 
-await tapButton('图鉴 CODEX');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.overlay), 'codex');
-await tapButton('标签:星穹敌机');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.codexTab), 'enemies');
+console.log('2. 建造基础设施（道路、住宅、商业、水电与公园）');
+await tapButton('分类:道路');
+await tapButton('设施:柏油路');
+await tapTile(3, 5);
+await tapTile(3, 4);
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.roadCount)) >= 6);
+
+await tapButton('分类:分区');
+await tapButton('设施:住宅区');
+await tapTile(4, 4);
+await tapTile(6, 4);
+await tapTile(4, 6);
+await tapButton('设施:商业街');
+await tapTile(6, 6);
+
+await tapButton('分类:水电');
+await tapButton('设施:风力电');
+await tapTile(2, 3);
+await tapButton('设施:水塔');
+await tapTile(2, 4);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.residential), 3);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.wind_turbine), 1);
+
+console.log('3. 地块检视升级、热力图层、财政法令与任务领奖');
+await tapButton('工具:检视');
+await tapTile(4, 4);
+await tapButton('升级建筑');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.tileAt(4, 4).building.level), 2);
+
+await tapButton('视图');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlayMode), 'power');
+await tapButton('昼夜');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.lightingMode), 'dusk');
+
+await tapButton('市政');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'policy');
+await tapButton('税率:12%');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.taxRate), 12);
+await tapButton('发行市政债');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.bonds.length), 1);
 await tapButton('关闭');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.overlay), null);
 
-console.log('2. 进入战斗：鼠标按住时停瞄准 + 松手斩光瞬闪');
-await tapButton('开始斩光');
-await page.waitForFunction(() => window.__SLASH_DRIFT__.engine && window.__SLASH_DRIFT__.engine.enemies.length > 0, null, {
-  timeout: 5000,
-});
+await tapButton('任务');
+await tapButton('领取:安居乐业');
+assert.ok(await page.evaluate(() => window.__POCKET_MAYOR__.engine.claimedQuests.includes('first_homes')));
+await tapButton('关闭');
 
-const target = await page.evaluate(() => {
-  const e = window.__SLASH_DRIFT__.engine.enemies[0];
-  return { x: e.x, y: e.y };
-});
-const [tx, ty] = await logicalToCss(target.x, target.y);
-await page.mouse.move(tx, ty);
-await page.mouse.down();
-await page.waitForTimeout(180);
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.engine.aim.active), true);
-await page.mouse.up();
-await page.waitForTimeout(180);
-assert.ok((await page.evaluate(() => window.__SLASH_DRIFT__.engine.dashes)) >= 1);
-
-console.log('3. 暂停、波次清场三选一、结算与 localStorage 存档校验');
-await tapButton('暂停');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.overlay), 'pause');
-await tapButton('继续斩光');
-assert.equal(await page.evaluate(() => window.__SLASH_DRIFT__.overlay), null);
-
-await page.evaluate(() => {
-  const eng = window.__SLASH_DRIFT__.engine;
-  eng._pendingSubphases.forEach((sp) => (sp.triggered = true));
-  eng.spawns = [];
-  eng.enemies = [];
-});
-await page.waitForFunction(() => window.__SLASH_DRIFT__.engine.state === 'drafting', null, { timeout: 5000 });
-await tapButton('圣遗物:');
-await page.waitForFunction(() => window.__SLASH_DRIFT__.engine.wave === 2, null, { timeout: 5000 });
-
-await page.evaluate(() => window.__SLASH_DRIFT__.engine._finishRun('gameover'));
-await page.waitForTimeout(150);
-await tapButton('再来一局');
-await page.waitForFunction(() => window.__SLASH_DRIFT__.engine.wave === 1, null, { timeout: 5000 });
-
-const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('slash-drift-save-v1')));
-assert.equal(saved.version, 1);
-assert.ok(saved.bestWave >= 2);
+console.log('4. 刷新浏览器验证 localStorage 自动存档与「继续建设」恢复');
+await page.reload();
+await page.waitForTimeout(320);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'home');
+await tapButton('继续建设');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'playing');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.residential), 3);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.tileAt(4, 4).building.level), 2);
 
 if (errors.length) {
   console.error('控制台错误:\n' + errors.join('\n'));

@@ -6,13 +6,13 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#060913" />
+    <meta name="theme-color" content="#0F172A" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>斩光 · SLASH DRIFT</title>
+    <title>理想之城 · POCKET MAYOR</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23060913'/%3E%3Cpath d='M12 50 L52 14' stroke='%2338BDF8' stroke-width='6' stroke-linecap='round'/%3E%3Cpolygon points='32,12 42,32 32,52 22,32' fill='none' stroke='%23F8FAFC' stroke-width='2.6'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230C2D48'/%3E%3Cpolygon points='32,12 52,24 32,36 12,24' fill='%2334D399'/%3E%3Crect x='22' y='20' width='8' height='26' rx='2' fill='%23FDE047'/%3E%3Crect x='34' y='14' width='9' height='32' rx='2' fill='%2338BDF8'/%3E%3C/svg%3E"
     />
     <style>
       :root {
@@ -28,8 +28,8 @@
         overflow: hidden;
         overscroll-behavior: none;
         background:
-          radial-gradient(90% 70% at 50% 15%, rgba(56, 189, 248, 0.16) 0%, rgba(167, 139, 250, 0.06) 42%, rgba(6, 9, 19, 0) 75%),
-          linear-gradient(180deg, #050811 0%, #091022 50%, #04070f 100%);
+          radial-gradient(90% 70% at 50% 10%, rgba(56, 189, 248, 0.22) 0%, rgba(16, 185, 129, 0.08) 46%, rgba(11, 31, 51, 0) 78%),
+          linear-gradient(180deg, #07192c 0%, #0d2b45 55%, #071525 100%);
         -webkit-tap-highlight-color: transparent;
       }
       body {
@@ -43,11 +43,11 @@
         height: var(--stage-h);
         width: min(100vw, 480px, calc(var(--stage-h) * 0.54));
         overflow: hidden;
-        background: #060913;
+        background: #0f172a;
         box-shadow:
-          0 32px 96px rgba(0, 0, 0, 0.82),
-          0 0 0 1px rgba(56, 189, 248, 0.34),
-          0 0 54px rgba(56, 189, 248, 0.15);
+          0 32px 96px rgba(0, 0, 0, 0.72),
+          0 0 0 1px rgba(56, 189, 248, 0.35),
+          0 0 54px rgba(14, 165, 233, 0.18);
         border-radius: 0;
       }
       @media (min-width: 560px) and (min-height: 620px) {
@@ -64,7 +64,7 @@
         -webkit-user-select: none;
         -webkit-touch-callout: none;
         outline: none;
-        cursor: crosshair;
+        cursor: pointer;
       }
       @supports not (height: 100dvh) {
         :root {
@@ -75,7 +75,7 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" aria-label="斩光 SLASH DRIFT：时停斩光肉鸽动作小游戏"></canvas>
+      <canvas id="game" aria-label="理想之城 POCKET MAYOR：2.5D 模拟市长城市建设小游戏"></canvas>
     </div>
     <script src="./game.js"></script>
   </body>

@@ -1,15 +1,18 @@
-// 《斩光 · SLASH DRIFT》核心引擎单元测试（Node 内置 node:test）
+// 《理想之城 · POCKET MAYOR》核心城市模拟引擎单元测试（Node 内置 node:test）
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { BLADE_STYLES, ENEMY_TYPES, BOSS_TYPES, RELICS, buildWavePlan } from '../src/config.js';
 import {
-  SlashEngine,
-  computeDashSegments,
-  pointToSegment,
-  createDefaultSave,
-  normalizeSave,
-} from '../src/engine.js';
+  CATEGORIES,
+  FACILITIES,
+  FACILITY_MAP,
+  MAPS,
+  MAYOR_TIERS,
+  MAYOR_QUESTS,
+  POLICIES,
+  CITY_EVENTS,
+} from '../src/config.js';
+import { CityEngine, createDefaultSave, normalizeSave } from '../src/engine.js';
 
 function makeRng(seed = 202612) {
   let s = seed >>> 0;
@@ -19,167 +22,173 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：3大剑灵、8大敌机、3大星穹首领与18项肉鸽圣遗物', () => {
-  assert.equal(BLADE_STYLES.length, 3);
-  assert.equal(Object.keys(ENEMY_TYPES).filter((k) => k !== 'mini_shard').length, 8);
-  assert.equal(BOSS_TYPES.length, 3);
-  assert.equal(RELICS.length, 18);
-  assert.equal(buildWavePlan(5).isBoss, true);
-  assert.equal(buildWavePlan(10).isBoss, true);
-  assert.equal(buildWavePlan(15).isBoss, true);
-  assert.equal(buildWavePlan(20).isBoss, true);
+test('配置完整性：6大类22项设施、3大地图、5级市长头衔、8任务、5法令、8事件', () => {
+  assert.equal(CATEGORIES.length, 6);
+  assert.equal(FACILITIES.length, 22);
+  assert.equal(MAPS.length, 3);
+  assert.equal(MAYOR_TIERS.length, 5);
+  assert.equal(MAYOR_QUESTS.length, 8);
+  assert.equal(POLICIES.length, 5);
+  assert.equal(CITY_EVENTS.length, 8);
+  for (const cat of CATEGORIES) {
+    const count = FACILITIES.filter((f) => f.cat === cat.id).length;
+    assert.ok(count >= 3 && count <= 5, `分类 ${cat.id} 应有 3~5 项设施，实测 ${count}`);
+  }
 });
 
-test('几何计算：线段命中与【绝壁折光】墙壁弹射折线', () => {
-  const hit = pointToSegment(50, 50, 0, 50, 100, 50);
-  assert.equal(hit.dist, 0);
-  assert.equal(hit.t, 0.5);
+test('开局初始化、道路自动掩码、无缝升级林荫大道与防拆除保护', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(1) });
+  const [hx, hy] = eng.stats.cityHallPos;
+  assert.equal(eng.tileAt(hx, hy).building.id, 'city_hall');
+  assert.equal(eng.bulldoze(hx, hy).ok, false, '市政厅应不可拆除');
 
-  const bounds = { left: 20, right: 460, top: 100, bottom: 800 };
-  const noBounce = computeDashSegments(400, 400, 1, 0, 200, bounds, 0);
-  assert.equal(noBounce.length, 1);
-  assert.equal(noBounce[0].x2, 460);
+  // 在初始路网旁新建道路，掩码应包含对应方向位
+  const buildRoad = eng.build(3, 5, 'road');
+  assert.equal(buildRoad.ok, true);
+  assert.ok(eng.tileAt(3, 5).building.roadMask & 2, '向东连接 (4,5) 道路应置位 E(2)');
 
-  const withBounce = computeDashSegments(400, 400, 1, 0.2, 240, bounds, 1);
-  assert.equal(withBounce.length, 2, '开启绝壁折光后触碰右墙应折返出第 2 段斩线');
-  assert.ok(withBounce[1].x2 < withBounce[1].x1, '第 2 段应向左折返');
+  // 晋升 Lv.2 后允许柏油路直接升级为林荫大道（仅扣差价）
+  eng.mayorTier = 2;
+  const cashBefore = eng.cash;
+  const upRoad = eng.build(3, 5, 'avenue');
+  assert.equal(upRoad.ok, true);
+  assert.equal(eng.tileAt(3, 5).building.id, 'avenue');
+  assert.equal(cashBefore - eng.cash, FACILITY_MAP.avenue.cost - FACILITY_MAP.road.cost);
+
+  // 拆除应返还 50% 成本
+  const cashBeforeDel = eng.cash;
+  const del = eng.bulldoze(3, 5);
+  assert.equal(del.ok, true);
+  assert.equal(del.refund, Math.round(FACILITY_MAP.avenue.cost * 0.5));
+  assert.equal(eng.cash - cashBeforeDel, del.refund);
 });
 
-test('核心心流：子弹时间瞄准预览、多杀返还充能、连击与超载 OVERDRIVE', () => {
-  const eng = new SlashEngine({ height: 844, bladeId: 'azure', rng: makeRng(11) });
-  eng.enemies = [];
-  eng.spawns = [];
-  eng.player.x = 240;
-  eng.player.y = 560;
-  eng.player.charges = 2;
+test('水电网供给分配、滨水泵站临水增产与缺水缺电告警检测', () => {
+  const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(2) });
+  eng.mayorTier = 3;
+  eng.cash = 10000;
 
-  // 在正上方排成一列放置 3 名游魂
-  eng._spawnEnemy('drone', 240, 480);
-  eng._spawnEnemy('drone', 240, 420);
-  eng._spawnEnemy('drone', 240, 360);
+  // 在双河绿谷紧邻河流 (6, 3) 放置滨水泵站（(7,3) 为 water）
+  assert.equal(eng.tileAt(7, 3).terrain, 'water');
+  const pumpCheck = eng.canBuild(6, 3, 'water_pump');
+  assert.equal(pumpCheck.ok, true);
+  assert.equal(pumpCheck.waterfrontBonus, true, '紧邻水域的滨水泵站应触发临水增产');
 
-  eng.beginAim(240, 360);
-  assert.equal(eng.aim.active, true);
-  assert.equal(eng.aim.previewEnemyIds.length, 3, '瞄准线应实时锁定路径上全部 3 名敌人');
+  const waterBefore = eng.stats.waterSupply;
+  eng.build(6, 3, 'water_pump');
+  assert.equal(
+    eng.stats.waterSupply - waterBefore,
+    FACILITY_MAP.water_pump.waterGen + FACILITY_MAP.water_pump.waterfrontBonusGen
+  );
 
-  // 推进一帧，确认时间流速骤降至子弹时间
-  eng.step(0.05);
-  assert.ok(eng.timeScale < 0.6, `子弹时间应大幅降速（实测 ${eng.timeScale.toFixed(2)}）`);
+  // 在不建发电站的情况下大量堆建产业园，验证超载触发缺电告警
+  const eng2 = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(3) });
+  eng2.cash = 5000;
+  for (let x = 2; x <= 8; x++) eng2.build(x, 6, 'industrial');
+  assert.ok(eng2.stats.powerDemand > eng2.stats.powerSupply);
+  assert.ok(eng2.stats.unpoweredCount > 0, '电力超载时应准确检测缺电建筑数');
 
-  const res = eng.releaseAim();
-  assert.equal(res.dashed, true);
-  assert.equal(res.kills, 3);
-  assert.equal(eng.player.charges, 3, '一刀 3 杀应返还斩击充能至上限');
-  assert.equal(eng.combo, 3);
-  assert.ok(eng.hitstop > 0, '多杀应触发顿帧打击感');
+  // 补建火电厂后全城恢复供电
+  eng2.build(1, 1, 'power_plant');
+  assert.equal(eng2.stats.unpoweredCount, 0, '补建火电厂后缺电建筑应清零');
 });
 
-test('弹幕弹反与【弹反超新星】裂变追踪弹', () => {
-  const eng = new SlashEngine({ height: 844, bladeId: 'prism', rng: makeRng(22) });
-  eng.enemies = [];
-  eng.spawns = [];
-  eng.relics.parry_supernova = 1;
-  eng.player.x = 240;
-  eng.player.y = 580;
-  eng.player.charges = 1;
+test('公共服务覆盖、公园吸污与理工学院带动产业园清洁转型', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(4) });
+  eng.mayorTier = 3;
+  eng.cash = 10000;
 
-  const target = eng._spawnEnemy('turret', 240, 300);
-  eng.bullets.push({
-    id: 999,
-    x: 240,
-    y: 470,
-    vx: 0,
-    vy: 140,
-    radius: 8,
-    color: '#E879F9',
-    friendly: false,
-    parried: false,
-    damage: 1,
-    life: 5,
-  });
+  eng.build(3, 5, 'road');
+  eng.build(3, 4, 'industrial');
+  eng.build(4, 4, 'residential');
+  eng.build(1, 1, 'wind_turbine');
+  eng.build(1, 2, 'water_tower');
 
-  const res = eng.dashToward(240, 440);
-  assert.equal(res.parries, 1);
-  assert.equal(eng.parries, 1);
-  assert.equal(eng.player.charges, 2, '弹反 + 超新星应返还充能');
-  const friendlyBullets = eng.bullets.filter((b) => b.friendly);
-  assert.equal(friendlyBullets.length, 3, '弹反超新星应产生 1 枚主弹反球 + 2 枚额外追踪星弹');
-  assert.ok(target.hp <= target.maxHp);
+  const polRaw = eng.tileAt(4, 4).building.pollution;
+  assert.ok(polRaw > 0, '紧邻产业园的住宅应检测到污染');
+
+  // 建造街心公园吸污
+  eng.build(4, 3, 'park');
+  const polAfterPark = eng.tileAt(4, 4).building.pollution;
+  assert.ok(polAfterPark < polRaw, '街心公园应明显降低周边污染');
+
+  // 建造理工学院，将产业园转化为低污高产清洁科创园
+  eng.build(6, 4, 'university');
+  assert.equal(eng.tileAt(3, 4).building.cleanTech, true, '理工学院应使产业园转型为清洁科创园');
 });
 
-test('玄盾守卫正面格挡、绕后 2.2× 背刺与【破甲剑意】无视护盾', () => {
-  const eng = new SlashEngine({ height: 844, bladeId: 'azure', rng: makeRng(33) });
-  eng.enemies = [];
-  eng.spawns = [];
-  eng.player.x = 240;
-  eng.player.y = 540;
+test('分区自动成长升级（Lv.1 -> Lv.2 -> Lv.3）、手动升级、财政法令与市政债', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(5) });
+  eng.cash = 8000;
+  eng.build(4, 4, 'residential');
+  eng.build(6, 4, 'commercial');
+  eng.build(4, 6, 'park');
+  eng.build(6, 6, 'fire_station');
+  eng.build(1, 1, 'wind_turbine');
+  eng.build(1, 2, 'water_tower');
 
-  const aegis = eng._spawnEnemy('aegis', 240, 420);
-  aegis.angle = Math.PI / 2; // 盾牌朝正下方（对着玩家）
-  const hp0 = aegis.hp;
+  // 推进 12 个城市日，观察住宅人口增长并自动升至 Lv.2
+  for (let d = 0; d < 12; d++) eng._advanceDay();
+  assert.ok(eng.stats.population >= 45, `人口应稳步增长（实测 ${eng.stats.population}）`);
+  assert.ok(eng.tileAt(4, 4).building.level >= 2, '幸福通水电的住宅应自动升级至 Lv.2');
 
-  const frontRes = eng.dashToward(240, 420);
-  assert.equal(frontRes.shieldBlocked, true, '正撞盾牌应被格挡');
-  const frontDmg = hp0 - aegis.hp;
-  assert.ok(frontDmg < 50, '正面被格挡时仅造成少量削盾伤害');
+  // 测试税率切换与市政法令开关
+  const revStd = eng.stats.revenue;
+  eng.setTaxRate(12);
+  assert.ok(eng.stats.revenue > revStd, '提高税率至 12% 应提升日税收');
+  eng.setTaxRate(5);
+  assert.ok(eng.stats.revenue < revStd, '降低税率至 5% 应降低日税收');
 
-  // 移动到玄盾背后从上往下背刺！
-  eng.player.x = 240;
-  eng.player.y = 300;
-  eng.player.charges = 2;
-  aegis.hp = 500;
-  aegis.angle = Math.PI / 2;
-  const backRes = eng.dashToward(240, 420);
-  assert.equal(backRes.shieldBlocked, false);
-  assert.ok(500 - aegis.hp >= 200, '从玄盾背后斩击应触发 2.2× 背刺暴击');
+  const polRes = eng.togglePolicy('green_subsidy');
+  assert.equal(polRes.ok, true);
+  assert.equal(polRes.active, true);
 
-  // 装备【破甲剑意】后正面也可无视护盾
-  eng.relics.shield_breaker = 1;
-  eng.player.x = 240;
-  eng.player.y = 540;
-  eng.player.charges = 2;
-  aegis.hp = 500;
-  aegis.angle = Math.PI / 2;
-  const pierceRes = eng.dashToward(240, 420);
-  assert.equal(pierceRes.shieldBlocked, false);
-  assert.ok(500 - aegis.hp >= 100);
+  // 测试市政债发行上限 2 笔
+  const cash0 = eng.cash;
+  assert.equal(eng.issueBond().ok, true);
+  assert.equal(eng.cash, cash0 + 1500);
+  assert.equal(eng.issueBond().ok, true);
+  assert.equal(eng.issueBond().ok, false, '最多同时发行 2 笔市政债');
 });
 
-test('肉鸽圣遗物构筑、波次清场三选一、首领二阶段与存档规范化', () => {
-  const save = normalizeSave(createDefaultSave());
-  const eng = new SlashEngine({ height: 844, bladeId: 'crimson', save, rng: makeRng(44) });
+test('市长晋升、任务领奖、市民请愿决策与城市存档无损恢复', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(6) });
+  eng.cash = 9000;
+  eng.build(1, 1, 'wind_turbine');
+  eng.build(1, 2, 'water_tower');
+  eng.build(4, 4, 'residential');
+  eng.build(6, 4, 'residential');
+  eng.build(4, 6, 'residential');
+  eng.build(6, 6, 'fire_station');
+  eng.build(3, 5, 'road');
+  eng.build(3, 4, 'park');
 
-  // 清空第 1 波全部子波次与敌机，推进到三选一弹出
-  eng._pendingSubphases.forEach((sp) => (sp.triggered = true));
-  eng.spawns = [];
-  eng.enemies = [];
-  for (let i = 0; i < 30; i++) eng.step(0.04);
+  // 任务「安居乐业」与「水电无忧」应可领取
+  const q1 = eng.claimQuest('first_homes');
+  assert.equal(q1.ok, true);
+  assert.equal(eng.claimQuest('first_homes').ok, false, '任务不可重复领取');
+  assert.equal(eng.claimQuest('power_water').ok, true);
 
-  assert.equal(eng.state, 'drafting');
-  assert.equal(eng.draftChoices.length, 3);
-  const firstId = eng.draftChoices[0].id;
-  const pick = eng.chooseRelic(firstId);
-  assert.equal(pick.ok, true);
-  assert.equal(eng.relicLevel(firstId), 1);
-  assert.equal(eng.wave, 2);
-  assert.ok(save.seenRelics.includes(firstId));
+  // 推进 14 天，人口破 80 且有消防局 -> 自动晋升至 Lv.2 活力镇区
+  for (let d = 0; d < 14; d++) eng._advanceDay();
+  assert.ok(eng.mayorTier >= 2, `应自动晋升至 Lv.2 活力镇区（实测 Lv.${eng.mayorTier}）`);
 
-  // 测试第 5 波首领生成与二阶段转换
-  eng.startWave(5);
-  for (let i = 0; i < 40; i++) eng.step(0.04);
-  const boss = eng.enemies.find((e) => e.isBoss);
-  assert.ok(boss, '第 5 波应刷出星穹首领炽阳玄枢');
-  assert.equal(boss.phase, 1);
+  // 触发并批示市民请愿
+  eng.pendingEvent = CITY_EVENTS[0];
+  const evRes = eng.resolveEvent('A');
+  assert.equal(evRes.ok, true);
+  assert.equal(eng.pendingEvent, null);
 
-  eng._damageEnemy(boss, Math.ceil(boss.maxHp * 0.55), { cutAngle: 0 });
-  assert.equal(boss.phase, 2, '首领血量降至 50% 以下应转入二阶段狂澜');
+  // 无损序列化导出并重建城市实例
+  const snapshot = eng.exportState();
+  const restored = new CityEngine({ savedCity: snapshot, rng: makeRng(6) });
+  assert.equal(restored.mapId, eng.mapId);
+  assert.equal(restored.day, eng.day);
+  assert.equal(restored.mayorTier, eng.mayorTier);
+  assert.equal(restored.stats.population, eng.stats.population);
+  assert.equal(restored.claimedQuests.length, eng.claimedQuests.length);
 
-  // 流光护盾阻挡伤害
-  eng.relics.phase_aegis = 1;
-  eng.player.barrier = 1;
-  eng.player.invuln = 0;
-  const hpBefore = eng.player.hp;
-  eng._hurtPlayer(boss.x, boss.y);
-  assert.equal(eng.player.hp, hpBefore, '流光护盾应完全抵御 1 次受击');
-  assert.equal(eng.player.barrier, 0);
+  const norm = normalizeSave({ ...createDefaultSave(), activeCity: snapshot, bestPop: eng.stats.population });
+  assert.equal(norm.version, 1);
+  assert.equal(norm.bestPop, eng.stats.population);
 });

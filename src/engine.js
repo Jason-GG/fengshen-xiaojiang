@@ -1,1951 +1,1237 @@
-// 《斩光 · SLASH DRIFT》纯无头游戏核心引擎（零 DOM/Canvas 依赖，支持单元测试、自动化模拟与 H5/微信小游戏共用）
+// 《理想之城 · POCKET MAYOR》纯逻辑城市模拟引擎（12x12 等距网格、水电网、服务覆盖、RCI 成长、预算税收、市长晋升与车辆行人模拟）
 import {
-  LOGICAL_W,
-  TOP_HUD_H,
-  BLADE_MAP,
-  BLADE_STYLES,
-  ENEMY_TYPES,
-  BOSS_TYPES,
-  RELICS,
-  RELIC_MAP,
-  buildWavePlan,
+  GRID_SIZE,
+  DAY_DURATION,
+  FACILITIES,
+  FACILITY_MAP,
+  MAYOR_TIERS,
+  MAYOR_QUESTS,
+  POLICIES,
+  TAX_LEVELS,
+  CITY_EVENTS,
+  MAPS,
+  MAP_BY_ID,
 } from './config.js';
+
+const DIRS = [
+  [0, -1, 1], // N
+  [1, 0, 2],  // E
+  [0, 1, 4],  // S
+  [-1, 0, 8], // W
+];
+
+const CAR_COLORS = ['#EF4444', '#3B82F6', '#F59E0B', '#F8FAFC', '#10B981', '#EC4899', '#38BDF8'];
+const WALKER_COLORS = ['#F43F5E', '#38BDF8', '#FBBF24', '#A78BFA', '#34D399', '#FB923C'];
 
 export function createDefaultSave() {
   return {
     version: 1,
-    bestScore: 0,
-    bestWave: 0,
-    bestCombo: 0,
-    totalKills: 0,
-    totalParries: 0,
-    totalRuns: 0,
-    selectedBlade: 'azure',
     soundOn: true,
-    seenRelics: [],
-    seenEnemies: ['drone', 'turret'],
-    bossesDefeated: [],
-    guideSeen: false,
+    selectedMap: 'sunny_bay',
+    bestPop: 0,
+    bestTier: 1,
+    bestCash: 0,
+    totalBuilt: 0,
+    activeCity: null,
   };
 }
 
 export function normalizeSave(raw) {
   const base = createDefaultSave();
   if (!raw || typeof raw !== 'object') return base;
-  const out = { ...base, ...raw };
-  if (!BLADE_MAP[out.selectedBlade]) out.selectedBlade = 'azure';
-  out.seenRelics = Array.isArray(out.seenRelics) ? [...new Set(out.seenRelics)] : [];
-  out.seenEnemies = Array.isArray(out.seenEnemies) ? [...new Set(out.seenEnemies)] : base.seenEnemies;
-  out.bossesDefeated = Array.isArray(out.bossesDefeated) ? [...new Set(out.bossesDefeated)] : [];
-  out.soundOn = out.soundOn !== false;
-  return out;
+  return {
+    version: 1,
+    soundOn: typeof raw.soundOn === 'boolean' ? raw.soundOn : true,
+    selectedMap: MAP_BY_ID[raw.selectedMap] ? raw.selectedMap : 'sunny_bay',
+    bestPop: Number.isFinite(raw.bestPop) ? Math.max(0, Math.floor(raw.bestPop)) : 0,
+    bestTier: Number.isFinite(raw.bestTier) ? Math.max(1, Math.min(5, Math.floor(raw.bestTier))) : 1,
+    bestCash: Number.isFinite(raw.bestCash) ? Math.max(0, Math.floor(raw.bestCash)) : 0,
+    totalBuilt: Number.isFinite(raw.totalBuilt) ? Math.max(0, Math.floor(raw.totalBuilt)) : 0,
+    activeCity: raw.activeCity && typeof raw.activeCity === 'object' ? raw.activeCity : null,
+  };
 }
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-function dist(ax, ay, bx, by) {
-  return Math.hypot(bx - ax, by - ay);
-}
+export class CityEngine {
+  constructor(opts = {}) {
+    this.rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+    this.mapDef = MAP_BY_ID[opts.mapId] || MAPS[0];
+    this.mapId = this.mapDef.id;
+    this.cityName = opts.cityName || this.mapDef.name;
 
-function angleDiff(a, b) {
-  let d = (b - a) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2;
-  if (d < -Math.PI) d += Math.PI * 2;
-  return d;
-}
+    this.day = 1;
+    this.dayProgress = 0;
+    this.timeOfDay = 0.28; // 0..1，0.28 为明媚上午
+    this.lightingMode = 'day'; // 'day' | 'dusk' | 'auto'
+    this.speed = 1; // 0 暂停 | 1 | 2 | 3
 
-// 计算点 (px, py) 到线段 (ax, ay)-(bx, by) 的最近距离与投影参数 t ∈ [0,1]
-export function pointToSegment(px, py, ax, ay, bx, by) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq < 1e-6) {
-    return { dist: Math.hypot(px - ax, py - ay), t: 0, cx: ax, cy: ay };
+    this.cash = this.mapDef.startCash;
+    this.mayorTier = 1;
+    this.taxRate = 8;
+    this.policies = {};
+    this.bonds = []; // [{ remainingDays, dailyPayment }]
+    this.activeBuffs = []; // [{ daysLeft, incomeMult, happyBonus }]
+    this.claimedQuests = [];
+    this.pendingEvent = null;
+    this.eventCooldown = 8;
+    this.totalBuilt = 0;
+    this.totalEarned = 0;
+
+    this.grid = [];
+    this.fields = this._createEmptyFields();
+    this.events = [];
+    this.cars = [];
+    this.walkers = [];
+    this._roadIndices = [];
+    this._parkIndices = [];
+
+    this.stats = {
+      population: 0,
+      jobs: 0,
+      happiness: 75,
+      powerSupply: 0,
+      powerDemand: 0,
+      waterSupply: 0,
+      waterDemand: 0,
+      revenue: 0,
+      upkeep: 0,
+      netIncome: 0,
+      revenueBreakdown: { res: 0, com: 0, ind: 0, tourism: 0, grant: 0 },
+      upkeepBreakdown: { facilities: 0, policies: 0, bonds: 0 },
+      demand: { R: 70, C: 45, I: 55 },
+      counts: {},
+      roadCount: 0,
+      powerFacilities: 0,
+      waterFacilities: 0,
+      lv2PlusZones: 0,
+      cityHallPos: [...this.mapDef.cityHallPos],
+      unpoweredCount: 0,
+      unwateredCount: 0,
+      noRoadCount: 0,
+    };
+
+    if (opts.savedCity) {
+      this._loadFromSaved(opts.savedCity);
+    } else {
+      this._initFreshMap();
+    }
+    this.recompute();
+    this._syncAmbientEntities();
   }
-  const t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1);
-  const cx = ax + dx * t;
-  const cy = ay + dy * t;
-  return { dist: Math.hypot(px - cx, py - cy), t, cx, cy };
-}
 
-// 带墙壁折光反弹的斩击路径几何计算
-export function computeDashSegments(startX, startY, dirX, dirY, totalLen, bounds, maxBounces = 0) {
-  const len = Math.hypot(dirX, dirY);
-  if (len < 1e-5 || totalLen <= 1) return [];
-  let dx = dirX / len;
-  let dy = dirY / len;
-  let cx = clamp(startX, bounds.left, bounds.right);
-  let cy = clamp(startY, bounds.top, bounds.bottom);
-  let rem = totalLen;
-  let bouncesLeft = maxBounces;
-  const segs = [];
+  _createEmptyFields() {
+    const n = GRID_SIZE * GRID_SIZE;
+    return {
+      fire: new Float32Array(n),
+      police: new Float32Array(n),
+      health: new Float32Array(n),
+      edu: new Float32Array(n),
+      park: new Float32Array(n),
+      transit: new Float32Array(n),
+      pollution: new Float32Array(n),
+      landValue: new Float32Array(n),
+      happiness: new Float32Array(n),
+      cleanTech: new Uint8Array(n),
+    };
+  }
 
-  for (let iter = 0; iter <= maxBounces && rem > 1; iter++) {
-    let tHit = rem;
-    let hitX = false;
-    let hitY = false;
-
-    if (dx > 1e-6) {
-      const tx = (bounds.right - cx) / dx;
-      if (tx < tHit) {
-        tHit = tx;
-        hitX = true;
-        hitY = false;
-      }
-    } else if (dx < -1e-6) {
-      const tx = (bounds.left - cx) / dx;
-      if (tx < tHit) {
-        tHit = tx;
-        hitX = true;
-        hitY = false;
+  _initFreshMap() {
+    this.grid = [];
+    for (let y = 0; y < GRID_SIZE; y++) {
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const idx = y * GRID_SIZE + x;
+        const terrain = this.mapDef.terrainAt(x, y);
+        this.grid.push({ x, y, idx, terrain, building: null });
       }
     }
-
-    if (dy > 1e-6) {
-      const ty = (bounds.bottom - cy) / dy;
-      if (ty < tHit) {
-        tHit = ty;
-        hitX = false;
-        hitY = true;
-      } else if (Math.abs(ty - tHit) < 1e-4 && (hitX || hitY)) {
-        hitY = true;
-      }
-    } else if (dy < -1e-6) {
-      const ty = (bounds.top - cy) / dy;
-      if (ty < tHit) {
-        tHit = ty;
-        hitX = false;
-        hitY = true;
-      } else if (Math.abs(ty - tHit) < 1e-4 && (hitX || hitY)) {
-        hitY = true;
+    // 预置市政厅与初始迎宾大道，让开局 1 秒就有城市生气
+    const [hx, hy] = this.mapDef.cityHallPos;
+    this.tileAt(hx, hy).building = this._makeBuilding('city_hall', 1);
+    for (const [rx, ry] of this.mapDef.starterRoads) {
+      const t = this.tileAt(rx, ry);
+      if (t && t.terrain !== 'water' && !t.building) {
+        t.building = this._makeBuilding('road', 1);
       }
     }
+  }
 
-    tHit = Math.max(0, tHit);
-    const nx = clamp(cx + dx * tHit, bounds.left, bounds.right);
-    const ny = clamp(cy + dy * tHit, bounds.top, bounds.bottom);
-    if (Math.hypot(nx - cx, ny - cy) > 0.5) {
-      segs.push({
-        x1: cx,
-        y1: cy,
-        x2: nx,
-        y2: ny,
-        angle: Math.atan2(ny - cy, nx - cx),
-        bounced: hitX || hitY,
+  _makeBuilding(id, level = 1) {
+    return {
+      id,
+      level,
+      pop: 0,
+      jobs: 0,
+      growth: 0,
+      powered: true,
+      watered: true,
+      hasRoad: true,
+      roadConnected: true,
+      happiness: 75,
+      landValue: 60,
+      pollution: 0,
+      cleanTech: false,
+      roadMask: 0,
+    };
+  }
+
+  _loadFromSaved(s) {
+    this.mapDef = MAP_BY_ID[s.mapId] || MAPS[0];
+    this.mapId = this.mapDef.id;
+    this.cityName = s.cityName || this.mapDef.name;
+    this.day = Math.max(1, Math.floor(s.day || 1));
+    this.dayProgress = clamp(Number(s.dayProgress) || 0, 0, 0.99);
+    this.timeOfDay = clamp(Number(s.timeOfDay) || 0.28, 0, 1);
+    this.lightingMode = ['day', 'dusk', 'auto'].includes(s.lightingMode) ? s.lightingMode : 'day';
+    this.cash = Number.isFinite(s.cash) ? Math.round(s.cash) : this.mapDef.startCash;
+    this.mayorTier = clamp(Math.floor(s.mayorTier || 1), 1, 5);
+    this.taxRate = TAX_LEVELS.some((t) => t.rate === s.taxRate) ? s.taxRate : 8;
+    this.policies = s.policies && typeof s.policies === 'object' ? { ...s.policies } : {};
+    this.bonds = Array.isArray(s.bonds)
+      ? s.bonds.slice(0, 2).map((b) => ({
+          remainingDays: Math.max(1, Math.floor(b.remainingDays || 1)),
+          dailyPayment: Math.max(1, Math.floor(b.dailyPayment || 90)),
+        }))
+      : [];
+    this.activeBuffs = Array.isArray(s.activeBuffs)
+      ? s.activeBuffs.map((b) => ({
+          daysLeft: Math.max(1, Math.floor(b.daysLeft || 1)),
+          incomeMult: Number(b.incomeMult) || 1,
+          happyBonus: Number(b.happyBonus) || 0,
+        }))
+      : [];
+    this.claimedQuests = Array.isArray(s.claimedQuests) ? [...s.claimedQuests] : [];
+    this.pendingEvent = s.pendingEvent && CITY_EVENTS.some((e) => e.id === s.pendingEvent.id)
+      ? CITY_EVENTS.find((e) => e.id === s.pendingEvent.id)
+      : null;
+    this.eventCooldown = Number.isFinite(s.eventCooldown) ? Math.max(1, Math.floor(s.eventCooldown)) : 8;
+    this.totalBuilt = Math.max(0, Math.floor(s.totalBuilt || 0));
+    this.totalEarned = Math.max(0, Math.floor(s.totalEarned || 0));
+
+    this.grid = [];
+    for (let y = 0; y < GRID_SIZE; y++) {
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const idx = y * GRID_SIZE + x;
+        const terrain = this.mapDef.terrainAt(x, y);
+        this.grid.push({ x, y, idx, terrain, building: null });
+      }
+    }
+    let hasHall = false;
+    if (Array.isArray(s.buildings)) {
+      for (const item of s.buildings) {
+        if (!item || !FACILITY_MAP[item.id]) continue;
+        const t = this.tileAt(item.x, item.y);
+        if (!t || t.terrain === 'water') continue;
+        const b = this._makeBuilding(item.id, clamp(Math.floor(item.level || 1), 1, 3));
+        b.pop = Math.max(0, Number(item.pop) || 0);
+        b.jobs = Math.max(0, Number(item.jobs) || 0);
+        b.growth = clamp(Number(item.growth) || 0, 0, 100);
+        t.building = b;
+        if (item.id === 'city_hall') hasHall = true;
+      }
+    }
+    if (!hasHall) {
+      const [hx, hy] = this.mapDef.cityHallPos;
+      this.tileAt(hx, hy).building = this._makeBuilding('city_hall', 1);
+    }
+  }
+
+  exportState() {
+    const buildings = [];
+    for (const t of this.grid) {
+      if (!t.building) continue;
+      buildings.push({
+        x: t.x,
+        y: t.y,
+        id: t.building.id,
+        level: t.building.level,
+        pop: Math.round(t.building.pop),
+        jobs: Math.round(t.building.jobs),
+        growth: Math.round(t.building.growth),
       });
     }
-
-    rem -= tHit;
-    cx = nx;
-    cy = ny;
-
-    if ((hitX || hitY) && bouncesLeft > 0 && rem > 12) {
-      if (hitX) dx = -dx;
-      if (hitY) dy = -dy;
-      bouncesLeft--;
-    } else {
-      break;
-    }
+    return {
+      mapId: this.mapId,
+      cityName: this.cityName,
+      day: this.day,
+      dayProgress: Number(this.dayProgress.toFixed(3)),
+      timeOfDay: Number(this.timeOfDay.toFixed(3)),
+      lightingMode: this.lightingMode,
+      cash: Math.round(this.cash),
+      mayorTier: this.mayorTier,
+      taxRate: this.taxRate,
+      policies: { ...this.policies },
+      bonds: this.bonds.map((b) => ({ ...b })),
+      activeBuffs: this.activeBuffs.map((b) => ({ ...b })),
+      claimedQuests: [...this.claimedQuests],
+      pendingEvent: this.pendingEvent ? { id: this.pendingEvent.id } : null,
+      eventCooldown: this.eventCooldown,
+      totalBuilt: this.totalBuilt,
+      totalEarned: Math.round(this.totalEarned),
+      buildings,
+    };
   }
-  return segs;
-}
 
-export class SlashEngine {
-  constructor({ height = 844, bladeId = 'azure', save = null, rng = Math.random } = {}) {
-    this.W = LOGICAL_W;
-    this.H = Math.max(640, height);
-    this.rng = rng;
-    this.save = save || createDefaultSave();
-    this.blade = BLADE_MAP[bladeId] || BLADE_STYLES[0];
-    this.arena = this._computeArena(this.H);
+  tileAt(x, y) {
+    if (x < 0 || y < 0 || x >= GRID_SIZE || y >= GRID_SIZE) return null;
+    return this.grid[y * GRID_SIZE + x];
+  }
 
-    this.events = [];
-    this.nextId = 1;
+  isAdjacentToWater(x, y) {
+    for (const [dx, dy] of DIRS) {
+      const n = this.tileAt(x + dx, y + dy);
+      if (n && n.terrain === 'water') return true;
+    }
+    return false;
+  }
 
-    // 圣遗物等级表
-    this.relics = {};
-    if (this.blade.startsWithRelic) {
-      this.relics[this.blade.startsWithRelic] = 1;
-      if (!this.save.seenRelics.includes(this.blade.startsWithRelic)) {
-        this.save.seenRelics.push(this.blade.startsWithRelic);
+  isAdjacentToRoad(x, y) {
+    for (const [dx, dy] of DIRS) {
+      const n = this.tileAt(x + dx, y + dy);
+      if (n && n.building && (FACILITY_MAP[n.building.id].isRoad || n.building.id === 'city_hall')) {
+        return true;
       }
     }
-
-    // 玩家状态
-    this.player = {
-      x: this.arena.cx,
-      y: this.arena.y + this.arena.h * 0.72,
-      vx: 0,
-      vy: 0,
-      angle: -Math.PI / 2,
-      radius: 14,
-      hp: this.blade.maxHp,
-      maxHp: this.blade.maxHp,
-      barrier: 0,
-      charges: this.blade.maxCharges,
-      maxCharges: this.blade.maxCharges,
-      rechargeTimer: 0,
-      invuln: 0.6,
-      dashAnim: 0,
-      focus: 1,
-      focusMax: 2.35,
-      orbitAngle: 0,
-      vampireCounter: 0,
-    };
-
-    // 瞄准与子弹时间状态
-    this.aim = {
-      active: false,
-      pointerX: this.player.x,
-      pointerY: this.player.y - 120,
-      downX: 0,
-      downY: 0,
-      valid: false,
-      segments: [],
-      endX: this.player.x,
-      endY: this.player.y,
-      previewEnemyIds: [],
-      previewBulletIds: [],
-      previewShieldBlocks: [],
-      totalLen: 0,
-    };
-
-    // 局内进度与状态
-    this.state = 'playing'; // playing | drafting | victory | gameover
-    this.endless = false;
-    this.wave = 1;
-    this.wavePlan = null;
-    this.waveTimer = 0;
-    this.waveBannerTimer = 0;
-    this.waveBannerText = '';
-    this.waveBannerSub = '';
-    this.bossWarningTimer = 0;
-    this.waveClearDelay = 0;
-    this.timeScale = 1;
-    this.elapsed = 0;
-    this.hitstop = 0;
-
-    // 实体池
-    this.enemies = [];
-    this.spawns = [];
-    this.bullets = [];
-    this.lasers = [];
-    this.hazards = []; // bomber bombs, flame wakes, echo slashes, singularities
-    this.orbs = []; // xp/score star motes
-
-    // 计分与连斩
-    this.score = 0;
-    this.combo = 0;
-    this.comboTimer = 0;
-    this.maxCombo = 0;
-    this.overdrive = false;
-    this.kills = 0;
-    this.parries = 0;
-    this.dashes = 0;
-    this.draftChoices = null;
-
-    // 键盘微调输入
-    this.keys = { up: false, down: false, left: false, right: false };
-
-    this._syncPlayerStats();
-    this.startWave(1);
-  }
-
-  _computeArena(H) {
-    const padX = 18;
-    const top = TOP_HUD_H + 8;
-    const bottomPad = 20;
-    const w = this.W - padX * 2;
-    const h = Math.max(460, H - top - bottomPad);
-    return {
-      x: padX,
-      y: top,
-      w,
-      h,
-      cx: padX + w / 2,
-      cy: top + h / 2,
-      left: padX + 16,
-      right: padX + w - 16,
-      top: top + 16,
-      bottom: top + h - 16,
-    };
-  }
-
-  resize(H) {
-    this.H = Math.max(640, H);
-    this.arena = this._computeArena(this.H);
-    this.player.x = clamp(this.player.x, this.arena.left, this.arena.right);
-    this.player.y = clamp(this.player.y, this.arena.top, this.arena.bottom);
-    for (const e of this.enemies) {
-      e.x = clamp(e.x, this.arena.left, this.arena.right);
-      e.y = clamp(e.y, this.arena.top, this.arena.bottom);
-    }
-  }
-
-  emit(type, payload = {}) {
-    this.events.push({ type, ...payload });
+    return false;
   }
 
   drainEvents() {
     if (!this.events.length) return [];
-    const out = this.events;
+    const copy = this.events;
     this.events = [];
-    return out;
+    return copy;
   }
 
-  relicLevel(id) {
-    return this.relics[id] || 0;
-  }
+  // ============ 建造、升级与拆除 ============
 
-  getDashRange() {
-    const ric = this.relicLevel('wall_ricochet');
-    return this.blade.dashRange * (1 + ric * 0.16);
-  }
-
-  getSlashWidth() {
-    return this.blade.slashWidth + this.relicLevel('keen_edge') * 8;
-  }
-
-  getSlashDamage(isAimed = false) {
-    let dmg = this.blade.damage * (1 + this.relicLevel('keen_edge') * 0.30);
-    if (this.overdrive) {
-      dmg *= 1.25 + this.relicLevel('fever_surge') * 0.25;
+  canBuild(x, y, facilityId) {
+    const def = FACILITY_MAP[facilityId];
+    if (!def) return { ok: false, reason: '未知设施' };
+    const tile = this.tileAt(x, y);
+    if (!tile) return { ok: false, reason: '超出城市范围' };
+    if (tile.terrain === 'water') return { ok: false, reason: '水域不可直接建造' };
+    if (def.tier > this.mayorTier) {
+      return { ok: false, reason: `需晋升至 Lv.${def.tier} 市长解锁` };
     }
-    if (isAimed && this.relicLevel('time_weaver') > 0) {
-      dmg *= 1 + 0.2 + this.relicLevel('time_weaver') * 0.12;
-    }
-    return Math.round(dmg);
-  }
-
-  getOverdriveThreshold() {
-    const lv = this.relicLevel('fever_surge');
-    return Math.max(3, 6 - lv * 2);
-  }
-
-  getComboDuration() {
-    return 3.4 * (1 + this.relicLevel('fever_surge') * 0.42);
-  }
-
-  getRechargeTime() {
-    const oc = this.relicLevel('overcharge_core');
-    return this.blade.rechargeTime / (1 + oc * 0.32);
-  }
-
-  _syncPlayerStats() {
-    const newMaxCharges = this.blade.maxCharges + this.relicLevel('overcharge_core');
-    if (newMaxCharges > this.player.maxCharges) {
-      this.player.charges += newMaxCharges - this.player.maxCharges;
-    }
-    this.player.maxCharges = newMaxCharges;
-    this.player.charges = Math.min(this.player.charges, this.player.maxCharges);
-    this.player.focusMax = 2.35 * (1 + this.relicLevel('time_weaver') * 0.45);
-  }
-
-  startWave(waveNum) {
-    this.wave = waveNum;
-    if (waveNum > this.save.bestWave) this.save.bestWave = waveNum;
-    this.wavePlan = buildWavePlan(waveNum);
-    this.waveTimer = 0;
-    this.waveClearDelay = 0;
-    this.spawns = [];
-    this.lasers = [];
-
-    // 流光护盾每波刷新
-    const pa = this.relicLevel('phase_aegis');
-    if (pa > 0) {
-      this.player.barrier = Math.max(this.player.barrier, pa >= 3 ? 2 : 1);
+    if (def.unique) {
+      const exists = this.grid.some((t) => t.building && t.building.id === facilityId);
+      if (exists) return { ok: false, reason: `${def.name} 全城仅可建 1 座` };
     }
 
-    // 充能补满一半以上，保持开波爽快
-    this.player.charges = Math.max(this.player.charges, Math.min(this.player.maxCharges, 2));
-
-    if (this.wavePlan.isBoss) {
-      const bossSpec = BOSS_TYPES.find((b) => b.id === this.wavePlan.bossId) || BOSS_TYPES[0];
-      this.bossWarningTimer = 1.15;
-      this.waveBannerTimer = 2.2;
-      this.waveBannerText = `第 ${waveNum} 波 · 星穹首领`;
-      this.waveBannerSub = `${bossSpec.name} · ${bossSpec.subtitle}`;
-      this.emit('bossWarning', { boss: bossSpec, wave: waveNum });
-      this._queueBoss(bossSpec, this.wavePlan.bossTier || 0);
-    } else {
-      this.waveBannerTimer = 1.65;
-      this.waveBannerText = `WAVE ${String(waveNum).padStart(2, '0')}`;
-      this.waveBannerSub = waveNum === 1 ? '按住瞄准 · 松手斩光' : this.endless ? '无尽修罗 · 斩破虚空' : '清扫星穹敌阵';
-      this.emit('waveStart', { wave: waveNum });
-    }
-
-    this._pendingSubphases = (this.wavePlan.subphases || []).map((sp) => ({
-      ...sp,
-      triggered: false,
-    }));
-  }
-
-  _pickSpawnPoint(minDistFromPlayer = 120) {
-    const a = this.arena;
-    for (let i = 0; i < 18; i++) {
-      const x = a.left + 22 + this.rng() * (a.w - 76);
-      const y = a.top + 22 + this.rng() * (a.h - 76);
-      if (dist(x, y, this.player.x, this.player.y) >= minDistFromPlayer) {
-        return { x, y };
+    let cost = def.cost;
+    if (tile.building) {
+      // 允许柏油大道无缝升级为林荫大道
+      if (tile.building.id === 'road' && facilityId === 'avenue') {
+        cost = Math.max(10, def.cost - FACILITY_MAP.road.cost);
+      } else if (tile.building.id === facilityId) {
+        return { ok: false, reason: '该地块已是相同设施' };
+      } else {
+        return { ok: false, reason: '地块已有建筑，请先拆除' };
       }
     }
-    return {
-      x: a.cx + (this.rng() - 0.5) * 180,
-      y: a.top + 90 + this.rng() * 140,
-    };
-  }
 
-  _queueSubphase(sp) {
-    for (const grp of sp.enemies) {
-      for (let i = 0; i < grp.count; i++) {
-        const pt = this._pickSpawnPoint(115);
-        this.spawns.push({
-          type: grp.type,
-          x: pt.x,
-          y: pt.y,
-          timer: 0.65,
-          maxTimer: 0.65,
-          isBoss: false,
-        });
-      }
+    if (this.cash < cost) {
+      return { ok: false, reason: `资金不足（需要 $${cost}）`, cost };
     }
+
+    const waterfrontBonus = !!(def.waterfrontBonusGen && this.isAdjacentToWater(x, y));
+    return { ok: true, cost, waterfrontBonus };
   }
 
-  _queueBoss(bossSpec, tier = 0) {
-    this.spawns.push({
-      type: bossSpec.id,
-      x: this.arena.cx,
-      y: this.arena.top + 115,
-      timer: 1.05,
-      maxTimer: 1.05,
-      isBoss: true,
-      bossSpec,
-      tier,
-    });
-  }
+  build(x, y, facilityId) {
+    const check = this.canBuild(x, y, facilityId);
+    if (!check.ok) return { ok: false, reason: check.reason };
 
-  _spawnEnemy(type, x, y) {
-    const spec = ENEMY_TYPES[type] || ENEMY_TYPES.drone;
-    const waveScale = 1 + Math.max(0, this.wave - 1) * 0.085;
-    const hp = Math.round(spec.hp * waveScale);
-    if (!this.save.seenEnemies.includes(type) && type !== 'mini_shard') {
-      this.save.seenEnemies.push(type);
-    }
-    const e = {
-      id: this.nextId++,
-      type,
-      isBoss: false,
-      name: spec.name,
-      x: clamp(x, this.arena.left, this.arena.right),
-      y: clamp(y, this.arena.top, this.arena.bottom),
-      vx: 0,
-      vy: 0,
-      hp,
-      maxHp: hp,
-      radius: spec.radius,
-      speed: spec.speed * (1 + Math.min(0.45, (this.wave - 1) * 0.025)),
-      color: spec.color,
-      shape: spec.shape,
-      score: spec.score,
-      angle: Math.atan2(this.player.y - y, this.player.x - x),
-      aiTimer: 0.6 + this.rng() * 0.9,
-      aiState: 'idle', // idle | windup | lunge | laser
-      targetAngle: 0,
-      frozen: 0,
-      stunned: 0,
-      flash: 0,
-      empowered: false,
-      shieldBroken: false,
-      spin: this.rng() * Math.PI * 2,
-    };
-    this.enemies.push(e);
-    this.emit('enemySpawn', { x: e.x, y: e.y, color: e.color, radius: e.radius });
-    return e;
-  }
+    const def = FACILITY_MAP[facilityId];
+    const tile = this.tileAt(x, y);
+    this.cash -= check.cost;
+    this.totalBuilt += 1;
 
-  _spawnBoss(spec, tier, x, y) {
-    const mult = 1 + tier * 0.65;
-    const hp = Math.round(spec.hp * mult);
-    const e = {
-      id: this.nextId++,
-      type: spec.id,
-      isBoss: true,
-      bossSpec: spec,
-      name: spec.name,
-      en: spec.en,
+    tile.building = this._makeBuilding(facilityId, 1);
+    if (def.zone === 'R') tile.building.pop = 8;
+    if (def.zone === 'C' || def.zone === 'I') tile.building.jobs = 8;
+
+    this.recompute();
+    this._syncAmbientEntities();
+    this.events.push({
+      type: 'build',
       x,
       y,
-      vx: 0,
-      vy: 0,
-      hp,
-      maxHp: hp,
-      radius: spec.radius,
-      speed: 48,
-      color: spec.color,
-      accent: spec.accent,
-      shape: 'boss',
-      score: Math.round(spec.score * mult),
-      angle: Math.PI / 2,
-      phase: 1,
-      aiTimer: 1.1,
-      attackIdx: 0,
-      petalAngle: 0,
-      petalsAlive: spec.petals || 0,
-      petalNodes:
-        spec.id === 'crimson_leviathan'
-          ? Array.from({ length: 4 }, (_, i) => ({
-              idx: i,
-              hp: Math.round(180 * mult),
-              maxHp: Math.round(180 * mult),
-              alive: true,
-              angleOffset: (i * Math.PI) / 2,
-            }))
-          : [],
-      frozen: 0,
-      stunned: 0,
-      flash: 0,
-      staggerTimer: 0,
-      spin: 0,
+      idx: tile.idx,
+      facilityId,
+      cost: check.cost,
+      color: def.color,
+      isRoad: !!def.isRoad,
+    });
+    this._checkTierUps();
+    return { ok: true, tile, cost: check.cost, waterfrontBonus: check.waterfrontBonus };
+  }
+
+  bulldoze(x, y) {
+    const tile = this.tileAt(x, y);
+    if (!tile || !tile.building) return { ok: false, reason: '该地块没有建筑' };
+    const def = FACILITY_MAP[tile.building.id];
+    if (def.indestructible) return { ok: false, reason: `${def.name} 不可拆除` };
+
+    const refund = Math.round(def.cost * 0.5);
+    tile.building = null;
+    this.cash += refund;
+    this.recompute();
+    this._syncAmbientEntities();
+    this.events.push({ type: 'bulldoze', x, y, idx: tile.idx, refund, facilityId: def.id });
+    return { ok: true, refund };
+  }
+
+  getUpgradeInfo(x, y) {
+    const tile = this.tileAt(x, y);
+    if (!tile || !tile.building) return { canUpgrade: false, reason: '无建筑' };
+    const b = tile.building;
+    const def = FACILITY_MAP[b.id];
+    if (b.level >= 3) return { canUpgrade: false, reason: '已达最高 Lv.3' };
+
+    if (b.id === 'city_hall') {
+      const cost = b.level === 1 ? 800 : 1800;
+      const reqTier = b.level === 1 ? 2 : 3;
+      if (this.mayorTier < reqTier) return { canUpgrade: false, reason: `需市长 Lv.${reqTier}`, cost };
+      return { canUpgrade: this.cash >= cost, cost, reason: this.cash >= cost ? '' : '资金不足' };
+    }
+    if (def.zone) {
+      if (!b.hasRoad || !b.powered || !b.watered) {
+        return { canUpgrade: false, reason: '需先接通道路、电力与供水' };
+      }
+      const cost = b.level === 1 ? 160 : 380;
+      return { canUpgrade: this.cash >= cost, cost, reason: this.cash >= cost ? '' : '资金不足' };
+    }
+    return { canUpgrade: false, reason: '该设施无需升级' };
+  }
+
+  upgradeBuilding(x, y) {
+    const info = this.getUpgradeInfo(x, y);
+    if (!info.canUpgrade) return { ok: false, reason: info.reason };
+    const tile = this.tileAt(x, y);
+    const b = tile.building;
+    this.cash -= info.cost;
+    b.level += 1;
+    b.growth = 0;
+    const def = FACILITY_MAP[b.id];
+    if (def.zone === 'R') b.pop = Math.max(b.pop, Math.round(def.popCap[b.level - 1] * 0.65));
+    if (def.zone === 'C' || def.zone === 'I') {
+      b.jobs = Math.max(b.jobs, Math.round(def.jobsCap[b.level - 1] * 0.65));
+    }
+    this.recompute();
+    this.events.push({ type: 'upgrade', x, y, idx: tile.idx, level: b.level, cost: info.cost });
+    this._checkTierUps();
+    return { ok: true, level: b.level, cost: info.cost };
+  }
+
+  // ============ 税收、法令、市政债、任务与市民请愿 ============
+
+  setTaxRate(rate) {
+    if (!TAX_LEVELS.some((t) => t.rate === rate)) return false;
+    this.taxRate = rate;
+    this.recompute();
+    return true;
+  }
+
+  togglePolicy(policyId) {
+    const pol = POLICIES.find((p) => p.id === policyId);
+    if (!pol) return { ok: false, reason: '未知法令' };
+    if (pol.tier > this.mayorTier && !this.policies[policyId]) {
+      return { ok: false, reason: `需市长 Lv.${pol.tier} 解锁` };
+    }
+    this.policies[policyId] = !this.policies[policyId];
+    this.recompute();
+    return { ok: true, active: !!this.policies[policyId] };
+  }
+
+  issueBond() {
+    if (this.bonds.length >= 2) return { ok: false, reason: '最多同时发行 2 笔市政债' };
+    this.cash += 1500;
+    this.bonds.push({ remainingDays: 20, dailyPayment: 90 });
+    this.recompute();
+    this.events.push({ type: 'toast', text: '发行市政债 +$1,500', color: '#FBBF24', sub: '分 20 日偿还，每日 $90' });
+    return { ok: true, amount: 1500 };
+  }
+
+  getQuestStates() {
+    return MAYOR_QUESTS.map((q) => {
+      const claimed = this.claimedQuests.includes(q.id);
+      const completed = claimed || q.check(this.stats);
+      return {
+        ...q,
+        claimed,
+        completed,
+        canClaim: completed && !claimed,
+        progressText: claimed ? '已领奖' : q.progress(this.stats),
+      };
+    });
+  }
+
+  claimQuest(questId) {
+    const q = MAYOR_QUESTS.find((item) => item.id === questId);
+    if (!q) return { ok: false, reason: '未知任务' };
+    if (this.claimedQuests.includes(questId)) return { ok: false, reason: '奖励已领取' };
+    if (!q.check(this.stats)) return { ok: false, reason: '任务条件尚未达成' };
+
+    this.claimedQuests.push(questId);
+    this.cash += q.reward;
+    this.totalEarned += q.reward;
+    const [hx, hy] = this.stats.cityHallPos;
+    this.events.push({ type: 'questClaim', id: q.id, title: q.title, reward: q.reward, hallX: hx, hallY: hy });
+    return { ok: true, reward: q.reward };
+  }
+
+  resolveEvent(choiceKey) {
+    if (!this.pendingEvent) return { ok: false, reason: '当前无待处理请愿' };
+    const ev = this.pendingEvent;
+    const ch = choiceKey === 'B' ? ev.choiceB : ev.choiceA;
+
+    let covered = false;
+    if (ev.requiresService === 'fire') covered = (this.stats.counts.fire_station || 0) >= 1;
+    if (ev.requiresService === 'health') covered = (this.stats.counts.hospital || 0) >= 1;
+
+    const cashDelta = covered && ch.cashIfCovered !== undefined ? ch.cashIfCovered : ch.cash;
+    const happyDelta = covered && ch.happyIfCovered !== undefined ? ch.happyIfCovered : ch.happy;
+
+    this.cash += cashDelta;
+    if (cashDelta > 0) this.totalEarned += cashDelta;
+    if (ch.buffDays > 0 || happyDelta !== 0) {
+      this.activeBuffs.push({
+        daysLeft: Math.max(4, ch.buffDays || 5),
+        incomeMult: ch.incomeMult || 1.0,
+        happyBonus: happyDelta,
+      });
+    }
+    this.pendingEvent = null;
+    this.eventCooldown = 10 + Math.floor(this.rng() * 6);
+    this.recompute();
+
+    const summary = `${cashDelta >= 0 ? '+' : '-'}$${Math.abs(cashDelta)} · 幸福 ${happyDelta >= 0 ? '+' : ''}${happyDelta}`;
+    this.events.push({
+      type: 'toast',
+      text: ch.result,
+      color: happyDelta >= 0 ? '#34D399' : '#FBBF24',
+      sub: covered && ev.requiresService ? `市政服务已覆盖！${summary}` : summary,
+    });
+    return { ok: true, cashDelta, happyDelta };
+  }
+
+  setSpeed(spd) {
+    this.speed = clamp(Math.floor(spd), 0, 3);
+  }
+
+  cycleLighting() {
+    const order = ['day', 'dusk', 'auto'];
+    const idx = (order.indexOf(this.lightingMode) + 1) % order.length;
+    this.lightingMode = order[idx];
+    return this.lightingMode;
+  }
+
+  getNightFactor() {
+    if (this.lightingMode === 'day') return 0;
+    if (this.lightingMode === 'dusk') return 0.78;
+    // auto：柔和昼夜循环（白天偏长，傍晚微光）
+    const phase = Math.sin(this.timeOfDay * Math.PI * 2 - Math.PI * 0.5);
+    return clamp((-phase - 0.15) * 1.15, 0, 0.85);
+  }
+
+  // ============ 核心模拟重算（水电、路网、覆盖率、污染、地价、经济） ============
+
+  recompute() {
+    const n = GRID_SIZE * GRID_SIZE;
+    const f = this.fields;
+    f.fire.fill(0);
+    f.police.fill(0);
+    f.health.fill(0);
+    f.edu.fill(0);
+    f.park.fill(0);
+    f.transit.fill(0);
+    f.pollution.fill(0);
+    f.landValue.fill(55);
+    f.happiness.fill(64);
+    f.cleanTech.fill(0);
+
+    const counts = {};
+    for (const fac of FACILITIES) counts[fac.id] = 0;
+
+    let cityHallPos = [...this.mapDef.cityHallPos];
+    let cityHallLevel = 1;
+    let powerSupply = 0;
+    let waterSupply = 0;
+    let globalHappy = 0;
+    let globalScrub = 0;
+    let hasUniversity = false;
+    let roadCount = 0;
+    let powerFacilities = 0;
+    let waterFacilities = 0;
+    this._roadIndices = [];
+    this._parkIndices = [];
+
+    // 1) 遍历建筑：统计数量、发电/供水、道路掩码与全局效果
+    for (const tile of this.grid) {
+      const b = tile.building;
+      if (!b) continue;
+      const def = FACILITY_MAP[b.id];
+      counts[b.id] = (counts[b.id] || 0) + 1;
+
+      if (b.id === 'city_hall') {
+        cityHallPos = [tile.x, tile.y];
+        cityHallLevel = b.level;
+        powerSupply += def.powerGen + (b.level - 1) * 16;
+        waterSupply += def.waterGen + (b.level - 1) * 16;
+      } else {
+        if (def.powerGen) {
+          powerSupply += def.powerGen;
+          powerFacilities += 1;
+        }
+        if (def.waterGen) {
+          waterSupply += def.waterGen + (def.waterfrontBonusGen && this.isAdjacentToWater(tile.x, tile.y) ? def.waterfrontBonusGen : 0);
+          waterFacilities += 1;
+        }
+      }
+
+      if (def.isRoad) {
+        roadCount += 1;
+        this._roadIndices.push(tile.idx);
+        let mask = 0;
+        for (const [dx, dy, bit] of DIRS) {
+          const nb = this.tileAt(tile.x + dx, tile.y + dy);
+          if (nb && nb.building && (FACILITY_MAP[nb.building.id].isRoad || nb.building.id === 'city_hall')) {
+            mask |= bit;
+          }
+        }
+        b.roadMask = mask;
+      }
+
+      if (def.serviceType === 'park') this._parkIndices.push(tile.idx);
+      if (def.globalHappy) globalHappy += def.globalHappy;
+      if (def.globalScrub) globalScrub += def.globalScrub;
+      if (def.isUniversity) hasUniversity = true;
+    }
+
+    // 2) 道路连通性 BFS（从市政厅出发，记录与市政厅连通的所有路网地块）
+    const connectedRoads = new Uint8Array(n);
+    const queue = [];
+    const hallIdx = cityHallPos[1] * GRID_SIZE + cityHallPos[0];
+    connectedRoads[hallIdx] = 1;
+    queue.push(hallIdx);
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head];
+      const cx = cur % GRID_SIZE;
+      const cy = (cur - cx) / GRID_SIZE;
+      for (const [dx, dy] of DIRS) {
+        const nb = this.tileAt(cx + dx, cy + dy);
+        if (!nb || connectedRoads[nb.idx] || !nb.building) continue;
+        if (FACILITY_MAP[nb.building.id].isRoad) {
+          connectedRoads[nb.idx] = 1;
+          queue.push(nb.idx);
+        }
+      }
+    }
+
+    // 3) 水电需求分配（距离市政厅由近及远优先供电供水，确保总供给充足时 100% 满供）
+    const consumers = [];
+    let powerDemand = 0;
+    let waterDemand = 0;
+    let noRoadCount = 0;
+
+    for (const tile of this.grid) {
+      const b = tile.building;
+      if (!b) continue;
+      const def = FACILITY_MAP[b.id];
+
+      if (def.needsRoad) {
+        b.hasRoad = this.isAdjacentToRoad(tile.x, tile.y);
+        let conn = false;
+        for (const [dx, dy] of DIRS) {
+          const nb = this.tileAt(tile.x + dx, tile.y + dy);
+          if (nb && connectedRoads[nb.idx]) conn = true;
+        }
+        b.roadConnected = conn;
+        if (!b.hasRoad) noRoadCount += 1;
+      } else {
+        b.hasRoad = true;
+        b.roadConnected = true;
+      }
+
+      const lvMult = def.zone ? 1 + (b.level - 1) * 0.65 : 1;
+      const pUse = Math.round((def.powerUse || 0) * lvMult);
+      const wUse = Math.round((def.waterUse || 0) * lvMult);
+      powerDemand += pUse;
+      waterDemand += wUse;
+
+      const distHall = Math.hypot(tile.x - cityHallPos[0], tile.y - cityHallPos[1]);
+      consumers.push({ tile, b, pUse, wUse, distHall });
+    }
+
+    consumers.sort((a, b) => a.distHall - b.distHall);
+    let remPower = powerSupply;
+    let remWater = waterSupply;
+    let unpoweredCount = 0;
+    let unwateredCount = 0;
+
+    for (const c of consumers) {
+      if (c.pUse <= 0 || remPower >= c.pUse) {
+        c.b.powered = true;
+        remPower -= c.pUse;
+      } else {
+        c.b.powered = false;
+        unpoweredCount += 1;
+      }
+      if (c.wUse <= 0 || remWater >= c.wUse) {
+        c.b.watered = true;
+        remWater -= c.wUse;
+      } else {
+        c.b.watered = false;
+        unwateredCount += 1;
+      }
+    }
+
+    // 4) 投射公共服务覆盖场与污染场（先投射服务/绿地，后投射污染以便科创园减污生效）
+    for (const tile of this.grid) {
+      const b = tile.building;
+      if (!b) continue;
+      const def = FACILITY_MAP[b.id];
+      const active = b.powered && b.watered && b.hasRoad;
+      if (!active && def.needsRoad) continue;
+
+      if (def.radius && (def.serviceType || def.happyBonus || def.scrub || def.isUniversity)) {
+        const rad = def.radius;
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            const d = Math.hypot(x - tile.x, y - tile.y);
+            if (d > rad) continue;
+            const falloff = 1 - (d / (rad + 0.6)) * 0.5;
+            const idx = y * GRID_SIZE + x;
+            if (def.serviceType === 'fire') f.fire[idx] = Math.min(1, f.fire[idx] + falloff);
+            if (def.serviceType === 'police') f.police[idx] = Math.min(1, f.police[idx] + falloff);
+            if (def.serviceType === 'health') f.health[idx] = Math.min(1, f.health[idx] + falloff);
+            if (def.serviceType === 'edu') f.edu[idx] = Math.min(1, f.edu[idx] + falloff);
+            if (def.serviceType === 'park') f.park[idx] = Math.min(1, f.park[idx] + falloff);
+            if (def.serviceType === 'transit') f.transit[idx] = Math.min(1, f.transit[idx] + falloff);
+            if (def.isUniversity) f.cleanTech[idx] = 1;
+            if (def.happyBonus) f.happiness[idx] += def.happyBonus * falloff;
+            if (def.scrub) f.pollution[idx] -= def.scrub * falloff;
+          }
+        }
+      }
+    }
+
+    // 污染投射（若理工学院已覆盖产业园，污染降低 72% 变为清洁科创园）
+    const greenPolMult = this.policies.green_subsidy ? 0.72 : 1.0;
+    for (const tile of this.grid) {
+      const b = tile.building;
+      if (!b) continue;
+      const def = FACILITY_MAP[b.id];
+      if (!def.pollution || !def.radius) continue;
+
+      const cleanTech = b.id === 'industrial' && (f.cleanTech[tile.idx] === 1 || hasUniversity);
+      b.cleanTech = cleanTech;
+      const polBase = def.pollution * (cleanTech ? 0.28 : 1.0) * greenPolMult;
+      const rad = def.radius;
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const d = Math.hypot(x - tile.x, y - tile.y);
+          if (d > rad) continue;
+          const idx = y * GRID_SIZE + x;
+          f.pollution[idx] += polBase * (1 - d / (rad + 0.5));
+        }
+      }
+    }
+
+    // 5) 合成全图每格的污染、幸福度与地价
+    const taxObj = TAX_LEVELS.find((t) => t.rate === this.taxRate) || TAX_LEVELS[1];
+    let policyHappy = 0;
+    let policyUpkeep = 0;
+    let comMult = 1.0;
+    let indMult = 1.0;
+    let tourMult = this.mapDef.tourismBonus;
+    for (const p of POLICIES) {
+      if (!this.policies[p.id]) continue;
+      policyUpkeep += p.upkeep;
+      if (p.happyBonus) policyHappy += p.happyBonus;
+      if (p.commercialMult) comMult *= p.commercialMult;
+      if (p.industrialMult) indMult *= p.industrialMult;
+      if (p.tourismMult) tourMult *= p.tourismMult;
+    }
+
+    let buffHappy = 0;
+    let buffIncomeMult = 1.0;
+    for (const bf of this.activeBuffs) {
+      buffHappy += bf.happyBonus || 0;
+      buffIncomeMult *= bf.incomeMult || 1;
+    }
+
+    for (let i = 0; i < n; i++) {
+      const tile = this.grid[i];
+      const pol = Math.max(0, f.pollution[i] - globalScrub);
+      f.pollution[i] = pol;
+
+      const waterAdj = this.isAdjacentToWater(tile.x, tile.y) ? 8 : 0;
+      const svcCount =
+        (f.fire[i] > 0.2 ? 1 : 0) +
+        (f.police[i] > 0.2 ? 1 : 0) +
+        (f.health[i] > 0.2 ? 1 : 0) +
+        (f.edu[i] > 0.2 ? 1 : 0) +
+        (f.park[i] > 0.2 ? 1 : 0);
+
+      let happy = f.happiness[i] + globalHappy + policyHappy + buffHappy + taxObj.happyDelta + waterAdj - pol * 1.15;
+      if (tile.building) {
+        if (!tile.building.powered) happy -= 22;
+        if (!tile.building.watered) happy -= 22;
+        if (!tile.building.hasRoad) happy -= 18;
+      }
+      f.happiness[i] = clamp(happy, 10, 100);
+      f.landValue[i] = clamp(42 + waterAdj * 1.2 + svcCount * 10 + f.park[i] * 14 + f.transit[i] * 8 - pol * 0.9, 10, 100);
+
+      if (tile.building) {
+        tile.building.pollution = Math.round(pol);
+        tile.building.happiness = Math.round(f.happiness[i]);
+        tile.building.landValue = Math.round(f.landValue[i]);
+      }
+    }
+
+    // 6) 人口、岗位、市民总幸福度与每日预算
+    let totalPop = 0;
+    let totalJobs = 0;
+    let happySum = 0;
+    let happyWeight = 0;
+    let lv2PlusZones = 0;
+
+    let resRev = 0;
+    let comRev = 0;
+    let indRev = 0;
+    let tourismRev = 0;
+    let facilityUpkeep = 0;
+
+    for (const tile of this.grid) {
+      const b = tile.building;
+      if (!b) continue;
+      const def = FACILITY_MAP[b.id];
+      facilityUpkeep += def.upkeep || 0;
+
+      if (def.tourism && b.powered && b.watered && b.hasRoad) {
+        tourismRev += def.tourism * tourMult;
+      }
+
+      if (def.zone) {
+        if (b.level >= 2) lv2PlusZones += 1;
+        const operational = b.powered && b.watered && b.hasRoad;
+        const connBonus = b.roadConnected ? 1.08 : 0.94;
+        const happyMult = 0.65 + (b.happiness / 100) * 0.55;
+        const lvIdx = clamp(b.level - 1, 0, 2);
+
+        if (def.zone === 'R') {
+          totalPop += b.pop;
+          happySum += b.happiness * Math.max(8, b.pop);
+          happyWeight += Math.max(8, b.pop);
+          if (operational) {
+            const occ = clamp(b.pop / def.popCap[lvIdx], 0.25, 1);
+            resRev += def.taxBase[lvIdx] * occ * taxObj.mult * happyMult * connBonus;
+          }
+        } else if (def.zone === 'C') {
+          totalJobs += b.jobs;
+          if (operational) {
+            const transitBonus = 1 + f.transit[tile.idx] * 0.22 + f.edu[tile.idx] * 0.14;
+            comRev += def.taxBase[lvIdx] * taxObj.mult * comMult * transitBonus * happyMult * connBonus;
+          }
+        } else if (def.zone === 'I') {
+          totalJobs += b.jobs;
+          if (operational) {
+            const techBonus = b.cleanTech ? 1.24 : 1.0;
+            indRev += def.taxBase[lvIdx] * taxObj.mult * indMult * techBonus * connBonus;
+          }
+        }
+      }
+    }
+
+    const avgHappiness = happyWeight > 0
+      ? clamp(happySum / happyWeight, 15, 100)
+      : clamp(72 + globalHappy + policyHappy + taxObj.happyDelta, 20, 100);
+
+    // 市政厅基础财政拨款，避免前期卡死
+    const hallGrant = 65 + (cityHallLevel - 1) * 45 + (this.mayorTier - 1) * 20;
+    const bondUpkeep = this.bonds.reduce((acc, b) => acc + b.dailyPayment, 0);
+
+    resRev *= buffIncomeMult;
+    comRev *= buffIncomeMult;
+    indRev *= buffIncomeMult;
+    tourismRev *= buffIncomeMult;
+
+    const revenue = Math.round(resRev + comRev + indRev + tourismRev + hallGrant);
+    const upkeep = Math.round(facilityUpkeep + policyUpkeep + bondUpkeep);
+    const netIncome = revenue - upkeep;
+
+    // 7) 计算 R / C / I 需求条（-100 .. +100）
+    const popForDemand = Math.max(12, totalPop);
+    const jobRatio = totalJobs / popForDemand;
+    const rDemand = clamp(
+      Math.round(52 + (jobRatio - 0.72) * 58 + (avgHappiness - 65) * 0.8 + taxObj.demandBonus - (unpoweredCount + unwateredCount) * 8),
+      -60,
+      100
+    );
+    const cDemand = clamp(
+      Math.round(45 + (totalPop * 0.55 - (counts.commercial || 0) * 24) * 0.85 + taxObj.demandBonus * 0.6),
+      -60,
+      100
+    );
+    const iDemand = clamp(
+      Math.round(50 + (totalPop * 0.48 - (counts.industrial || 0) * 26) * 0.9 + taxObj.demandBonus * 0.5),
+      -60,
+      100
+    );
+
+    this.stats = {
+      population: Math.round(totalPop),
+      jobs: Math.round(totalJobs),
+      happiness: Math.round(avgHappiness),
+      powerSupply: Math.round(powerSupply),
+      powerDemand: Math.round(powerDemand),
+      waterSupply: Math.round(waterSupply),
+      waterDemand: Math.round(waterDemand),
+      revenue,
+      upkeep,
+      netIncome,
+      revenueBreakdown: {
+        res: Math.round(resRev),
+        com: Math.round(comRev),
+        ind: Math.round(indRev),
+        tourism: Math.round(tourismRev),
+        grant: Math.round(hallGrant),
+      },
+      upkeepBreakdown: {
+        facilities: Math.round(facilityUpkeep),
+        policies: Math.round(policyUpkeep),
+        bonds: Math.round(bondUpkeep),
+      },
+      demand: { R: rDemand, C: cDemand, I: iDemand },
+      counts,
+      roadCount,
+      powerFacilities,
+      waterFacilities,
+      lv2PlusZones,
+      cityHallPos,
+      unpoweredCount,
+      unwateredCount,
+      noRoadCount,
     };
-    this.enemies.push(e);
-    this.emit('bossSpawn', { x, y, color: spec.color, name: spec.name });
-    return e;
   }
 
-  // ============ 瞄准与子弹时间 ============
+  // ============ 每日结算、分区自然升级、晋升与动态实体 ============
 
-  beginAim(x, y) {
-    if (this.state !== 'playing') return;
-    if (this.player.charges < 1) {
-      this.emit('noCharge', { x: this.player.x, y: this.player.y });
-      return;
-    }
-    this.aim.active = true;
-    this.aim.downX = x;
-    this.aim.downY = y;
-    this.aim.pointerX = x;
-    this.aim.pointerY = y;
-    this._recomputeAim();
-    this.emit('aimStart', { x: this.player.x, y: this.player.y });
-  }
-
-  updateAim(x, y) {
-    if (!this.aim.active) return;
-    this.aim.pointerX = x;
-    this.aim.pointerY = y;
-    this._recomputeAim();
-  }
-
-  cancelAim() {
-    if (!this.aim.active) return;
-    this.aim.active = false;
-    this.aim.valid = false;
-    this.aim.segments = [];
-    this.aim.previewEnemyIds = [];
-    this.aim.previewBulletIds = [];
-    this.aim.previewShieldBlocks = [];
-  }
-
-  _recomputeAim() {
-    const px = this.player.x;
-    const py = this.player.y;
-    const dx = this.aim.pointerX - px;
-    const dy = this.aim.pointerY - py;
-    const d = Math.hypot(dx, dy);
-
-    // 如果按在角色正中心且未拖动，则视为取消态
-    if (d < 24) {
-      this.aim.valid = false;
-      this.aim.segments = [];
-      this.aim.previewEnemyIds = [];
-      this.aim.previewBulletIds = [];
-      this.aim.previewShieldBlocks = [];
-      return;
-    }
-
-    const maxRange = this.getDashRange();
-    // 延伸过光标一点 (+54px)，保证点在敌人身上能干脆利落“穿透斩断”而不是停在面前
-    const desiredLen = clamp(d + 54, 96, maxRange);
-    const bounces = this.relicLevel('wall_ricochet');
-    const segs = computeDashSegments(px, py, dx, dy, desiredLen, this.arena, bounces);
-
-    this.aim.valid = segs.length > 0;
-    this.aim.segments = segs;
-    this.aim.totalLen = segs.reduce((s, g) => s + dist(g.x1, g.y1, g.x2, g.y2), 0);
-    if (segs.length > 0) {
-      const last = segs[segs.length - 1];
-      this.aim.endX = last.x2;
-      this.aim.endY = last.y2;
-      this.player.angle = segs[0].angle;
-    }
-
-    // 计算实时命中预览（目标锁定 + 弹反锁定 + 玄盾警示）
-    const slashW = this.getSlashWidth();
-    const hitEnemies = [];
-    const shieldBlocks = [];
-    const pierceShield = this.relicLevel('shield_breaker') > 0;
-
-    for (const e of this.enemies) {
-      for (const seg of segs) {
-        const hit = pointToSegment(e.x, e.y, seg.x1, seg.y1, seg.x2, seg.y2);
-        if (hit.dist <= e.radius + slashW * 0.58) {
-          hitEnemies.push(e.id);
-          if (!pierceShield && this._isFrontShieldBlocked(e, seg.angle)) {
-            shieldBlocks.push(e.id);
-          }
-          break;
-        }
+  step(dt) {
+    const safeDt = Math.min(0.1, Math.max(0, dt));
+    if (this.speed > 0) {
+      const scaled = safeDt * this.speed;
+      this.timeOfDay = (this.timeOfDay + scaled * 0.012) % 1;
+      this.dayProgress += scaled / DAY_DURATION;
+      while (this.dayProgress >= 1) {
+        this.dayProgress -= 1;
+        this._advanceDay();
       }
+      this._stepEntities(scaled);
     }
+  }
 
-    const hitBullets = [];
-    for (const b of this.bullets) {
-      if (b.friendly) continue;
-      for (const seg of segs) {
-        const hit = pointToSegment(b.x, b.y, seg.x1, seg.y1, seg.x2, seg.y2);
-        if (hit.dist <= b.radius + slashW * 0.75) {
-          hitBullets.push(b.id);
-          break;
+  _advanceDay() {
+    this.day += 1;
+    const growthMult = this.policies.universal_care ? 1.35 : 1.0;
+
+    // 1) 更新各分区人口、就业与自动升级进度
+    for (const tile of this.grid) {
+      const b = tile.building;
+      if (!b) continue;
+      const def = FACILITY_MAP[b.id];
+      if (!def.zone) continue;
+
+      const lvIdx = clamp(b.level - 1, 0, 2);
+      const operational = b.powered && b.watered && b.hasRoad;
+
+      if (def.zone === 'R') {
+        const targetCap = def.popCap[lvIdx];
+        if (operational) {
+          const fillRate = b.happiness >= 60 ? 0.34 : 0.16;
+          b.pop = Math.min(targetCap, b.pop + Math.max(3, (targetCap - b.pop) * fillRate));
+        } else {
+          b.pop = Math.max(4, b.pop - 3);
         }
-      }
-    }
-
-    this.aim.previewEnemyIds = hitEnemies;
-    this.aim.previewBulletIds = hitBullets;
-    this.aim.previewShieldBlocks = shieldBlocks;
-  }
-
-  _isFrontShieldBlocked(enemy, slashAngle) {
-    if (enemy.type !== 'aegis' || enemy.shieldBroken || enemy.frozen > 0 || enemy.stunned > 0) {
-      return false;
-    }
-    // 玩家冲刺方向与敌人朝向相反时，说明正撞在盾牌正面
-    const incomingAngle = slashAngle + Math.PI;
-    return Math.abs(angleDiff(enemy.angle, incomingAngle)) < 1.08;
-  }
-
-  releaseAim() {
-    if (!this.aim.active) return { dashed: false };
-    this._recomputeAim();
-    const wasValid = this.aim.valid && this.aim.segments.length > 0 && this.player.charges >= 1;
-    const segs = this.aim.segments.slice();
-    const totalLen = this.aim.totalLen;
-    this.aim.active = false;
-    this.aim.valid = false;
-    this.aim.segments = [];
-    this.aim.previewEnemyIds = [];
-    this.aim.previewBulletIds = [];
-    this.aim.previewShieldBlocks = [];
-
-    if (!wasValid) return { dashed: false };
-
-    return this._executeSlash(segs, totalLen, { isEcho: false, aimed: true });
-  }
-
-  // 直接指定方向斩击（供键盘、测试、AI 模拟使用）
-  dashToward(tx, ty) {
-    if (this.state !== 'playing' || this.player.charges < 1) return { dashed: false };
-    this.beginAim(tx, ty);
-    return this.releaseAim();
-  }
-
-  _executeSlash(segs, totalLen, { isEcho = false, aimed = false } = {}) {
-    const slashW = this.getSlashWidth();
-    const baseDmg = isEcho
-      ? Math.round(this.getSlashDamage(false) * (0.45 + this.relicLevel('echo_phantom') * 0.23))
-      : this.getSlashDamage(aimed);
-
-    if (!isEcho) {
-      this.player.charges = Math.max(0, this.player.charges - 1);
-      this.dashes++;
-      this.save.guideSeen = true;
-      const last = segs[segs.length - 1];
-      this.player.x = last.x2;
-      this.player.y = last.y2;
-      this.player.angle = last.angle;
-      // 柔和余速滑行
-      this.player.vx = Math.cos(last.angle) * 140;
-      this.player.vy = Math.sin(last.angle) * 140;
-      this.player.invuln = Math.max(this.player.invuln, 0.34);
-      this.player.dashAnim = 0.22;
-    }
-
-    const hitEnemySet = new Set();
-    let killsThisSlash = 0;
-    let parriesThisSlash = 0;
-    let shieldBlocked = false;
-    let hitsThisSlash = 0;
-    const hitPoints = [];
-
-    const pierceShield = this.relicLevel('shield_breaker') > 0;
-
-    // 1. 弹反敌方弹幕！
-    for (const b of this.bullets) {
-      if (b.friendly || b.dead) continue;
-      for (const seg of segs) {
-        const res = pointToSegment(b.x, b.y, seg.x1, seg.y1, seg.x2, seg.y2);
-        if (res.dist <= b.radius + slashW * 0.78) {
-          this._parryBullet(b, seg.angle);
-          parriesThisSlash++;
-          break;
-        }
-      }
-    }
-
-    // 2. 判定斩中敌人与 Boss 龙晶节点
-    for (const e of this.enemies) {
-      if (e.dead) continue;
-
-      // 断界龙枢的外围龙晶节点
-      if (e.isBoss && e.petalNodes && e.petalNodes.length) {
-        for (const node of e.petalNodes) {
-          if (!node.alive) continue;
-          const na = e.petalAngle + node.angleOffset;
-          const nx = e.x + Math.cos(na) * (e.radius + 32);
-          const ny = e.y + Math.sin(na) * (e.radius + 32);
-          for (const seg of segs) {
-            const h = pointToSegment(nx, ny, seg.x1, seg.y1, seg.x2, seg.y2);
-            if (h.dist <= 16 + slashW * 0.58) {
-              node.hp -= baseDmg;
-              this.emit('damageText', { x: nx, y: ny - 10, value: baseDmg, color: '#FBBF24', crit: true });
-              if (node.hp <= 0) {
-                node.alive = false;
-                e.staggerTimer = 3.2;
-                this.emit('explosion', { x: nx, y: ny, radius: 68, color: '#FBBF24' });
-                this.emit('bannerPop', { text: '龙晶破碎 · 核心易伤！', color: '#FBBF24' });
-              }
-              break;
-            }
-          }
+      } else {
+        const targetJobs = def.jobsCap[lvIdx];
+        if (operational) {
+          b.jobs = Math.min(targetJobs, b.jobs + Math.max(4, (targetJobs - b.jobs) * 0.38));
+        } else {
+          b.jobs = Math.max(4, b.jobs - 3);
         }
       }
 
-      for (const seg of segs) {
-        const h = pointToSegment(e.x, e.y, seg.x1, seg.y1, seg.x2, seg.y2);
-        if (h.dist <= e.radius + slashW * 0.6) {
-          if (hitEnemySet.has(e.id)) break;
-          hitEnemySet.add(e.id);
-          hitsThisSlash++;
-          hitPoints.push({ x: e.x, y: e.y, angle: seg.angle });
+      // 自动升级判定：Lv.1 -> Lv.2 -> Lv.3
+      if (operational && b.level < 3) {
+        const idx = tile.idx;
+        const svcCount =
+          (this.fields.fire[idx] > 0.18 ? 1 : 0) +
+          (this.fields.police[idx] > 0.18 ? 1 : 0) +
+          (this.fields.health[idx] > 0.18 ? 1 : 0) +
+          (this.fields.edu[idx] > 0.18 ? 1 : 0) +
+          (this.fields.park[idx] > 0.18 ? 1 : 0) +
+          (this.fields.transit[idx] > 0.18 ? 1 : 0);
 
-          let dmg = baseDmg;
-          let label = null;
-          let crit = false;
-
-          // 检查炽阳玄枢的旋转护盾瓣
-          if (e.isBoss && e.type === 'solar_sentinel' && !pierceShield && e.petalsAlive > 0) {
-            const hitAng = Math.atan2(h.cy - e.y, h.cx - e.x);
-            let blockedByPetal = false;
-            for (let p = 0; p < e.petalsAlive; p++) {
-              const pa = e.petalAngle + (p * Math.PI * 2) / e.petalsAlive;
-              if (Math.abs(angleDiff(pa, hitAng)) < 0.42) {
-                blockedByPetal = true;
-                break;
-              }
-            }
-            if (blockedByPetal) {
-              dmg = Math.round(dmg * 0.4);
-              label = '护瓣减伤';
-            }
+        const canLv2 = b.level === 1 && b.happiness >= 58;
+        const canLv3 = b.level === 2 && b.happiness >= 74 && (svcCount >= 2 || b.landValue >= 68);
+        if (canLv2 || canLv3) {
+          const gain = (20 + Math.max(0, b.happiness - 58) * 0.7 + svcCount * 6) * growthMult;
+          b.growth = Math.min(100, b.growth + gain);
+          if (b.growth >= 100) {
+            b.level += 1;
+            b.growth = 0;
+            this.events.push({ type: 'upgrade', x: tile.x, y: tile.y, idx: tile.idx, level: b.level, auto: true });
           }
-
-          if (!pierceShield && this._isFrontShieldBlocked(e, seg.angle)) {
-            dmg = Math.round(dmg * 0.25);
-            shieldBlocked = true;
-            label = '格挡';
-            this.emit('shieldBlock', { x: e.x, y: e.y, angle: e.angle });
-          } else {
-            // 背刺判定（玄盾守卫）
-            if (e.type === 'aegis' && !e.shieldBroken) {
-              const incoming = seg.angle + Math.PI;
-              if (Math.abs(angleDiff(e.angle, incoming)) > 1.85) {
-                dmg = Math.round(dmg * 2.2);
-                crit = true;
-                label = '背刺!';
-              }
-            }
-            // 穿云枪骑蓄力破招暴击
-            if (e.type === 'lancer' && e.aiState === 'windup') {
-              dmg = Math.round(dmg * 2.0);
-              crit = true;
-              label = '破招!';
-              e.aiState = 'idle';
-              e.aiTimer = 1.1;
-            }
-            // 首领破甲加成 / 易伤加成
-            if (e.isBoss) {
-              if (this.relicLevel('shield_breaker') > 0) {
-                dmg = Math.round(dmg * (1 + this.relicLevel('shield_breaker') * 0.35));
-              }
-              if (e.staggerTimer > 0) {
-                dmg = Math.round(dmg * 1.75);
-                crit = true;
-                label = '弱点!';
-              }
-            }
-            // 冰冻易伤
-            if (e.frozen > 0 && this.relicLevel('shatter_ice') > 0) {
-              dmg = Math.round(dmg * (1 + 0.35 * this.relicLevel('shatter_ice')));
-              crit = true;
-            }
-          }
-
-          const killed = this._damageEnemy(e, dmg, {
-            cutAngle: seg.angle,
-            crit,
-            label,
-            source: isEcho ? 'echo' : 'slash',
-          });
-          if (killed) killsThisSlash++;
-
-          // 九霄连雷
-          const chainLv = this.relicLevel('chain_lightning');
-          if (chainLv > 0) {
-            this._triggerChainLightning(e, Math.round(baseDmg * (0.42 + chainLv * 0.12)), 1 + chainLv);
-          }
-          break;
         }
       }
     }
 
-    // 3. 斩击特效与残痕
-    this.emit('slash', {
-      segments: segs,
-      color: isEcho ? '#A78BFA' : this.blade.color,
-      width: slashW,
-      isEcho,
-      kills: killsThisSlash,
-      parries: parriesThisSlash,
-      overdrive: this.overdrive,
-    });
+    // 2) 递减市政债与临时活动增益
+    for (let i = this.bonds.length - 1; i >= 0; i--) {
+      this.bonds[i].remainingDays -= 1;
+      if (this.bonds[i].remainingDays <= 0) this.bonds.splice(i, 1);
+    }
+    for (let i = this.activeBuffs.length - 1; i >= 0; i--) {
+      this.activeBuffs[i].daysLeft -= 1;
+      if (this.activeBuffs[i].daysLeft <= 0) this.activeBuffs.splice(i, 1);
+    }
 
-    if (!isEcho) {
-      // 击杀返还斩击充能（核心心流循环！）
-      if (killsThisSlash > 0) {
-        const refund = Math.min(this.player.maxCharges - this.player.charges, Math.min(2, killsThisSlash));
-        this.player.charges = Math.min(this.player.maxCharges, this.player.charges + refund);
-        this.hitstop = Math.max(this.hitstop, killsThisSlash >= 2 ? 0.055 : 0.036);
-      } else if (parriesThisSlash > 0) {
-        this.player.charges = Math.min(this.player.maxCharges, this.player.charges + 1);
-        this.hitstop = Math.max(this.hitstop, 0.045);
-      } else if (hitsThisSlash > 0) {
-        this.hitstop = Math.max(this.hitstop, 0.028);
+    // 3) 重算并入账当日净收支
+    this.recompute();
+    const net = this.stats.netIncome;
+    this.cash = Math.max(-500, this.cash + net);
+    if (this.stats.revenue > 0) this.totalEarned += this.stats.revenue;
+
+    const [hx, hy] = this.stats.cityHallPos;
+    this.events.push({ type: 'dayTick', day: this.day, net, pop: this.stats.population, hallX: hx, hallY: hy });
+
+    // 4) 检查市长晋升
+    this._checkTierUps();
+
+    // 5) 市民请愿触发
+    if (!this.pendingEvent && this.stats.population >= 45) {
+      this.eventCooldown -= 1;
+      if (this.eventCooldown <= 0) {
+        const pick = CITY_EVENTS[Math.floor(this.rng() * CITY_EVENTS.length)];
+        this.pendingEvent = pick;
+        this.events.push({ type: 'eventNotice', id: pick.id, title: pick.title });
       }
+    }
+  }
 
-      // 残影追斩
-      if (this.relicLevel('echo_phantom') > 0) {
-        this.hazards.push({
-          kind: 'echo_slash',
-          segments: segs.map((s) => ({ ...s })),
-          totalLen,
-          timer: 0.24,
+  _checkTierUps() {
+    while (this.mayorTier < MAYOR_TIERS.length) {
+      const next = MAYOR_TIERS[this.mayorTier]; // tier = index + 1
+      if (!next) break;
+      const popOk = this.stats.population >= next.popReq;
+      const happyOk = this.stats.happiness >= next.happyReq;
+      const reqOk = !next.facilityReq || next.facilityReq.every((id) => (this.stats.counts[id] || 0) >= 1);
+      const anyOk = !next.anyFacilityReq || next.anyFacilityReq.some((id) => (this.stats.counts[id] || 0) >= 1);
+      if (popOk && happyOk && reqOk && anyOk) {
+        this.mayorTier = next.tier;
+        this.cash += next.grant;
+        this.totalEarned += next.grant;
+        const [hx, hy] = this.stats.cityHallPos;
+        this.events.push({
+          type: 'tierUp',
+          tier: next.tier,
+          title: next.title,
+          grant: next.grant,
+          hallX: hx,
+          hallY: hy,
         });
-      }
-
-      // 赤焰残痕
-      const blazeLv = this.relicLevel('blaze_wake');
-      if (blazeLv > 0) {
-        for (const seg of segs) {
-          this.hazards.push({
-            kind: 'blaze_wake',
-            x1: seg.x1,
-            y1: seg.y1,
-            x2: seg.x2,
-            y2: seg.y2,
-            timer: 2.2 + blazeLv * 0.4,
-            tick: 0.15,
-            dmg: Math.round(24 + blazeLv * 14),
-          });
-        }
-      }
-
-      // 双生十字斩（单刀命中 2+ 目标）
-      const crossLv = this.relicLevel('cross_slash');
-      if (crossLv > 0 && hitPoints.length >= 2) {
-        const mid = hitPoints[Math.floor(hitPoints.length / 2)];
-        const perp = mid.angle + Math.PI / 2;
-        const half = 95 + crossLv * 24;
-        const cSeg = {
-          x1: mid.x - Math.cos(perp) * half,
-          y1: mid.y - Math.sin(perp) * half,
-          x2: mid.x + Math.cos(perp) * half,
-          y2: mid.y + Math.sin(perp) * half,
-          angle: perp,
-        };
-        this._applyCrossSlash(cSeg, Math.round(baseDmg * (0.65 + crossLv * 0.2)));
-      }
-
-      // 落点圣遗物触发：玄冰爆裂 / 黑洞归墟 / 星陨震波
-      const ex = this.player.x;
-      const ey = this.player.y;
-
-      const frostLv = this.relicLevel('frost_nova');
-      if (frostLv > 0) {
-        const r = 92 + frostLv * 18;
-        this.emit('frostNova', { x: ex, y: ey, radius: r });
-        for (const e of this.enemies) {
-          if (!e.dead && dist(ex, ey, e.x, e.y) <= r + e.radius) {
-            e.frozen = Math.max(e.frozen, (e.isBoss ? 0.7 : 1.7) + frostLv * 0.45);
-            this._damageEnemy(e, Math.round(baseDmg * (0.35 + frostLv * 0.12)), {
-              cutAngle: Math.atan2(e.y - ey, e.x - ex),
-              source: 'frost',
-            });
-          }
-        }
-      }
-
-      const singLv = this.relicLevel('singularity_pull');
-      if (singLv > 0) {
-        this.hazards.push({
-          kind: 'singularity',
-          x: ex,
-          y: ey,
-          radius: 130 + singLv * 25,
-          strength: 240 + singLv * 70,
-          timer: 0.75 + singLv * 0.2,
-          maxTimer: 0.75 + singLv * 0.2,
-        });
-      }
-
-      const meteorLv = this.relicLevel('meteor_slam');
-      if (meteorLv > 0 && totalLen >= 160) {
-        const r = 112 + meteorLv * 18;
-        this.emit('explosion', { x: ex, y: ey, radius: r, color: '#F59E0B' });
-        for (const e of this.enemies) {
-          if (!e.dead && dist(ex, ey, e.x, e.y) <= r + e.radius) {
-            if (e.type === 'aegis') e.shieldBroken = true;
-            this._damageEnemy(e, Math.round(baseDmg * (0.62 + meteorLv * 0.2)), {
-              cutAngle: Math.atan2(e.y - ey, e.x - ex),
-              crit: true,
-              label: '星陨',
-              source: 'meteor',
-            });
-          }
-        }
-      }
-
-      if (killsThisSlash >= 2) {
-        this.emit('multiKill', { count: killsThisSlash, x: ex, y: ey });
+      } else {
+        break;
       }
     }
+  }
 
-    return {
-      dashed: true,
-      hits: hitsThisSlash,
-      kills: killsThisSlash,
-      parries: parriesThisSlash,
-      shieldBlocked,
-      segments: segs,
+  // ============ 道路车流与公园市民动画 ============
+
+  _syncAmbientEntities() {
+    const wantCars = Math.min(22, Math.max(0, Math.floor(this._roadIndices.length * 0.7)));
+    while (this.cars.length > wantCars) this.cars.pop();
+    while (this.cars.length < wantCars && this._roadIndices.length >= 2) {
+      const idx = this._roadIndices[Math.floor(this.rng() * this._roadIndices.length)];
+      const gx = idx % GRID_SIZE;
+      const gy = (idx - gx) / GRID_SIZE;
+      const next = this._pickNextRoad(gx, gy, -1, -1);
+      if (!next) break;
+      this.cars.push({
+        fromX: gx,
+        fromY: gy,
+        toX: next[0],
+        toY: next[1],
+        x: gx,
+        y: gy,
+        t: this.rng(),
+        speed: 0.75 + this.rng() * 0.55,
+        color: CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)],
+        isBus: (this.stats.counts.bus_stop || 0) > 0 && this.rng() < 0.25,
+      });
+    }
+
+    const wantWalkers = Math.min(16, Math.max(0, this._parkIndices.length * 3 + Math.floor(this.stats.population / 90)));
+    while (this.walkers.length > wantWalkers) this.walkers.pop();
+    const anchors = this._parkIndices.length ? this._parkIndices : this._roadIndices;
+    while (this.walkers.length < wantWalkers && anchors.length > 0) {
+      const idx = anchors[Math.floor(this.rng() * anchors.length)];
+      const gx = idx % GRID_SIZE;
+      const gy = (idx - gx) / GRID_SIZE;
+      this.walkers.push({
+        ax: gx,
+        ay: gy,
+        x: gx + (this.rng() - 0.5) * 0.5,
+        y: gy + (this.rng() - 0.5) * 0.5,
+        phase: this.rng() * Math.PI * 2,
+        speed: 1.2 + this.rng() * 0.8,
+        color: WALKER_COLORS[Math.floor(this.rng() * WALKER_COLORS.length)],
+      });
+    }
+  }
+
+  _pickNextRoad(gx, gy, prevX, prevY) {
+    const opts = [];
+    for (const [dx, dy] of DIRS) {
+      const nb = this.tileAt(gx + dx, gy + dy);
+      if (nb && nb.building && FACILITY_MAP[nb.building.id].isRoad) {
+        opts.push([nb.x, nb.y]);
+      }
+    }
+    if (!opts.length) return null;
+    const forward = opts.filter(([nx, ny]) => nx !== prevX || ny !== prevY);
+    const pool = forward.length ? forward : opts;
+    return pool[Math.floor(this.rng() * pool.length)];
+  }
+
+  _stepEntities(dt) {
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      c.t += c.speed * dt;
+      if (c.t >= 1) {
+        c.t -= 1;
+        const prevX = c.fromX;
+        const prevY = c.fromY;
+        c.fromX = c.toX;
+        c.fromY = c.toY;
+        const curTile = this.tileAt(c.fromX, c.fromY);
+        if (!curTile || !curTile.building || !FACILITY_MAP[curTile.building.id].isRoad) {
+          this.cars.splice(i, 1);
+          continue;
+        }
+        const next = this._pickNextRoad(c.fromX, c.fromY, prevX, prevY);
+        if (!next) {
+          this.cars.splice(i, 1);
+          continue;
+        }
+        c.toX = next[0];
+        c.toY = next[1];
+      }
+      c.x = c.fromX + (c.toX - c.fromX) * c.t;
+      c.y = c.fromY + (c.toY - c.fromY) * c.t;
+    }
+
+    for (const w of this.walkers) {
+      w.phase += w.speed * dt;
+      w.x = w.ax + Math.cos(w.phase) * 0.28;
+      w.y = w.ay + Math.sin(w.phase * 1.3) * 0.24;
+    }
+  }
+
+  // ============ 无头 AI 市长（供 scripts/simulate.mjs 进行长期平衡性与稳定性模拟） ============
+
+  stepBot() {
+    // 1) 处理待领取任务与市民请愿
+    for (const q of this.getQuestStates()) {
+      if (q.canClaim) this.claimQuest(q.id);
+    }
+    if (this.pendingEvent) {
+      this.resolveEvent(this.cash >= 600 ? 'A' : 'B');
+    }
+
+    // 2) 找到可用空地（优先邻近道路，或延伸道路）
+    const roadAdjEmpty = [];
+    const anyEmpty = [];
+    for (const t of this.grid) {
+      if (t.terrain === 'water' || t.building) continue;
+      anyEmpty.push(t);
+      if (this.isAdjacentToRoad(t.x, t.y)) roadAdjEmpty.push(t);
+    }
+    if (!anyEmpty.length) return false;
+
+    const pickBest = (list, preferWater = false) => {
+      if (!list.length) return null;
+      if (preferWater) {
+        const w = list.filter((t) => this.isAdjacentToWater(t.x, t.y));
+        if (w.length) return w[Math.floor(this.rng() * w.length)];
+      }
+      return list[Math.floor(this.rng() * list.length)];
     };
-  }
 
-  _applyCrossSlash(seg, dmg) {
-    this.emit('slash', {
-      segments: [seg],
-      color: '#FBBF24',
-      width: 22,
-      isEcho: true,
-      kills: 0,
-      parries: 0,
-      overdrive: true,
-    });
-    for (const e of this.enemies) {
-      if (e.dead) continue;
-      const h = pointToSegment(e.x, e.y, seg.x1, seg.y1, seg.x2, seg.y2);
-      if (h.dist <= e.radius + 16) {
-        this._damageEnemy(e, dmg, { cutAngle: seg.angle, crit: true, label: '十字斩', source: 'cross' });
-      }
+    // 3) 水电紧缺优先补水电
+    if (this.stats.powerDemand + 18 >= this.stats.powerSupply) {
+      const id = this.mayorTier >= 2 && this.cash >= 460 ? 'solar_plant' : 'wind_turbine';
+      const t = pickBest(anyEmpty);
+      if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
     }
-  }
-
-  _parryBullet(b, slashAngle) {
-    b.friendly = true;
-    b.parried = true;
-    this.parries++;
-    this.save.totalParries++;
-
-    // 优先锁向最近敌人，否则沿斩击方向轰回
-    let target = null;
-    let bestD = Infinity;
-    for (const e of this.enemies) {
-      if (e.dead) continue;
-      const d = dist(b.x, b.y, e.x, e.y);
-      if (d < bestD) {
-        bestD = d;
-        target = e;
-      }
-    }
-    const ang = target ? Math.atan2(target.y - b.y, target.x - b.x) : slashAngle;
-    const spd = 470;
-    b.vx = Math.cos(ang) * spd;
-    b.vy = Math.sin(ang) * spd;
-    b.damage = Math.round(185 * (this.blade.parryMult || 1));
-    b.color = '#38BDF8';
-    b.radius = 9;
-    b.life = 2.5;
-
-    this._addCombo(1, b.x, b.y);
-    this.score += 120;
-    this.emit('parry', { x: b.x, y: b.y, angle: ang });
-
-    // 弹反超新星：额外裂变追踪星弹 + 返充能
-    const psLv = this.relicLevel('parry_supernova');
-    if (psLv > 0) {
-      this.player.charges = Math.min(this.player.maxCharges, this.player.charges + 1);
-      for (const offset of [-0.35, 0.35]) {
-        const a2 = ang + offset;
-        this.bullets.push({
-          id: this.nextId++,
-          x: b.x,
-          y: b.y,
-          vx: Math.cos(a2) * 430,
-          vy: Math.sin(a2) * 430,
-          radius: 6,
-          color: '#FBBF24',
-          friendly: true,
-          parried: true,
-          homing: true,
-          damage: Math.round(95 + psLv * 35),
-          life: 1.9,
-        });
-      }
-    }
-  }
-
-  _triggerChainLightning(originEnemy, dmg, maxTargets) {
-    const candidates = this.enemies
-      .filter((e) => !e.dead && e.id !== originEnemy.id && dist(originEnemy.x, originEnemy.y, e.x, e.y) <= 165)
-      .sort((a, b) => dist(originEnemy.x, originEnemy.y, a.x, a.y) - dist(originEnemy.x, originEnemy.y, b.x, b.y))
-      .slice(0, maxTargets);
-
-    for (const t of candidates) {
-      this.emit('lightning', { x1: originEnemy.x, y1: originEnemy.y, x2: t.x, y2: t.y });
-      this._damageEnemy(t, dmg, { cutAngle: Math.atan2(t.y - originEnemy.y, t.x - originEnemy.x), source: 'lightning' });
-    }
-  }
-
-  _damageEnemy(e, dmg, { cutAngle = 0, crit = false, label = null, source = 'slash' } = {}) {
-    if (e.dead) return false;
-    e.hp -= dmg;
-    e.flash = 0.14;
-    this.emit('damageText', {
-      x: e.x,
-      y: e.y - e.radius - 6,
-      value: dmg,
-      crit,
-      label,
-      color: crit ? '#FBBF24' : '#F8FAFC',
-    });
-
-    if (e.hp > 0) {
-      // Boss 50% 血量转入二阶段
-      if (e.isBoss && e.phase === 1 && e.hp <= e.maxHp * 0.52) {
-        e.phase = 2;
-        this.emit('bossPhase', { x: e.x, y: e.y, name: e.name, color: e.accent || e.color });
-        this.emit('bannerPop', { text: `${e.name} · 二阶段狂澜！`, color: '#FB7185' });
-      }
-      return false;
+    if (this.stats.waterDemand + 18 >= this.stats.waterSupply) {
+      const id = this.mayorTier >= 2 && this.cash >= 420 ? 'water_pump' : 'water_tower';
+      const t = pickBest(anyEmpty, id === 'water_pump');
+      if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
     }
 
-    // 击杀！
-    e.dead = true;
-    this.kills++;
-    this.save.totalKills++;
-    this._addCombo(1, e.x, e.y);
-
-    const mult = this.overdrive ? 2 : 1 + Math.min(1, this.combo * 0.08);
-    this.score += Math.round(e.score * mult);
-
-    this.emit('enemyCut', {
-      x: e.x,
-      y: e.y,
-      radius: e.radius,
-      color: e.color,
-      shape: e.shape,
-      cutAngle,
-      isBoss: e.isBoss,
-    });
-
-    // 生成星尘光球（视觉奖赏）
-    const orbCount = e.isBoss ? 14 : 3;
-    for (let i = 0; i < orbCount; i++) {
-      const a = this.rng() * Math.PI * 2;
-      const spd = 45 + this.rng() * 90;
-      this.orbs.push({
-        x: e.x,
-        y: e.y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        color: e.isBoss ? '#FBBF24' : e.color,
-        life: 6,
-      });
+    // 4) 道路延伸（保证充足临路地块）
+    if (roadAdjEmpty.length < 4) {
+      const roadNext = anyEmpty.filter((t) => this.isAdjacentToRoad(t.x, t.y));
+      const t = pickBest(roadNext.length ? roadNext : anyEmpty);
+      const id = this.mayorTier >= 2 && this.cash >= 260 ? 'avenue' : 'road';
+      if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
     }
 
-    // 绯影剑灵被动：击杀小爆震
-    if (this.blade.killBurstRadius && source === 'slash') {
-      this.emit('explosion', { x: e.x, y: e.y, radius: this.blade.killBurstRadius, color: this.blade.color });
-      for (const other of this.enemies) {
-        if (!other.dead && dist(e.x, e.y, other.x, other.y) <= this.blade.killBurstRadius + other.radius) {
-          this._damageEnemy(other, this.blade.killBurstDamage, {
-            cutAngle: Math.atan2(other.y - e.y, other.x - e.x),
-            source: 'burst',
-          });
-        }
+    // 5) 关键公共服务与地标（驱动市长晋升）
+    const svcPlan = [
+      ['fire_station', 1, 1],
+      ['park', 1, 2],
+      ['police_station', 2, 1],
+      ['school', 2, 1],
+      ['plaza', 2, 1],
+      ['bus_stop', 2, 1],
+      ['hospital', 3, 1],
+      ['university', 3, 1],
+      ['stadium', 3, 1],
+      ['central_park', 4, 1],
+      ['tower', 4, 1],
+    ];
+    for (const [id, tier, minCount] of svcPlan) {
+      if (this.mayorTier >= tier && (this.stats.counts[id] || 0) < minCount) {
+        const t = pickBest(FACILITY_MAP[id].needsRoad ? roadAdjEmpty : anyEmpty);
+        if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
       }
     }
 
-    // 碎冰共振
-    const shatterLv = this.relicLevel('shatter_ice');
-    if (shatterLv > 0 && e.frozen > 0) {
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI * 2) / 6 + cutAngle;
-        this.bullets.push({
-          id: this.nextId++,
-          x: e.x,
-          y: e.y,
-          vx: Math.cos(a) * 340,
-          vy: Math.sin(a) * 340,
-          radius: 5,
-          color: '#67E8F9',
-          friendly: true,
-          damage: Math.round(52 + shatterLv * 24),
-          life: 1.1,
-        });
-      }
+    // 6) 按 R / C / I 需求修建住宅、商业、产业
+    const r = this.stats.counts.residential || 0;
+    const c = this.stats.counts.commercial || 0;
+    const ind = this.stats.counts.industrial || 0;
+    let zoneId = 'residential';
+    if (r >= 2 && c < Math.max(1, Math.floor(r * 0.6))) zoneId = 'commercial';
+    else if (r >= 2 && ind < Math.max(1, Math.floor(r * 0.45))) zoneId = 'industrial';
+
+    const spot = pickBest(roadAdjEmpty);
+    if (spot && this.canBuild(spot.x, spot.y, zoneId).ok) {
+      return this.build(spot.x, spot.y, zoneId).ok;
     }
 
-    // 爆裂星核：触发 0.42s 延迟连锁爆破
-    if (e.type === 'bomber') {
-      this.hazards.push({
-        kind: 'bomber_blast',
-        x: e.x,
-        y: e.y,
-        radius: 118,
-        timer: 0.42,
-        maxTimer: 0.42,
-        dmg: 145,
-      });
+    // 7) 扩建道路网
+    const ext = pickBest(roadAdjEmpty);
+    if (ext && this.canBuild(ext.x, ext.y, 'road').ok) {
+      return this.build(ext.x, ext.y, 'road').ok;
     }
-
-    // 分裂晶母：裂解为 3 枚晶母碎影
-    if (e.type === 'splitter') {
-      for (let i = 0; i < 3; i++) {
-        const a = cutAngle + (i - 1) * 1.1 + (this.rng() - 0.5) * 0.3;
-        const child = this._spawnEnemy('mini_shard', e.x + Math.cos(a) * 20, e.y + Math.sin(a) * 20);
-        child.vx = Math.cos(a) * 140;
-        child.vy = Math.sin(a) * 140;
-      }
-    }
-
-    // 引力奇点：震碎灵链并眩晕周围目标
-    if (e.type === 'anchor') {
-      this.emit('explosion', { x: e.x, y: e.y, radius: 165, color: '#818CF8' });
-      for (const other of this.enemies) {
-        if (!other.dead && dist(e.x, e.y, other.x, other.y) <= 175) {
-          other.stunned = Math.max(other.stunned, 2.3);
-        }
-      }
-    }
-
-    // 首领击杀记录
-    if (e.isBoss) {
-      if (!this.save.bossesDefeated.includes(e.type)) {
-        this.save.bossesDefeated.push(e.type);
-      }
-      if (this.relicLevel('vampire_edge') > 0 && this.player.hp < this.player.maxHp) {
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
-      }
-      this.hitstop = 0.09;
-      this.emit('bossDefeat', { x: e.x, y: e.y, name: e.name, color: e.color });
-    }
-
-    return true;
-  }
-
-  _addCombo(delta, x, y) {
-    this.combo += delta;
-    this.comboTimer = this.getComboDuration();
-    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-
-    const wasOverdrive = this.overdrive;
-    if (this.combo >= this.getOverdriveThreshold()) {
-      this.overdrive = true;
-      if (!wasOverdrive) {
-        this.emit('overdriveStart', { x, y, combo: this.combo });
-      }
-    }
-
-    // 饮血锋芒
-    const vampLv = this.relicLevel('vampire_edge');
-    if (vampLv > 0) {
-      const need = Math.max(7, 14 - vampLv * 2);
-      this.player.vampireCounter += delta;
-      if (this.player.vampireCounter >= need) {
-        this.player.vampireCounter = 0;
-        if (this.player.hp < this.player.maxHp) {
-          this.player.hp++;
-          this.emit('heal', { x: this.player.x, y: this.player.y });
-        } else {
-          this.player.barrier = Math.min(2, this.player.barrier + 1);
-        }
-      }
-    }
-
-    this.emit('combo', { combo: this.combo, overdrive: this.overdrive, x, y });
-  }
-
-  _hurtPlayer(sourceX, sourceY) {
-    if (this.player.invuln > 0 || this.state !== 'playing') return false;
-
-    if (this.player.barrier > 0) {
-      this.player.barrier--;
-      this.player.invuln = 0.85;
-      this.emit('barrierBreak', { x: this.player.x, y: this.player.y });
-      return false;
-    }
-
-    this.player.hp--;
-    this.player.invuln = 1.15;
-    this.combo = 0;
-    this.overdrive = false;
-    this.comboTimer = 0;
-    this.hitstop = 0.07;
-
-    // 击退与周围弹幕微清，防连续贴脸秒杀
-    const ang = Math.atan2(this.player.y - sourceY, this.player.x - sourceX);
-    this.player.vx = Math.cos(ang) * 190;
-    this.player.vy = Math.sin(ang) * 190;
-    for (const b of this.bullets) {
-      if (!b.friendly && dist(this.player.x, this.player.y, b.x, b.y) < 92) {
-        b.dead = true;
-      }
-    }
-
-    this.emit('playerHurt', { x: this.player.x, y: this.player.y, hp: this.player.hp });
-
-    if (this.player.hp <= 0) {
-      this._finishRun('gameover');
-    }
-    return true;
-  }
-
-  _finishRun(mode) {
-    this.state = mode;
-    this.cancelAim();
-    this.save.totalRuns++;
-    if (this.score > this.save.bestScore) this.save.bestScore = this.score;
-    if (this.wave > this.save.bestWave) this.save.bestWave = this.wave;
-    if (this.maxCombo > this.save.bestCombo) this.save.bestCombo = this.maxCombo;
-    this.emit(mode === 'victory' ? 'victory' : 'gameover', {
-      score: this.score,
-      wave: this.wave,
-      maxCombo: this.maxCombo,
-      kills: this.kills,
-      parries: this.parries,
-    });
-  }
-
-  continueEndless() {
-    if (this.state !== 'victory') return false;
-    this.endless = true;
-    this.state = 'playing';
-    this._openDraft();
-    return true;
-  }
-
-  // ============ 三选一圣遗物肉鸽 ============
-
-  _openDraft() {
-    const eligible = RELICS.filter((r) => this.relicLevel(r.id) < r.maxLevel);
-    if (!eligible.length) {
-      this.startWave(this.wave + 1);
-      return;
-    }
-
-    // 按稀有度加权抽取 3 个不重复选项
-    const pool = eligible.slice();
-    const picks = [];
-    while (picks.length < 3 && pool.length > 0) {
-      let totalW = 0;
-      const weights = pool.map((r) => {
-        let w = r.rarity === 'epic' ? 1.1 : r.rarity === 'rare' ? 1.5 : 1.9;
-        // 轻微倾向于已有流派协同或升级
-        if (this.relicLevel(r.id) > 0) w *= 1.25;
-        totalW += w;
-        return w;
-      });
-      let roll = this.rng() * totalW;
-      let idx = 0;
-      for (let i = 0; i < pool.length; i++) {
-        roll -= weights[i];
-        if (roll <= 0) {
-          idx = i;
-          break;
-        }
-      }
-      const chosen = pool.splice(idx, 1)[0];
-      picks.push({
-        ...chosen,
-        nextLevel: this.relicLevel(chosen.id) + 1,
-      });
-    }
-
-    this.state = 'drafting';
-    this.draftChoices = picks;
-    this.cancelAim();
-    this.emit('draftOpen', { choices: picks, wave: this.wave });
-  }
-
-  chooseRelic(relicId) {
-    if (this.state !== 'drafting' || !this.draftChoices) return { ok: false };
-    const picked = this.draftChoices.find((c) => c.id === relicId);
-    if (!picked) return { ok: false };
-
-    this.relics[relicId] = (this.relics[relicId] || 0) + 1;
-    if (!this.save.seenRelics.includes(relicId)) {
-      this.save.seenRelics.push(relicId);
-    }
-    this._syncPlayerStats();
-
-    // 选完回满充能，开下一波！
-    this.player.charges = this.player.maxCharges;
-    this.draftChoices = null;
-    this.state = 'playing';
-    this.emit('relicPicked', { relic: RELIC_MAP[relicId], level: this.relics[relicId] });
-    this.startWave(this.wave + 1);
-    return { ok: true, relicId, level: this.relics[relicId] };
-  }
-
-  // ============ 帧更新循环 ============
-
-  step(rawDt) {
-    const dtReal = Math.min(rawDt, 0.05);
-    if (this.state !== 'playing') return;
-
-    // 命中顿帧（Hitstop）
-    if (this.hitstop > 0) {
-      this.hitstop = Math.max(0, this.hitstop - dtReal);
-      return;
-    }
-
-    // 子弹时间控制
-    const targetScale =
-      this.aim.active && this.player.charges >= 1
-        ? this.relicLevel('time_weaver') > 0
-          ? 0.08
-          : 0.15
-        : 1.0;
-    this.timeScale += (targetScale - this.timeScale) * Math.min(1, dtReal * 18);
-
-    if (this.aim.active) {
-      this.player.focus = Math.max(0, this.player.focus - dtReal / this.player.focusMax);
-      this._recomputeAim();
-      if (this.player.focus <= 0) {
-        this.releaseAim();
-      }
-    } else {
-      this.player.focus = Math.min(1, this.player.focus + dtReal * 0.85);
-    }
-
-    const dt = dtReal * this.timeScale;
-    this.elapsed += dt;
-    this.waveTimer += dt;
-    if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dtReal);
-    if (this.bossWarningTimer > 0) this.bossWarningTimer = Math.max(0, this.bossWarningTimer - dtReal);
-
-    // 玩家无敌、充能、柔滑漂移与键盘微步
-    if (this.player.invuln > 0) this.player.invuln = Math.max(0, this.player.invuln - dtReal);
-    if (this.player.dashAnim > 0) this.player.dashAnim = Math.max(0, this.player.dashAnim - dtReal);
-
-    if (this.player.charges < this.player.maxCharges) {
-      this.player.rechargeTimer += dtReal;
-      const need = this.getRechargeTime();
-      if (this.player.rechargeTimer >= need) {
-        this.player.rechargeTimer -= need;
-        this.player.charges++;
-        this.emit('chargeReady', { x: this.player.x, y: this.player.y, charges: this.player.charges });
-      }
-    } else {
-      this.player.rechargeTimer = 0;
-    }
-
-    // 桌面端键盘微调闪避（可选辅助，丝毫不干扰主瞄准操作）
-    let kx = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
-    let ky = (this.keys.down ? 1 : 0) - (this.keys.up ? 1 : 0);
-    if (kx || ky) {
-      const kl = Math.hypot(kx, ky);
-      this.player.vx += (kx / kl) * 680 * dt;
-      this.player.vy += (ky / kl) * 680 * dt;
-    }
-
-    this.player.x = clamp(this.player.x + this.player.vx * dt, this.arena.left, this.arena.right);
-    this.player.y = clamp(this.player.y + this.player.vy * dt, this.arena.top, this.arena.bottom);
-    const damp = Math.pow(0.02, dt);
-    this.player.vx *= damp;
-    this.player.vy *= damp;
-
-    // 连击倒计时
-    if (this.combo > 0) {
-      this.comboTimer -= dtReal;
-      if (this.comboTimer <= 0) {
-        this.combo = 0;
-        this.overdrive = false;
-      }
-    }
-
-    // 周天飞刃更新
-    const orbitLv = this.relicLevel('blade_orbit');
-    if (orbitLv > 0) {
-      this.player.orbitAngle += dt * (3.6 + orbitLv * 0.45);
-      const count = 1 + orbitLv;
-      const orbitR = 54;
-      for (let i = 0; i < count; i++) {
-        const a = this.player.orbitAngle + (i * Math.PI * 2) / count;
-        const bx = this.player.x + Math.cos(a) * orbitR;
-        const by = this.player.y + Math.sin(a) * orbitR;
-        for (const e of this.enemies) {
-          if (!e.dead && dist(bx, by, e.x, e.y) <= e.radius + 11) {
-            if (!e._orbitCd || this.elapsed - e._orbitCd > 0.32) {
-              e._orbitCd = this.elapsed;
-              this._damageEnemy(e, Math.round(34 + orbitLv * 14), { cutAngle: a + Math.PI / 2, source: 'orbit' });
-            }
-          }
-        }
-        for (const b of this.bullets) {
-          if (!b.friendly && !b.dead && dist(bx, by, b.x, b.y) <= b.radius + 11) {
-            b.dead = true;
-            this.emit('spark', { x: b.x, y: b.y, color: '#38BDF8' });
-          }
-        }
-      }
-    }
-
-    // 触发子波次刷新
-    for (const sp of this._pendingSubphases) {
-      if (!sp.triggered && (this.waveTimer >= sp.delay || (this.enemies.length === 0 && this.spawns.length === 0))) {
-        sp.triggered = true;
-        this._queueSubphase(sp);
-      }
-    }
-
-    // 预警圈落地生怪
-    for (let i = this.spawns.length - 1; i >= 0; i--) {
-      const s = this.spawns[i];
-      s.timer -= dt;
-      if (s.timer <= 0) {
-        this.spawns.splice(i, 1);
-        if (s.isBoss) {
-          this._spawnBoss(s.bossSpec, s.tier, s.x, s.y);
-        } else {
-          this._spawnEnemy(s.type, s.x, s.y);
-        }
-      }
-    }
-
-    this._stepEnemies(dt);
-    this._stepBullets(dt);
-    this._stepLasers(dt);
-    this._stepHazards(dt, dtReal);
-    this._stepOrbs(dt);
-
-    // 清理已阵亡实体
-    this.enemies = this.enemies.filter((e) => !e.dead);
-    this.bullets = this.bullets.filter((b) => !b.dead);
-
-    // 检查波次是否清场
-    const allSubDone = this._pendingSubphases.every((sp) => sp.triggered);
-    if (allSubDone && this.spawns.length === 0 && this.enemies.length === 0) {
-      this.waveClearDelay += dtReal;
-      // 吸取场上所有星尘光球
-      for (const o of this.orbs) {
-        const ang = Math.atan2(this.player.y - o.y, this.player.x - o.x);
-        o.vx = Math.cos(ang) * 520;
-        o.vy = Math.sin(ang) * 520;
-      }
-      if (this.waveClearDelay >= 0.7) {
-        if (this.wave > this.save.bestWave) this.save.bestWave = this.wave;
-        if (this.score > this.save.bestScore) this.save.bestScore = this.score;
-        if (this.wave === 15 && !this.endless) {
-          this._finishRun('victory');
-        } else {
-          this._openDraft();
-        }
-      }
-    }
-  }
-
-  _stepEnemies(dt) {
-    // 计算引力奇点的灵链增益
-    const anchors = this.enemies.filter((e) => !e.dead && e.type === 'anchor' && e.frozen <= 0 && e.stunned <= 0);
-    for (const e of this.enemies) {
-      e.empowered = false;
-      if (e.type !== 'anchor' && !e.isBoss) {
-        for (const a of anchors) {
-          if (dist(e.x, e.y, a.x, a.y) <= 175) {
-            e.empowered = true;
-            break;
-          }
-        }
-      }
-    }
-
-    for (const e of this.enemies) {
-      if (e.dead) continue;
-      if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
-      if (e.staggerTimer > 0) e.staggerTimer = Math.max(0, e.staggerTimer - dt);
-      e.spin += dt * 1.4;
-
-      if (e.frozen > 0) {
-        e.frozen = Math.max(0, e.frozen - dt);
-        continue;
-      }
-      if (e.stunned > 0) {
-        e.stunned = Math.max(0, e.stunned - dt);
-        continue;
-      }
-
-      const dx = this.player.x - e.x;
-      const dy = this.player.y - e.y;
-      const d = Math.max(1, Math.hypot(dx, dy));
-      const toPlayer = Math.atan2(dy, dx);
-      const speedMult = e.empowered ? 1.28 : 1;
-
-      if (e.isBoss) {
-        this._stepBossAI(e, dt, dx, dy, d, toPlayer);
-      } else if (e.type === 'drone' || e.type === 'mini_shard' || e.type === 'bomber' || e.type === 'splitter') {
-        e.angle = toPlayer;
-        e.vx += ((dx / d) * e.speed * speedMult - e.vx) * Math.min(1, dt * 4.5);
-        e.vy += ((dy / d) * e.speed * speedMult - e.vy) * Math.min(1, dt * 4.5);
-      } else if (e.type === 'aegis') {
-        // 缓慢转身面向玩家，留给玩家绕后/折光背刺的窗口！
-        const diff = angleDiff(e.angle, toPlayer);
-        e.angle += clamp(diff, -1.65 * dt, 1.65 * dt);
-        e.vx += ((dx / d) * e.speed * speedMult - e.vx) * Math.min(1, dt * 3);
-        e.vy += ((dy / d) * e.speed * speedMult - e.vy) * Math.min(1, dt * 3);
-      } else if (e.type === 'lancer') {
-        e.aiTimer -= dt;
-        if (e.aiState === 'idle') {
-          e.angle = toPlayer;
-          e.vx += ((dx / d) * e.speed * speedMult - e.vx) * Math.min(1, dt * 3);
-          e.vy += ((dy / d) * e.speed * speedMult - e.vy) * Math.min(1, dt * 3);
-          if (e.aiTimer <= 0 && d < 320) {
-            e.aiState = 'windup';
-            e.aiTimer = 0.82;
-            e.targetAngle = toPlayer;
-            e.vx *= 0.2;
-            e.vy *= 0.2;
-          }
-        } else if (e.aiState === 'windup') {
-          e.angle = e.targetAngle;
-          e.vx *= 0.85;
-          e.vy *= 0.85;
-          if (e.aiTimer <= 0) {
-            e.aiState = 'lunge';
-            e.aiTimer = 0.52;
-            e.vx = Math.cos(e.targetAngle) * 340 * speedMult;
-            e.vy = Math.sin(e.targetAngle) * 340 * speedMult;
-          }
-        } else if (e.aiState === 'lunge') {
-          if (e.aiTimer <= 0) {
-            e.aiState = 'idle';
-            e.aiTimer = 1.35;
-          }
-        }
-      } else if (e.type === 'turret') {
-        e.angle = toPlayer;
-        // 保持中距离游走
-        const desired = d < 150 ? -1 : d > 250 ? 1 : 0;
-        e.vx += ((dx / d) * e.speed * desired - e.vx) * Math.min(1, dt * 3);
-        e.vy += ((dy / d) * e.speed * desired - e.vy) * Math.min(1, dt * 3);
-        e.aiTimer -= dt;
-        if (e.aiTimer <= 0) {
-          e.aiTimer = (e.empowered ? 1.85 : 2.35) + this.rng() * 0.4;
-          this._spawnEnemyBullet(e.x, e.y, toPlayer, 152, '#E879F9');
-        }
-      } else if (e.type === 'weaver') {
-        e.angle = toPlayer;
-        const desired = d < 165 ? -1 : 0.4;
-        e.vx += ((dx / d) * e.speed * desired - e.vx) * Math.min(1, dt * 2.5);
-        e.vy += ((dy / d) * e.speed * desired - e.vy) * Math.min(1, dt * 2.5);
-        e.aiTimer -= dt;
-        if (e.aiTimer <= 0) {
-          e.aiTimer = 3.1;
-          this.lasers.push({
-            id: this.nextId++,
-            ownerId: e.id,
-            x: e.x,
-            y: e.y,
-            angle: toPlayer,
-            rotSpeed: (this.rng() < 0.5 ? 1 : -1) * 0.24,
-            length: 520,
-            charge: 1.05,
-            active: 0.62,
-            color: '#A78BFA',
-          });
-        }
-      } else if (e.type === 'anchor') {
-        // 缓慢靠近场中
-        const toCx = this.arena.cx - e.x;
-        const toCy = this.arena.cy - e.y;
-        e.vx += (clamp(toCx, -30, 30) - e.vx) * Math.min(1, dt * 2);
-        e.vy += (clamp(toCy, -30, 30) - e.vy) * Math.min(1, dt * 2);
-      }
-
-      // 敌机间柔和防重叠分离
-      for (const other of this.enemies) {
-        if (other === e || other.dead) continue;
-        const sdx = e.x - other.x;
-        const sdy = e.y - other.y;
-        const sd = Math.hypot(sdx, sdy);
-        const minSep = e.radius + other.radius + 4;
-        if (sd > 0.1 && sd < minSep) {
-          const push = (minSep - sd) * 3.5 * dt;
-          e.x += (sdx / sd) * push;
-          e.y += (sdy / sd) * push;
-        }
-      }
-
-      e.x = clamp(e.x + e.vx * dt, this.arena.left, this.arena.right);
-      e.y = clamp(e.y + e.vy * dt, this.arena.top, this.arena.bottom);
-
-      // 与玩家碰撞伤害
-      if (dist(e.x, e.y, this.player.x, this.player.y) <= e.radius + this.player.radius - 3) {
-        this._hurtPlayer(e.x, e.y);
-      }
-    }
-  }
-
-  _stepBossAI(b, dt, dx, dy, d, toPlayer) {
-    b.petalAngle += dt * (b.phase === 2 ? 1.55 : 0.95);
-    b.aiTimer -= dt;
-
-    // 优雅悬浮巡航（留足顶部首领血条视野区，防弹幕遮挡）
-    const targetX = this.arena.cx + Math.sin(this.elapsed * 0.75) * 115;
-    const targetY = this.arena.top + 165 + Math.cos(this.elapsed * 0.55) * 42;
-    b.vx += (clamp(targetX - b.x, -90, 90) - b.vx) * Math.min(1, dt * 2.4);
-    b.vy += (clamp(targetY - b.y, -70, 70) - b.vy) * Math.min(1, dt * 2.4);
-
-    if (b.aiTimer <= 0) {
-      b.attackIdx = (b.attackIdx + 1) % 3;
-      const cdScale = b.phase === 2 ? 0.74 : 1.0;
-
-      if (b.type === 'solar_sentinel') {
-        if (b.attackIdx === 0) {
-          // 环形日轮弹幕（全可弹反！）
-          const count = b.phase === 2 ? 8 : 6;
-          for (let i = 0; i < count; i++) {
-            const a = toPlayer + (i * Math.PI * 2) / count;
-            this._spawnEnemyBullet(b.x, b.y, a, 145, '#FBBF24');
-          }
-          b.aiTimer = 2.1 * cdScale;
-        } else if (b.attackIdx === 1) {
-          // 扫射激光
-          this.lasers.push({
-            id: this.nextId++,
-            ownerId: b.id,
-            x: b.x,
-            y: b.y,
-            angle: toPlayer - 0.35,
-            rotSpeed: 0.45,
-            length: 560,
-            charge: 1.05,
-            active: 0.75,
-            color: '#FBBF24',
-          });
-          b.aiTimer = 2.4 * cdScale;
-        } else {
-          // 扇形三连可弹反日珠 + 召游魂
-          for (const off of [-0.28, 0, 0.28]) {
-            this._spawnEnemyBullet(b.x, b.y, toPlayer + off, 168, '#FB7185');
-          }
-          if (this.enemies.length < 4) {
-            this._spawnEnemy('drone', b.x - 55, b.y + 35);
-            this._spawnEnemy('drone', b.x + 55, b.y + 35);
-          }
-          b.aiTimer = 2.0 * cdScale;
-        }
-      } else if (b.type === 'void_weaver') {
-        if (b.attackIdx === 0) {
-          // 瞬移并留下爆裂星核
-          this._spawnEnemy('bomber', b.x, b.y);
-          b.x = this.arena.left + 60 + this.rng() * (this.arena.w - 150);
-          b.y = this.arena.top + 80 + this.rng() * 170;
-          this.emit('explosion', { x: b.x, y: b.y, radius: 60, color: '#A78BFA' });
-          b.aiTimer = 1.6 * cdScale;
-        } else if (b.attackIdx === 1) {
-          // 十字双激光
-          for (const off of [-0.4, 0.4]) {
-            this.lasers.push({
-              id: this.nextId++,
-              ownerId: b.id,
-              x: b.x,
-              y: b.y,
-              angle: toPlayer + off,
-              rotSpeed: 0,
-              length: 580,
-              charge: 1.0,
-              active: 0.65,
-              color: '#A78BFA',
-            });
-          }
-          b.aiTimer = 2.3 * cdScale;
-        } else {
-          for (let i = 0; i < (b.phase === 2 ? 7 : 5); i++) {
-            this._spawnEnemyBullet(b.x, b.y, toPlayer + (i - 2) * 0.25, 160, '#38BDF8');
-          }
-          b.aiTimer = 1.9 * cdScale;
-        }
-      } else {
-        // 断界龙枢
-        if (b.attackIdx === 0) {
-          const count = b.phase === 2 ? 10 : 7;
-          for (let i = 0; i < count; i++) {
-            this._spawnEnemyBullet(b.x, b.y, b.petalAngle + (i * Math.PI * 2) / count, 155, '#F43F5E');
-          }
-          b.aiTimer = 1.9 * cdScale;
-        } else if (b.attackIdx === 1) {
-          this.lasers.push({
-            id: this.nextId++,
-            ownerId: b.id,
-            x: b.x,
-            y: b.y,
-            angle: toPlayer,
-            rotSpeed: b.phase === 2 ? 0.55 : 0.35,
-            length: 580,
-            charge: 1.0,
-            active: 0.8,
-            color: '#F43F5E',
-          });
-          b.aiTimer = 2.3 * cdScale;
-        } else {
-          if (this.enemies.length < 5) {
-            this._spawnEnemy('bomber', b.x + 65, b.y + 45);
-            this._spawnEnemy('lancer', b.x - 65, b.y + 45);
-          }
-          b.aiTimer = 2.1 * cdScale;
-        }
-      }
-    }
-  }
-
-  _spawnEnemyBullet(x, y, angle, speed, color) {
-    this.bullets.push({
-      id: this.nextId++,
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      radius: 7,
-      color,
-      friendly: false,
-      parried: false,
-      damage: 1,
-      life: 5.5,
-    });
-  }
-
-  _stepBullets(dt) {
-    for (const b of this.bullets) {
-      if (b.dead) continue;
-      b.life -= dt;
-      if (b.life <= 0) {
-        b.dead = true;
-        continue;
-      }
-
-      // 追踪星弹微拐
-      if (b.friendly && b.homing && this.enemies.length > 0) {
-        let best = null;
-        let bestD = Infinity;
-        for (const e of this.enemies) {
-          if (e.dead) continue;
-          const d = dist(b.x, b.y, e.x, e.y);
-          if (d < bestD) {
-            bestD = d;
-            best = e;
-          }
-        }
-        if (best) {
-          const curA = Math.atan2(b.vy, b.vx);
-          const tgtA = Math.atan2(best.y - b.y, best.x - b.x);
-          const spd = Math.hypot(b.vx, b.vy);
-          const nextA = curA + clamp(angleDiff(curA, tgtA), -5.5 * dt, 5.5 * dt);
-          b.vx = Math.cos(nextA) * spd;
-          b.vy = Math.sin(nextA) * spd;
-        }
-      }
-
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-
-      if (
-        b.x < this.arena.x - 16 ||
-        b.x > this.arena.x + this.arena.w + 16 ||
-        b.y < this.arena.y - 16 ||
-        b.y > this.arena.y + this.arena.h + 16
-      ) {
-        b.dead = true;
-        continue;
-      }
-
-      if (b.friendly) {
-        for (const e of this.enemies) {
-          if (e.dead) continue;
-          if (dist(b.x, b.y, e.x, e.y) <= e.radius + b.radius) {
-            b.dead = true;
-            this._damageEnemy(e, b.damage || 150, {
-              cutAngle: Math.atan2(b.vy, b.vx),
-              crit: Boolean(b.parried),
-              label: b.parried ? '弹反!' : null,
-              source: 'parry',
-            });
-            break;
-          }
-        }
-      } else {
-        if (dist(b.x, b.y, this.player.x, this.player.y) <= b.radius + this.player.radius - 2) {
-          b.dead = true;
-          this._hurtPlayer(b.x, b.y);
-        }
-      }
-    }
-  }
-
-  _stepLasers(dt) {
-    for (let i = this.lasers.length - 1; i >= 0; i--) {
-      const l = this.lasers[i];
-      const owner = this.enemies.find((e) => e.id === l.ownerId && !e.dead);
-      if (!owner) {
-        this.lasers.splice(i, 1);
-        continue;
-      }
-      l.x = owner.x;
-      l.y = owner.y;
-      if (l.charge > 0) {
-        l.charge -= dt;
-      } else {
-        l.angle += l.rotSpeed * dt;
-        l.active -= dt;
-        const ex = l.x + Math.cos(l.angle) * l.length;
-        const ey = l.y + Math.sin(l.angle) * l.length;
-        const h = pointToSegment(this.player.x, this.player.y, l.x, l.y, ex, ey);
-        if (h.dist <= this.player.radius + 7) {
-          this._hurtPlayer(l.x, l.y);
-        }
-        if (l.active <= 0) {
-          this.lasers.splice(i, 1);
-        }
-      }
-    }
-  }
-
-  _stepHazards(dt, dtReal) {
-    for (let i = this.hazards.length - 1; i >= 0; i--) {
-      const h = this.hazards[i];
-      if (h.kind === 'echo_slash') {
-        h.timer -= dtReal;
-        if (h.timer <= 0) {
-          this.hazards.splice(i, 1);
-          this._executeSlash(h.segments, h.totalLen, { isEcho: true });
-        }
-      } else if (h.kind === 'bomber_blast') {
-        h.timer -= dt;
-        if (h.timer <= 0) {
-          this.hazards.splice(i, 1);
-          this.emit('explosion', { x: h.x, y: h.y, radius: h.radius, color: '#F43F5E' });
-          for (const e of this.enemies) {
-            if (!e.dead && dist(h.x, h.y, e.x, e.y) <= h.radius + e.radius) {
-              this._damageEnemy(e, h.dmg, {
-                cutAngle: Math.atan2(e.y - h.y, e.x - h.x),
-                crit: true,
-                label: '爆破',
-                source: 'bomber',
-              });
-            }
-          }
-        }
-      } else if (h.kind === 'blaze_wake') {
-        h.timer -= dt;
-        h.tick -= dt;
-        if (h.tick <= 0) {
-          h.tick = 0.28;
-          for (const e of this.enemies) {
-            if (!e.dead) {
-              const hit = pointToSegment(e.x, e.y, h.x1, h.y1, h.x2, h.y2);
-              if (hit.dist <= e.radius + 14) {
-                this._damageEnemy(e, h.dmg, { cutAngle: 0, source: 'blaze' });
-              }
-            }
-          }
-        }
-        if (h.timer <= 0) this.hazards.splice(i, 1);
-      } else if (h.kind === 'singularity') {
-        h.timer -= dt;
-        for (const e of this.enemies) {
-          if (e.dead || e.isBoss) continue;
-          const d = dist(h.x, h.y, e.x, e.y);
-          if (d > 8 && d <= h.radius) {
-            const pull = ((1 - d / h.radius) * h.strength) * dt;
-            e.x += ((h.x - e.x) / d) * pull;
-            e.y += ((h.y - e.y) / d) * pull;
-          }
-        }
-        if (h.timer <= 0) this.hazards.splice(i, 1);
-      }
-    }
-  }
-
-  _stepOrbs(dt) {
-    for (let i = this.orbs.length - 1; i >= 0; i--) {
-      const o = this.orbs[i];
-      o.life -= dt;
-      const d = dist(o.x, o.y, this.player.x, this.player.y);
-      if (d < 150) {
-        const a = Math.atan2(this.player.y - o.y, this.player.x - o.x);
-        o.vx += Math.cos(a) * 900 * dt;
-        o.vy += Math.sin(a) * 900 * dt;
-      }
-      o.x += o.vx * dt;
-      o.y += o.vy * dt;
-      o.vx *= Math.pow(0.18, dt);
-      o.vy *= Math.pow(0.18, dt);
-      if (d < 20 || o.life <= 0) {
-        if (d < 20) this.score += 15;
-        this.orbs.splice(i, 1);
-      }
-    }
-  }
-
-  // ============ 自动化测试 / 模拟机器人辅助策略 ============
-
-  stepBot(dt) {
-    if (this.state === 'drafting' && this.draftChoices && this.draftChoices.length) {
-      this.chooseRelic(this.draftChoices[0].id);
-      return;
-    }
-    if (this.state !== 'playing') return;
-    if (this.player.charges < 1) return;
-
-    // 优先寻找能一刀穿最多敌人的方向
-    if (this.enemies.length > 0) {
-      let bestTarget = this.enemies[0];
-      let bestScore = -1;
-      for (const e of this.enemies) {
-        const d = dist(this.player.x, this.player.y, e.x, e.y);
-        if (d > this.getDashRange() + 40) continue;
-        let sc = 100 - d * 0.15;
-        if (e.type === 'bomber' || e.type === 'anchor') sc += 45;
-        if (e.isBoss) sc += 30;
-        if (sc > bestScore) {
-          bestScore = sc;
-          bestTarget = e;
-        }
-      }
-      if (bestTarget) {
-        this.dashToward(bestTarget.x, bestTarget.y);
-      }
-    }
+    return false;
   }
 }

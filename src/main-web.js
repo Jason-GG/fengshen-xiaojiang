@@ -1,4 +1,4 @@
-// H5 网页版入口（支持桌面鼠标/键盘与移动端单指触控）
+// H5 网页版入口（支持桌面鼠标/滚轮缩放/键盘快捷键与移动端单指触控）
 import { Game } from './game.js';
 import { createPlatform } from './platform-web.js';
 
@@ -8,6 +8,9 @@ const game = new Game(platform);
 
 platform.onPointer((type, x, y) => game.onPointer(type, x, y));
 platform.onResize(() => game.resize());
+if (typeof platform.onWheel === 'function') {
+  platform.onWheel((dy) => game.onWheel(dy));
+}
 
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
@@ -20,6 +23,6 @@ window.addEventListener('keyup', (e) => {
 });
 
 // 暴露实例便于测试与自动化验证
-window.__SLASH_DRIFT__ = game;
+window.__POCKET_MAYOR__ = game;
 
 game.start();

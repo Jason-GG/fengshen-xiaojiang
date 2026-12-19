@@ -1,4 +1,4 @@
-// 构建脚本（斩光 · SLASH DRIFT）：同时产出浏览器版（dist/web）、独立微信小游戏目录（dist/minigame）
+// 构建脚本（理想之城 · POCKET MAYOR）：同时产出浏览器版（dist/web）、独立微信小游戏目录（dist/minigame）
 // 以及仓库根目录可直接导入微信开发者工具的小游戏入口（game.js / game.json / project.config.json）
 import { build } from 'esbuild';
 import { mkdirSync, copyFileSync, writeFileSync, readFileSync } from 'node:fs';
@@ -67,7 +67,7 @@ writeFileSync(
   r('dist/minigame/project.config.json'),
   JSON.stringify(
     {
-      description: '斩光 SLASH DRIFT - 时停斩光肉鸽动作小游戏',
+      description: '理想之城 POCKET MAYOR - 2.5D 模拟市长城市建设小游戏',
       packOptions: { ignore: [] },
       setting: baseSetting,
       compileType: 'game',
@@ -102,7 +102,7 @@ writeFileSync(
   r('project.config.json'),
   JSON.stringify(
     {
-      description: '斩光 SLASH DRIFT - 时停斩光肉鸽动作小游戏',
+      description: '理想之城 POCKET MAYOR - 2.5D 模拟市长城市建设小游戏',
       packOptions: {
         ignore: [
           { type: 'folder', value: 'dist' },

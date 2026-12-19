@@ -38,5 +38,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`斩光 SLASH DRIFT 已启动： http://127.0.0.1:${port}`);
+  console.log(`理想之城 POCKET MAYOR 已启动： http://127.0.0.1:${port}`);
 });

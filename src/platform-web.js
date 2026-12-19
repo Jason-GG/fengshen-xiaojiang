@@ -1,4 +1,4 @@
-// H5 浏览器平台适配层（高分屏 DPR 缩放、Pointer Events、localStorage 存档与 WebAudio）
+// H5 浏览器平台适配层（高分屏 DPR 缩放、Pointer Events 悬停/拖拽、滚轮缩放、localStorage 存档与 WebAudio）
 import { LOGICAL_W, SAVE_KEY } from './config.js';
 
 export function createPlatform(canvas) {
@@ -6,6 +6,7 @@ export function createPlatform(canvas) {
   let cssH = 1;
   let dpr = 1;
   let pointerCb = null;
+  let wheelCb = null;
   const resizeCbs = [];
 
   const measure = () => {
@@ -40,9 +41,12 @@ export function createPlatform(canvas) {
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (e.pointerType === 'mouse' && e.buttons === 0) return;
-      e.preventDefault();
       const [x, y] = getLogical(e.clientX, e.clientY);
+      if (e.pointerType === 'mouse' && e.buttons === 0) {
+        if (pointerCb) pointerCb('hover', x, y);
+        return;
+      }
+      e.preventDefault();
       if (pointerCb) pointerCb('move', x, y);
     },
     { passive: false }
@@ -54,6 +58,14 @@ export function createPlatform(canvas) {
   };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (wheelCb) wheelCb(e.deltaY);
+    },
+    { passive: false }
+  );
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('dragstart', (e) => e.preventDefault());
 
@@ -87,6 +99,9 @@ export function createPlatform(canvas) {
     },
     onPointer(cb) {
       pointerCb = cb;
+    },
+    onWheel(cb) {
+      wheelCb = cb;
     },
     onResize(cb) {
       resizeCbs.push(cb);
