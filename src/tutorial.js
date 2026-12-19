@@ -396,7 +396,7 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const eng = new CityEngine({ mapId, cityName: '天际湾', rng });
+  const eng = new CityEngine({ mapId, cityName: '天际湾', rng, suppressDiscoveries: true });
   eng.mayorTier = 5;
   eng.displayLevel = 36;
   eng.displayPopLabel = '2.103万';
@@ -451,23 +451,23 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
       [9, 4, 'commercial'],
       [10, 4, 'fire_station'],
 
-      // 中央大道南侧（地标博览带：现代体育场 + 魔方艺术广场 + 中央喷泉公园 + 未来足球塔）
+      // 中央大道南侧（地标博览带：现代体育场 + 生态植物园 + 魔方广场 + 观光塔，前排视线对金顶市政厅完全敞开！）
       [0, 6, 'police_station'],
       [1, 6, 'residential'],
-      [3, 6, 'stadium'], // 现代弧顶体育场（前排完全无高楼遮挡！）
-      [4, 6, 'central_park'], // 中央喷泉公园
-      [6, 6, 'plaza'], // 魔方艺术广场
-      [7, 6, 'tower'], // 未来感足球观光塔
-      [9, 6, 'residential'],
+      [3, 6, 'stadium'], // 现代弧顶体育场
+      [4, 6, 'central_park'], // 中央玻璃植物园
+      [6, 6, 'park'], // 樱花低矮公园，完全敞开后排 (5,4) 金顶市政厅喷泉广场视野！
+      [7, 6, 'plaza'], // 魔方艺术广场
+      [9, 6, 'tower'], // 未来感观光塔
       [10, 6, 'bus_stop'],
 
-      // 南部海滨低层精致社区与银色球罐水务中心
+      // 南部海滨低层精致社区、零碳生态科创谷与银色球罐水务中心
       [0, 7, 'water_pump'],
       [1, 7, 'residential'],
       [3, 7, 'park'],
       [4, 7, 'residential'],
       [6, 7, 'residential'],
-      [7, 7, 'residential'],
+      [7, 7, 'industrial'], // 前排临街零碳生态科创谷（100% 无遮挡陈列独立新精灵！）
       [9, 7, 'residential'],
 
       // 滨海前排银罐水厂与海景洋房
@@ -481,7 +481,7 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
       eng.build(x, y, id);
     }
 
-    // 精细设定建筑等级：后排 y=1,3 摩天楼直插云霄，前排中低层错落有致，保证体育场/魔方广场/市政厅/樱花公园全部清晰可见
+    // 精细设定建筑等级：后排 y=1,3 摩天楼直插云霄，前排中低层错落有致，保证体育场/魔方广场/金顶市政厅/科创谷/樱花公园全部清晰可见
     const tallCommercials = new Set(['3,3', '4,3', '6,3', '4,1', '7,1', '9,4']);
     const midRes = new Set(['1,3', '0,4', '1,4', '4,4', '6,4', '1,6', '9,6', '4,7', '6,7', '3,9', '4,9']);
     for (const t of eng.grid) {
@@ -491,6 +491,10 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
       if (t.building.id === 'commercial') {
         t.building.level = tallCommercials.has(key) ? 3 : 2;
         t.building.jobs = t.building.level === 3 ? 105 : 46;
+      } else if (t.building.id === 'industrial') {
+        t.building.level = 3;
+        t.building.cleanTech = true;
+        t.building.jobs = 118;
       } else if (t.building.id === 'residential') {
         t.building.level = midRes.has(key) ? 2 : 3;
         t.building.pop = t.building.level === 3 ? 156 : 74;

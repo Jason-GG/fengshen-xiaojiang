@@ -7,6 +7,7 @@ import {
   FACILITY_MAP,
   GRID_SIZE,
 } from './config.js';
+import { KNOWLEDGE_QUIZZES } from './knowledge.js';
 import { CityEngine, createDefaultSave, normalizeSave } from './engine.js';
 import { GuidelineController, createShowcaseCity } from './tutorial.js';
 import { VFXSystem } from './vfx.js';
@@ -44,7 +45,15 @@ export class Game {
     this.assets.loadAll();
 
     this.screen = 'playing'; // playing | home（默认直接进入阳光地图 + 章节01，与参考视频完全一致）
-    this.overlay = null; // null | visit_confirm | policy | quests | event | menu
+    this.overlay = null; // null | visit_confirm | policy | quests | event | menu | rules | almanac
+
+    // 《市长法典》规则手册与《城市百科》知识问答 UI 状态
+    this.rulesTab = 'core'; // core | rci | synergy | infra | finance
+    this.almanacTab = 'cards'; // cards | quiz
+    this.almanacCat = 'all'; // all | roads | zones | utilities | services | leisure | landmarks
+    this.almanacCardId = 'residential';
+    this.quizIndex = 0;
+    this.quizFeedback = null; // { correct, explain, reward } | null
 
     this.engine = null;
     this.showcaseEngine = null;
@@ -303,8 +312,8 @@ export class Game {
       this.visitingShowcase = true;
       this.screen = 'playing';
       this.camera.panX = 0;
-      this.camera.panY = 54;
-      this.camera.zoom = 0.94;
+      this.camera.panY = 80;
+      this.camera.zoom = 0.85;
       this._camVel = { x: 0, y: 0 };
       this.displayCash = this.showcaseEngine.cash;
       this.displayPop = this.showcaseEngine.stats.population;
@@ -419,6 +428,123 @@ export class Game {
     this.sound.playClick();
     this.closeBuildPanel(true);
     this.overlay = name;
+  }
+
+  openRules(tab = 'core') {
+    this.sound.playClick();
+    this.closeBuildPanel(true);
+    this.rulesTab = tab;
+    this.overlay = 'rules';
+  }
+
+  setRulesTab(tab) {
+    this.sound.playClick();
+    this.rulesTab = tab;
+  }
+
+  openAlmanac(cardId = null, tab = 'cards') {
+    this.sound.playClick();
+    this.closeBuildPanel(true);
+    this.almanacTab = tab;
+    this.quizFeedback = null;
+    if (cardId) {
+      this.almanacCardId = cardId;
+      if (this.engine) this.engine.unlockKnowledge(cardId);
+    }
+    this.overlay = 'almanac';
+  }
+
+  setAlmanacTab(tab) {
+    this.sound.playClick();
+    this.almanacTab = tab;
+    this.quizFeedback = null;
+    if (tab === 'quiz' && this.engine) {
+      const unsolvedIdx = KNOWLEDGE_QUIZZES.findIndex((q) => !this.engine.solvedQuizzes.includes(q.id));
+      if (unsolvedIdx >= 0) this.quizIndex = unsolvedIdx;
+    }
+  }
+
+  setAlmanacCat(cat) {
+    this.sound.playClick();
+    this.almanacCat = cat;
+  }
+
+  selectAlmanacCard(cardId) {
+    this.sound.playClick();
+    this.almanacCardId = cardId;
+  }
+
+  submitQuizAnswer(optionIdx) {
+    if (!this.engine) return;
+    const quiz = KNOWLEDGE_QUIZZES[this.quizIndex % KNOWLEDGE_QUIZZES.length];
+    if (!quiz) return;
+    const res = this.engine.answerQuiz(quiz.id, optionIdx);
+    this.quizFeedback = {
+      correct: res.correct,
+      chosen: optionIdx,
+      answer: quiz.answer,
+      explain: res.explain,
+      reward: res.reward || 0,
+      alreadySolved: !!res.alreadySolved,
+    };
+    if (res.correct) {
+      this.sound.playDiscovery();
+      this._flushEngineEvents();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+    }
+  }
+
+  nextQuiz() {
+    this.sound.playClick();
+    this.quizFeedback = null;
+    this.quizIndex = (this.quizIndex + 1) % KNOWLEDGE_QUIZZES.length;
+  }
+
+  openKnowledgeForSelected() {
+    if (!this.selectedTile || !this.engine) return;
+    const tile = this.engine.tileAt(this.selectedTile.x, this.selectedTile.y);
+    if (!tile || !tile.building) return;
+    this.openAlmanac(tile.building.id, 'cards');
+  }
+
+  installEcoFilterSelected() {
+    if (!this.selectedTile || !this.engine) return;
+    const res = this.engine.installEcoFilter(this.selectedTile.x, this.selectedTile.y);
+    if (res.ok) {
+      this.sound.playUpgrade();
+      this._flushEngineEvents();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '无法安装滤网', '#F87171');
+    }
+  }
+
+  hostFestivalSelected() {
+    if (!this.selectedTile || !this.engine) return;
+    const res = this.engine.hostFestival(this.selectedTile.x, this.selectedTile.y);
+    if (res.ok) {
+      this._flushEngineEvents();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '暂无法举办盛会', '#F87171');
+    }
+  }
+
+  applyBailout() {
+    if (!this.engine) return;
+    const res = this.engine.applyBailout();
+    if (res.ok) {
+      this.sound.playFanfare();
+      this._flushEngineEvents();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '当前无需纾困', '#FBBF24');
+    }
   }
 
   closeOverlay() {

@@ -8,7 +8,11 @@ import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
-const ARTIFACT_DIR = process.env.SPRITE_RAW_DIR || '/root/.gemini/antigravity-cli/brain/3d581171-360e-43b9-97a1-fab042f2ec92';
+const ARTIFACT_DIRS = [
+  process.env.SPRITE_RAW_DIR,
+  '/root/.gemini/antigravity-cli/brain/1e13477f-5ae6-4e65-a650-586540949f3c',
+  '/root/.gemini/antigravity-cli/brain/3d581171-360e-43b9-97a1-fab042f2ec92',
+].filter(Boolean);
 const OUT_DIR = resolve('assets');
 mkdirSync(OUT_DIR, { recursive: true });
 
@@ -27,16 +31,22 @@ function findChrome() {
 }
 
 function findLatestRaw(prefix) {
-  // 优先检查 assets/raw/<prefix>.png，其次从 artifact 目录找最新匹配文件
+  // 优先检查 assets/raw/<prefix>.png，其次从多个 artifact 目录找最新匹配文件
   const localRaw = resolve('assets/raw', `${prefix}.png`);
   if (existsSync(localRaw)) return localRaw;
-  if (!existsSync(ARTIFACT_DIR)) return null;
-  const files = readdirSync(ARTIFACT_DIR)
-    .filter((f) => f.startsWith(prefix) && /\.(png|jpe?g|webp)$/i.test(f))
-    .map((f) => ({ f, mtime: statSync(join(ARTIFACT_DIR, f)).mtimeMs }))
-    .sort((a, b) => a.mtime - b.mtime);
-  if (!files.length) return null;
-  return join(ARTIFACT_DIR, files[files.length - 1].f);
+  const found = [];
+  for (const dir of ARTIFACT_DIRS) {
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir)) {
+      if (f.startsWith(prefix) && /\.(png|jpe?g|webp)$/i.test(f)) {
+        const full = join(dir, f);
+        found.push({ full, mtime: statSync(full).mtimeMs });
+      }
+    }
+  }
+  found.sort((a, b) => a.mtime - b.mtime);
+  if (!found.length) return null;
+  return found[found.length - 1].full;
 }
 
 function toDataUrl(filePath) {
@@ -101,6 +111,15 @@ const BUILDING_SHEETS = [
       { key: 'stadium', qx: 1, qy: 1, maxW: 216, maxH: 200, tileSpan: 1.42 },
     ],
   },
+  {
+    prefix: 'sheet_upgrades',
+    items: [
+      { key: 'industrial_2', qx: 0, qy: 0, maxW: 190, maxH: 195, tileSpan: 1.26 },
+      { key: 'industrial_tech', qx: 1, qy: 0, maxW: 198, maxH: 205, tileSpan: 1.3 },
+      { key: 'city_hall_2', qx: 0, qy: 1, maxW: 202, maxH: 220, tileSpan: 1.32 },
+      { key: 'city_hall_3', qx: 1, qy: 1, maxW: 212, maxH: 235, tileSpan: 1.36 },
+    ],
+  },
 ];
 
 const UI_SHEETS = [
@@ -140,7 +159,7 @@ async function processSheetGroup(sheets, atlasName, maxAtlasW = 1024) {
   for (const sh of sheets) {
     const fp = findLatestRaw(sh.prefix);
     if (!fp) {
-      throw new Error(`找不到原始素材：${sh.prefix}（搜索路径 ${ARTIFACT_DIR}）`);
+      throw new Error(`找不到原始素材：${sh.prefix}（搜索路径 ${ARTIFACT_DIRS.join(', ')}）`);
     }
     payload.push({ ...sh, dataUrl: toDataUrl(fp), filePath: fp });
   }
@@ -519,7 +538,7 @@ async function processIllustration(prefix, outName, maxW, maxH, quality = 0.86) 
 }
 
 try {
-  const bEntries = await processSheetGroup(BUILDING_SHEETS, 'buildings-atlas.png', 1024);
+  const bEntries = await processSheetGroup(BUILDING_SHEETS, 'buildings-atlas.png', 1120);
   const uEntries = await processSheetGroup(UI_SHEETS, 'ui-atlas.png', 768);
   const introMeta = await processIllustration('intro_diorama', 'intro-diorama.jpg', 640, 420, 0.86);
   const portalMeta = await processIllustration('portal_skyline', 'portal-skyline.jpg', 520, 520, 0.88);

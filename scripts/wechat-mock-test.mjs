@@ -199,7 +199,27 @@ await step(3);
 assert.equal(game.guideline.active, false);
 console.log('2. 触控红旗铺路、蓝图建造、水电网、观摩 Lv.36 示范大都会与领奖全链路通过');
 
-// 3. 财政法令、任务领奖、wx storage 持久化与窗口缩放适配
+// 3. 《市长法典》、城市百科问答、财政法令、任务领奖、wx storage 持久化与窗口缩放适配
+tapBtn('法典');
+await step(2);
+assert.equal(game.overlay, 'rules');
+tapBtn('规则:协同');
+await step(2);
+assert.equal(game.rulesTab, 'synergy');
+tapBtn('关闭');
+await step(2);
+
+tapBtn('百科');
+await step(2);
+assert.equal(game.overlay, 'almanac');
+tapBtn('百科:quiz');
+await step(2);
+tapBtn('选项:B');
+await step(2);
+assert.ok(game.engine.solvedQuizzes.length >= 1);
+tapBtn('关闭');
+await step(2);
+
 tapBtn('市政');
 await step(3);
 tapBtn('税率:5%');
@@ -221,7 +241,8 @@ await step(180, 33);
 const saved = JSON.parse(storage.get('pocket-mayor-save-v1'));
 assert.equal(saved.version, 1);
 assert.ok(saved.activeCity && saved.activeCity.buildings.length >= 9);
-console.log('3. 市政法令、任务领奖与 wx storage 持久化通过，当前人口:', game.engine.stats.population);
+assert.ok(saved.activeCity.solvedQuizzes && saved.activeCity.solvedQuizzes.length >= 1);
+console.log('3. 市长法典、百科问答、市政法令与 wx storage 持久化通过，当前人口:', game.engine.stats.population);
 
 const hBefore = game.H;
 winInfo.windowWidth = 320;

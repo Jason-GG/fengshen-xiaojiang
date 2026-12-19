@@ -25,8 +25,76 @@ export const OVERLAY_MODES = [
   { id: 'power', name: '电网', short: '电力', color: '#FBBF24' },
   { id: 'water', name: '水网', short: '水务', color: '#38BDF8' },
   { id: 'services', name: '服务', short: '服务', color: '#F87171' },
+  { id: 'landvalue', name: '地价', short: '地价', color: '#F59E0B' },
+  { id: 'pollution', name: '生态', short: '生态', color: '#A3E635' },
   { id: 'happiness', name: '幸福', short: '幸福', color: '#34D399' },
 ];
+
+// 五维城市评级档位（综合宜居/经济/生态/交通/科教 0..100 均分）
+export const CITY_GRADES = [
+  { grade: 'S', min: 85, title: '世界理想名城', color: '#FBBF24' },
+  { grade: 'A', min: 72, title: '宜居标杆都市', color: '#34D399' },
+  { grade: 'B', min: 58, title: '稳健成长新城', color: '#38BDF8' },
+  { grade: 'C', min: 0, title: '起步规划小镇', color: '#94A3B8' },
+];
+
+// 22 类建筑专属风格档案（每栋建筑独有建筑流派、主题色系、专属音效类型与特色互动说明）
+export const BUILDING_STYLES = {
+  road: { arch: '现代沥青城市干道', badge: '🛣', theme: '#475569', soft: '#1E293B', sound: 'road', uxRole: 'transit' },
+  avenue: { arch: '法式梧桐林荫大道', badge: '🌿', theme: '#10B981', soft: '#064E3B', sound: 'leisure', uxRole: 'transit' },
+  bus_stop: { arch: '玻璃拱顶 TOD 公交枢纽', badge: '🚌', theme: '#0284C7', soft: '#0C4A6E', sound: 'service', uxRole: 'transit' },
+  residential: {
+    arch: '田园洋房 · 欧陆红砖 · 垂直森林',
+    lvArch: ['田园红顶双拼洋房', '欧陆红砖花园公寓', '垂直森林空中云筑'],
+    badge: '🏡',
+    theme: '#10B981',
+    soft: '#064E3B',
+    sound: 'residential',
+    uxRole: 'residential',
+  },
+  commercial: {
+    arch: '文创街铺 · 玻璃商街 · 双子 CBD',
+    lvArch: ['街角咖啡文创商铺', '玻璃幕墙潮流商场', '停机坪流线金融双塔'],
+    badge: '🏬',
+    theme: '#3B82F6',
+    soft: '#1E3A8A',
+    sound: 'commercial',
+    uxRole: 'commercial',
+  },
+  industrial: {
+    arch: '红砖工坊 · 精密智造 · 生态科创',
+    lvArch: ['红砖蒸汽制造工坊', '银蓝锯齿精密智造厂', '零碳垂直生态科创谷'],
+    badge: '🏭',
+    theme: '#F59E0B',
+    soft: '#78350F',
+    sound: 'industrial',
+    uxRole: 'industrial',
+  },
+  wind_turbine: { arch: '北欧极简白色风电塔', badge: '🌬', theme: '#38BDF8', soft: '#0C4A6E', sound: 'power', uxRole: 'power' },
+  solar_plant: { arch: '蓝晶光伏矩阵电站', badge: '☀', theme: '#2563EB', soft: '#1E3A8A', sound: 'power', uxRole: 'power' },
+  power_plant: { arch: '工业红白双烟囱电厂', badge: '⚡', theme: '#EA580C', soft: '#7C2D12', sound: 'industrial', uxRole: 'power' },
+  water_tower: { arch: '经典蓝白高架重力水塔', badge: '💧', theme: '#0EA5E9', soft: '#0C4A6E', sound: 'water', uxRole: 'water' },
+  water_pump: { arch: '现代银罐海绵净水厂', badge: '💧', theme: '#0284C7', soft: '#082F49', sound: 'water', uxRole: 'water' },
+  fire_station: { arch: '美式红砖拱门消防局', badge: '🚒', theme: '#DC2626', soft: '#7F1D1D', sound: 'service', uxRole: 'service' },
+  police_station: { arch: '现代蓝盾警政署', badge: '🚓', theme: '#2563EB', soft: '#1E3A8A', sound: 'service', uxRole: 'service' },
+  hospital: { arch: '白翼停机坪三甲医疗中心', badge: '🏥', theme: '#F43F5E', soft: '#881337', sound: 'service', uxRole: 'service' },
+  school: { arch: '红砖钟楼育才学院', badge: '🏫', theme: '#D97706', soft: '#78350F', sound: 'service', uxRole: 'service' },
+  university: { arch: '穹顶博雅理工学府', badge: '🎓', theme: '#7C3AED', soft: '#4C1D95', sound: 'landmark', uxRole: 'service' },
+  park: { arch: '樱花锦鲤和风社区公园', badge: '🌸', theme: '#16A34A', soft: '#14532D', sound: 'leisure', uxRole: 'leisure' },
+  plaza: { arch: '魔方艺术喷泉市民广场', badge: '⛲', theme: '#0D9488', soft: '#134E4A', sound: 'leisure', uxRole: 'leisure' },
+  stadium: { arch: '银弧流线型国际体育中心', badge: '🏟', theme: '#E11D48', soft: '#881337', sound: 'landmark', uxRole: 'leisure' },
+  city_hall: {
+    arch: '新古典议政厅 · 金顶议会大厦',
+    lvArch: ['新古典柱廊市政厅', '双翼钟楼古典市政大厦', '鎏金穹顶国际议政厅'],
+    badge: '🏛',
+    theme: '#CA8A04',
+    soft: '#713F12',
+    sound: 'landmark',
+    uxRole: 'landmark',
+  },
+  tower: { arch: '天际球形观光电视塔', badge: '🗼', theme: '#9333EA', soft: '#581C87', sound: 'landmark', uxRole: 'landmark' },
+  central_park: { arch: '维多利亚玻璃穹顶生态植物园', badge: '🌿', theme: '#059669', soft: '#064E3B', sound: 'landmark', uxRole: 'landmark' },
+};
 
 export const TAX_LEVELS = [
   { rate: 5, label: '低税 5%', happyDelta: 8, demandBonus: 14, mult: 0.72, desc: '吸引新市民快速入驻' },
@@ -715,6 +783,24 @@ export const CITY_EVENTS = [
     desc: '本市师生在新能源与城市规划竞赛中斩获金奖！',
     choiceA: { label: '设立市长奖学金 (-$320)', cash: -320, happy: 10, buffDays: 7, incomeMult: 1.16, result: '全城掀起了崇尚科创与实干的新风尚！' },
     choiceB: { label: '公开表彰嘉奖 (+$280)', cash: 280, happy: 5, buffDays: 0, incomeMult: 1.0, result: '上级拨付科教奖励金，市民欢欣鼓舞！' },
+  },
+  {
+    id: 'hearing_tod',
+    title: '听证会：老街堵车怎么治？',
+    isHearing: true,
+    knowledgeNote: '诱发需求定律：单纯拓宽车道只会引来更多私家车，TOD 公交与林荫步行才是治堵良策。',
+    desc: '市中心早晚高峰拥堵，规划听证会上出现「发展公交林荫道」与「拆除公园扩宽马路」两种方案。',
+    choiceA: { label: '优先公交与林荫道 (-$260)', cash: -260, happy: 11, buffDays: 7, incomeMult: 1.18, result: '规划专家一致赞赏！遵循 TOD 原则，商圈客流与通行双丰收！' },
+    choiceB: { label: '缩减绿化拓宽车道 (+$180)', cash: 180, happy: -5, buffDays: 0, incomeMult: 1.0, result: '短期省了预算，但「诱发需求」令私家车激增，市民颇有怨言。' },
+  },
+  {
+    id: 'hearing_sponge',
+    title: '听证会：海绵城市防涝改造',
+    isHearing: true,
+    knowledgeNote: '海绵城市通过透水铺装与公园湿地蓄水缓排，比单纯修深排污管更具长期生态价值。',
+    desc: '雨季临近，水务局建议在社区广场与公园增设雨水花园与透水铺装，打造海绵城市。',
+    choiceA: { label: '建设海绵绿地系统 (-$300)', cash: -300, happy: 10, buffDays: 8, incomeMult: 1.15, result: '暴雨被公园湿地温柔吸纳并循环利用，荣获国家级海绵城市示范奖！' },
+    choiceB: { label: '暂缓改造维持现状 ($0)', cash: 0, happy: -3, buffDays: 0, incomeMult: 1.0, result: '省下了当下经费，但雨季内涝风险依然存在。' },
   },
 ];
 

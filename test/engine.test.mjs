@@ -4,14 +4,19 @@ import assert from 'node:assert/strict';
 
 import {
   CATEGORIES,
+  OVERLAY_MODES,
   FACILITIES,
   FACILITY_MAP,
+  BUILDING_STYLES,
   MAPS,
   MAYOR_TIERS,
   MAYOR_QUESTS,
   POLICIES,
   CITY_EVENTS,
 } from '../src/config.js';
+import { CITY_KNOWLEDGE, KNOWLEDGE_QUIZZES, MAYOR_RULEBOOK_TABS, URBAN_DISCOVERIES } from '../src/knowledge.js';
+import { resolveBuildingSpriteKey } from '../src/assets.js';
+import { SPRITE_MANIFEST } from '../src/sprite-manifest.js';
 import { CityEngine, createDefaultSave, normalizeSave } from '../src/engine.js';
 import { GUIDELINE_STEPS, GuidelineController, createShowcaseCity } from '../src/tutorial.js';
 
@@ -23,18 +28,36 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：6大类22项设施、3大地图、5级市长头衔、8任务、5法令、8事件', () => {
+test('配置完整性：6大类22项设施、7大视图、28建筑精灵零复用、知识卡与听证事件齐全', () => {
   assert.equal(CATEGORIES.length, 6);
+  assert.equal(OVERLAY_MODES.length, 7);
   assert.equal(FACILITIES.length, 22);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
   assert.equal(MAYOR_QUESTS.length, 8);
   assert.equal(POLICIES.length, 5);
-  assert.equal(CITY_EVENTS.length, 8);
+  assert.equal(CITY_EVENTS.length, 10);
+  assert.equal(MAYOR_RULEBOOK_TABS.length, 5);
+  assert.equal(URBAN_DISCOVERIES.length, 8);
+  assert.equal(KNOWLEDGE_QUIZZES.length, 10);
+
   for (const cat of CATEGORIES) {
     const count = FACILITIES.filter((f) => f.cat === cat.id).length;
     assert.ok(count >= 3 && count <= 5, `分类 ${cat.id} 应有 3~5 项设施，实测 ${count}`);
   }
+  for (const fac of FACILITIES) {
+    assert.ok(BUILDING_STYLES[fac.id], `设施 ${fac.id} 应拥有专属建筑风格配置`);
+    assert.ok(CITY_KNOWLEDGE[fac.id], `设施 ${fac.id} 应拥有真实城市规划知识卡`);
+  }
+  // 验证 28 枚独立建筑精灵映射（产业园 Lv.1/2/科创 与 市政厅 Lv.1/2/3 彻底零复用）
+  assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 1 }), 'industrial_1');
+  assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 2 }), 'industrial_2');
+  assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 3, cleanTech: true }), 'industrial_tech');
+  assert.equal(resolveBuildingSpriteKey({ id: 'city_hall', level: 1 }), 'city_hall');
+  assert.equal(resolveBuildingSpriteKey({ id: 'city_hall', level: 2 }), 'city_hall_2');
+  assert.equal(resolveBuildingSpriteKey({ id: 'city_hall', level: 3 }), 'city_hall_3');
+  assert.ok(SPRITE_MANIFEST.sprites.industrial_2 && SPRITE_MANIFEST.sprites.industrial_tech);
+  assert.ok(SPRITE_MANIFEST.sprites.city_hall_2 && SPRITE_MANIFEST.sprites.city_hall_3);
 });
 
 test('开局初始化、道路自动掩码、无缝升级林荫大道与防拆除保护', () => {
@@ -255,4 +278,95 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
   assert.ok(showcase.stats.population >= 1000, `示范大都会人口应 >= 1000，实测 ${showcase.stats.population}`);
   assert.ok(showcase.stats.happiness >= 85, `示范大都会幸福度应 >= 85%，实测 ${showcase.stats.happiness}%`);
   assert.ok(showcase.highwayCars.length >= 8, '区域高速车流应初始化完毕');
+});
+
+test('六大空间协同、蓝图实时预览、五维城市评级、建筑特化交互与财政纾困法则', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(42) });
+  eng.mayorTier = 4;
+  eng.cash = 15000;
+
+  // 铺路并建水电、住宅、公园、学校、消防、公交、商业、产业
+  eng.build(3, 5, 'road');
+  eng.build(1, 1, 'wind_turbine');
+  eng.build(1, 2, 'solar_plant');
+  eng.build(1, 3, 'water_tower');
+  eng.build(4, 4, 'residential');
+  eng.build(3, 4, 'park');
+  eng.build(4, 6, 'school');
+  eng.build(6, 4, 'fire_station');
+  eng.build(6, 6, 'bus_stop');
+  eng.build(5, 7, 'commercial');
+  eng.build(2, 4, 'industrial');
+
+  // 验证 15分钟生活圈、TOD、碳中和清洁电网与五维城市评级
+  assert.ok(eng.tileAt(4, 4).building.synergies.includes('15min'), '覆盖 ≥3 项公共服务的住宅应激活 15 分钟生活圈');
+  assert.ok(eng.stats.cleanGridActive, '风电+光伏全额清洁供电应激活碳中和清洁电网');
+  assert.ok(eng.stats.trafficScore >= 70 && eng.stats.trafficScore <= 100);
+  assert.ok(['S', 'A', 'B', 'C'].includes(eng.stats.cityGrade));
+  assert.ok(eng.stats.cityScoreAvg >= 50);
+
+  // 验证蓝图实时协同预览（在住宅旁放置火电厂应触发邻避警告）
+  const warnPrev = eng.previewPlacementSynergies(4, 3, 'power_plant');
+  assert.ok(warnPrev.tags.some((t) => t.kind === 'warn'), '在住宅旁预览火电厂应出现邻避效应警告');
+
+  // 验证建筑特化交互：产业园安装环保滤网（污染显著降低）
+  const polBefore = eng.tileAt(2, 4).building.pollution;
+  const fRes = eng.installEcoFilter(2, 4);
+  assert.equal(fRes.ok, true);
+  assert.equal(eng.tileAt(2, 4).building.ecoFilter, true);
+  assert.ok(eng.tileAt(2, 4).building.pollution <= polBefore);
+
+  // 验证建筑特化交互：市民广场举办市民盛会 + 冷却机制
+  eng.build(6, 3, 'plaza');
+  const fest1 = eng.hostFestival(6, 3);
+  assert.equal(fest1.ok, true);
+  assert.equal(eng.hostFestival(6, 3).ok, false, '盛会冷却期内不可重复触发');
+
+  // 验证道路一键升级林荫大道
+  const roadUp = eng.upgradeBuilding(3, 5);
+  assert.equal(roadUp.ok, true);
+  assert.equal(eng.tileAt(3, 5).building.id, 'avenue');
+
+  // 验证建筑特化检视数据
+  const insp = eng.getBuildingInspectorData(4, 4);
+  assert.equal(insp.style.uxRole, 'residential');
+  assert.ok(insp.knowledge && insp.knowledge.concept.includes('15'));
+
+  // 验证财政赤字与市议会应急纾困
+  eng.cash = -350;
+  const bail = eng.applyBailout();
+  assert.equal(bail.ok, true);
+  assert.ok(eng.cash > 0, '纾困后现金应立即转正');
+});
+
+test('城市知识百科解锁、8大实时现象发现、互动规划问答与存档恢复', () => {
+  const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(88) });
+  eng.mayorTier = 4;
+  eng.cash = 12000;
+
+  assert.ok(eng.unlockedKnowledge.includes('city_hall'));
+  eng.build(6, 3, 'water_pump'); // 紧邻河流 (7,3)，触发滨水海绵取水发现！
+  assert.ok(eng.unlockedKnowledge.includes('water_pump'), '建造后应自动解锁对应城规知识卡');
+  assert.ok(eng.discoveries.includes('disc_sponge'), '临水修建泵站应自动触发海绵城市取水发现');
+
+  // 答题测试：答错不给奖，首次答对奖 $200，重复答对不重复给奖
+  const q0 = KNOWLEDGE_QUIZZES[0];
+  const wrongIdx = (q0.answer + 1) % q0.options.length;
+  const rWrong = eng.answerQuiz(q0.id, wrongIdx);
+  assert.equal(rWrong.correct, false);
+  assert.equal(rWrong.reward, 0);
+
+  const cashPre = eng.cash;
+  const rRight = eng.answerQuiz(q0.id, q0.answer);
+  assert.equal(rRight.correct, true);
+  assert.equal(rRight.reward, 200);
+  assert.equal(eng.cash, cashPre + 200);
+  assert.equal(eng.answerQuiz(q0.id, q0.answer).reward, 0, '同一题不可重复领奖');
+
+  // 存档导出与无损恢复验证
+  const snap = eng.exportState();
+  const restored = new CityEngine({ savedCity: snap, rng: makeRng(88) });
+  assert.ok(restored.unlockedKnowledge.includes('water_pump'));
+  assert.ok(restored.discoveries.includes('disc_sponge'));
+  assert.ok(restored.solvedQuizzes.includes(q0.id));
 });

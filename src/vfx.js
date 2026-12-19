@@ -229,6 +229,23 @@ export class VFXSystem {
         if (ev.bills > 0) this.spawnHudFlyers(110, 740, 412, 62, 'bill', 5);
         if (ev.reward > 0) this.spawnHudFlyers(110, 740, 412, 92, 'coin', 6);
         this.spawnHudFlyers(110, 740, 36, 36, 'xp', 5);
+      } else if (ev.type === 'discovery') {
+        this.spawnHudFlyers(240, 340, 412, 52, 'xp', 6);
+        this.addBanner(`🎓 ${ev.title}`, ev.color || '#34D399', `${ev.tip.slice(0, 26)} +$${ev.reward}`);
+      } else if (ev.type === 'festival') {
+        this.addBeam(ev.x, ev.y, '#F472B6');
+        this.addRing(ev.x, ev.y, '#FDE047', 3.4);
+        this.spawnBurst(ev.x, ev.y, '#F472B6', 24, 'firework');
+        this.spawnBurst(ev.x, ev.y, '#FDE047', 18, 'confetti');
+        this.addPopup(ev.x, ev.y, '🎆 市民盛会！', '#FDE047', 16);
+        this.addBanner(`🎆 ${ev.name}盛会开幕！`, '#F472B6', '全城幸福 +8 · 3日文旅消费大幅升温');
+      } else if (ev.type === 'ecoFilter') {
+        this.addHologram(ev.x, ev.y, '#34D399');
+        this.addRing(ev.x, ev.y, '#34D399', 2.2);
+        this.spawnBurst(ev.x, ev.y, '#34D399', 16, 'spark');
+        this.addPopup(ev.x, ev.y, '🌿 减污 -40%', '#4ADE80', 14);
+      } else if (ev.type === 'synergy') {
+        this.addPopup(ev.x, ev.y, ev.label, ev.color || '#34D399', 13);
       } else if (ev.type === 'eventNotice') {
         this.addBanner(`市民请愿：${ev.title}`, '#38BDF8', '点击任务菜单批示市民请愿');
       } else if (ev.type === 'toast') {

@@ -141,7 +141,7 @@ await tapButton('领取引导奖励');
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.cash), cashPreGuide + 500);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.guideline.active), false);
 
-console.log('5. 悬浮检视升级、财政法令、任务领奖与刷新存档恢复');
+console.log('5. 特化建筑检视、城规知识卡与问答、市长法典、7大视图、财政法令与刷新存档恢复');
 const resPos = await page.evaluate(() => {
   const t = window.__POCKET_MAYOR__.engine.grid.find((x) => x.building && x.building.id === 'residential');
   return [t.x, t.y];
@@ -152,6 +152,32 @@ assert.equal(
   await page.evaluate(([x, y]) => window.__POCKET_MAYOR__.engine.tileAt(x, y).building.level, resPos),
   2
 );
+
+// 从住宅特化检视面板直达《城市百科》知识卡并完成 1 道城规小考！
+await tapButton('城规知识卡');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'almanac');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.almanacCardId), 'residential');
+await tapButton('百科:quiz');
+await tapButton('选项:B');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.solvedQuizzes.length)) >= 1);
+await tapButton('关闭');
+
+// 打开《市长法典》切换规则标签
+await tapButton('法典');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'rules');
+await tapButton('规则:协同');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.rulesTab), 'synergy');
+await tapButton('关闭');
+
+// 切换 7 大数据视图与昼夜光影
+await tapButton('视图');
+assert.notEqual(await page.evaluate(() => window.__POCKET_MAYOR__.overlayMode), 'normal');
+await tapButton('退出视图');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlayMode), 'normal');
+await tapButton('昼夜');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.lightingMode), 'dusk');
+await tapButton('昼夜');
+await tapButton('昼夜');
 
 await tapButton('市政');
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'policy');
@@ -171,6 +197,7 @@ await page.waitForTimeout(350);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'playing');
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.residential), 3);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.guideline.active), false);
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.solvedQuizzes.length)) >= 1);
 
 if (errors.length) {
   console.error('控制台错误:\n' + errors.join('\n'));

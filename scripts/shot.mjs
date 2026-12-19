@@ -120,22 +120,29 @@ await page.evaluate(() => {
 await page.waitForTimeout(120);
 await page.screenshot({ path: resolve('screenshots/visit-modal-mobile.png') });
 
-// 8. Lv.36 示范大都会观摩模式（双子弧形玻璃摩天楼 + 体育馆 + 樱花公园 + 魔方广场 + 足球塔 + 银罐水厂 + 蓝色返回钮，对齐视频 01:24~01:35）
+// 8. Lv.36 示范大都会观摩模式（全景无裁切取景：金顶市政厅 + 生态科创谷 + 双子摩天楼 + 体育馆 + 樱花公园 + 帆船海湾）
 await page.evaluate(() => {
   const g = window.__POCKET_MAYOR__;
   g.enterShowcase(true);
-  g.camera.zoom = 0.94;
+  g.camera.zoom = 0.85;
   g.camera.panX = 0;
-  g.camera.panY = 54;
+  g.camera.panY = 80;
 });
 await page.waitForTimeout(180);
 await page.screenshot({ path: resolve('screenshots/showcase-metropolis-mobile.png') });
 
-// 9. 轻巧悬浮建筑检视卡 + 市政财政弹窗
+// 9. 特化建筑检视工作室（住宅 15 分钟生活圈 + 产业园环保滤网）
 await page.evaluate(() => {
   const g = window.__POCKET_MAYOR__;
   g.exitShowcase(true);
   g.guideline.stop(g.engine, true);
+  g.engine.mayorTier = 3;
+  g.engine.cash = 8000;
+  g.engine.build(3, 4, 'park');
+  g.engine.build(4, 4, 'school');
+  g.engine.build(6, 6, 'fire_station');
+  g.engine.build(2, 4, 'industrial');
+  g.engine.drainEvents();
   g.vfx.reset();
   g.selectedTile = { x: 2, y: 6 };
 });
@@ -144,10 +151,60 @@ await page.screenshot({ path: resolve('screenshots/inspector-mobile.png') });
 
 await page.evaluate(() => {
   const g = window.__POCKET_MAYOR__;
+  g.selectedTile = { x: 2, y: 4 };
+});
+await page.waitForTimeout(120);
+await page.screenshot({ path: resolve('screenshots/inspector-industrial-mobile.png') });
+
+// 10. 市政财政、《市长法典》、《城市百科》知识卡与互动问答、暮光大都会、地价热力视图
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
   g.openOverlay('policy');
 });
 await page.waitForTimeout(120);
 await page.screenshot({ path: resolve('screenshots/policy-mobile.png') });
 
-console.log('理想之城 POCKET MAYOR 参考视频 1:1 全套 10 张移动端 UX 截图已生成至 screenshots/');
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.openRules('synergy');
+});
+await page.waitForTimeout(120);
+await page.screenshot({ path: resolve('screenshots/rules-mobile.png') });
+
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.openAlmanac('residential', 'cards');
+});
+await page.waitForTimeout(120);
+await page.screenshot({ path: resolve('screenshots/almanac-mobile.png') });
+
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.setAlmanacTab('quiz');
+});
+await page.waitForTimeout(120);
+await page.screenshot({ path: resolve('screenshots/almanac-quiz-mobile.png') });
+
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.closeOverlay();
+  g.selectedTile = null;
+  g.overlayMode = 'landvalue';
+});
+await page.waitForTimeout(120);
+await page.screenshot({ path: resolve('screenshots/overlay-landvalue-mobile.png') });
+
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.overlayMode = 'normal';
+  g.enterShowcase(true);
+  g.activeEngine.lightingMode = 'dusk';
+  g.camera.zoom = 0.85;
+  g.camera.panX = 0;
+  g.camera.panY = 80;
+});
+await page.waitForTimeout(160);
+await page.screenshot({ path: resolve('screenshots/dusk-city-mobile.png') });
+
+console.log('理想之城 POCKET MAYOR 全套 15 张新版移动端 UX 截图已生成至 screenshots/');
 await browser.close();
