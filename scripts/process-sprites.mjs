@@ -10,6 +10,8 @@ import { resolve, join } from 'node:path';
 
 const ARTIFACT_DIRS = [
   process.env.SPRITE_RAW_DIR,
+  '/root/.gemini/antigravity-cli/brain/097bdc10-2ebe-4bf6-8099-b8c0673a7eb8',
+  '/root/.gemini/antigravity-cli/brain/810a3357-8b75-438b-a7a7-e83c1e12a146',
   '/root/.gemini/antigravity-cli/brain/1e13477f-5ae6-4e65-a650-586540949f3c',
   '/root/.gemini/antigravity-cli/brain/3d581171-360e-43b9-97a1-fab042f2ec92',
 ].filter(Boolean);
@@ -118,6 +120,24 @@ const BUILDING_SHEETS = [
       { key: 'industrial_tech', qx: 1, qy: 0, maxW: 198, maxH: 205, tileSpan: 1.3 },
       { key: 'city_hall_2', qx: 0, qy: 1, maxW: 202, maxH: 220, tileSpan: 1.32 },
       { key: 'city_hall_3', qx: 1, qy: 1, maxW: 212, maxH: 235, tileSpan: 1.36 },
+    ],
+  },
+  {
+    prefix: 'sheet_video_pack1',
+    items: [
+      { key: 'villa', qx: 0, qy: 0, maxW: 184, maxH: 175, tileSpan: 1.22 },
+      { key: 'substation', qx: 1, qy: 0, maxW: 188, maxH: 195, tileSpan: 1.24 },
+      { key: 'fusion_dome', qx: 0, qy: 1, maxW: 204, maxH: 190, tileSpan: 1.32 },
+      { key: 'water_plant', qx: 1, qy: 1, maxW: 204, maxH: 190, tileSpan: 1.32 },
+    ],
+  },
+  {
+    prefix: 'sheet_video_pack2',
+    items: [
+      { key: 'water_park', qx: 0, qy: 0, maxW: 204, maxH: 185, tileSpan: 1.34 },
+      { key: 'sports_arena', qx: 1, qy: 0, maxW: 202, maxH: 175, tileSpan: 1.32 },
+      { key: 'aquarium', qx: 0, qy: 1, maxW: 204, maxH: 180, tileSpan: 1.32 },
+      { key: 'grand_hotel', qx: 1, qy: 1, maxW: 202, maxH: 265, tileSpan: 1.3 },
     ],
   },
 ];

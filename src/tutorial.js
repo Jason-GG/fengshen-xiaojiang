@@ -418,23 +418,23 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
   }
 
     // 精心排布参考视频中的标志性高颜值建筑群：
-    // 后排(y=1,3)高耸双子玻璃摩天楼群与红白烟囱电厂形成壮丽天际线；中前排(y=4,6,7,9)错落陈列市政厅、体育场、魔方广场、樱花公园、足球塔与银罐水厂，绝不互相遮挡！
+    // 后排(y=1,3)高耸双子玻璃摩天楼、天际大酒店与红白烟囱电厂形成壮丽天际线；中前排(y=4,6,7,9)错落陈列市政厅、体育场、蓝馆竞技场、水上乐园、科技海洋馆、聚变穹顶、六罐净水中心、魔方广场、樱花公园与泳池别墅！
     const layout = [
       // 北部天际线与能源科教带
       [0, 1, 'power_plant'],
-      [1, 1, 'water_pump'],
-      [3, 1, 'power_plant'],
-      [4, 1, 'commercial'],
+      [1, 1, 'water_plant'], // 六罐综合净水中心（视频 01:21/01:26）
+      [3, 1, 'substation'], // 高压输电变电站（视频 01:29）
+      [4, 1, 'grand_hotel'], // 鎏金圆柱天际大酒店（视频 01:24/01:34）
       [6, 1, 'university'],
       [7, 1, 'commercial'],
       [9, 1, 'wind_turbine'],
       [10, 1, 'solar_plant'],
 
       // 中北摩天楼核心天际线（置于后排绝不遮挡前排地标！）
-      [0, 3, 'water_pump'],
+      [0, 3, 'water_plant'],
       [1, 3, 'residential'],
       [3, 3, 'commercial'], // 双子弧形玻璃摩天楼 + H停机坪
-      [4, 3, 'commercial'], // 双子弧形玻璃摩天楼 + H停机坪
+      [4, 3, 'grand_hotel'], // 鎏金圆柱天际大酒店
       [6, 3, 'commercial'], // 双子弧形玻璃摩天楼 + H停机坪
       [7, 3, 'hospital'],
       [9, 3, 'residential'],
@@ -451,30 +451,30 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
       [9, 4, 'commercial'],
       [10, 4, 'fire_station'],
 
-      // 中央大道南侧（地标博览带：现代体育场 + 生态植物园 + 魔方广场 + 观光塔，前排视线对金顶市政厅完全敞开！）
+      // 中央大道南侧（地标博览带：现代体育场 + 蓝馆竞技场 + 魔方广场 + 观光塔 + 公交枢纽）
       [0, 6, 'police_station'],
-      [1, 6, 'residential'],
+      [1, 6, 'sports_arena'], // 蓝馆竞技场（视频 01:29-01:31）
       [3, 6, 'stadium'], // 现代弧顶体育场
       [4, 6, 'central_park'], // 中央玻璃植物园
       [6, 6, 'park'], // 樱花低矮公园，完全敞开后排 (5,4) 金顶市政厅喷泉广场视野！
       [7, 6, 'plaza'], // 魔方艺术广场
-      [9, 6, 'tower'], // 未来感观光塔
+      [9, 6, 'tower'], // 足球球形观光塔
       [10, 6, 'bus_stop'],
 
-      // 南部海滨低层精致社区、零碳生态科创谷与银色球罐水务中心
-      [0, 7, 'water_pump'],
-      [1, 7, 'residential'],
-      [3, 7, 'park'],
-      [4, 7, 'residential'],
+      // 南部海滨度假文娱带：水上乐园 + 科技海洋馆 + 聚变穹顶 + 生态科创谷 + 泳池别墅
+      [0, 7, 'fusion_dome'], // 聚变能源穹顶（视频 01:21/01:25）
+      [1, 7, 'water_park'], // 螺旋滑道水上乐园（视频 01:30-01:31）
+      [3, 7, 'aquarium'], // 波浪玻璃科技海洋馆（视频 01:30-01:31）
+      [4, 7, 'villa'], // 地中海泳池花园别墅（视频 01:32）
       [6, 7, 'residential'],
-      [7, 7, 'industrial'], // 前排临街零碳生态科创谷（100% 无遮挡陈列独立新精灵！）
-      [9, 7, 'residential'],
+      [7, 7, 'industrial'], // 前排临街零碳生态科创谷
+      [9, 7, 'villa'],
 
-      // 滨海前排银罐水厂与海景洋房
+      // 滨海前排综合净水厂与海景泳池别墅
       [0, 9, 'water_pump'],
-      [1, 9, 'residential'],
+      [1, 9, 'villa'],
       [3, 9, 'residential'],
-      [4, 9, 'residential'],
+      [4, 9, 'villa'],
     ];
 
     for (const [x, y, id] of layout) {
@@ -498,6 +498,9 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
       } else if (t.building.id === 'residential') {
         t.building.level = midRes.has(key) ? 2 : 3;
         t.building.pop = t.building.level === 3 ? 156 : 74;
+      } else if (t.building.id === 'villa') {
+        t.building.level = 3;
+        t.building.pop = 148;
       }
     }
 

@@ -183,6 +183,7 @@ export class CityEngine {
       edu: new Float32Array(n),
       park: new Float32Array(n),
       transit: new Float32Array(n),
+      powerBoost: new Float32Array(n),
       pollution: new Float32Array(n),
       rawPollution: new Float32Array(n),
       scrub: new Float32Array(n),
@@ -605,6 +606,26 @@ export class CityEngine {
 
   // ============ 建造、升级与拆除 ============
 
+  // 返回晋升至指定市长等级尚缺的具体条件提示（让玩家随时清楚如何解锁高阶建筑）
+  getTierUnlockHint(reqTier) {
+    const target = MAYOR_TIERS[Math.max(0, Math.min(MAYOR_TIERS.length - 1, reqTier - 1))];
+    if (!target || this.mayorTier >= reqTier) return '';
+    const gaps = [];
+    if (this.stats.population < target.popReq) {
+      gaps.push(`人口 ${Math.round(this.stats.population)}/${target.popReq}`);
+    }
+    if (this.stats.happiness < target.happyReq) {
+      gaps.push(`幸福 ${Math.round(this.stats.happiness)}%/${target.happyReq}%`);
+    }
+    if (target.facilityReq) {
+      const missing = target.facilityReq.filter((id) => (this.stats.counts[id] || 0) < 1);
+      if (missing.length) {
+        gaps.push(`需建${missing.map((id) => FACILITY_MAP[id]?.short || id).join('+')}`);
+      }
+    }
+    return gaps.length ? `需升至 Lv.${reqTier}（${gaps.join(' · ')}）` : `需晋升至 Lv.${reqTier} 市长解锁`;
+  }
+
   canBuild(x, y, facilityId) {
     const def = FACILITY_MAP[facilityId];
     if (!def) return { ok: false, reason: '未知设施' };
@@ -613,7 +634,7 @@ export class CityEngine {
     if (!tile.unlocked) return { ok: false, reason: '该地块尚未扩建解锁，请先扩建领土' };
     if (tile.terrain === 'water') return { ok: false, reason: '水域不可直接建造' };
     if (def.tier > this.mayorTier) {
-      return { ok: false, reason: `需晋升至 Lv.${def.tier} 市长解锁` };
+      return { ok: false, reason: this.getTierUnlockHint(def.tier) };
     }
     if (def.unique) {
       const exists = this.grid.some((t) => t.building && t.building.id === facilityId);
@@ -812,8 +833,9 @@ export class CityEngine {
 
   hostFestival(x, y) {
     const tile = this.tileAt(x, y);
-    if (!tile || !tile.building || (tile.building.id !== 'stadium' && tile.building.id !== 'plaza')) {
-      return { ok: false, reason: '仅市民广场与体育中心支持举办城市盛会' };
+    const festIds = ['stadium', 'plaza', 'water_park', 'sports_arena'];
+    if (!tile || !tile.building || !festIds.includes(tile.building.id)) {
+      return { ok: false, reason: '仅市民广场、水上乐园、竞技场与体育中心支持举办城市盛会' };
     }
     if (this.festivalCooldown > 0) {
       return { ok: false, reason: `盛会筹备冷却中（还剩 ${this.festivalCooldown} 日）` };
@@ -896,12 +918,15 @@ export class CityEngine {
 
     if (def.waterfrontBonusGen && this.isAdjacentToWater(x, y)) {
       tags.push({ text: `🌊 滨水海绵取水 +${def.waterfrontBonusGen} kL`, color: '#38BDF8', kind: 'good', tx: x, ty: y });
-    } else if (['residential', 'park', 'plaza'].includes(facilityId) && this.isAdjacentToWater(x, y)) {
+    } else if (
+      ['residential', 'villa', 'park', 'plaza', 'water_park', 'aquarium', 'grand_hotel'].includes(facilityId) &&
+      this.isAdjacentToWater(x, y)
+    ) {
       tags.push({ text: '🌊 滨水景观 +12地价', color: '#38BDF8', kind: 'good', tx: x, ty: y });
     }
 
     const idx = y * GRID_SIZE + x;
-    if (facilityId === 'residential' && idx >= 0 && idx < this.grid.length) {
+    if ((facilityId === 'residential' || facilityId === 'villa') && idx >= 0 && idx < this.grid.length) {
       const svcs =
         (this.fields.fire[idx] > 0.18 ? 1 : 0) +
         (this.fields.police[idx] > 0.18 ? 1 : 0) +
@@ -917,7 +942,7 @@ export class CityEngine {
       }
     }
 
-    if ((facilityId === 'commercial' || facilityId === 'residential') && idx >= 0 && idx < this.grid.length) {
+    if ((facilityId === 'commercial' || facilityId === 'residential' || facilityId === 'villa') && idx >= 0 && idx < this.grid.length) {
       if (this.fields.transit[idx] > 0.18) {
         tags.push({ text: '🚌 TOD 公交赋能 +22%商圈', color: '#38BDF8', kind: 'good', tx: x, ty: y });
       }
@@ -927,7 +952,7 @@ export class CityEngine {
       let hitRes = 0;
       let hitTarget = null;
       for (const t of this.grid) {
-        if (!t.building || t.building.id !== 'residential') continue;
+        if (!t.building || (t.building.id !== 'residential' && t.building.id !== 'villa')) continue;
         if (Math.hypot(t.x - x, t.y - y) <= def.radius) {
           hitRes += 1;
           if (!hitTarget) hitTarget = t;
@@ -999,8 +1024,14 @@ export class CityEngine {
       }
     }
 
-    if (facilityId === 'wind_turbine' || facilityId === 'solar_plant') {
-      tags.push({ text: '🌿 零碳清洁绿电', color: '#34D399', kind: 'good', tx: x, ty: y });
+    if (facilityId === 'wind_turbine' || facilityId === 'solar_plant' || facilityId === 'fusion_dome' || facilityId === 'substation') {
+      tags.push({
+        text: facilityId === 'substation' ? '🔌 零碳供电 · 商工增税 +10%' : '🌿 零碳清洁绿电',
+        color: '#34D399',
+        kind: 'good',
+        tx: x,
+        ty: y,
+      });
     }
 
     return { tags: tags.slice(0, 3) };
@@ -1042,10 +1073,11 @@ export class CityEngine {
 
     // 市民/建筑实时语录
     let quote = def.desc;
-    if (b.id === 'residential') {
+    if (b.id === 'residential' || b.id === 'villa') {
       if (!b.powered || !b.watered || !b.hasRoad) quote = '「快帮我们通水电道路吧，市民正等着搬进来！」';
       else if (b.pollution > 8) quote = '「附近工业烟尘偏大，种片公园做绿肺隔离会舒服很多！」';
       else if ((b.synergies || []).includes('15min')) quote = '「下楼走几步就有公园、学校和商铺，15分钟生活圈真宜居！」';
+      else if (b.id === 'villa') quote = '「私享庭院泳池太惬意了，紧邻海湾或公园更显尊贵！」';
       else if (b.level >= 3) quote = '「空中花园住宅视野一流，全城人都羡慕我们小区！」';
       else quote = '「社区很温馨，若再覆盖消防/公园/学校就能更快升级高楼！」';
     } else if (b.id === 'commercial') {
@@ -1055,10 +1087,13 @@ export class CityEngine {
       if (b.cleanTech) quote = '「理工学院赋能转型！零碳科创谷产税 +28% 且几乎无烟尘。」';
       else if (b.ecoFilter) quote = '「环保滤网稳定运转中，周边空气清新了许多！」';
       else quote = '「传统工厂产税高但有烟尘，可装环保滤网或建大学升级科创！」';
-    } else if (b.id === 'water_pump') {
+    } else if (b.id === 'water_pump' || b.id === 'water_plant') {
+      const wfAdd = def.waterfrontBonusGen || 45;
       quote = this.isAdjacentToWater(x, y)
-        ? '「紧邻天然水岸取水，海绵增产 +45 kL 已全速激活！」'
-        : '「若移至河流或海湾岸边，还可额外激活 +45 kL 滨水增产！」';
+        ? `「紧邻天然水岸取水，海绵增产 +${wfAdd} kL 已全速激活！」`
+        : `「若移至河流或海湾岸边，还可额外激活 +${wfAdd} kL 滨水增产！」`;
+    } else if (b.id === 'substation') {
+      quote = '「高压变电稳压运行中，周边 3.8 格商业与产业税收额外 +10%！」';
     }
 
     // 建筑专属互动动作
@@ -1070,7 +1105,7 @@ export class CityEngine {
         canRun: this.cash >= 120,
         desc: '永久减污 40%',
       };
-    } else if (b.id === 'stadium' || b.id === 'plaza') {
+    } else if (['stadium', 'plaza', 'water_park', 'sports_arena'].includes(b.id)) {
       specialAction = {
         kind: 'festival',
         label: this.festivalCooldown > 0 ? `🎆 冷却 ${this.festivalCooldown}日` : '🎆 市民盛会 $180',
@@ -1108,20 +1143,29 @@ export class CityEngine {
     };
 
     const s = this.stats;
-    if (this.grid.some((t) => t.building && t.building.id === 'residential' && t.building.pollution >= 6)) {
+    if (this.grid.some((t) => t.building && (t.building.id === 'residential' || t.building.id === 'villa') && t.building.pollution >= 6)) {
       unlock('disc_nimby');
     }
     if ((s.synergyCounts?.greenbelt || 0) >= 1) unlock('disc_greenbelt');
     if ((s.synergyCounts?.min15 || 0) >= 1) unlock('disc_15min');
     if ((s.synergyCounts?.tod || 0) >= 1) unlock('disc_tod');
-    if (this.grid.some((t) => t.building && t.building.id === 'water_pump' && this.isAdjacentToWater(t.x, t.y))) {
+    if (
+      this.grid.some(
+        (t) => t.building && (t.building.id === 'water_pump' || t.building.id === 'water_plant') && this.isAdjacentToWater(t.x, t.y)
+      )
+    ) {
       unlock('disc_sponge');
     }
     if ((s.synergyCounts?.innovation || 0) >= 1) unlock('disc_innovation');
-    if (s.cleanGridActive && (s.counts.wind_turbine || 0) + (s.counts.solar_plant || 0) >= 2) {
+    if (
+      s.cleanGridActive &&
+      (s.counts.wind_turbine || 0) + (s.counts.solar_plant || 0) + (s.counts.fusion_dome || 0) + (s.counts.substation || 0) >= 2
+    ) {
       unlock('disc_cleangrid');
     }
-    if ((s.counts.tower || 0) >= 1 || (s.counts.central_park || 0) >= 1) {
+    if (
+      (s.counts.tower || 0) + (s.counts.central_park || 0) + (s.counts.aquarium || 0) + (s.counts.grand_hotel || 0) >= 1
+    ) {
       unlock('disc_landmark');
     }
     if ((s.expandedSectors || 0) >= 1) {
@@ -1251,6 +1295,7 @@ export class CityEngine {
     f.edu.fill(0);
     f.park.fill(0);
     f.transit.fill(0);
+    f.powerBoost.fill(0);
     f.pollution.fill(0);
     f.rawPollution.fill(0);
     f.scrub.fill(0);
@@ -1409,7 +1454,7 @@ export class CityEngine {
       const active = b.powered && b.watered && b.hasRoad;
       if (!active && def.needsRoad) continue;
 
-      if (def.radius && (def.serviceType || def.happyBonus || def.scrub || def.isUniversity)) {
+      if (def.radius && (def.serviceType || def.happyBonus || def.scrub || def.isUniversity || def.powerBoost)) {
         const rad = def.radius;
         const rCeil = Math.ceil(rad);
         const y0 = Math.max(0, tile.y - rCeil);
@@ -1428,6 +1473,7 @@ export class CityEngine {
             if (def.serviceType === 'edu') f.edu[idx] = Math.min(1, f.edu[idx] + falloff);
             if (def.serviceType === 'park') f.park[idx] = Math.min(1, f.park[idx] + falloff);
             if (def.serviceType === 'transit') f.transit[idx] = Math.min(1, f.transit[idx] + falloff);
+            if (def.powerBoost) f.powerBoost[idx] = Math.min(1, f.powerBoost[idx] + falloff);
             if (def.isUniversity) f.cleanTech[idx] = 1;
             if (def.happyBonus) f.happiness[idx] += def.happyBonus * falloff;
             if (def.scrub) {
@@ -1519,7 +1565,8 @@ export class CityEngine {
       const b = tile.building;
       if (b) {
         const def = FACILITY_MAP[b.id];
-        if (b.id === 'residential' && totalAmenityCount >= 3) {
+        const isRes = b.id === 'residential' || b.id === 'villa';
+        if (isRes && totalAmenityCount >= 3) {
           b.synergies.push('15min');
           synergyCounts.min15 += 1;
           synHappy += 10;
@@ -1529,17 +1576,20 @@ export class CityEngine {
           const nb = this.tileAt(tile.x + dx, tile.y + dy);
           return nb && nb.building && nb.building.id === 'avenue';
         });
-        if ((b.id === 'commercial' || b.id === 'residential') && (f.transit[i] > 0.18 || adjAvenue)) {
+        if ((b.id === 'commercial' || isRes) && (f.transit[i] > 0.18 || adjAvenue)) {
           b.synergies.push('tod');
           synergyCounts.tod += 1;
           synValue += 6;
         }
-        if ((def.scrub && f.rawPollution[i] > 1.5) || (b.id === 'residential' && f.scrub[i] > 3 && f.rawPollution[i] > 2)) {
+        if ((def.scrub && f.rawPollution[i] > 1.5) || (isRes && f.scrub[i] > 3 && f.rawPollution[i] > 2)) {
           b.synergies.push('greenbelt');
           synergyCounts.greenbelt += 1;
           synHappy += 4;
         }
-        if (isWaterfront && ['residential', 'park', 'plaza', 'water_pump'].includes(b.id)) {
+        if (
+          isWaterfront &&
+          ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel'].includes(b.id)
+        ) {
           b.synergies.push('waterfront');
           synergyCounts.waterfront += 1;
           synValue += 12;
@@ -1672,14 +1722,16 @@ export class CityEngine {
         } else if (def.zone === 'C') {
           totalJobs += b.jobs;
           if (operational) {
+            const gridBoost = f.powerBoost[tile.idx] > 0.15 ? 1.1 : 1.0;
             const transitBonus = 1 + f.transit[tile.idx] * 0.22 + f.edu[tile.idx] * 0.14;
-            comRev += def.taxBase[lvIdx] * taxObj.mult * comMult * transitBonus * happyMult * connBonus * trafficTaxMult;
+            comRev += def.taxBase[lvIdx] * taxObj.mult * comMult * transitBonus * gridBoost * happyMult * connBonus * trafficTaxMult;
           }
         } else if (def.zone === 'I') {
           totalJobs += b.jobs;
           if (operational) {
+            const gridBoost = f.powerBoost[tile.idx] > 0.15 ? 1.1 : 1.0;
             const techBonus = b.cleanTech ? 1.28 : 1.0;
-            indRev += def.taxBase[lvIdx] * taxObj.mult * indMult * techBonus * connBonus * trafficTaxMult;
+            indRev += def.taxBase[lvIdx] * taxObj.mult * indMult * techBonus * gridBoost * connBonus * trafficTaxMult;
           }
         }
       }
@@ -1704,7 +1756,13 @@ export class CityEngine {
 
     // 6.5) 生态碳排得分与五维城市综合评级（S / A / B / C）
     const avgPollution = zoneCount > 0 ? totalZonePollution / zoneCount : 0;
-    const greenFacilities = (counts.park || 0) + (counts.plaza || 0) * 1.2 + (counts.central_park || 0) * 3 + (counts.avenue || 0) * 0.35;
+    const greenFacilities =
+      (counts.park || 0) +
+      (counts.plaza || 0) * 1.2 +
+      (counts.water_park || 0) * 1.1 +
+      (counts.water_plant || 0) * 0.9 +
+      (counts.central_park || 0) * 3 +
+      (counts.avenue || 0) * 0.35;
     const ecoScore = clamp(
       Math.round(
         38 +
@@ -2136,13 +2194,25 @@ export class CityEngine {
 
     // 3) 水电紧缺优先补水电
     if (this.stats.powerDemand + 18 >= this.stats.powerSupply) {
-      const id = this.mayorTier >= 2 && this.cash >= 460 ? 'solar_plant' : 'wind_turbine';
+      const id =
+        this.mayorTier >= 3 && this.cash >= 880
+          ? 'fusion_dome'
+          : this.mayorTier >= 2 && this.cash >= 460
+            ? 'solar_plant'
+            : this.cash >= 280
+              ? 'substation'
+              : 'wind_turbine';
       const t = pickBest(anyEmpty);
       if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
     }
     if (this.stats.waterDemand + 18 >= this.stats.waterSupply) {
-      const id = this.mayorTier >= 2 && this.cash >= 420 ? 'water_pump' : 'water_tower';
-      const t = pickBest(anyEmpty, id === 'water_pump');
+      const id =
+        this.mayorTier >= 2 && this.cash >= 720
+          ? 'water_plant'
+          : this.cash >= 420
+            ? 'water_pump'
+            : 'water_tower';
+      const t = pickBest(anyEmpty, id === 'water_pump' || id === 'water_plant');
       if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
     }
 
@@ -2150,7 +2220,7 @@ export class CityEngine {
     if (roadAdjEmpty.length < 4) {
       const roadNext = anyEmpty.filter((t) => this.isAdjacentToRoad(t.x, t.y));
       const t = pickBest(roadNext.length ? roadNext : anyEmpty);
-      const id = this.mayorTier >= 2 && this.cash >= 260 ? 'avenue' : 'road';
+      const id = this.cash >= 260 ? 'avenue' : 'road';
       if (t && this.canBuild(t.x, t.y, id).ok) return this.build(t.x, t.y, id).ok;
     }
 
@@ -2158,15 +2228,19 @@ export class CityEngine {
     const svcPlan = [
       ['fire_station', 1, 1],
       ['park', 1, 2],
-      ['police_station', 2, 1],
-      ['school', 2, 1],
-      ['plaza', 2, 1],
+      ['police_station', 1, 1],
+      ['school', 1, 1],
+      ['plaza', 1, 1],
+      ['aquarium', 1, 1],
       ['bus_stop', 2, 1],
-      ['hospital', 3, 1],
+      ['hospital', 2, 1],
+      ['water_park', 2, 1],
+      ['sports_arena', 2, 1],
+      ['grand_hotel', 2, 1],
       ['university', 3, 1],
       ['stadium', 3, 1],
-      ['central_park', 4, 1],
-      ['tower', 4, 1],
+      ['central_park', 3, 1],
+      ['tower', 3, 1],
     ];
     for (const [id, tier, minCount] of svcPlan) {
       if (this.mayorTier >= tier && (this.stats.counts[id] || 0) < minCount) {
@@ -2175,11 +2249,11 @@ export class CityEngine {
       }
     }
 
-    // 6) 按 R / C / I 需求修建住宅、商业、产业
-    const r = this.stats.counts.residential || 0;
+    // 6) 按 R / C / I 需求修建住宅、泳池别墅、商业、产业
+    const r = (this.stats.counts.residential || 0) + (this.stats.counts.villa || 0);
     const c = this.stats.counts.commercial || 0;
     const ind = this.stats.counts.industrial || 0;
-    let zoneId = 'residential';
+    let zoneId = r >= 3 && (this.stats.counts.villa || 0) < Math.floor(r / 3) ? 'villa' : 'residential';
     if (r >= 2 && c < Math.max(1, Math.floor(r * 0.6))) zoneId = 'commercial';
     else if (r >= 2 && ind < Math.max(1, Math.floor(r * 0.45))) zoneId = 'industrial';
 

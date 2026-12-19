@@ -124,9 +124,9 @@ await page.screenshot({ path: resolve('screenshots/visit-modal-mobile.png') });
 await page.evaluate(() => {
   const g = window.__POCKET_MAYOR__;
   g.enterShowcase(true);
-  g.camera.zoom = 0.85;
+  g.camera.zoom = 0.74;
   g.camera.panX = 0;
-  g.camera.panY = 80;
+  g.camera.panY = 86;
 });
 await page.waitForTimeout(180);
 await page.screenshot({ path: resolve('screenshots/showcase-metropolis-mobile.png') });
@@ -199,9 +199,9 @@ await page.evaluate(() => {
   g.overlayMode = 'normal';
   g.enterShowcase(true);
   g.activeEngine.lightingMode = 'dusk';
-  g.camera.zoom = 0.85;
+  g.camera.zoom = 0.74;
   g.camera.panX = 0;
-  g.camera.panY = 80;
+  g.camera.panY = 86;
 });
 await page.waitForTimeout(160);
 await page.screenshot({ path: resolve('screenshots/dusk-city-mobile.png') });
@@ -242,5 +242,40 @@ await page.evaluate(() => {
 await page.waitForTimeout(160);
 await page.screenshot({ path: resolve('screenshots/land-expanded-mobile.png') });
 
-console.log('理想之城 POCKET MAYOR 全套 17 张新版移动端 UX 截图已生成至 screenshots/');
+// 13. 新版「道路与公交」建造托盘（柏油路 + 林荫道 + 公交枢纽 3D 绿盒预览）
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.engine.mayorTier = 3;
+  g.engine.cash = 15000;
+  g.resetCamera();
+  g.openBuildPanel('road', 'bus_stop');
+  g.selectFacility('bus_stop');
+  g.engine.drainEvents();
+  g.vfx.reset();
+});
+await page.waitForTimeout(150);
+await page.screenshot({ path: resolve('screenshots/tray-road-transit-mobile.png') });
+
+// 14. 新版可翻页建造托盘与 8 座视频新建筑一览（电力翻页托盘 + 海洋馆/水上乐园/天际大酒店/泳池别墅/聚变穹顶/净水中心/竞技场/变电站）
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.closeBuildPanel(true);
+  g.engine.build(6, 4, 'grand_hotel');
+  g.engine.build(7, 4, 'water_park');
+  g.engine.build(8, 4, 'fusion_dome');
+  g.engine.build(9, 4, 'substation');
+  g.engine.build(7, 6, 'sports_arena');
+  g.engine.build(8, 6, 'water_plant');
+  g.engine.build(9, 6, 'villa');
+  g.engine.build(10, 6, 'aquarium');
+  g.engine.drainEvents();
+  g.vfx.reset();
+  g.openBuildPanel('power', 'fusion_dome');
+  g.pendingPlacement = null;
+  g.panToTile(8.0, 5.2, { targetZoom: 0.84 });
+});
+await page.waitForTimeout(160);
+await page.screenshot({ path: resolve('screenshots/video-buildings-mobile.png') });
+
+console.log('理想之城 POCKET MAYOR 全套 19 张新版移动端 UX 截图已生成至 screenshots/');
 await browser.close();

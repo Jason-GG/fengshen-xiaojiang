@@ -2,9 +2,9 @@
 
 export const SCHOLAR_RANKS = [
   { min: 0, title: '见习城建员', en: 'Junior Planner', badge: '🌱', color: '#94A3B8' },
-  { min: 5, title: '城市规划师', en: 'Urban Planner', badge: '📐', color: '#38BDF8' },
-  { min: 11, title: '资深总建筑师', en: 'Chief Architect', badge: '🏛', color: '#A78BFA' },
-  { min: 17, title: '联合国人居导师', en: 'UN-Habitat Laureate', badge: '🌍', color: '#FBBF24' },
+  { min: 6, title: '城市规划师', en: 'Urban Planner', badge: '📐', color: '#38BDF8' },
+  { min: 14, title: '资深总建筑师', en: 'Chief Architect', badge: '🏛', color: '#A78BFA' },
+  { min: 22, title: '联合国人居导师', en: 'UN-Habitat Laureate', badge: '🌍', color: '#FBBF24' },
 ];
 
 export function getScholarRank(unlockedCount) {
@@ -15,7 +15,7 @@ export function getScholarRank(unlockedCount) {
   return pick;
 }
 
-// 22 张「一建筑一城规知识卡」—— 每一栋建筑都对应真实的现代城市规划与工程原理
+// 30 张「一建筑一城规知识卡」—— 每一栋建筑都对应真实的现代城市规划与工程原理
 export const CITY_KNOWLEDGE = {
   road: {
     id: 'road',
@@ -53,6 +53,15 @@ export const CITY_KNOWLEDGE = {
     summary: '城市规划学者卡洛斯·莫雷诺提出：市民步行或骑行 15 分钟内即可满足居住、医疗、教育、公园与购物需求，幸福感最高。',
     ruleTip: '住宅周边覆盖 ≥3 项公共服务/绿地即可激活「15分钟生活圈」协同，地价 +15%、升级 Lv.3 提速 +40%！',
   },
+  villa: {
+    id: 'villa',
+    cat: 'zones',
+    concept: '花园低密住区与滨水景观梯度',
+    en: 'Garden Suburb & Waterfront Gradient',
+    city: '新加坡圣淘沙湾 & 尼斯蔚蓝海岸',
+    summary: '将高景观价值的低密庭院住宅布置在海岸与公园绿带前缘，把高密商住楼宇置于腹地，可形成错落通透的城市天际线与海风廊道。',
+    ruleTip: '泳池别墅税收丰厚且自带 +4 周边宜居光环，紧邻海岸或湖泊建造还能直接触发「滨水溢价」地价加成！',
+  },
   commercial: {
     id: 'commercial',
     cat: 'zones',
@@ -78,7 +87,16 @@ export const CITY_KNOWLEDGE = {
     en: 'Renewable Microgrid & Wind Corridors',
     city: '丹麦哥本哈根 · 零碳风电城',
     summary: '风力发电完全零碳排放，与城市沿海风廊结合可为社区就近供电；多座分布式清洁电源还能提升城市电网抗灾韧性。',
-    ruleTip: '零污染起步首选！当全城清洁能源（风电+光伏）占比达到 60% 时，自动激活「碳中和示范城」全城加成。',
+    ruleTip: '零污染起步首选！当全城清洁能源（风电+光伏+聚变）占比达到 60% 时，自动激活「碳中和示范城」全城加成。',
+  },
+  substation: {
+    id: 'substation',
+    cat: 'utilities',
+    concept: '智能配电网与区域降损稳压',
+    en: 'Smart Grid Substations & Load Balancing',
+    city: '东京电网 & 瑞士苏黎世配电环网',
+    summary: '高压变电站将远距离输电安全降压并分配到商圈与工业区，极大减少线路电压衰减，是高密度大都会永不断电的隐形骨架。',
+    ruleTip: '建在商业街与产业园附近，不仅提供 +75 MW 零碳供电，更令半径 3.8 格内商工税收额外提升 +10%！',
   },
   solar_plant: {
     id: 'solar_plant',
@@ -96,7 +114,16 @@ export const CITY_KNOWLEDGE = {
     en: 'Downwind Siting & Coal Phase-Out',
     city: '伦敦 · 从雾都到清洁能源转型',
     summary: '工业化早期火力发电提供了廉价澎湃的电力，但颗粒物排放必须严格布置在城市下风向与隔离带外，并随城市富裕逐步去煤化。',
-    ruleTip: '性价比极高（+175 MW），务必建在地图边缘并用公园/林荫道做绿肺隔离，中后期以光伏替换拿低碳奖励。',
+    ruleTip: '性价比极高（+175 MW），务必建在地图边缘并用公园/林荫道做绿肺隔离，中后期以光伏/聚变替换拿低碳奖励。',
+  },
+  fusion_dome: {
+    id: 'fusion_dome',
+    cat: 'utilities',
+    concept: '下一代零碳聚变能源与储能矩阵',
+    en: 'Clean Fusion Energy & Grid-Scale Storage',
+    city: '法国 ITER 国际热核聚变示范城',
+    summary: '清洁聚变能源结合双球储能系统可全天候稳定输出海量零碳电力，彻底告别化石燃料雾霾，是超大型国际名城的能源终极方案。',
+    ruleTip: '单座输出 +320 MW 零碳电力并带来全城 +3 幸福，轻松满足 20×20 满版图大都会的全部用电需求！',
   },
   water_tower: {
     id: 'water_tower',
@@ -115,6 +142,15 @@ export const CITY_KNOWLEDGE = {
     city: '深圳 & 武汉 · 海绵城市示范区',
     summary: '现代化水厂优先布局在清洁河湖岸线，通过生态湿地过滤雨水再回补水源（海绵城市理念），大幅降低长距离抽水能耗。',
     ruleTip: '紧邻河流或海湾水域建造时，立刻触发「滨水海绵取水」额外增产 +45 kL（总计 190 kL）！',
+  },
+  water_plant: {
+    id: 'water_plant',
+    cat: 'utilities',
+    concept: '闭环水务净化与新生水回用',
+    en: 'Closed-Loop Water Reclamation (NEWater)',
+    city: '新加坡新生水厂 & 哥本哈根水务环网',
+    summary: '大型多罐综合水厂通过膜过滤与紫外消毒把城市中水净化为高纯度再生水循环利用，大幅减少污水排海并改善周边生态空气。',
+    ruleTip: '提供 +260 kL 巨量供水（临水高达 320 kL），还自带 3.2 格污染净化效果，是中后期水务中枢！',
   },
   fire_station: {
     id: 'fire_station',
@@ -179,6 +215,24 @@ export const CITY_KNOWLEDGE = {
     summary: '在家庭（第一空间）与职场（第二空间）之外，免费开放的市民广场是促进陌生人交流、艺术展演与夜间消费的「城市客厅」。',
     ruleTip: '市民广场自带文旅日收入与高额地价拉升，并支持点击「举办市民盛会」瞬间点燃全城幸福！',
   },
+  water_park: {
+    id: 'water_park',
+    cat: 'leisure',
+    concept: '亲水文旅经济与微气候降温',
+    en: 'Waterfront Leisure & Evaporative Cooling',
+    city: '新加坡圣淘沙 & 迪拜亚特兰蒂斯水世界',
+    summary: '大型亲水游乐设施将水体蒸腾降温与家庭度假经济结合，不仅显著缓解都市夏季热岛，还成为拉动周边商圈夜间消费的活力引擎。',
+    ruleTip: '高达 +16 周边幸福与 $62/日文旅收入（临水 +18%），更支持点击「举办市民盛会」引爆旅游热潮！',
+  },
+  sports_arena: {
+    id: 'sports_arena',
+    cat: 'leisure',
+    concept: '社区体育簇群与全民健康城市',
+    en: 'Active Cities & Community Sports Hubs',
+    city: '墨尔本奥林匹克公园网球中心',
+    summary: '相比超大单一体育场，中规模多用途竞技场更贴近日常社区生活，网球、游泳与室内赛事周周不断，维护成本可控且场馆利用率极高。',
+    ruleTip: '覆盖 4.2 格的高性价比文体场馆，日创文旅 +$68 且同样支持一键「举办城市盛会」！',
+  },
   stadium: {
     id: 'stadium',
     cat: 'leisure',
@@ -196,6 +250,24 @@ export const CITY_KNOWLEDGE = {
     city: '英国莱奇沃思 & 现代多中心都市',
     summary: '现代城市规划始于对工业污染的反思：通过明确功能分区、公共财政预算、税收杠杆与公众听证，让繁荣与宜居长期平衡。',
     ruleTip: '升级市政厅可解锁古典市政大厦与鎏金议政厅外观，并大幅提升每日财政拨款与应急水电储备。',
+  },
+  aquarium: {
+    id: 'aquarium',
+    cat: 'landmarks',
+    concept: '「毕尔巴鄂效应」与滨水文化地标',
+    en: 'The Bilbao Effect & Cultural Waterfronts',
+    city: '大阪海游馆 & 西班牙瓦伦西亚艺术科学城',
+    summary: '一座极具建筑美学的滨水文化展馆能彻底重塑整座城市的国际形象与旅游吸引力，兼具青少年海洋科普教育与文旅振兴双重使命。',
+    ruleTip: 'Lv.1 即可建造的首座城市地标！兼具 4.4 格教育覆盖与全城 +5 幸福，紧邻水岸建造文旅收益 +18%！',
+  },
+  grand_hotel: {
+    id: 'grand_hotel',
+    cat: 'landmarks',
+    concept: '天际线门户与国际会展商旅经济',
+    en: 'Gateway Towers & MICE Hospitality Economy',
+    city: '新加坡滨海湾金沙 & 迪拜帆船酒店',
+    summary: '标志性豪华天际酒店是国际会议、商旅考察与高端度假的承接枢纽，其外溢消费可直接带动周围 500 米内零售、餐饮与地价飞跃。',
+    ruleTip: '带来全城 +7 幸福与每日 +$155 高额文旅创收，放在商业 CBD 或滨海半岛旁可打造震撼天际线！',
   },
   tower: {
     id: 'tower',
@@ -466,7 +538,7 @@ export const MAYOR_RULEBOOK_TABS = [
       },
       {
         head: '🎓 边玩边学真实城市知识',
-        body: '建造 22 种设施解锁对应真实城规知识卡，触发 8 大城市现象获规划奖金，还可在《城市百科》答题冲击「联合国人居导师」！',
+        body: '建造 30 种设施解锁对应真实城规知识卡，触发 9 大城市现象获规划奖金，还可在《城市百科》答题冲击「联合国人居导师」！',
       },
     ],
   },

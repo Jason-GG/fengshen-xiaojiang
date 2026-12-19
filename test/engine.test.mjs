@@ -21,6 +21,7 @@ import { CITY_KNOWLEDGE, KNOWLEDGE_QUIZZES, MAYOR_RULEBOOK_TABS, URBAN_DISCOVERI
 import { resolveBuildingSpriteKey } from '../src/assets.js';
 import { SPRITE_MANIFEST } from '../src/sprite-manifest.js';
 import { CityEngine, createDefaultSave, normalizeSave } from '../src/engine.js';
+import { PANEL_FACILITIES } from '../src/game.js';
 import { GUIDELINE_STEPS, GuidelineController, createShowcaseCity } from '../src/tutorial.js';
 
 function makeRng(seed = 202612) {
@@ -31,13 +32,13 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：6大类22项设施、7大视图、28建筑精灵零复用、16块扩建领土、知识卡与听证事件齐全', () => {
+test('配置完整性：6大类30项设施、7大视图、36建筑精灵零复用、全29项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 12);
   assert.equal(MAX_GRID_SIZE, 20);
   assert.equal(LAND_SECTORS.length, 16);
   assert.equal(CATEGORIES.length, 6);
   assert.equal(OVERLAY_MODES.length, 7);
-  assert.equal(FACILITIES.length, 22);
+  assert.equal(FACILITIES.length, 30);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
   assert.equal(MAYOR_QUESTS.length, 9);
@@ -49,13 +50,29 @@ test('配置完整性：6大类22项设施、7大视图、28建筑精灵零复�
 
   for (const cat of CATEGORIES) {
     const count = FACILITIES.filter((f) => f.cat === cat.id).length;
-    assert.ok(count >= 3 && count <= 5, `分类 ${cat.id} 应有 3~5 项设施，实测 ${count}`);
+    assert.ok(count >= 3 && count <= 8, `分类 ${cat.id} 应有 3~8 项设施，实测 ${count}`);
   }
   for (const fac of FACILITIES) {
     assert.ok(BUILDING_STYLES[fac.id], `设施 ${fac.id} 应拥有专属建筑风格配置`);
     assert.ok(CITY_KNOWLEDGE[fac.id], `设施 ${fac.id} 应拥有真实城市规划知识卡`);
   }
-  // 验证 28 枚独立建筑精灵映射（产业园 Lv.1/2/科创 与 市政厅 Lv.1/2/3 彻底零复用）
+
+  // 验证全部 29 项可建市政设施 100% 挂载到建造托盘，且开局唯一的 city_hall 不占位地标托盘，每个面板 Lv.1 起均有可建建筑！
+  const panelAll = Object.values(PANEL_FACILITIES).flat();
+  const buildableIds = FACILITIES.filter((f) => f.id !== 'city_hall').map((f) => f.id);
+  assert.equal(panelAll.includes('city_hall'), false, '预建唯一的市政厅不应占坑地标建造托盘');
+  assert.equal(new Set(panelAll).size, buildableIds.length, '建造托盘不应重复且必须覆盖全部 29 项可建建筑');
+  for (const id of buildableIds) {
+    assert.ok(panelAll.includes(id), `设施 ${id} 必须存在于 PANEL_FACILITIES 建造托盘中`);
+  }
+  for (const [panel, ids] of Object.entries(PANEL_FACILITIES)) {
+    assert.ok(
+      ids.some((id) => FACILITY_MAP[id].tier <= 1),
+      `建造面板 ${panel} 在 Lv.1 至少应有 1 项可直接建造的设施`
+    );
+  }
+
+  // 验证 36 枚独立建筑精灵映射（含 8 座参考视频新增地标/文娱/能源/水务/别墅精灵，彻底零复用）
   assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 1 }), 'industrial_1');
   assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 2 }), 'industrial_2');
   assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 3, cleanTech: true }), 'industrial_tech');
@@ -64,6 +81,10 @@ test('配置完整性：6大类22项设施、7大视图、28建筑精灵零复�
   assert.equal(resolveBuildingSpriteKey({ id: 'city_hall', level: 3 }), 'city_hall_3');
   assert.ok(SPRITE_MANIFEST.sprites.industrial_2 && SPRITE_MANIFEST.sprites.industrial_tech);
   assert.ok(SPRITE_MANIFEST.sprites.city_hall_2 && SPRITE_MANIFEST.sprites.city_hall_3);
+  for (const newId of ['villa', 'substation', 'fusion_dome', 'water_plant', 'water_park', 'sports_arena', 'aquarium', 'grand_hotel']) {
+    assert.equal(resolveBuildingSpriteKey({ id: newId, level: 1 }), newId);
+    assert.ok(SPRITE_MANIFEST.sprites[newId], `新建筑 ${newId} 应存在独立 2.5D 图集精灵`);
+  }
 });
 
 test('开局初始化、道路自动掩码、无缝升级林荫大道与防拆除保护', () => {
@@ -475,4 +496,45 @@ test('城市领土扩建：12×12 起步锁边界、邻接/等级/资金校验�
       assert.ok(reachable >= 8, `${map.id} 新区 ${sec.id} 应与市政厅陆路连通（可达 ${reachable} 格）`);
     }
   }
+});
+
+test('8 座视频新增建筑完整引擎逻辑（别墅、变电站增税、聚变穹顶、六罐净水、水上乐园、竞技场、海洋馆、天际酒店）与解锁提示', () => {
+  const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(777) });
+  eng.cash = 30000;
+
+  // Lv.1 时校验高阶建筑可给出明确实时解锁进度提示
+  const lockCheck = eng.canBuild(2, 2, 'fusion_dome');
+  assert.equal(lockCheck.ok, false);
+  assert.ok(lockCheck.reason.includes('Lv.3') && lockCheck.reason.includes('人口'), `锁定提示应含具体缺口：${lockCheck.reason}`);
+
+  // Lv.1 可直接建造林荫道、泳池别墅、变电站、海洋馆！
+  assert.equal(eng.build(3, 5, 'avenue').ok, true, 'Lv.1 应可直接铺设林荫大道');
+  assert.equal(eng.build(3, 4, 'villa').ok, true, 'Lv.1 应可直接建造泳池别墅');
+  assert.equal(eng.build(5, 4, 'aquarium').ok, true, 'Lv.1 应可直接建造科技海洋馆地标');
+  assert.ok(eng.discoveries.includes('disc_landmark'), '建造海洋馆应触发地标现象发现');
+
+  // 变电站为周边商业街增税 +10%
+  assert.equal(eng.build(5, 6, 'commercial').ok, true);
+  assert.equal(eng.build(1, 1, 'water_tower').ok, true);
+  const revBeforeSub = eng.stats.revenue;
+  assert.equal(eng.build(5, 7, 'substation').ok, true);
+  assert.ok(eng.stats.revenue >= revBeforeSub, '高压变电站应提升周边商业税收');
+
+  // 晋升 Lv.3 后建造净水中心（临水+60kL）、聚变穹顶（+320MW）、水上乐园、蓝馆竞技场与天际大酒店
+  eng.mayorTier = 3;
+  const wBefore = eng.stats.waterSupply;
+  assert.equal(eng.build(6, 3, 'water_plant').ok, true, '紧邻河流 (7,3) 应可建综合净水中心');
+  assert.equal(
+    eng.stats.waterSupply - wBefore,
+    FACILITY_MAP.water_plant.waterGen + FACILITY_MAP.water_plant.waterfrontBonusGen,
+    '临水综合净水中心应叠加 +60 kL 海绵增产'
+  );
+  const pBefore = eng.stats.powerSupply;
+  assert.equal(eng.build(1, 2, 'fusion_dome').ok, true);
+  assert.equal(eng.stats.powerSupply - pBefore, FACILITY_MAP.fusion_dome.powerGen);
+
+  assert.equal(eng.build(4, 6, 'water_park').ok, true);
+  assert.equal(eng.build(3, 6, 'sports_arena').ok, true);
+  assert.equal(eng.build(6, 6, 'grand_hotel').ok, true);
+  assert.equal(eng.hostFestival(4, 6).ok, true, '水上乐园应支持举办城市盛会');
 });

@@ -203,10 +203,76 @@ assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expa
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.unlockedTiles), 160);
 await tapButton('关闭面板');
 
+console.log('7. 全建造托盘回归：道路/林荫道/公交站、泳池别墅、电力/文娱翻页托盘、Lv.1 地标海洋馆与全 29 建筑可达验证');
+await page.evaluate(() => {
+  const g = window.__POCKET_MAYOR__;
+  g.engine.mayorTier = 3;
+  g.engine.cash = 25000;
+  g.resetCamera();
+});
+// 7.1 道路托盘：验证柏油路、林荫道与公交站均在托盘可见且可建！
+await tapButton('道路按钮');
+await tapButton('设施:林荫道');
+await tapTile(6, 6);
+await tapButton('确认铺路');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.avenue)) >= 1, '道路托盘应可直接建造林荫道');
+
+await tapButton('设施:公交站');
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.getActiveBlueprintMode()), 'zone');
+await tapButton('确认建造');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.bus_stop)) >= 1, '道路托盘应可直接建造公交枢纽');
+await tapButton('关闭面板');
+
+// 7.2 住宅托盘：建造泳池别墅
+await tapButton('住宅按钮');
+await tapButton('设施:泳池别墅');
+await tapButton('确认建造');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.villa)) >= 1, '住宅托盘应可建造泳池别墅');
+await tapButton('关闭面板');
+
+// 7.3 电力多页托盘：翻页并建造聚变穹顶
+await tapButton('服务按钮');
+await tapButton('资源:电力');
+await tapButton('托盘右翻');
+await tapButton('设施:聚变穹顶');
+await tapButton('确认建造');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.fusion_dome)) >= 1, '电力托盘翻页后应可建造聚变穹顶');
+await tapButton('关闭面板');
+
+// 7.4 水源托盘：建造综合净水中心
+await tapButton('服务按钮');
+await tapButton('资源:水源');
+await tapButton('设施:净水中心');
+await tapButton('确认建造');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.water_plant)) >= 1, '水源托盘应可建造净水中心');
+await tapButton('关闭面板');
+
+// 7.5 文娱多页托盘：翻页并建造水上乐园
+await tapButton('服务按钮');
+await tapButton('分类:公园文娱');
+await tapButton('托盘右翻');
+await tapButton('设施:水上乐园');
+await tapButton('确认建造');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.water_park)) >= 1, '文娱托盘翻页后应可建造水上乐园');
+await tapButton('关闭面板');
+
+// 7.6 城市地标托盘：建造海洋馆与天际大酒店（零不可建占坑卡）
+await tapButton('服务按钮');
+await tapButton('分类:城市地标');
+await tapButton('设施:海洋馆');
+await tapButton('确认建造');
+await tapButton('设施:天际酒店');
+await tapButton('确认建造');
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.aquarium)) >= 1);
+assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.grand_hotel)) >= 1);
+await tapButton('关闭面板');
+
 await page.reload();
 await page.waitForTimeout(350);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'playing');
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.residential), 3);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.bus_stop), 1);
+assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.aquarium), 1);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
 assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.guideline.active), false);
 assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.solvedQuizzes.length)) >= 1);

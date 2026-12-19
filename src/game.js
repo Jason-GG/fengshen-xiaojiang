@@ -22,15 +22,15 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-// 面板名 -> 可建建筑 ID 列表（精准对齐参考视频：住宅/商业/产业、电力、水源、公共服务、公园文娱、城市地标）
+// 面板名 -> 可建建筑 ID 列表（全 29 项可建市政设施 100% 覆盖；市政厅开局已自带且唯一，故不占位地标建造栏）
 export const PANEL_FACILITIES = {
   road: ['road', 'avenue', 'bus_stop'],
-  zones: ['residential', 'commercial', 'industrial'],
-  power: ['wind_turbine', 'power_plant', 'solar_plant'],
-  water: ['water_tower', 'water_pump'],
+  zones: ['residential', 'villa', 'commercial', 'industrial'],
+  power: ['wind_turbine', 'substation', 'power_plant', 'solar_plant', 'fusion_dome'],
+  water: ['water_tower', 'water_pump', 'water_plant'],
   services: ['fire_station', 'police_station', 'school', 'hospital', 'university'],
-  leisure: ['park', 'plaza', 'stadium'],
-  landmarks: ['city_hall', 'tower', 'central_park'],
+  leisure: ['park', 'plaza', 'water_park', 'sports_arena', 'stadium'],
+  landmarks: ['aquarium', 'grand_hotel', 'central_park', 'tower'],
 };
 
 export class Game {
@@ -68,6 +68,7 @@ export class Game {
     // 核心建造面板状态（彻底移除常驻黑底 Dock！）
     // null | 'road' | 'zones' | 'services_menu' | 'power' | 'water' | 'services' | 'leisure' | 'landmarks' | 'bulldoze' | 'expand'
     this.buildPanel = null;
+    this.trayOffset = 0;
     this.tool = 'inspect'; // inspect | build | bulldoze
     this.activeCategory = 'roads';
     this.selectedFacility = 'road';
@@ -102,6 +103,7 @@ export class Game {
       panning: false,
       draggingRoad: false,
       repositioningPending: false,
+      traySwiping: false,
     };
 
     this.lastTime = 0;
@@ -144,12 +146,17 @@ export class Game {
     return this.renderer.buttons;
   }
 
-  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标建造抽屉时自动切换清爽冷蓝建筑规划视图（与参考视频完全一致）
+  isRoadDrawingTool() {
+    return this.buildPanel === 'road' && !!FACILITY_MAP[this.selectedFacility]?.isRoad;
+  }
+
+  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标或公交站建造抽屉时自动切换清爽冷蓝建筑规划视图
   getActiveBlueprintMode() {
     if (this.visitingShowcase) return 'normal';
     if (this.overlayMode !== 'normal') return this.overlayMode;
     if (this.buildPanel === 'power') return 'power';
     if (this.buildPanel === 'water') return 'water';
+    if (this.buildPanel === 'road' && !FACILITY_MAP[this.selectedFacility]?.isRoad) return 'zone';
     if (
       this.buildPanel === 'zones' ||
       this.buildPanel === 'services' ||
@@ -587,6 +594,7 @@ export class Game {
     }
 
     this.buildPanel = panelId;
+    this.trayOffset = 0;
     if (panelId === 'bulldoze') {
       this.tool = 'bulldoze';
       return;
@@ -610,12 +618,39 @@ export class Game {
     if (pick) {
       this.selectedFacility = pick;
       this.activeCategory = FACILITY_MAP[pick]?.cat || 'zones';
+      this._ensureTrayShows(panelId, pick);
+    }
+  }
+
+  _ensureTrayShows(panelId, facId) {
+    const list = PANEL_FACILITIES[panelId] || [];
+    const idx = list.indexOf(facId);
+    if (idx < 0 || list.length <= 4) {
+      this.trayOffset = 0;
+      return;
+    }
+    const visible = 3;
+    const maxOff = Math.max(0, list.length - visible);
+    if (idx < this.trayOffset) this.trayOffset = idx;
+    else if (idx >= this.trayOffset + visible) this.trayOffset = Math.min(maxOff, idx - visible + 1);
+  }
+
+  scrollTray(delta) {
+    const list = PANEL_FACILITIES[this.buildPanel] || [];
+    if (list.length <= 4) return;
+    const visible = 3;
+    const maxOff = Math.max(0, list.length - visible);
+    const next = clamp(this.trayOffset + delta, 0, maxOff);
+    if (next !== this.trayOffset) {
+      this.sound.playClick();
+      this.trayOffset = next;
     }
   }
 
   closeBuildPanel(silent = false) {
     if (!silent) this.sound.playClick();
     this.buildPanel = null;
+    this.trayOffset = 0;
     this.pendingPlacement = null;
     this.pendingRoad = null;
     this.selectedExpansion = null;
@@ -703,7 +738,8 @@ export class Game {
     if (!def || !this.engine) return;
     if (def.tier > this.engine.mayorTier) {
       this.sound.playError();
-      this.vfx.addBanner(`需晋升至 Lv.${def.tier} 市长解锁「${def.name}」`, '#FBBF24');
+      const hint = this.engine.getTierUnlockHint(def.tier);
+      this.vfx.addBanner(`🔒「${def.name}」${hint}`, '#FBBF24');
       return;
     }
     this.sound.playClick();
@@ -711,17 +747,24 @@ export class Game {
     this.selectedFacility = facId;
     this.activeCategory = def.cat;
     this.selectedTile = null;
+    if (this.buildPanel) this._ensureTrayShows(this.buildPanel, facId);
 
     if (def.isRoad) {
       this.buildPanel = 'road';
       this.pendingPlacement = null;
+      this.pendingRoad = null;
       return;
     }
 
+    this.pendingRoad = null;
     if (spawnPreview) {
       const spot = this._findBestPlacementSpot(facId);
       if (spot) {
         this.pendingPlacement = { facilityId: facId, x: spot.x, y: spot.y, dragging: false };
+        const [sx, sy] = this.renderer.gridToScreen(spot.x, spot.y, this.camera, this.H);
+        if (sx < 44 || sx > LOGICAL_W - 44 || sy < 110 || sy > this.H - 185) {
+          this.panToTile(spot.x, spot.y);
+        }
       }
     }
   }
@@ -738,11 +781,12 @@ export class Game {
         }
       }
     }
-    // 2) 寻找靠近地图中心的临路合法地块
+    // 2) 锚定当前镜头视野中心，优先在玩家眼前寻找最近的合法临路地块（支持 20×20 扩建新区！）
+    const centerCell = this.renderer.screenToGrid(LOGICAL_W * 0.5, this.H * 0.42, this.camera, this.H);
+    const cx = centerCell ? centerCell.x : 4.5;
+    const cy = centerCell ? centerCell.y : 5.2;
     let best = null;
     let bestDist = Infinity;
-    const cx = 4.5;
-    const cy = 5.2;
     for (const t of this.engine.grid) {
       if (!this.checkBlueprintPlacement(t.x, t.y, facId).ok) continue;
       const bonus = this.engine.isAdjacentToRoad(t.x, t.y) ? 0 : 8;
@@ -752,7 +796,7 @@ export class Game {
         best = { x: t.x, y: t.y };
       }
     }
-    return best || { x: 4, y: 4 };
+    return best || { x: Math.round(cx), y: Math.round(cy) };
   }
 
   selectTool(toolName) {
@@ -1018,9 +1062,9 @@ export class Game {
       ? 176
       : this.buildPanel === 'expand'
         ? 152
-        : this.buildPanel && this.buildPanel !== 'road' && this.buildPanel !== 'services_menu' && this.buildPanel !== 'bulldoze'
+        : this.buildPanel && this.buildPanel !== 'services_menu' && this.buildPanel !== 'bulldoze'
           ? 160
-          : this.buildPanel === 'road' || this.buildPanel === 'bulldoze'
+          : this.buildPanel === 'bulldoze'
             ? 76
             : 12;
     return y >= 56 && y <= this.H - bottomReserve;
@@ -1055,7 +1099,7 @@ export class Game {
       return;
     }
 
-    if (this.buildPanel === 'road') {
+    if (this.isRoadDrawingTool()) {
       // 单点模式：在目标处形成 1 格红旗待确认道路（若恰好落在引导线起点则智能预铺引导走廊，一触即爽！）
       const targets = this.guideline.active && this.guideline.currentStep?.id === 'road' ? this.guideline.getTargetTiles(this.engine) : [];
       const hitGuide = targets.some((pt) => pt.x === gx && pt.y === gy);
@@ -1173,6 +1217,7 @@ export class Game {
       this._ptr.panning = false;
       this._ptr.draggingRoad = false;
       this._ptr.repositioningPending = false;
+      this._ptr.traySwiping = false;
 
       if (this.screen === 'playing' && !this.visitingShowcase && this._inMapViewport(y)) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H);
@@ -1192,8 +1237,8 @@ export class Game {
           return;
         }
 
-        // 道路规划模式：按下并拖动拉出带红旗的直线道路走廊！
-        if (this.buildPanel === 'road' && cell) {
+        // 道路规划模式（柏油路/林荫道）：按下并拖动拉出带红旗的直线道路走廊！
+        if (this.isRoadDrawingTool() && cell) {
           this._ptr.draggingRoad = true;
           this.pendingRoad = {
             start: { x: cell.x, y: cell.y },
@@ -1211,9 +1256,19 @@ export class Game {
     if (type === 'move') {
       if (!this._ptr.down || this.screen !== 'playing' || this.overlay) return;
 
-      // 从底部天蓝建筑托盘直接拖出 3D 绿/红蓝图盒到地图（复刻视频 00:18 / 00:28 / 00:39 / 00:51 / 01:04）
-      if (this._ptr.onButton && this._ptr.cardDragFac && !this.visitingShowcase) {
-        if (Math.hypot(x - this._ptr.startX, y - this._ptr.startY) > 14 && y < this.H - 120) {
+      // 底部蓝图托盘：支持水平滑动翻页，或向上拖卡直接将 3D 绿/红蓝图盒拖到地图！
+      if (this._ptr.onButton && !this.visitingShowcase) {
+        const dxTot = x - this._ptr.startX;
+        const dyTot = y - this._ptr.startY;
+        const inTrayY = this._ptr.startY >= this.H - 148 && this._ptr.startY <= this.H - 52;
+        if (inTrayY && !this._ptr.traySwiping && Math.abs(dxTot) > 30 && Math.abs(dxTot) > Math.abs(dyTot) * 1.35) {
+          this._ptr.traySwiping = true;
+          this.scrollTray(dxTot < 0 ? 2 : -2);
+          this._ptr.lastX = x;
+          this._ptr.lastY = y;
+          return;
+        }
+        if (this._ptr.cardDragFac && !this._ptr.traySwiping && Math.hypot(dxTot, dyTot) > 14 && y < this.H - 120) {
           const cell = this.renderer.screenToGrid(x, y, this.camera, this.H);
           if (cell) {
             this.pendingPlacement = { facilityId: this._ptr.cardDragFac, x: cell.x, y: cell.y, dragging: true };
@@ -1282,6 +1337,7 @@ export class Game {
       this._ptr.panning = false;
       this._ptr.draggingRoad = false;
       this._ptr.repositioningPending = false;
+      this._ptr.traySwiping = false;
 
       if (this.pendingPlacement && this.pendingPlacement.dragging) {
         this.pendingPlacement.dragging = false;
