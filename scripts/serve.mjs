@@ -1,9 +1,8 @@
 // 本地静态服务器：预览 dist/web
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist/web');
 const port = Number(process.env.PORT || 4173);
@@ -39,5 +38,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`封神小将已启动： http://127.0.0.1:${port}`);
+  console.log(`斩光 SLASH DRIFT 已启动： http://127.0.0.1:${port}`);
 });

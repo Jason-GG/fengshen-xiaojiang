@@ -1,9 +1,9 @@
 {
   "name": "fengshen-xiaojiang",
-  "version": "2.0.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "封神小将 - 原创水墨封神演阵自走棋小游戏（H5 + 微信小游戏）",
+  "description": "斩光 SLASH DRIFT - 极光星穹时停斩光肉鸽动作小游戏（H5 + 微信小游戏）",
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --dev && node scripts/serve.mjs",

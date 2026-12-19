@@ -9,7 +9,7 @@ platform.onPointer((type, x, y) => game.onPointer(type, x, y));
 platform.onResize(() => game.resize());
 
 if (typeof GameGlobal !== 'undefined') {
-  GameGlobal.__YUNSHAN__ = game;
+  GameGlobal.__SLASH_DRIFT__ = game;
 }
 
 game.start();

@@ -6,17 +6,17 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0b0a09" />
+    <meta name="theme-color" content="#060913" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>封神小将 · 狂墨刀客</title>
+    <title>斩光 · SLASH DRIFT</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='10,2 54,2 62,10 62,54 54,62 10,62 2,54 2,10' fill='%230B0A09' stroke='%23CFA258' stroke-width='2.5'/%3E%3Crect x='11' y='11' width='42' height='42' fill='none' stroke='%23C4251C' stroke-width='2.6'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-size='30' font-family='serif' fill='%23EAE0C8'%3E刃%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23060913'/%3E%3Cpath d='M12 50 L52 14' stroke='%2338BDF8' stroke-width='6' stroke-linecap='round'/%3E%3Cpolygon points='32,12 42,32 32,52 22,32' fill='none' stroke='%23F8FAFC' stroke-width='2.6'/%3E%3C/svg%3E"
     />
     <style>
       :root {
-        --stage-h: min(100dvh, 940px);
+        --stage-h: min(100dvh, 920px);
       }
       * {
         box-sizing: border-box;
@@ -27,30 +27,32 @@
         margin: 0;
         overflow: hidden;
         overscroll-behavior: none;
-        background: radial-gradient(125% 92% at 50% 14%, #26120f 0%, #100d0b 52%, #050404 100%);
+        background:
+          radial-gradient(90% 70% at 50% 15%, rgba(56, 189, 248, 0.16) 0%, rgba(167, 139, 250, 0.06) 42%, rgba(6, 9, 19, 0) 75%),
+          linear-gradient(180deg, #050811 0%, #091022 50%, #04070f 100%);
         -webkit-tap-highlight-color: transparent;
       }
       body {
         display: flex;
         align-items: center;
         justify-content: center;
-        font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+        font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
       }
       #stage {
         position: relative;
         height: var(--stage-h);
-        width: min(100vw, 480px, calc(var(--stage-h) * 0.51064));
+        width: min(100vw, 480px, calc(var(--stage-h) * 0.54));
         overflow: hidden;
-        background: #0b0a09;
+        background: #060913;
         box-shadow:
-          0 36px 104px rgba(0, 0, 0, 0.86),
-          0 0 0 1.5px rgba(207, 162, 88, 0.44),
-          0 0 42px rgba(196, 37, 28, 0.16);
+          0 32px 96px rgba(0, 0, 0, 0.82),
+          0 0 0 1px rgba(56, 189, 248, 0.34),
+          0 0 54px rgba(56, 189, 248, 0.15);
         border-radius: 0;
       }
       @media (min-width: 560px) and (min-height: 620px) {
         #stage {
-          border-radius: 8px;
+          border-radius: 22px;
         }
       }
       #game {
@@ -62,17 +64,18 @@
         -webkit-user-select: none;
         -webkit-touch-callout: none;
         outline: none;
+        cursor: crosshair;
       }
       @supports not (height: 100dvh) {
         :root {
-          --stage-h: min(100vh, 940px);
+          --stage-h: min(100vh, 920px);
         }
       }
     </style>
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" aria-label="封神小将：水墨封神自走棋小游戏"></canvas>
+      <canvas id="game" aria-label="斩光 SLASH DRIFT：时停斩光肉鸽动作小游戏"></canvas>
     </div>
     <script src="./game.js"></script>
   </body>

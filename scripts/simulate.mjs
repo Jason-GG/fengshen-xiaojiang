@@ -1,7 +1,7 @@
-// 封神小将 3.0 · 无头战斗平衡性模拟（双模式：Boss 闯关 + 1v1 演武排位）
+// 《斩光 · SLASH DRIFT》无头多局平衡性与稳定性模拟
 import assert from 'node:assert/strict';
-import { BattleEngine } from '../src/battle.js';
-import { createDefaultSave } from '../src/meta.js';
+import { SlashEngine, createDefaultSave } from '../src/engine.js';
+import { BLADE_STYLES } from '../src/config.js';
 
 function seeded(seed) {
   let s = seed >>> 0;
@@ -11,54 +11,46 @@ function seeded(seed) {
   };
 }
 
-const runs = Number(process.argv[2] || 20);
-let playerWins = 0;
-let enemyWins = 0;
-let timeouts = 0;
-let totalDur = 0;
-let totalUlts = 0;
-let totalMerges = 0;
-let totalWeaponProcs = 0;
-let totalBlessings = 0;
+const runs = Number(process.argv[2] || 18);
+let totalWaves = 0;
+let totalKills = 0;
+let totalParries = 0;
+let totalScore = 0;
+let maxWaveReached = 0;
 
 for (let i = 1; i <= runs; i++) {
-  const rng = seeded(i * 9973 + 17);
+  const blade = BLADE_STYLES[(i - 1) % BLADE_STYLES.length].id;
   const save = createDefaultSave();
-  const mode = i % 2 === 0 ? 'campaign' : 'arena';
-  const engine = new BattleEngine({ save, rng, mode, enemyAIEnabled: true });
+  const eng = new SlashEngine({ height: 844, bladeId: blade, save, rng: seeded(i * 7919 + 42) });
 
-  const dt = 0.05;
+  const dt = 0.04;
+  let botCooldown = 0;
   let guard = 0;
-  while (!engine.winner && guard < 12000) {
-    engine.stepAI('player', dt);
-    engine.step(dt);
-    engine.drainEvents();
+  while (eng.state !== 'gameover' && eng.state !== 'victory' && guard < 6000) {
+    botCooldown -= dt;
+    if (botCooldown <= 0) {
+      eng.stepBot(dt);
+      botCooldown = 0.42;
+    }
+    eng.step(dt);
+    eng.drainEvents();
     guard++;
   }
 
-  assert.ok(engine.winner === 'player' || engine.winner === 'enemy', `第 ${i} 局应正常决出胜负`);
-  if (engine.winner === 'player') playerWins++;
-  else enemyWins++;
-  if (engine.timeLeft <= 0) timeouts++;
-
-  totalDur += engine.elapsed;
-  totalUlts += engine.sides.player.stats.ultimatesCast + engine.sides.enemy.stats.ultimatesCast;
-  totalMerges += engine.sides.player.stats.merges + engine.sides.enemy.stats.merges;
-  totalWeaponProcs += engine.sides.player.stats.weaponProcs + engine.sides.enemy.stats.weaponProcs;
-  totalBlessings += engine.sides.player.stats.blessingsPicked;
+  assert.ok(Number.isFinite(eng.score) && eng.score > 0, `第 ${i} 局应产生有效得分`);
+  assert.ok(eng.kills > 0, `第 ${i} 局应产生有效斩杀`);
+  totalWaves += eng.wave;
+  totalKills += eng.kills;
+  totalParries += eng.parries;
+  totalScore += eng.score;
+  if (eng.wave > maxWaveReached) maxWaveReached = eng.wave;
 }
 
-const avgDur = totalDur / runs;
-const pWinRate = ((playerWins / runs) * 100).toFixed(1);
-console.log(`=== 封神小将 3.0 · 无头战斗模拟（共 ${runs} 局）===`);
-console.log(`玩家 AI 胜率: ${pWinRate}% (${playerWins} 胜 / ${enemyWins} 负，超时 ${timeouts} 局)`);
-console.log(`平均战局时长: ${avgDur.toFixed(1)} 秒`);
-console.log(`场均封神奥义: ${(totalUlts / runs).toFixed(1)} 次`);
-console.log(`场均神兵特技: ${(totalWeaponProcs / runs).toFixed(1)} 次`);
-console.log(`场均升星合成: ${(totalMerges / runs).toFixed(1)} 次`);
-console.log(`场均天命三选一: ${(totalBlessings / runs).toFixed(1)} 次`);
+console.log(`=== 斩光 SLASH DRIFT · 无头平衡性模拟（共 ${runs} 局）===`);
+console.log(`场均推进波次: ${(totalWaves / runs).toFixed(1)}（最高第 ${maxWaveReached} 波）`);
+console.log(`场均斩杀敌机: ${(totalKills / runs).toFixed(1)}`);
+console.log(`场均弹反次数: ${(totalParries / runs).toFixed(1)}`);
+console.log(`场均综合得分: ${Math.round(totalScore / runs).toLocaleString()}`);
 
-assert.ok(avgDur >= 25 && avgDur <= 160, `平均对局时长应爽快紧凑（实测 ${avgDur.toFixed(1)}s）`);
-assert.ok(totalUlts > 0, '模拟中应高频释放封神奥义大招');
-assert.ok(totalBlessings > 0, '模拟中应触发封神天命肉鸽三选一');
-console.log('3.0 无头战斗模拟平衡性与稳定性检查通过！');
+assert.ok(totalWaves / runs >= 2.0, '简易机器人平均应能爽快推进至第 2 波以上');
+console.log('无头平衡性与稳定性模拟检查通过！');

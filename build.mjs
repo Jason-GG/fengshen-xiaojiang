@@ -1,5 +1,5 @@
-// 构建脚本（封神小将）：同时产出浏览器版（dist/web）、独立小游戏目录（dist/minigame）
-// 以及仓库根目录可直接导入的小游戏入口（game.js / game.json / project.config.json）
+// 构建脚本（斩光 · SLASH DRIFT）：同时产出浏览器版（dist/web）、独立微信小游戏目录（dist/minigame）
+// 以及仓库根目录可直接导入微信开发者工具的小游戏入口（game.js / game.json / project.config.json）
 import { build } from 'esbuild';
 import { mkdirSync, copyFileSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -10,12 +10,12 @@ const r = (p) => resolve(root, p);
 const minify = process.argv.includes('--dev') ? false : true;
 
 const APPID = 'wx80d32365549b7a9f';
-const LIB_VERSION = '3.18.2'; // 本机微信开发者工具当前可选稳定基础库
+const LIB_VERSION = '3.18.2';
 
 mkdirSync(r('dist/web'), { recursive: true });
 mkdirSync(r('dist/minigame'), { recursive: true });
 
-// 1) H5
+// 1) H5 浏览器版
 await build({
   entryPoints: [r('src/main-web.js')],
   bundle: true,
@@ -27,7 +27,7 @@ await build({
 });
 copyFileSync(r('index.html'), r('dist/web/index.html'));
 
-// 2) 微信小游戏
+// 2) 微信小游戏版
 await build({
   entryPoints: [r('src/main-wechat.js')],
   bundle: true,
@@ -62,13 +62,12 @@ const baseSetting = {
   newFeature: true,
 };
 
-// dist/minigame：干净的独立小游戏项目目录
 writeFileSync(r('dist/minigame/game.json'), gameJson + '\n');
 writeFileSync(
   r('dist/minigame/project.config.json'),
   JSON.stringify(
     {
-      description: '封神小将 - 原创水墨封神自走棋小游戏',
+      description: '斩光 SLASH DRIFT - 时停斩光肉鸽动作小游戏',
       packOptions: { ignore: [] },
       setting: baseSetting,
       compileType: 'game',
@@ -96,16 +95,14 @@ writeFileSync(
   ) + '\n'
 );
 
-// 3) 仓库根目录同步一份小游戏入口：
-//    这样在微信开发者工具里直接打开/导入整个 fengshen-xiaojiang 根目录并选择「小游戏」也能编译，
-//    不需要再手动点进 dist/minigame；其余开发文件通过 packOptions.ignore 排除在上传包外。
+// 3) 仓库根目录同步一份小游戏入口
 copyFileSync(r('dist/minigame/game.js'), r('game.js'));
 writeFileSync(r('game.json'), gameJson + '\n');
 writeFileSync(
   r('project.config.json'),
   JSON.stringify(
     {
-      description: '封神小将 - 原创水墨封神自走棋小游戏',
+      description: '斩光 SLASH DRIFT - 时停斩光肉鸽动作小游戏',
       packOptions: {
         ignore: [
           { type: 'folder', value: 'dist' },
@@ -134,7 +131,6 @@ writeFileSync(
   ) + '\n'
 );
 
-// 根目录的私有配置由开发者工具维护；如果它把 libVersion 写成不兼容的值，至少保证项目名存在
 try {
   const privPath = r('project.private.config.json');
   const priv = JSON.parse(readFileSync(privPath, 'utf8'));
@@ -155,4 +151,4 @@ try {
   );
 }
 
-console.log('构建完成：dist/web（浏览器试玩）、dist/minigame 与仓库根目录（微信小游戏）');
+console.log('构建完成：dist/web（H5 网页版）、dist/minigame 与仓库根目录（微信小游戏版）');
