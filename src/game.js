@@ -1153,6 +1153,20 @@ export class Game {
     }
   }
 
+  setSelectedTrackElevation(elevation) {
+    if (!this.selectedTile || !this.engine) return;
+    const res = this.engine.setTrackElevation(this.selectedTile.x, this.selectedTile.y, elevation);
+    if (res.ok) {
+      this._flushEngineEvents();
+      this.persistSave();
+      const lbl = res.elevation > 0 ? '+10m 高架桥' : res.elevation < 0 ? '-10m 地下隧道' : '0m 地面线';
+      this.vfx.addBanner(`🚆 轨道已改建为 ${lbl}`, '#38BDF8');
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '无法切换标高', '#F87171');
+    }
+  }
+
   bulldozeSelected() {
     if (!this.selectedTile || !this.engine) return;
     const res = this.engine.bulldoze(this.selectedTile.x, this.selectedTile.y);

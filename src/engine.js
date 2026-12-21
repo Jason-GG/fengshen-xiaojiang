@@ -1038,10 +1038,52 @@ export class CityEngine {
       b.jobs = Math.max(b.jobs, Math.round(def.jobsCap[b.level - 1] * 0.65));
     }
     this.recompute();
+    this._syncAmbientEntities();
     this.events.push({ type: 'upgrade', x, y, idx: tile.idx, level: b.level, cost: info.cost });
     this._checkUrbanDiscoveries();
     this._checkTierUps();
     return { ok: true, level: b.level, cost: info.cost };
+  }
+
+  // 直接调整已铺设轨道的标高（-10m 地下隧道 / 0m 地面线 / +10m 高架桥）
+  setTrackElevation(x, y, elevation) {
+    const tile = this.tileAt(x, y);
+    if (!tile || !tile.building) return { ok: false, reason: '该地块没有轨道' };
+    const b = tile.building;
+    const def = FACILITY_MAP[b.id];
+    if (!def || !def.isTrack || !def.supportsElevation) {
+      return { ok: false, reason: '仅轨道设施支持标高切换' };
+    }
+    const targetElev = elevation > 0 ? 10 : elevation < 0 ? -10 : 0;
+    if ((tile.terrain === 'water' || b.isBridge) && targetElev < 0) {
+      return { ok: false, reason: '跨河大桥段不可切换为地下隧道' };
+    }
+    if ((b.elevation || 0) === targetElev) {
+      return { ok: false, reason: '当前已处于该标高' };
+    }
+    const cost = 20;
+    if (this.cash < cost) {
+      return { ok: false, reason: `资金不足（改建标高需 $${cost}）` };
+    }
+    this.cash -= cost;
+    b.elevation = targetElev;
+    this.recompute();
+    this._syncAmbientEntities();
+    this.events.push({
+      type: 'build',
+      x,
+      y,
+      idx: tile.idx,
+      facilityId: b.id,
+      cost,
+      color: def.color,
+      isRoad: true,
+      isTrack: true,
+      isBridge: !!b.isBridge,
+      elevation: targetElev,
+      soundKind: 'road',
+    });
+    return { ok: true, elevation: targetElev, cost };
   }
 
   // ============ 建筑专属特色交互：产业环保滤网、文娱盛会、应急纾困与城市知识问答 ============
@@ -1589,7 +1631,7 @@ export class CityEngine {
       const b1 = nb.building;
       if (b1) {
         const d1 = FACILITY_MAP[b1.id];
-        if (d1?.trackType === trackType || d1?.isTransitStation === trackType) return true;
+        if (d1?.trackType === trackType || d1?.isTransitStation) return true;
       }
       const b2 = nb.trackOverlay;
       if (b2) {
@@ -1654,8 +1696,14 @@ export class CityEngine {
             this._metroIndices.push(tile.idx);
           } else if (def.isTransitStation === 'rail') {
             this._railIndices.push(tile.idx);
+            if (DIRS.some(([dx, dy]) => hasTrackOfType(tile.x + dx, tile.y + dy, 'metro'))) {
+              this._metroIndices.push(tile.idx);
+            }
           } else if (def.isTransitStation === 'metro') {
             this._metroIndices.push(tile.idx);
+            if (DIRS.some(([dx, dy]) => hasTrackOfType(tile.x + dx, tile.y + dy, 'rail'))) {
+              this._railIndices.push(tile.idx);
+            }
           }
           let tMask = 0;
           for (const [dx, dy, bit] of DIRS) {
@@ -2566,52 +2614,92 @@ export class CityEngine {
       });
     }
 
-    // 城际铁路客运列车（在双向铁路与中心车站间运行）
-    const wantTrains = Math.min(8, this._railIndices.length >= 3 ? Math.max(1, Math.floor(this._railIndices.length / 8)) : 0);
+    // 清理失效轨道列车，并在铺设 >= 2 格连通轨道/车站时立即发车（过滤孤立格防止断流）
+    const pruneTrains = (list, trackType) => {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const tr = list[i];
+        if (!this._tileHasTrack(tr.fromX, tr.fromY, trackType) || !this._tileHasTrack(tr.toX, tr.toY, trackType)) {
+          list.splice(i, 1);
+        }
+      }
+    };
+    const getConnectedTracks = (indices, trackType) => {
+      const seen = new Set();
+      const out = [];
+      for (const idx of indices) {
+        if (seen.has(idx)) continue;
+        seen.add(idx);
+        const gx = idx % GRID_SIZE;
+        const gy = (idx - gx) / GRID_SIZE;
+        if (this._pickNextTrack(gx, gy, -1, -1, trackType)) out.push(idx);
+      }
+      return out;
+    };
+    const makeTrainEntity = (gx, gy, next, trackType, isSubwayLivery) => {
+      const back = this._pickNextTrack(gx, gy, next[0], next[1], trackType);
+      const prevX = back && (back[0] !== next[0] || back[1] !== next[1]) ? back[0] : gx;
+      const prevY = back && (back[0] !== next[0] || back[1] !== next[1]) ? back[1] : gy;
+      const fwd = this._pickNextTrack(next[0], next[1], gx, gy, trackType);
+      const nextX = fwd ? fwd[0] : gx;
+      const nextY = fwd ? fwd[1] : gy;
+      const t = 0.25 + this.rng() * 0.5;
+      return {
+        prevX,
+        prevY,
+        fromX: gx,
+        fromY: gy,
+        toX: next[0],
+        toY: next[1],
+        nextX,
+        nextY,
+        x: gx + (next[0] - gx) * t,
+        y: gy + (next[1] - gy) * t,
+        t,
+        dwell: 0,
+        speed: isSubwayLivery ? 1.85 + this.rng() * 0.35 : 1.7 + this.rng() * 0.35,
+        color: isSubwayLivery ? '#F1F5F9' : '#F8FAFC',
+        stripe: isSubwayLivery ? '#06B6D4' : '#2563EB',
+        accent: isSubwayLivery ? '#0EA5E9' : '#EF4444',
+        livery: isSubwayLivery ? 'subway' : 'express',
+        trackType,
+      };
+    };
+
+    // 城际铁路与市域地铁列车（双向铁路 >= 2 格连通即刻发车，并按配比穿行地铁通勤列车与城际快线！）
+    pruneTrains(this.trains, 'rail');
+    const connRail = getConnectedTracks(this._railIndices, 'rail');
+    const wantTrains = connRail.length >= 2 ? Math.min(10, Math.max(1, Math.ceil(connRail.length / 6))) : 0;
     while (this.trains.length > wantTrains) this.trains.pop();
-    while (this.trains.length < wantTrains && this._railIndices.length >= 3) {
-      const idx = this._railIndices[Math.floor(this.rng() * this._railIndices.length)];
+    const hasMetroStationOnRail = (this.stats.counts?.metro_station || 0) > 0;
+    let railSpawnIdx = 0;
+    while (this.trains.length < wantTrains && connRail.length >= 2 && railSpawnIdx < connRail.length * 2) {
+      const idx = connRail[(this.trains.length * 5 + railSpawnIdx) % connRail.length];
+      railSpawnIdx += 1;
       const gx = idx % GRID_SIZE;
       const gy = (idx - gx) / GRID_SIZE;
       const next = this._pickNextTrack(gx, gy, -1, -1, 'rail');
-      if (!next) break;
-      this.trains.push({
-        fromX: gx,
-        fromY: gy,
-        toX: next[0],
-        toY: next[1],
-        x: gx,
-        y: gy,
-        t: this.rng(),
-        speed: 1.85 + this.rng() * 0.45,
-        color: '#F8FAFC',
-        stripe: '#2563EB',
-        trackType: 'rail',
-      });
+      if (!next) continue;
+      // 首发列车即配市域地铁涂装（若已建轻轨站或无独立轻轨线时更突出地铁列车，城际与地铁交错运行）
+      const useSubway = hasMetroStationOnRail
+        ? this.trains.length % 2 === 0
+        : this.trains.length === 0 || this.trains.length % 2 === 1;
+      this.trains.push(makeTrainEntity(gx, gy, next, 'rail', useSubway));
     }
 
-    // 地上地铁 / 高架轻轨列车（在轻轨线与轻轨站间穿梭！）
-    const wantMetros = Math.min(10, this._metroIndices.length >= 3 ? Math.max(1, Math.floor(this._metroIndices.length / 7)) : 0);
+    // 地上地铁 / 高架轻轨列车（在轻轨线与轻轨站间 >= 2 格即刻穿梭！）
+    pruneTrains(this.metros, 'metro');
+    const connMetro = getConnectedTracks(this._metroIndices, 'metro');
+    const wantMetros = connMetro.length >= 2 ? Math.min(12, Math.max(1, Math.ceil(connMetro.length / 5))) : 0;
     while (this.metros.length > wantMetros) this.metros.pop();
-    while (this.metros.length < wantMetros && this._metroIndices.length >= 3) {
-      const idx = this._metroIndices[Math.floor(this.rng() * this._metroIndices.length)];
+    let metroSpawnIdx = 0;
+    while (this.metros.length < wantMetros && connMetro.length >= 2 && metroSpawnIdx < connMetro.length * 2) {
+      const idx = connMetro[(this.metros.length * 5 + metroSpawnIdx) % connMetro.length];
+      metroSpawnIdx += 1;
       const gx = idx % GRID_SIZE;
       const gy = (idx - gx) / GRID_SIZE;
       const next = this._pickNextTrack(gx, gy, -1, -1, 'metro');
-      if (!next) break;
-      this.metros.push({
-        fromX: gx,
-        fromY: gy,
-        toX: next[0],
-        toY: next[1],
-        x: gx,
-        y: gy,
-        t: this.rng(),
-        speed: 2.1 + this.rng() * 0.5,
-        color: '#ECFEFF',
-        stripe: '#06B6D4',
-        trackType: 'metro',
-      });
+      if (!next) continue;
+      this.metros.push(makeTrainEntity(gx, gy, next, 'metro', true));
     }
 
     // 区域洲际高速车流（沿 48×48 外缘高速干线川流不息）
@@ -2710,7 +2798,7 @@ export class CityEngine {
     if (!nb) return false;
     if (nb.building) {
       const d = FACILITY_MAP[nb.building.id];
-      if (d?.trackType === trackType || d?.isTransitStation === trackType) return true;
+      if (d?.trackType === trackType || d?.isTransitStation) return true;
     }
     if (nb.trackOverlay) {
       const d = FACILITY_MAP[nb.trackOverlay.id];
@@ -2727,8 +2815,22 @@ export class CityEngine {
     }
     if (t.building) {
       const d = FACILITY_MAP[t.building.id];
-      if (d?.trackType === trackType || d?.isTransitStation === trackType) {
-        return t.building.elevation || (trackType === 'metro' ? 10 : 0);
+      if (d?.trackType === trackType) {
+        return t.building.elevation || 0;
+      }
+      if (d?.isTransitStation) {
+        // 站点标高跟随相邻对应轨道标高，避免进出站高度跳变
+        for (const [dx, dy] of DIRS) {
+          const nb = this.tileAt(gx + dx, gy + dy);
+          if (!nb) continue;
+          if (nb.trackOverlay && FACILITY_MAP[nb.trackOverlay.id]?.trackType === trackType) {
+            return nb.trackOverlay.elevation || 10;
+          }
+          if (nb.building && FACILITY_MAP[nb.building.id]?.trackType === trackType) {
+            return nb.building.elevation || 0;
+          }
+        }
+        return trackType === 'metro' ? 10 : 0;
       }
     }
     return 0;
@@ -2764,24 +2866,75 @@ export class CityEngine {
   _stepRailList(list, dt) {
     for (let i = list.length - 1; i >= 0; i--) {
       const tr = list[i];
-      tr.t += tr.speed * dt;
-      if (tr.t >= 1) {
+      if (tr.dwell > 0) {
+        tr.dwell = Math.max(0, tr.dwell - dt);
+        continue;
+      }
+      // 经过车站时适度减速，模拟真实客运停靠感
+      const curTile = this.tileAt(tr.fromX, tr.fromY);
+      const curDef = curTile?.building ? FACILITY_MAP[curTile.building.id] : null;
+      const spdMult = curDef?.isTransitStation ? 0.58 : 1.0;
+
+      // 预检测终点站/尽头轨折返：三节编组列车不冲出轨道尽头、直接双向平稳折返！
+      const isDeadEnd =
+        tr.nextX === tr.fromX && tr.nextY === tr.fromY;
+      tr.t += tr.speed * spdMult * dt;
+
+      if (isDeadEnd && tr.t >= 0.72) {
+        const oldFromX = tr.fromX;
+        const oldFromY = tr.fromY;
+        const oldToX = tr.toX;
+        const oldToY = tr.toY;
+        tr.prevX = oldToX;
+        tr.prevY = oldToY;
+        tr.fromX = oldToX;
+        tr.fromY = oldToY;
+        tr.toX = oldFromX;
+        tr.toY = oldFromY;
+        const fwd = this._pickNextTrack(tr.toX, tr.toY, tr.fromX, tr.fromY, tr.trackType);
+        tr.nextX = fwd ? fwd[0] : tr.fromX;
+        tr.nextY = fwd ? fwd[1] : tr.fromY;
+        tr.t = Math.max(0.18, 1 - tr.t);
+        tr.dwell = 0.35;
+      } else if (tr.t >= 1) {
         tr.t -= 1;
         const prevX = tr.fromX;
         const prevY = tr.fromY;
+        tr.prevX = prevX;
+        tr.prevY = prevY;
         tr.fromX = tr.toX;
         tr.fromY = tr.toY;
         if (!this._tileHasTrack(tr.fromX, tr.fromY, tr.trackType)) {
           list.splice(i, 1);
           continue;
         }
-        const next = this._pickNextTrack(tr.fromX, tr.fromY, prevX, prevY, tr.trackType);
+        let next = null;
+        if (
+          Number.isFinite(tr.nextX) &&
+          Number.isFinite(tr.nextY) &&
+          (tr.nextX !== prevX || tr.nextY !== prevY) &&
+          Math.abs(tr.nextX - tr.fromX) + Math.abs(tr.nextY - tr.fromY) === 1 &&
+          this._tileHasTrack(tr.nextX, tr.nextY, tr.trackType)
+        ) {
+          next = [tr.nextX, tr.nextY];
+        } else {
+          next = this._pickNextTrack(tr.fromX, tr.fromY, prevX, prevY, tr.trackType);
+        }
         if (!next) {
           list.splice(i, 1);
           continue;
         }
         tr.toX = next[0];
         tr.toY = next[1];
+        const lookAhead = this._pickNextTrack(tr.toX, tr.toY, tr.fromX, tr.fromY, tr.trackType);
+        tr.nextX = lookAhead ? lookAhead[0] : tr.fromX;
+        tr.nextY = lookAhead ? lookAhead[1] : tr.fromY;
+        const arrivedDef = this.tileAt(tr.fromX, tr.fromY)?.building
+          ? FACILITY_MAP[this.tileAt(tr.fromX, tr.fromY).building.id]
+          : null;
+        if (arrivedDef?.isTransitStation) {
+          tr.dwell = 0.4;
+        }
       }
       tr.x = tr.fromX + (tr.toX - tr.fromX) * tr.t;
       tr.y = tr.fromY + (tr.toY - tr.fromY) * tr.t;

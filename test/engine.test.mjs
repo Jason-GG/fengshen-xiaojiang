@@ -642,3 +642,49 @@ test('街景车流与人行道市民：多车型右行车道、人行道漫步�
   eng._advanceDay();
   assert.ok(eng.walkers.length >= walkersBeforePop, '跨日人口增长应自动同步刷新街景行人密度');
 });
+
+test('双向铁路与地铁即刻发车（>=2格连通）、孤立轨抗断流、站点跨网衔接、三节编组折返与一键标高改建', () => {
+  const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(20261222) });
+  eng.mayorTier = 3;
+  eng.cash = 50000;
+  const [hx, hy] = eng.stats.cityHallPos;
+
+  // 1) 先放置 1 格孤立铁路（绝不能导致后续连通线路断流！）
+  assert.equal(eng.build(hx - 5, hy - 3, 'rail_track', { elevation: 0 }).ok, true);
+  assert.equal(eng.trains.length, 0, '单格孤立铁路不应凭空生成列车');
+
+  // 2) 在另一处仅铺设 2 格连通双向铁路：必须即刻自动生成列车（含地铁通勤涂装）！
+  assert.equal(eng.build(hx - 4, hy + 2, 'rail_track', { elevation: 0 }).ok, true);
+  assert.equal(eng.build(hx - 3, hy + 2, 'rail_track', { elevation: 0 }).ok, true);
+  assert.ok(eng.trains.length >= 1, '铺设 2 格连通双向铁路后应立即出现列车');
+  assert.equal(eng.trains[0].livery, 'subway', '首发铁路列车应呈现高辨识度地铁通勤涂装');
+
+  // 3) 2 格短线尽头往返推进多帧后，列车应平稳折返且永不消失
+  for (let i = 0; i < 60; i++) eng.step(0.05);
+  assert.ok(eng.trains.length >= 1, '2 格短线上的列车应在尽头平稳折返而不消失');
+  assert.ok(Number.isFinite(eng.trains[0].prevX) && Number.isFinite(eng.trains[0].nextX), '三节编组应维护前后轨道锚点');
+
+  // 4) 轻轨站紧邻双向铁路时应无缝接入轨道掩码并保持列车运行
+  assert.equal(eng.build(hx - 2, hy + 2, 'metro_station').ok, true);
+  assert.ok((eng.tileAt(hx - 3, hy + 2).building.trackMask & 2) !== 0, '紧邻双向铁路的轻轨站应与铁路轨道连通');
+
+  // 5) 2 格高架轻轨同样即刻生成地铁列车
+  assert.equal(eng.build(hx - 4, hy - 1, 'metro_track', { elevation: 10 }).ok, true);
+  assert.equal(eng.build(hx - 3, hy - 1, 'metro_track', { elevation: 10 }).ok, true);
+  assert.ok(eng.metros.length >= 1, '铺设 2 格高架轻轨后应立即出现地铁列车');
+
+  // 6) 一键切换轨道标高（0m -> +10m 高架 -> -10m 隧道），并阻止跨河桥切为地下隧道
+  const cashBeforeElev = eng.cash;
+  const toElev = eng.setTrackElevation(hx - 4, hy + 2, 10);
+  assert.equal(toElev.ok, true);
+  assert.equal(eng.tileAt(hx - 4, hy + 2).building.elevation, 10);
+  assert.equal(cashBeforeElev - eng.cash, 20);
+  const toTunnel = eng.setTrackElevation(hx - 4, hy + 2, -10);
+  assert.equal(toTunnel.ok, true);
+  assert.equal(eng.tileAt(hx - 4, hy + 2).building.elevation, -10);
+
+  const waterTile = eng.grid.find((t) => t.unlocked && t.terrain === 'water');
+  assert.ok(waterTile);
+  assert.equal(eng.build(waterTile.x, waterTile.y, 'rail_track', { elevation: 0 }).ok, true);
+  assert.equal(eng.setTrackElevation(waterTile.x, waterTile.y, -10).ok, false, '跨河铁路桥不可切换为地下隧道');
+});

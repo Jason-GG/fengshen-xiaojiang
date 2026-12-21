@@ -487,6 +487,16 @@ export class Renderer {
           ctx.strokeStyle = '#EF4444';
           ctx.lineWidth = 2;
           ctx.stroke();
+        } else if (isHover && tile.unlocked && !game.pendingRoad && !game.pendingPlacement) {
+          const isNetTool = game.isRoadDrawingTool();
+          const hDef = isNetTool ? FACILITY_MAP[game.selectedFacility] : null;
+          const hLift = isNetTool && hDef?.supportsElevation && (game.networkElevation || 0) > 0 ? 12 * cam.zoom : 0;
+          isoDiamond(ctx, sx, sy - hLift, tw * 0.96, th * 0.96);
+          ctx.fillStyle = isNetTool ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255, 255, 255, 0.14)';
+          ctx.fill();
+          ctx.strokeStyle = isNetTool ? '#38BDF8' : 'rgba(224, 242, 254, 0.72)';
+          ctx.lineWidth = isNetTool ? 1.8 : 1.3;
+          ctx.stroke();
         }
 
         if (tile.unlocked && guideSet.has(`${gx},${gy}`) && !tile.building && (game.buildPanel === 'road' || game.guideline.currentStep?.id !== 'road')) {
@@ -523,14 +533,12 @@ export class Renderer {
           const def = FACILITY_MAP[obj.id];
           if (def?.isTrack && (obj.elevation || 0) < 0) {
             const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
-            this._drawTrack(ctx, sx, sy, tw, th, obj, def, tile.terrain === 'water', night, isBlueprint || isUnderground, bpMode);
+            this._drawTrack(ctx, sx, sy, tw, th, obj, def, tile.terrain === 'water', night, isBlueprint || isUnderground, bpMode, gx, gy, isMacroLOD);
           }
         }
       }
     }
-    if (bpMode === 'underground' || bpMode === 'transit') {
-      this._drawUndergroundTrains(ctx, eng, cam, H);
-    }
+    this._drawUndergroundTrains(ctx, eng, cam, H, night, bpMode, isMacroLOD);
 
     // 5) 地面道路、城市高速、跨河大桥与地面轨道层（elevation === 0）
     for (let s = minS; s <= maxS; s++) {
@@ -560,7 +568,7 @@ export class Renderer {
             isMacroLOD
           );
         } else {
-          this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === 'water', night, isBlueprint, bpMode);
+          this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
         }
       }
     }
@@ -591,7 +599,7 @@ export class Renderer {
         if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
           if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
-            elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === 'water']);
+            elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === 'water', gx, gy]);
           } else if (def && !def.isRoad && !def.isTrack) {
             const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
             ctx.save();
@@ -625,7 +633,7 @@ export class Renderer {
         if (tile.trackOverlay && (tile.trackOverlay.elevation || 0) > 0) {
           const oDef = FACILITY_MAP[tile.trackOverlay.id];
           if (oDef) {
-            elevatedTrackDraws.push([sx, sy, tile.trackOverlay, oDef, tile.terrain === 'water']);
+            elevatedTrackDraws.push([sx, sy, tile.trackOverlay, oDef, tile.terrain === 'water', gx, gy]);
           }
         }
       }
@@ -642,15 +650,15 @@ export class Renderer {
           } else if (item.type === 'walker') {
             this._drawCityWalker(ctx, eng, item.ref, cam, H, tw, th, night);
           } else if (item.type === 'train') {
-            this._drawIsoTrain(ctx, item.ref, item.lift, item.isMetro, cam, H);
+            this._drawIsoTrain(ctx, eng, item.ref, item.lift, item.isMetro, cam, H, night, isMacroLOD);
           }
         }
         ctx.restore();
       }
 
       // 6b) 高架轨交 (+10m) 上跨地面道路与车辆
-      for (const [esx, esy, eObj, eDef, eWater] of elevatedTrackDraws) {
-        this._drawTrack(ctx, esx, esy, tw, th, eObj, eDef, eWater, night, isBlueprint, bpMode);
+      for (const [esx, esy, eObj, eDef, eWater, egx, egy] of elevatedTrackDraws) {
+        this._drawTrack(ctx, esx, esy, tw, th, eObj, eDef, eWater, night, isBlueprint, bpMode, egx, egy, isMacroLOD);
       }
 
       // 6c) 高架轻轨/高架铁路列车（行驶于高架轨交上方，且依然受前景摩天楼遮挡！）
@@ -660,7 +668,7 @@ export class Renderer {
         ctx.save();
         if (entityAlpha < 1) ctx.globalAlpha = entityAlpha;
         for (const item of eBucket) {
-          this._drawIsoTrain(ctx, item.ref, item.lift, item.isMetro, cam, H);
+          this._drawIsoTrain(ctx, eng, item.ref, item.lift, item.isMetro, cam, H, night, isMacroLOD);
         }
         ctx.restore();
       }
@@ -740,6 +748,12 @@ export class Renderer {
       const drawW = 46 * scale;
       const drawH = drawW * (sp.h / sp.w);
       ctx.save();
+      if (!isBlueprint) {
+        ctx.fillStyle = night > 0.35 ? 'rgba(6, 14, 24, 0.36)' : 'rgba(18, 42, 22, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(sx + 2.5 * scale, sy + 2.2 * scale, Math.max(0.5, 11.5 * scale), Math.max(0.5, 5.4 * scale), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       if (isBlueprint) ctx.globalAlpha = 0.42;
       else if (night > 0.35) ctx.globalAlpha = 0.85;
       ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, sx - drawW * sp.anchorX, sy - drawH * sp.anchorY + 6 * scale, drawW, drawH);
@@ -768,10 +782,10 @@ export class Renderer {
 
     if (!isOverlay) {
       const patches = [
-        [20, 20, 220, 'rgba(148, 206, 78, 0.16)'],
-        [30, 18, 210, 'rgba(116, 178, 60, 0.15)'],
-        [24, 30, 240, 'rgba(144, 198, 72, 0.15)'],
-        [10, 24, 210, 'rgba(72, 136, 44, 0.14)'],
+        [20, 20, 240, 'rgba(154, 212, 86, 0.14)'],
+        [30, 18, 220, 'rgba(112, 174, 62, 0.13)'],
+        [24, 30, 250, 'rgba(146, 200, 78, 0.13)'],
+        [10, 24, 220, 'rgba(78, 140, 50, 0.12)'],
       ];
       for (const [px, py, rad, col] of patches) {
         const [sx, sy] = pt(px, py);
@@ -786,19 +800,21 @@ export class Renderer {
       }
     }
 
-    // ---- A. 宏观 48×48 多阶海深外海大洋、海岸双层浪花、涌浪与尾迹帆船 ----
-    const surfCol = isBlueprint ? '#9BC0E6' : isOverlay ? '#142C45' : lerpColor('#35C8D8', '#123C58', night * 0.82);
-    const midCol = isBlueprint ? '#8CB4DF' : isOverlay ? '#10243A' : lerpColor('#1E98C8', '#0B2E4B', night * 0.82);
-    const deepCol = isBlueprint ? '#7CA6D4' : isOverlay ? '#0D1B2A' : lerpColor('#156FA3', '#071E36', night * 0.84);
-    const abyssCol = isBlueprint ? '#6E98C7' : isOverlay ? '#091422' : lerpColor('#0F578A', '#05162B', night * 0.86);
+    // ---- A. 宏观 48×48 真实海洋连续水深渐层、浅海暗礁、有机拍岸浪花、远洋涌浪与航标帆船 ----
+    const surfCol = isBlueprint ? '#9BC0E6' : isOverlay ? '#142C45' : lerpColor('#44D1DC', '#144460', night * 0.82);
+    const shoalCol = isBlueprint ? '#91B8E2' : isOverlay ? '#112840' : lerpColor('#27B2D2', '#0E3654', night * 0.82);
+    const midCol = isBlueprint ? '#85AEDB' : isOverlay ? '#0E2034' : lerpColor('#1A89BE', '#0A2945', night * 0.83);
+    const deepCol = isBlueprint ? '#78A3D2' : isOverlay ? '#0C1A2A' : lerpColor('#136CA1', '#071E36', night * 0.85);
+    const abyssCol = isBlueprint ? '#6994C4' : isOverlay ? '#081320' : lerpColor('#0B4B7D', '#041326', night * 0.88);
 
     const edge = MAX_GRID_SIZE - 0.5;
-    // 外海远洋平滑渐深，与内海深水区 (depth>=2) 零接缝融合
+    // 外海远洋平滑渐深，与内海深水区零接缝融合
     const [oStartX, oStartY] = pt(24, edge);
-    const [oEndX, oEndY] = pt(32, edge + 20);
+    const [oEndX, oEndY] = pt(34, edge + 22);
     const oceanGrad = ctx.createLinearGradient(oStartX, oStartY, oEndX, oEndY);
     oceanGrad.addColorStop(0, deepCol);
-    oceanGrad.addColorStop(0.42, deepCol);
+    oceanGrad.addColorStop(0.35, deepCol);
+    oceanGrad.addColorStop(0.75, lerpColor(deepCol, abyssCol, 0.55));
     oceanGrad.addColorStop(1, abyssCol);
     drawPoly([pt(-34, edge), pt(edge, edge), pt(edge, 18.0), pt(74, 18.0), pt(74, 88), pt(-34, 88)], oceanGrad);
 
@@ -813,15 +829,32 @@ export class Renderer {
       return !tEast || tEast.terrain !== 'water';
     };
 
-    // 仅在陆地直面外海的岸段绘制浅海过渡带（内海湾直接自然融入深蓝外海，无割裂白线）
+    // 连续 5 阶海岸水深过渡梯度（彻底消除生硬的平行双色条带！）
+    const drawCoastalGradientStrip = (pA, pB, pC, pD, gFrom, gTo) => {
+      const grad = ctx.createLinearGradient(gFrom[0], gFrom[1], gTo[0], gTo[1]);
+      grad.addColorStop(0, surfCol);
+      grad.addColorStop(0.2, shoalCol);
+      grad.addColorStop(0.5, midCol);
+      grad.addColorStop(0.84, deepCol);
+      grad.addColorStop(1, 'rgba(19, 108, 161, 0)');
+      drawPoly([pA, pB, pC, pD], grad);
+    };
+
     let runStart = null;
     for (let gx = -16; gx <= MAX_GRID_SIZE; gx++) {
       const land = gx < MAX_GRID_SIZE && isOuterSouthLand(gx);
       if (land && runStart === null) runStart = gx - 0.5;
       if (!land && runStart !== null) {
         const runEnd = gx - 0.5;
-        drawPoly([pt(runStart, edge), pt(runEnd, edge), pt(runEnd, edge + 2.5), pt(runStart, edge + 2.5)], midCol);
-        drawPoly([pt(runStart, edge), pt(runEnd, edge), pt(runEnd, edge + 1.05), pt(runStart, edge + 1.05)], surfCol);
+        const midGx = (runStart + runEnd) * 0.5;
+        drawCoastalGradientStrip(
+          pt(runStart, edge),
+          pt(runEnd, edge),
+          pt(runEnd, edge + 5.2),
+          pt(runStart, edge + 5.2),
+          pt(midGx, edge),
+          pt(midGx, edge + 5.2)
+        );
         runStart = null;
       }
     }
@@ -831,8 +864,15 @@ export class Renderer {
       if (land && runStart === null) runStart = gy - 0.5;
       if (!land && runStart !== null) {
         const runEnd = gy - 0.5;
-        drawPoly([pt(edge, runStart), pt(edge + 2.5, runStart), pt(edge + 2.5, runEnd), pt(edge, runEnd)], midCol);
-        drawPoly([pt(edge, runStart), pt(edge + 1.05, runStart), pt(edge + 1.05, runEnd), pt(edge, runEnd)], surfCol);
+        const midGy = (runStart + runEnd) * 0.5;
+        drawCoastalGradientStrip(
+          pt(edge, runStart),
+          pt(edge + 5.2, runStart),
+          pt(edge + 5.2, runEnd),
+          pt(edge, runEnd),
+          pt(edge, midGy),
+          pt(edge + 5.2, midGy)
+        );
         runStart = null;
       }
     }
@@ -841,131 +881,248 @@ export class Renderer {
       ctx.save();
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      // 1) 仅沿外围陆地岸段绘制双层拍岸白沫浪花
-      const strokeSurfRuns = (runs, alpha, lw) => {
-        ctx.strokeStyle = night > 0.4 ? `rgba(186,230,253,${alpha * 0.62})` : `rgba(255,255,255,${alpha})`;
-        ctx.lineWidth = Math.max(1.1, lw * s);
+
+      // 0) 浅海若隐若现的深青礁石/浅滩阴影，增强真实海域层次感
+      const reefs = [
+        [6, edge + 1.8, 1.5, 0.7],
+        [15, edge + 2.1, 1.8, 0.85],
+        [43, edge + 1.7, 1.4, 0.7],
+        [edge + 1.9, 25, 0.85, 1.6],
+        [edge + 2.2, 37, 0.9, 1.8],
+      ];
+      for (const [rx, ry, rw, rh] of reefs) {
+        const [sx, sy] = pt(rx, ry);
+        if (sx < -60 || sx > this.W + 60 || sy < -40 || sy > H + 40) continue;
+        ctx.fillStyle = night > 0.4 ? 'rgba(6, 26, 46, 0.24)' : 'rgba(11, 78, 114, 0.16)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, Math.max(0.5, rw * ISO_TW * 0.45 * s), Math.max(0.5, rh * ISO_TH * 0.55 * s), -0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 1) 有机扇贝状双层拍岸白沫浪花与潮汐回涌泡沫带
+      const drawOrganicSurf = (runs, isPrimary) => {
+        const foamCol = night > 0.4 ? '186,230,253' : '255,255,255';
         for (const pts of runs) {
           if (pts.length < 2) continue;
+          // 柔和半透明碎浪白晕底座
+          ctx.strokeStyle = `rgba(${foamCol}, ${isPrimary ? (night > 0.4 ? 0.22 : 0.34) : night > 0.4 ? 0.12 : 0.18})`;
+          ctx.lineWidth = Math.max(1.6, (isPrimary ? 5.2 : 3.0) * s);
           ctx.beginPath();
           ctx.moveTo(pts[0][0], pts[0][1]);
-          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+          for (let i = 1; i < pts.length; i++) {
+            const mx = (pts[i - 1][0] + pts[i][0]) * 0.5;
+            const my = (pts[i - 1][1] + pts[i][1]) * 0.5;
+            ctx.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my);
+          }
+          ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
           ctx.stroke();
+
+          // 锐利浪尖泡沫蕾丝线
+          ctx.strokeStyle = `rgba(${foamCol}, ${isPrimary ? (night > 0.4 ? 0.52 : 0.8) : night > 0.4 ? 0.24 : 0.4})`;
+          ctx.lineWidth = Math.max(1.0, (isPrimary ? 1.85 : 1.15) * s);
+          ctx.stroke();
+
+          // 沿浪缘点缀有机起泡白沫颗粒
+          if (isPrimary) {
+            ctx.fillStyle = `rgba(${foamCol}, ${night > 0.4 ? 0.36 : 0.58})`;
+            for (let i = 0; i < pts.length; i += 2) {
+              const [fx, fy] = pts[i];
+              if (fx < -20 || fx > this.W + 20 || fy < -20 || fy > H + 20) continue;
+              ctx.beginPath();
+              ctx.ellipse(fx, fy, Math.max(0.5, (2.6 + (i % 3) * 0.9) * s), Math.max(0.5, 1.15 * s), -0.3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
         }
       };
-      const southP = [];
-      const southS = [];
-      let curP = [];
-      let curS = [];
-      for (let gx = -12; gx <= MAX_GRID_SIZE - 1; gx++) {
-        if (isOuterSouthLand(gx)) {
-          const w1 = Math.sin(t * 2.1 + gx * 0.55) * 0.1;
-          const w2 = Math.cos(t * 1.7 + gx * 0.45) * 0.12;
-          curP.push(pt(gx, edge + 0.28 + w1));
-          curS.push(pt(gx, edge + 0.88 + w2));
-        } else if (curP.length) {
-          southP.push(curP);
-          southS.push(curS);
-          curP = [];
-          curS = [];
-        }
-      }
-      if (curP.length) {
-        southP.push(curP);
-        southS.push(curS);
-      }
-      strokeSurfRuns(southS, 0.32, 1.45);
-      strokeSurfRuns(southP, 0.68, 2.1);
 
-      const eastP = [];
-      const eastS = [];
-      curP = [];
-      curS = [];
-      for (let gy = 18; gy <= MAX_GRID_SIZE - 1; gy++) {
-        if (isOuterEastLand(gy)) {
-          const w1 = Math.sin(t * 2.0 + gy * 0.58) * 0.1;
-          const w2 = Math.cos(t * 1.65 + gy * 0.48) * 0.12;
-          curP.push(pt(edge + 0.28 + w1, gy));
-          curS.push(pt(edge + 0.88 + w2, gy));
-        } else if (curP.length) {
-          eastP.push(curP);
-          eastS.push(curS);
-          curP = [];
-          curS = [];
+      const buildCoastalRuns = (isSouth) => {
+        const pRuns = [];
+        const sRuns = [];
+        let curP = [];
+        let curS = [];
+        const start = isSouth ? -12 : 18;
+        const end = MAX_GRID_SIZE - 1;
+        for (let k = start; k <= end; k += 0.5) {
+          const idx = Math.floor(k);
+          const land = isSouth ? isOuterSouthLand(idx) : isOuterEastLand(idx);
+          if (land) {
+            const tide = Math.sin(t * 1.45 + k * 0.22) * 0.14;
+            const scallop = Math.sin(t * 2.35 + k * 0.95) * 0.09 + Math.cos(k * 1.7) * 0.06;
+            const w2 = Math.cos(t * 1.65 + k * 0.58) * 0.14;
+            curP.push(isSouth ? pt(k, edge + 0.3 + tide + scallop) : pt(edge + 0.3 + tide + scallop, k));
+            curS.push(isSouth ? pt(k, edge + 1.1 + w2) : pt(edge + 1.1 + w2, k));
+          } else if (curP.length) {
+            pRuns.push(curP);
+            sRuns.push(curS);
+            curP = [];
+            curS = [];
+          }
         }
-      }
-      if (curP.length) {
-        eastP.push(curP);
-        eastS.push(curS);
-      }
-      strokeSurfRuns(eastS, 0.3, 1.4);
-      strokeSurfRuns(eastP, 0.64, 2.0);
+        if (curP.length) {
+          pRuns.push(curP);
+          sRuns.push(curS);
+        }
+        return [pRuns, sRuns];
+      };
+      const [southP, southS] = buildCoastalRuns(true);
+      const [eastP, eastS] = buildCoastalRuns(false);
+      drawOrganicSurf(southS, false);
+      drawOrganicSurf(southP, true);
+      drawOrganicSurf(eastS, false);
+      drawOrganicSurf(eastP, true);
 
-      // 2) 外海滚动涌浪与日光/月光碎金高光
+      // 2) 多层远洋斜向涌浪波列（暗波谷阴影 + 亮波峰脊线 + 日光/月光碎金高光！）
       const swells = [
-        [4, edge + 3.6], [13, edge + 5.2], [22, edge + 3.4], [31, edge + 6.1], [41, edge + 4.4],
-        [18, edge + 8.5], [35, edge + 9.2], [edge + 3.6, 24], [edge + 5.4, 33], [edge + 3.8, 42],
-        [edge + 7.2, 39], [edge + 8.4, 28],
+        [-2, edge + 3.2], [5, edge + 4.4], [11, edge + 2.8], [17, edge + 5.8], [23, edge + 3.5],
+        [29, edge + 6.4], [36, edge + 4.1], [43, edge + 5.3], [9, edge + 7.8], [20, edge + 9.0],
+        [32, edge + 8.6], [44, edge + 9.4], [26, edge + 12.2], [38, edge + 11.5],
+        [edge + 3.2, 22], [edge + 5.1, 27], [edge + 3.4, 33], [edge + 6.3, 38], [edge + 3.9, 43],
+        [edge + 8.2, 25], [edge + 7.6, 35], [edge + 9.5, 42], [edge + 5.8, edge + 5.5], [edge + 8.8, edge + 8.2],
       ];
-      ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.22)' : 'rgba(255,255,255,0.34)';
-      ctx.lineWidth = Math.max(1, 1.5 * s);
       for (let i = 0; i < swells.length; i++) {
-        const drift = Math.sin(t * 1.15 + i * 1.37) * 0.38;
-        const [sx, sy] = pt(swells[i][0] + drift, swells[i][1] + drift * 0.3);
-        if (sx < -40 || sx > this.W + 40 || sy < -30 || sy > H + 30) continue;
-        const len = (11 + (i % 3) * 4) * s;
+        const drift = Math.sin(t * 1.1 + i * 1.37) * 0.48;
+        const bob = Math.cos(t * 0.9 + i * 0.83) * 0.16;
+        const [sx, sy] = pt(swells[i][0] + drift, swells[i][1] + bob);
+        if (sx < -50 || sx > this.W + 50 || sy < -30 || sy > H + 30) continue;
+        const len = (13 + (i % 4) * 4.5) * s;
+        // 深海波谷暗影弧
+        ctx.strokeStyle = night > 0.4 ? 'rgba(3, 14, 30, 0.36)' : 'rgba(8, 56, 94, 0.22)';
+        ctx.lineWidth = Math.max(1.2, 2.2 * s);
         ctx.beginPath();
-        ctx.moveTo(sx - len, sy + 1.2 * s);
-        ctx.quadraticCurveTo(sx, sy - 2.6 * s, sx + len, sy + 1.2 * s);
+        ctx.moveTo(sx - len, sy + 2.4 * s);
+        ctx.quadraticCurveTo(sx, sy - 0.8 * s, sx + len, sy + 2.4 * s);
         ctx.stroke();
 
-        const glint = Math.sin(t * 2.8 + i * 2.13);
-        if (glint > 0.45) {
-          ctx.fillStyle = night > 0.4 ? `rgba(224,242,254,${(glint - 0.45) * 0.7})` : `rgba(255,252,230,${(glint - 0.45) * 1.1})`;
+        // 波峰亮白微浪脊
+        ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.22)' : 'rgba(240,251,255,0.42)';
+        ctx.lineWidth = Math.max(0.9, 1.45 * s);
+        ctx.beginPath();
+        ctx.moveTo(sx - len * 0.88, sy + 0.8 * s);
+        ctx.quadraticCurveTo(sx, sy - 2.4 * s, sx + len * 0.88, sy + 0.8 * s);
+        ctx.stroke();
+
+        // 碎金日光 / 银白月光海面微芒
+        const glint = Math.sin(t * 2.7 + i * 2.13);
+        if (glint > 0.32) {
+          const ga = (glint - 0.32) / 0.68;
+          ctx.fillStyle = night > 0.4 ? `rgba(224,242,254,${ga * 0.55})` : `rgba(255,253,230,${ga * 0.88})`;
           ctx.beginPath();
-          ctx.ellipse(sx + 4 * s, sy - 2 * s, Math.max(0.5, 3.2 * s), Math.max(0.5, 1.1 * s), 0, 0, Math.PI * 2);
+          ctx.ellipse(sx + (i % 2 ? 4 : -4) * s, sy - 1.8 * s, Math.max(0.5, 3.6 * s), Math.max(0.5, 1.15 * s), 0, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // 3) 外海与核心内湾游弋帆船（带 V 字白浪尾迹）
-      const boats = [
-        [24 + Math.sin(t * 0.22) * 2.5, edge + 2.8 + Math.cos(t * 0.2) * 0.4, Math.cos(t * 0.22) >= 0 ? 1 : -1],
-        [40 + Math.cos(t * 0.18) * 2.0, edge + 2.4 + Math.sin(t * 0.24) * 0.4, -Math.sin(t * 0.18) >= 0 ? 1 : -1],
-        [29.5 + Math.sin(t * 0.35) * 0.25, 29.5 + Math.cos(t * 0.32) * 0.2, Math.cos(t * 0.35) >= 0 ? 1 : -1],
+      // 3) 航道浮标（随浪轻摇 + 暮光红绿闪烁信标）
+      const buoys = [
+        [20.5, edge + 2.2, '#EF4444'],
+        [35.2, edge + 2.0, '#10B981'],
+        [edge + 2.1, 31.5, '#EF4444'],
       ];
-      for (const [bx, by, dir] of boats) {
+      for (let i = 0; i < buoys.length; i++) {
+        const [bx, by, bCol] = buoys[i];
         const [sx, sy] = pt(bx, by);
-        if (sx < -36 || sx > this.W + 36 || sy < -30 || sy > H + 30) continue;
-        // 柔和 V 形尾迹白浪
-        ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.28)' : 'rgba(255,255,255,0.52)';
-        ctx.lineWidth = Math.max(0.9, 1.2 * s);
+        if (sx < -20 || sx > this.W + 20 || sy < -20 || sy > H + 20) continue;
+        const bobY = Math.sin(t * 2.6 + i * 1.9) * 1.2 * s;
+        // 环状水波
+        const rp = posMod(t * 0.55 + i * 0.33, 1);
+        ctx.strokeStyle = `rgba(255,255,255,${(1 - rp) * 0.42})`;
+        ctx.lineWidth = Math.max(0.7, 0.95 * s);
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 1 * s, Math.max(0.5, (3 + rp * 6.5) * s), Math.max(0.5, (1.4 + rp * 3) * s), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // 浮标锥体
+        ctx.fillStyle = bCol;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 5.2 * s + bobY);
+        ctx.lineTo(sx + 2.4 * s, sy + 0.6 * s + bobY);
+        ctx.lineTo(sx - 2.4 * s, sy + 0.6 * s + bobY);
+        ctx.closePath();
+        ctx.fill();
+        if (night > 0.25 && Math.sin(t * 4.5 + i * 2) > 0.1) {
+          ctx.fillStyle = bCol === '#EF4444' ? '#FCA5A5' : '#6EE7B7';
+          ctx.beginPath();
+          ctx.arc(sx, sy - 5.4 * s + bobY, Math.max(0.9, 1.5 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 4) 外海与海湾游弋帆船与白色近海游艇（双层泡沫 V 字尾迹 + 双帆立体受光）
+      const boats = [
+        [24 + Math.sin(t * 0.2) * 3.2, edge + 3.1 + Math.cos(t * 0.18) * 0.45, Math.cos(t * 0.2) >= 0 ? 1 : -1, 'sail'],
+        [40 + Math.cos(t * 0.17) * 2.6, edge + 2.6 + Math.sin(t * 0.22) * 0.4, -Math.sin(t * 0.17) >= 0 ? 1 : -1, 'yacht'],
+        [13 + Math.sin(t * 0.15 + 1.2) * 2.4, edge + 4.4 + Math.cos(t * 0.16) * 0.35, Math.cos(t * 0.15 + 1.2) >= 0 ? 1 : -1, 'sail'],
+        [edge + 3.2 + Math.sin(t * 0.21) * 0.35, 36 + Math.cos(t * 0.16) * 2.8, Math.sin(t * 0.16) >= 0 ? -1 : 1, 'sail'],
+      ];
+      for (const [bx, by, dir, bKind] of boats) {
+        const [sx, sy] = pt(bx, by);
+        if (sx < -42 || sx > this.W + 42 || sy < -32 || sy > H + 32) continue;
+        // 双层 V 形发泡尾迹
+        ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.22)' : 'rgba(255,255,255,0.34)';
+        ctx.lineWidth = Math.max(1.2, 2.2 * s);
         ctx.beginPath();
         ctx.moveTo(sx - dir * 5 * s, sy + 2 * s);
-        ctx.lineTo(sx - dir * 18 * s, sy - 0.5 * s);
-        ctx.moveTo(sx - dir * 5 * s, sy + 2.2 * s);
-        ctx.lineTo(sx - dir * 17 * s, sy + 5.2 * s);
+        ctx.lineTo(sx - dir * 24 * s, sy - 1.5 * s);
+        ctx.moveTo(sx - dir * 5 * s, sy + 2.4 * s);
+        ctx.lineTo(sx - dir * 22 * s, sy + 6.4 * s);
         ctx.stroke();
-        // 船影与船体
-        ctx.fillStyle = 'rgba(7, 30, 54, 0.26)';
+
+        ctx.strokeStyle = night > 0.4 ? 'rgba(224,242,254,0.4)' : 'rgba(255,255,255,0.68)';
+        ctx.lineWidth = Math.max(0.8, 1.1 * s);
         ctx.beginPath();
-        ctx.ellipse(sx, sy + 3.2 * s, Math.max(0.5, 6.5 * s), Math.max(0.5, 2.2 * s), 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#E2E8F0';
+        ctx.moveTo(sx - dir * 5 * s, sy + 2 * s);
+        ctx.lineTo(sx - dir * 16 * s, sy - 0.3 * s);
+        ctx.moveTo(sx - dir * 5 * s, sy + 2.2 * s);
+        ctx.lineTo(sx - dir * 15 * s, sy + 4.8 * s);
+        ctx.stroke();
+
+        // 船影
+        ctx.fillStyle = 'rgba(6, 26, 48, 0.28)';
         ctx.beginPath();
-        ctx.moveTo(sx - 6 * s, sy);
-        ctx.lineTo(sx + 6 * s, sy);
-        ctx.lineTo(sx + 3.5 * s, sy + 2.8 * s);
-        ctx.lineTo(sx - 4 * s, sy + 2.8 * s);
-        ctx.closePath();
+        ctx.ellipse(sx, sy + 3.4 * s, Math.max(0.5, (bKind === 'yacht' ? 8.5 : 6.8) * s), Math.max(0.5, 2.3 * s), 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - 11 * s);
-        ctx.lineTo(sx + dir * 6 * s, sy - 1 * s);
-        ctx.lineTo(sx, sy - 1 * s);
-        ctx.closePath();
-        ctx.fill();
+
+        if (bKind === 'yacht') {
+          // 白色近海游艇（双层甲板 + 蓝色舷窗 + 船首破浪）
+          ctx.fillStyle = '#F8FAFC';
+          ctx.beginPath();
+          ctx.moveTo(sx - 8 * s, sy + 0.5 * s);
+          ctx.lineTo(sx + dir * 9.5 * s, sy - 0.6 * s);
+          ctx.lineTo(sx + dir * 5.5 * s, sy + 3.0 * s);
+          ctx.lineTo(sx - 6.5 * s, sy + 3.0 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#0284C7';
+          ctx.fillRect(sx - 4.5 * s, sy - 2.6 * s, 8 * s, 2.4 * s);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(sx - 3.5 * s, sy - 4.4 * s, 6 * s, 2.0 * s);
+        } else {
+          // 经典双帆帆船（主帆 + 前三角帆 + 木色甲板）
+          ctx.fillStyle = '#CBD5E1';
+          ctx.beginPath();
+          ctx.moveTo(sx - 6.5 * s, sy);
+          ctx.lineTo(sx + 6.5 * s, sy);
+          ctx.lineTo(sx + 4.0 * s, sy + 2.9 * s);
+          ctx.lineTo(sx - 4.5 * s, sy + 2.9 * s);
+          ctx.closePath();
+          ctx.fill();
+          // 主帆（迎光雪白）
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 12 * s);
+          ctx.lineTo(sx + dir * 6.5 * s, sy - 1 * s);
+          ctx.lineTo(sx, sy - 1 * s);
+          ctx.closePath();
+          ctx.fill();
+          // 前帆（柔暖米白阴影层次）
+          ctx.fillStyle = '#E2E8F0';
+          ctx.beginPath();
+          ctx.moveTo(sx - dir * 0.6 * s, sy - 10.2 * s);
+          ctx.lineTo(sx - dir * 4.8 * s, sy - 1.2 * s);
+          ctx.lineTo(sx - dir * 0.6 * s, sy - 1.2 * s);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -1168,7 +1325,7 @@ export class Renderer {
     }
   }
 
-  // 预计算并按地图缓存 48×48 水文元数据：区分海洋/河流/内湾泻湖、离岸水深、四向岸线/沙滩掩码与下游流速向量
+  // 预计算并按地图缓存 48×48 水文元数据：海洋/河流/泻湖分类、离岸水深、8向岸线圆角与河口融合、陆地临水潮汐/河岸生态标记
   _getWaterMeta(eng) {
     const key = eng.mapId || 'default';
     const cached = this._waterMetaCache.get(key);
@@ -1231,11 +1388,23 @@ export class Renderer {
       }
     }
 
-    // 2) 分类 ocean / river / lagoon 并计算多源离岸水深 depth (0=浅岸, 1=中水, 2+=深海)
+    // 2) 分类 ocean / river / lagoon 并计算离岸水深 depth (0=浅岸, 1=中水, 2+=深海) 与 8 向岸线掩码
     const meta = new Array(total).fill(null);
     const depthArr = new Int16Array(total).fill(-1);
     const bfsQ = [];
     const isArchipelago = eng.mapId === 'emerald_coast';
+    const cardDirs = [
+      [1, 0, -1],
+      [2, 1, 0],
+      [4, 0, 1],
+      [8, -1, 0],
+    ];
+    const diagDirs = [
+      [1, 1, -1],  // NE
+      [2, 1, 1],   // SE
+      [4, -1, 1],  // SW
+      [8, -1, -1], // NW
+    ];
 
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
@@ -1259,13 +1428,7 @@ export class Renderer {
 
         let landMask = 0;
         let sandMask = 0;
-        const dirs = [
-          [1, 0, -1],
-          [2, 1, 0],
-          [4, 0, 1],
-          [8, -1, 0],
-        ];
-        for (const [bit, dx, dy] of dirs) {
+        for (const [bit, dx, dy] of cardDirs) {
           const nx = x + dx;
           const ny = y + dy;
           if (!isWaterAt(nx, ny)) {
@@ -1275,13 +1438,28 @@ export class Renderer {
             }
           }
         }
+        let diagLandMask = 0;
+        for (const [bit, dx, dy] of diagDirs) {
+          if (!isWaterAt(x + dx, y + dy)) diagLandMask |= bit;
+        }
 
         if (landMask !== 0) {
           depthArr[idx] = 0;
           bfsQ.push(idx);
         }
 
-        meta[idx] = { kind, depth: 0, landMask, sandMask, nearOcean: false, flowDx: 0, flowDy: 1 };
+        meta[idx] = {
+          kind,
+          depth: 0,
+          landMask,
+          sandMask,
+          diagLandMask,
+          nearOcean: false,
+          estuaryBlend: 0,
+          flowDx: 0,
+          flowDy: 1,
+          hasBoat: false,
+        };
       }
     }
 
@@ -1290,13 +1468,9 @@ export class Renderer {
       const cx = cur % N;
       const cy = (cur - cx) / N;
       const d = depthArr[cur];
-      const nbs = [
-        [cx, cy - 1],
-        [cx + 1, cy],
-        [cx, cy + 1],
-        [cx - 1, cy],
-      ];
-      for (const [nx, ny] of nbs) {
+      for (const [, dx, dy] of cardDirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
         const nIdx = ny * N + nx;
         if (isWaterGrid[nIdx] && depthArr[nIdx] === -1) {
@@ -1306,7 +1480,7 @@ export class Renderer {
       }
     }
 
-    // 3) 写入最终水深、河口过渡标记与河流顺流方向
+    // 3) 写入最终水深、河口渐变权重、顺流切向向量与内陆游船点位
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         const idx = y * N + x;
@@ -1315,18 +1489,23 @@ export class Renderer {
         m.depth = depthArr[idx] >= 0 ? Math.min(3, depthArr[idx]) : 2;
         if (m.kind === 'river') {
           let fx = 0;
-          let fy = 1.2;
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
+          let fy = 1.1;
+          let oceanDist = 9;
+          for (let dy = -3; dy <= 3; dy++) {
+            for (let dx = -3; dx <= 3; dx++) {
               if (!dx && !dy) continue;
               const nx = x + dx;
               const ny = y + dy;
               if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
               const nm = meta[ny * N + nx];
               if (!nm) continue;
-              if (nm.kind === 'ocean') m.nearOcean = true;
-              if (dy > 0) {
-                fx += dx * 0.45;
+              if (nm.kind === 'ocean') {
+                const dist = Math.abs(dx) + Math.abs(dy);
+                if (dist < oceanDist) oceanDist = dist;
+                if (dist <= 2) m.nearOcean = true;
+              }
+              if (dy > 0 && Math.abs(dx) <= 1 && Math.abs(dy) <= 2) {
+                fx += dx * 0.55;
                 fy += dy * 0.85;
               }
             }
@@ -1334,6 +1513,36 @@ export class Renderer {
           const len = Math.hypot(fx, fy) || 1;
           m.flowDx = fx / len;
           m.flowDy = fy / len;
+          m.estuaryBlend = oceanDist <= 1 ? 0.72 : oceanDist === 2 ? 0.44 : oceanDist === 3 ? 0.2 : 0;
+          // 在宽阔平直河段稀疏点缀一叶轻舟（避开拐弯处）
+          if (y % 11 === 5 && (m.landMask === 8 || m.landMask === 0)) {
+            m.hasBoat = true;
+          }
+        }
+      }
+    }
+
+    // 4) 为紧邻水域的陆地/沙滩格写入岸线感知数据（用于驱动海岸湿沙潮汐与河畔芦苇微生态！）
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const idx = y * N + x;
+        if (isWaterGrid[idx]) continue;
+        let riverMask = 0;
+        let oceanMask = 0;
+        for (const [bit, dx, dy] of cardDirs) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= N || ny >= N) {
+            if (isOobOcean(nx, ny)) oceanMask |= bit;
+            continue;
+          }
+          const wm = meta[ny * N + nx];
+          if (!wm) continue;
+          if (wm.kind === 'river') riverMask |= bit;
+          else if (wm.kind === 'ocean') oceanMask |= bit;
+        }
+        if (riverMask || oceanMask) {
+          meta[idx] = { kind: 'land', riverMask, oceanMask };
         }
       }
     }
@@ -1346,13 +1555,15 @@ export class Renderer {
     const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
     const isUnderground = bpMode === 'underground';
     const isOverlay = bpMode !== 'normal';
-    const kind = wMeta ? wMeta.kind : 'ocean';
-    const depth = wMeta ? wMeta.depth : 0;
-    const landMask = wMeta ? wMeta.landMask : 0;
-    const sandMask = wMeta ? wMeta.sandMask : 0;
+    const kind = wMeta && wMeta.kind !== 'land' ? wMeta.kind : 'ocean';
+    const depth = wMeta ? wMeta.depth || 0 : 0;
+    const landMask = wMeta ? wMeta.landMask || 0 : 0;
+    const sandMask = wMeta ? wMeta.sandMask || 0 : 0;
+    const diagLandMask = wMeta ? wMeta.diagLandMask || 0 : 0;
+    const estuary = wMeta ? wMeta.estuaryBlend || 0 : 0;
     const s = tw / ISO_TW;
 
-    isoDiamond(ctx, sx, sy, tw + 0.75, th + 0.75);
+    isoDiamond(ctx, sx, sy, tw + 0.85, th + 0.85);
     if (isUnderground) {
       ctx.fillStyle = kind === 'river' ? '#193B47' : '#162D45';
       ctx.fill();
@@ -1377,69 +1588,125 @@ export class Renderer {
     ctx.save();
     ctx.clip();
 
-    // 1) 水体基色：按海洋水深分层 / 河道翡翠清流渐变 / 泻湖碧玉水色渲染
+    // 1) 写实水体光学渐层（严格沿等距菱形真实屏幕空间法线方向渐变，实现零接缝连续深浅过渡！）
+    const diagH = Math.hypot(tw, th) || 1;
+    const halfSpan = (tw * th) / diagH;
+    const makeEdgeGrad = (nx, ny) =>
+      ctx.createLinearGradient(sx - nx * halfSpan, sy - ny * halfSpan, sx + nx * halfSpan, sy + ny * halfSpan);
+    // N 边内法线 (-th/H, +tw/H), S 边内法线 (+th/H, -tw/H), W 边内法线 (+th/H, +tw/H), E 边内法线 (-th/H, -tw/H)
+    const nNx = -th / diagH;
+    const nNy = tw / diagH;
+    const wNx = th / diagH;
+    const wNy = tw / diagH;
+
     if (kind === 'river') {
-      const edgeDay = wMeta?.nearOcean ? '#32C7CE' : '#28C0B4';
-      const midDay = wMeta?.nearOcean ? '#28BAC9' : '#1EA3A3';
-      const edgeCol = lerpColor(edgeDay, '#0E3A44', night * 0.8);
-      const midCol = lerpColor(midDay, '#092B36', night * 0.82);
+      const bankDay = lerpColor('#3CBCA9', '#40C6D4', estuary);
+      const midDay = lerpColor('#1E8E9E', '#219AC3', estuary);
+      const deepDay = lerpColor('#146D86', '#1A80B0', estuary);
+      const bankCol = lerpColor(bankDay, '#0E3843', night * 0.82);
+      const midCol = lerpColor(midDay, '#092B39', night * 0.83);
+      const deepCol = lerpColor(deepDay, '#06202F', night * 0.84);
+
       const hasW = !!(landMask & 8);
       const hasE = !!(landMask & 2);
+      const hasN = !!(landMask & 1);
+      const hasS = !!(landMask & 4);
       if (!isMacroLOD && hasW !== hasE) {
-        const g = hasW
-          ? ctx.createLinearGradient(sx - tw * 0.5, sy - th * 0.5, sx + tw * 0.5, sy + th * 0.5)
-          : ctx.createLinearGradient(sx + tw * 0.5, sy + th * 0.5, sx - tw * 0.5, sy - th * 0.5);
-        g.addColorStop(0, edgeCol);
-        g.addColorStop(0.85, midCol);
-        g.addColorStop(1, midCol);
+        const g = hasW ? makeEdgeGrad(wNx, wNy) : makeEdgeGrad(-wNx, -wNy);
+        g.addColorStop(0, bankCol);
+        g.addColorStop(0.36, midCol);
+        g.addColorStop(1, deepCol);
+        ctx.fillStyle = g;
+      } else if (!isMacroLOD && hasN !== hasS) {
+        const g = hasN ? makeEdgeGrad(nNx, nNy) : makeEdgeGrad(-nNx, -nNy);
+        g.addColorStop(0, bankCol);
+        g.addColorStop(0.36, midCol);
+        g.addColorStop(1, deepCol);
         ctx.fillStyle = g;
       } else {
-        ctx.fillStyle = landMask ? edgeCol : midCol;
+        ctx.fillStyle = landMask ? midCol : deepCol;
       }
       ctx.fill();
     } else if (kind === 'lagoon') {
-      const shimmer = isMacroLOD ? 0 : (Math.sin(t * 1.6 + tile.x * 0.8 + tile.y * 0.6) * 0.5 + 0.5) * 0.2;
-      const lagBase = lerpColor('#3AD2C4', '#5CE3D4', shimmer);
-      ctx.fillStyle = night > 0.01 ? lerpColor(lagBase, '#113E4E', night * 0.8) : lagBase;
+      const shimmer = isMacroLOD ? 0 : (Math.sin(t * 1.6 + tile.x * 0.8 + tile.y * 0.6) * 0.5 + 0.5) * 0.14;
+      const rim = lerpColor(lerpColor('#4AD6CA', '#6BE4D8', shimmer), '#134456', night * 0.8);
+      const core = lerpColor('#1E99A8', '#0A2F40', night * 0.82);
+      const lg = ctx.createRadialGradient(sx, sy, Math.max(1, 2 * s), sx, sy, Math.max(4, tw * 0.95));
+      lg.addColorStop(0, core);
+      lg.addColorStop(0.7, rim);
+      lg.addColorStop(1, rim);
+      ctx.fillStyle = lg;
       ctx.fill();
     } else {
-      // 海洋多阶水深色带（depth 0 浅海青绿 -> depth 1 中海蔚蓝 -> depth 2+ 深海宝石蓝，无缝衔接外海）
-      const gentle = isMacroLOD ? 0 : (Math.sin(t * 1.35 + tile.x * 0.42 + tile.y * 0.36) * 0.5 + 0.5) * 0.16;
-      if (depth === 0) {
-        const base = gentle > 0.01 ? lerpColor('#35C8D8', '#26B3D0', gentle) : '#35C8D8';
-        ctx.fillStyle = night > 0.01 ? lerpColor(base, '#123C58', night * 0.82) : base;
-      } else if (depth === 1) {
-        const base = gentle > 0.01 ? lerpColor('#1E98C8', '#1A85BA', gentle) : '#1E98C8';
-        ctx.fillStyle = night > 0.01 ? lerpColor(base, '#0B2E4B', night * 0.82) : base;
+      // 海洋连续水深梯度：按岸边真实屏幕法线平滑从透明浅青过渡至蔚蓝中海、宝石深蓝（零格缝衔接外海！）
+      const cShallow = lerpColor('#44D1DC', '#144460', night * 0.82);
+      const cMid = lerpColor('#1E95C6', '#0B2D4A', night * 0.83);
+      const cDeep = lerpColor('#136CA1', '#071E36', night * 0.85);
+
+      if (depth === 0 && !isMacroLOD && landMask) {
+        let nx = 0;
+        let ny = 0;
+        if (landMask & 1) {
+          nx += nNx;
+          ny += nNy;
+        }
+        if (landMask & 4) {
+          nx -= nNx;
+          ny -= nNy;
+        }
+        if (landMask & 8) {
+          nx += wNx;
+          ny += wNy;
+        }
+        if (landMask & 2) {
+          nx -= wNx;
+          ny -= wNy;
+        }
+        const nLen = Math.hypot(nx, ny);
+        if (nLen > 0.01) {
+          const og = makeEdgeGrad(nx / nLen, ny / nLen);
+          og.addColorStop(0, cShallow);
+          og.addColorStop(0.55, lerpColor(cShallow, cMid, 0.56));
+          og.addColorStop(1, cMid);
+          ctx.fillStyle = og;
+        } else {
+          ctx.fillStyle = cShallow;
+        }
+      } else if (depth === 1 && !isMacroLOD) {
+        // 中海格沿东南外海法线平滑融入深海基色 cDeep，消除阶梯色带
+        const og = makeEdgeGrad(nNx, nNy);
+        og.addColorStop(0, cMid);
+        og.addColorStop(1, cDeep);
+        ctx.fillStyle = og;
       } else {
-        ctx.fillStyle = lerpColor('#156FA3', '#071E36', night * 0.84);
+        ctx.fillStyle = depth === 0 ? cShallow : depth === 1 ? cMid : cDeep;
       }
       ctx.fill();
     }
 
-    // 2) 下沉式 2.5D 立体护岸与斜坡沙滩（N 上右岸 / W 上左岸向水下垂落并投射柔和岸影）
-    const bankDrop = Math.max(2.0, 5.2 * s);
+    // 2) 下沉式 2.5D 立体护岸、水下浅滩鹅卵石带与柔和岸影
+    const bankDrop = Math.max(2.2, (kind === 'river' ? 5.6 : 5.0) * s);
     const sandDrop = Math.max(1.4, 3.0 * s);
-    const grassLip = Math.max(1.0, 1.7 * s);
+    const grassLip = Math.max(1.1, 1.9 * s);
 
     if (landMask & 1) {
       // N 岸（Top -> Right）
       const isSand = !!(sandMask & 1);
       const drop = isSand ? sandDrop : bankDrop;
-      // 水面岸影
-      ctx.fillStyle = isSand ? 'rgba(14, 56, 76, 0.14)' : 'rgba(6, 26, 40, 0.25)';
+      // 水下浅滩暖沙/鹅卵石柔影带
+      ctx.fillStyle = isSand ? 'rgba(230, 198, 130, 0.22)' : 'rgba(10, 44, 58, 0.26)';
       ctx.beginPath();
       ctx.moveTo(sx, sy - th + drop);
       ctx.lineTo(sx + tw, sy + drop);
-      ctx.lineTo(sx + tw, sy + drop + 2.6 * s);
-      ctx.lineTo(sx, sy - th + drop + 2.6 * s);
+      ctx.lineTo(sx + tw, sy + drop + 3.4 * s);
+      ctx.lineTo(sx, sy - th + drop + 3.4 * s);
       ctx.closePath();
       ctx.fill();
 
-      // 岸坡主体
+      // 岸坡主体（土石分层质感）
       ctx.fillStyle = isSand
         ? lerpColor('#D9B56F', '#323A45', night * 0.72)
-        : lerpColor('#876E50', '#242E3A', night * 0.75);
+        : lerpColor('#7E684C', '#242E3A', night * 0.76);
       ctx.beginPath();
       ctx.moveTo(sx, sy - th);
       ctx.lineTo(sx + tw, sy);
@@ -1448,10 +1715,10 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
 
-      // 草坡压檐或湿沙水线
+      // 悬垂草坡压檐 / 湿沙岸缘
       ctx.fillStyle = isSand
         ? lerpColor('#E9CE8E', '#3D4652', night * 0.7)
-        : lerpColor('#549032', '#17302A', night * 0.7);
+        : lerpColor('#528B35', '#17302A', night * 0.72);
       ctx.beginPath();
       ctx.moveTo(sx, sy - th);
       ctx.lineTo(sx + tw, sy);
@@ -1462,21 +1729,21 @@ export class Renderer {
     }
 
     if (landMask & 8) {
-      // W 岸（Left -> Top，迎光侧略明以突出 2.5D 立体折角）
+      // W 岸（Left -> Top，迎光侧略明以突出 2.5D 河谷立体感）
       const isSand = !!(sandMask & 8);
       const drop = isSand ? sandDrop : bankDrop;
-      ctx.fillStyle = isSand ? 'rgba(14, 56, 76, 0.12)' : 'rgba(6, 26, 40, 0.2)';
+      ctx.fillStyle = isSand ? 'rgba(230, 198, 130, 0.2)' : 'rgba(10, 44, 58, 0.22)';
       ctx.beginPath();
       ctx.moveTo(sx - tw, sy + drop);
       ctx.lineTo(sx, sy - th + drop);
-      ctx.lineTo(sx, sy - th + drop + 2.4 * s);
-      ctx.lineTo(sx - tw, sy + drop + 2.4 * s);
+      ctx.lineTo(sx, sy - th + drop + 3.2 * s);
+      ctx.lineTo(sx - tw, sy + drop + 3.2 * s);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = isSand
         ? lerpColor('#E4C37E', '#39424E', night * 0.72)
-        : lerpColor('#A28864', '#2C3845', night * 0.75);
+        : lerpColor('#9A815F', '#2C3845', night * 0.76);
       ctx.beginPath();
       ctx.moveTo(sx - tw, sy);
       ctx.lineTo(sx, sy - th);
@@ -1487,7 +1754,7 @@ export class Renderer {
 
       ctx.fillStyle = isSand
         ? lerpColor('#EED79B', '#424B58', night * 0.7)
-        : lerpColor('#619E39', '#1B3730', night * 0.7);
+        : lerpColor('#5E9B3C', '#1B3730', night * 0.72);
       ctx.beginPath();
       ctx.moveTo(sx - tw, sy);
       ctx.lineTo(sx, sy - th);
@@ -1497,10 +1764,66 @@ export class Renderer {
       ctx.fill();
     }
 
+    // 2.5) 河道/海岸转角自然圆角修边（用贝塞尔曲线圆润 90° 外凸棱角，消除阶梯锯齿感！）
+    if (!isMacroLOD && kind === 'river') {
+      const grassCornerCol = lerpColor('#5E9B3C', '#1B3730', night * 0.72);
+      const bankCornerCol = lerpColor('#8A7253', '#27323F', night * 0.76);
+      const drawRoundedBankCorner = (vx, vy, p1x, p1y, p2x, p2y, isUpper) => {
+        if (isUpper) {
+          ctx.fillStyle = bankCornerCol;
+          ctx.beginPath();
+          ctx.moveTo(vx, vy + bankDrop);
+          ctx.lineTo(p1x, p1y + bankDrop);
+          ctx.quadraticCurveTo(vx, vy + bankDrop + 2 * s, p2x, p2y + bankDrop);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = grassCornerCol;
+        ctx.beginPath();
+        ctx.moveTo(vx, vy);
+        ctx.lineTo(p1x, p1y);
+        ctx.quadraticCurveTo(vx * 0.48 + (p1x + p2x) * 0.26, vy * 0.48 + (p1y + p2y) * 0.26, p2x, p2y);
+        ctx.closePath();
+        ctx.fill();
+      };
+      // N+W 顶角 (landMask & 9 === 9)
+      if ((landMask & 9) === 9 && !(sandMask & 9)) {
+        drawRoundedBankCorner(sx, sy - th, sx - tw * 0.44, sy - th * 0.56, sx + tw * 0.44, sy - th * 0.56, true);
+      }
+      // N+E 右角 (landMask & 3 === 3)
+      if ((landMask & 3) === 3 && !(sandMask & 3)) {
+        drawRoundedBankCorner(sx + tw, sy, sx + tw * 0.56, sy - th * 0.44, sx + tw * 0.56, sy + th * 0.44, false);
+      }
+      // S+E 底角 (landMask & 6 === 6)
+      if ((landMask & 6) === 6 && !(sandMask & 6)) {
+        drawRoundedBankCorner(sx, sy + th, sx + tw * 0.44, sy + th * 0.56, sx - tw * 0.44, sy + th * 0.56, false);
+      }
+      // S+W 左角 (landMask & 12 === 12)
+      if ((landMask & 12) === 12 && !(sandMask & 12)) {
+        drawRoundedBankCorner(sx - tw, sy, sx - tw * 0.56, sy + th * 0.44, sx - tw * 0.56, sy - th * 0.44, false);
+      }
+      // 内湾对角鹅卵石浅滩柔化（河道拐弯处自然浅水沙洲）
+      if (diagLandMask && !landMask) {
+        const shoalCorners = [
+          [1, sx + tw * 0.52, sy - th * 0.34],
+          [2, sx + tw * 0.35, sy + th * 0.46],
+          [4, sx - tw * 0.52, sy + th * 0.34],
+          [8, sx - tw * 0.35, sy - th * 0.46],
+        ];
+        ctx.fillStyle = night > 0.4 ? 'rgba(45, 130, 145, 0.22)' : 'rgba(134, 218, 200, 0.3)';
+        for (const [bit, cx, cy] of shoalCorners) {
+          if (!(diagLandMask & bit)) continue;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.max(0.5, 6.2 * s), Math.max(0.5, 3.2 * s), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
     // 3) 前景岸线湿润水际线（E 下右岸 / S 下左岸）
     if (!isMacroLOD && (landMask & 6)) {
-      ctx.strokeStyle = night > 0.4 ? 'rgba(10, 30, 46, 0.45)' : 'rgba(15, 76, 92, 0.32)';
-      ctx.lineWidth = Math.max(1.2, 2.0 * s);
+      ctx.strokeStyle = night > 0.4 ? 'rgba(8, 26, 40, 0.48)' : 'rgba(14, 72, 88, 0.36)';
+      ctx.lineWidth = Math.max(1.2, 2.2 * s);
       if (landMask & 2) {
         ctx.beginPath();
         ctx.moveTo(sx + tw - 1.2 * s, sy);
@@ -1515,63 +1838,75 @@ export class Renderer {
       }
     }
 
-    // 4) 实时水面动态细节（海洋拍岸双层白浪/涌浪高光，河流顺流水流/桥墩尾波，泻湖柔光涟漪）
+    // 4) 实时水面动态物理细节（海洋有机泡沫/涌浪波谷高光，河流 S 曲线动态水流/石砾/芦苇/轻舟，泻湖晶莹环纹）
     if (!isMacroLOD) {
       if (kind === 'ocean') {
-        // 靠岸双层起伏白沫浪花
         if (landMask) {
           const surfEdges = [
-            [1, sx, sy - th + (sandMask & 1 ? sandDrop : bankDrop), sx + tw, sy + (sandMask & 1 ? sandDrop : bankDrop), -tw * 0.36, th * 0.36],
-            [2, sx + tw, sy, sx, sy + th, -tw * 0.36, -th * 0.36],
-            [4, sx, sy + th, sx - tw, sy, tw * 0.36, -th * 0.36],
-            [8, sx - tw, sy + (sandMask & 8 ? sandDrop : bankDrop), sx, sy - th + (sandMask & 8 ? sandDrop : bankDrop), tw * 0.36, th * 0.36],
+            [1, sx, sy - th + (sandMask & 1 ? sandDrop : bankDrop), sx + tw, sy + (sandMask & 1 ? sandDrop : bankDrop), -tw * 0.38, th * 0.38],
+            [2, sx + tw, sy, sx, sy + th, -tw * 0.38, -th * 0.38],
+            [4, sx, sy + th, sx - tw, sy, tw * 0.38, -th * 0.38],
+            [8, sx - tw, sy + (sandMask & 8 ? sandDrop : bankDrop), sx, sy - th + (sandMask & 8 ? sandDrop : bankDrop), tw * 0.38, th * 0.38],
           ];
-          const surfPhase = Math.sin(t * 2.2 + tile.x * 0.65 + tile.y * 0.55);
-          const surfPhase2 = Math.cos(t * 1.85 + tile.x * 0.5 - tile.y * 0.45);
+          const surfPhase = Math.sin(t * 2.1 + tile.x * 0.65 + tile.y * 0.55);
+          const surfPhase2 = Math.cos(t * 1.75 + tile.x * 0.5 - tile.y * 0.45);
           const foamRgb = night > 0.4 ? '186,230,253' : '255,255,255';
           ctx.lineCap = 'round';
           for (const [bit, x0, y0, x1, y1, nx, ny] of surfEdges) {
             if (!(landMask & bit)) continue;
-            const k1 = 0.09 + 0.06 * surfPhase;
-            const k2 = 0.24 + 0.05 * surfPhase2;
+            const k1 = 0.08 + 0.065 * surfPhase;
+            const k2 = 0.25 + 0.055 * surfPhase2;
             const mx = (x0 + x1) * 0.5;
             const my = (y0 + y1) * 0.5;
-            ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.4 ? 0.22 : 0.34})`;
-            ctx.lineWidth = Math.max(0.8, 1.15 * s);
+            // 外层退潮碎浪
+            ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.4 ? 0.22 : 0.36})`;
+            ctx.lineWidth = Math.max(0.9, 1.3 * s);
             ctx.beginPath();
             ctx.moveTo(x0 + nx * k2, y0 + ny * k2);
-            ctx.quadraticCurveTo(mx + nx * (k2 + 0.05), my + ny * (k2 + 0.05), x1 + nx * k2, y1 + ny * k2);
+            ctx.quadraticCurveTo(mx + nx * (k2 + 0.07), my + ny * (k2 + 0.07), x1 + nx * k2, y1 + ny * k2);
             ctx.stroke();
 
-            ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.4 ? 0.42 : 0.72})`;
-            ctx.lineWidth = Math.max(1.1, 1.75 * s);
+            // 拍岸泡沫柔晕 + 亮白浪尖
+            ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.4 ? 0.18 : 0.3})`;
+            ctx.lineWidth = Math.max(2.0, 4.2 * s);
             ctx.beginPath();
             ctx.moveTo(x0 + nx * k1, y0 + ny * k1);
-            ctx.quadraticCurveTo(mx + nx * (k1 + 0.06), my + ny * (k1 + 0.06), x1 + nx * k1, y1 + ny * k1);
+            ctx.quadraticCurveTo(mx + nx * (k1 + 0.08), my + ny * (k1 + 0.08), x1 + nx * k1, y1 + ny * k1);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.4 ? 0.48 : 0.78})`;
+            ctx.lineWidth = Math.max(1.1, 1.75 * s);
             ctx.stroke();
           }
         }
-        // 中深海涌浪波峰与碎金微光
+        // 中深海成列涌浪（暗波谷 + 亮浪脊 + 阳光碎芒）
         if (depth >= 1) {
-          const drift = Math.sin(t * 1.4 + tile.x * 0.9 + tile.y * 0.7) * 3.5 * s;
-          ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.2)' : 'rgba(255,255,255,0.32)';
-          ctx.lineWidth = Math.max(0.9, 1.25 * s);
+          const drift = Math.sin(t * 1.35 + tile.x * 0.85 + tile.y * 0.7) * 3.8 * s;
           ctx.lineCap = 'round';
+          ctx.strokeStyle = night > 0.4 ? 'rgba(4, 16, 32, 0.3)' : 'rgba(8, 56, 94, 0.18)';
+          ctx.lineWidth = Math.max(1.1, 1.9 * s);
           ctx.beginPath();
-          ctx.moveTo(sx - 6.5 * s + drift, sy + 1 * s);
-          ctx.quadraticCurveTo(sx + drift, sy - 1.8 * s, sx + 6.5 * s + drift, sy + 1 * s);
+          ctx.moveTo(sx - 7.5 * s + drift, sy + 2.0 * s);
+          ctx.quadraticCurveTo(sx + drift, sy - 0.5 * s, sx + 7.5 * s + drift, sy + 2.0 * s);
+          ctx.stroke();
+
+          ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.22)' : 'rgba(240,251,255,0.38)';
+          ctx.lineWidth = Math.max(0.9, 1.3 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx - 6.8 * s + drift, sy + 0.8 * s);
+          ctx.quadraticCurveTo(sx + drift, sy - 1.9 * s, sx + 6.8 * s + drift, sy + 0.8 * s);
           ctx.stroke();
         }
-        const glint = Math.sin(t * 2.9 + tile.x * 2.3 + tile.y * 1.7);
-        if (glint > 0.65) {
-          const a = (glint - 0.65) / 0.35;
-          ctx.fillStyle = night > 0.4 ? `rgba(224,242,254,${a * 0.45})` : `rgba(255,253,235,${a * 0.72})`;
+        const glint = Math.sin(t * 2.8 + tile.x * 2.3 + tile.y * 1.7);
+        if (glint > 0.58) {
+          const a = (glint - 0.58) / 0.42;
+          ctx.fillStyle = night > 0.4 ? `rgba(224,242,254,${a * 0.48})` : `rgba(255,253,235,${a * 0.8})`;
           ctx.beginPath();
-          ctx.ellipse(sx + (tile.x % 2 ? 4 : -4) * s, sy - 1 * s, Math.max(0.5, 2.5 * s), Math.max(0.5, 0.9 * s), 0, 0, Math.PI * 2);
+          ctx.ellipse(sx + (tile.x % 2 ? 4 : -4) * s, sy - 1 * s, Math.max(0.5, 2.8 * s), Math.max(0.5, 0.95 * s), 0, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (kind === 'river') {
-        // 河流顺流丝滑水纹（投影河流方向至等距屏幕轴）
+        // 河流顺流 S 形丝滑水纹 + 阳光波纹焦散
         const fdx = wMeta ? wMeta.flowDx : 0;
         const fdy = wMeta ? wMeta.flowDy : 1;
         const vx = (fdx - fdy) * tw;
@@ -1581,38 +1916,110 @@ export class Renderer {
         const uy = vy / vLen;
         const px = -uy;
         const py = ux;
-        const ribCol = night > 0.4 ? '165,243,252' : '228,255,250';
+        const ribCol = night > 0.4 ? '165,243,252' : '236,255,252';
         ctx.lineCap = 'round';
-        for (let i = 0; i < 2; i++) {
-          const seed = posMod(tile.x * 0.37 + tile.y * 0.61 + i * 0.5, 1);
-          const p = posMod(t * 0.52 + seed, 1);
-          const alpha = Math.sin(p * Math.PI) * (night > 0.4 ? 0.24 : 0.46);
-          const lat = (i === 0 ? -3.6 : 3.6) * s;
-          const along = (p - 0.5) * 14 * s;
-          const halfLen = 4.8 * s;
+        for (let i = 0; i < 3; i++) {
+          const seed = posMod(tile.x * 0.37 + tile.y * 0.61 + i * 0.34, 1);
+          const p = posMod(t * 0.58 + seed, 1);
+          const alpha = Math.sin(p * Math.PI) * (night > 0.4 ? 0.25 : i === 1 ? 0.52 : 0.38);
+          const lat = (i - 1) * 4.4 * s + Math.sin(p * Math.PI * 2 + tile.y) * 1.1 * s;
+          const along = (p - 0.5) * 16 * s;
+          const halfLen = (i === 1 ? 6.2 : 4.4) * s;
           const cx = sx + ux * along + px * lat;
-          const cy = sy + 1.5 * s + uy * along + py * lat;
+          const cy = sy + 1.4 * s + uy * along + py * lat;
+          const bend = Math.sin(t * 2.2 + i * 1.7 + tile.y) * 1.3 * s;
           ctx.strokeStyle = `rgba(${ribCol}, ${alpha})`;
-          ctx.lineWidth = Math.max(0.85, 1.3 * s);
+          ctx.lineWidth = Math.max(0.8, (i === 1 ? 1.45 : 1.05) * s);
           ctx.beginPath();
           ctx.moveTo(cx - ux * halfLen, cy - uy * halfLen);
-          ctx.lineTo(cx + ux * halfLen, cy + uy * halfLen);
+          ctx.quadraticCurveTo(cx + px * bend, cy + py * bend, cx + ux * halfLen, cy + uy * halfLen);
           ctx.stroke();
         }
-        // 跨河桥墩下方水流分水白沫
-        if ((tile.building && tile.building.isBridge) || tile.trackOverlay) {
-          const wp = posMod(t * 0.9 + tile.x * 0.3 + tile.y * 0.4, 1);
-          ctx.strokeStyle = `rgba(255,255,255,${(1 - wp) * (night > 0.4 ? 0.28 : 0.55)})`;
-          ctx.lineWidth = Math.max(0.8, 1.15 * s);
+        // 水面阳光微澜闪烁点
+        const sparkle = Math.sin(t * 3.1 + tile.x * 1.9 + tile.y * 2.4);
+        if (sparkle > 0.6) {
+          const sa = (sparkle - 0.6) / 0.4;
+          ctx.fillStyle = night > 0.4 ? `rgba(186,230,253,${sa * 0.4})` : `rgba(255,254,235,${sa * 0.72})`;
           ctx.beginPath();
-          ctx.ellipse(sx + ux * 3 * s, sy + 2 * s + uy * 3 * s, Math.max(0.5, (4 + wp * 5) * s), Math.max(0.5, (2 + wp * 2.5) * s), 0, 0, Math.PI * 2);
+          ctx.ellipse(sx + (tile.y % 2 ? 3.5 : -3.5) * s, sy + 0.8 * s, Math.max(0.5, 2.2 * s), Math.max(0.5, 0.85 * s), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 河畔水边圆润鹅卵石与微摇绿苇（非桥梁地块）
+        const hasBridgeHere = !!(tile.building || tile.trackOverlay);
+        if (!hasBridgeHere && landMask && s >= 0.6) {
+          const rHash = (tile.x * 31 + tile.y * 17) & 7;
+          if (landMask & 8) {
+            // 西岸水边碎石与嫩绿芦苇丛
+            if (rHash <= 3) {
+              ctx.fillStyle = lerpColor('#94A3B8', '#334155', night * 0.65);
+              ctx.beginPath();
+              ctx.ellipse(sx - tw * 0.34, sy - th * 0.14 + bankDrop * 0.65, Math.max(0.5, 2.4 * s), Math.max(0.5, 1.3 * s), 0.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (rHash % 2 === 0) {
+              const sway = Math.sin(t * 2.4 + tile.y * 0.9) * 1.1 * s;
+              const rx = sx - tw * 0.42;
+              const ry = sy - th * 0.32 + bankDrop * 0.55;
+              ctx.strokeStyle = lerpColor('#4D8B31', '#1A3B2B', night * 0.65);
+              ctx.lineWidth = Math.max(0.8, 1.1 * s);
+              ctx.beginPath();
+              ctx.moveTo(rx, ry);
+              ctx.lineTo(rx - 1.5 * s + sway, ry - 4.8 * s);
+              ctx.moveTo(rx + 2 * s, ry + 0.8 * s);
+              ctx.lineTo(rx + 2.8 * s + sway, ry - 4.2 * s);
+              ctx.stroke();
+            }
+          }
+          if (landMask & 1 && rHash % 3 === 0) {
+            const sway = Math.sin(t * 2.2 + tile.x * 0.8) * 1.0 * s;
+            const rx = sx + tw * 0.36;
+            const ry = sy - th * 0.36 + bankDrop * 0.55;
+            ctx.strokeStyle = lerpColor('#3F7C2A', '#163325', night * 0.65);
+            ctx.lineWidth = Math.max(0.8, 1.1 * s);
+            ctx.beginPath();
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(rx + 1.2 * s + sway, ry - 4.5 * s);
+            ctx.moveTo(rx - 2 * s, ry + 0.6 * s);
+            ctx.lineTo(rx - 2.4 * s + sway, ry - 3.8 * s);
+            ctx.stroke();
+          }
+        }
+        // 内河轻舟游弋（极少量点缀在开阔河段，增添河流生命力！）
+        if (!hasBridgeHere && wMeta?.hasBoat && s >= 0.62) {
+          const drift = Math.sin(t * 0.42 + tile.y * 0.5) * 4.5 * s;
+          const bx = sx + ux * drift;
+          const by = sy + 1.5 * s + uy * drift;
+          ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.28)' : 'rgba(255,255,255,0.52)';
+          ctx.lineWidth = Math.max(0.7, 0.95 * s);
+          ctx.beginPath();
+          ctx.moveTo(bx - ux * 3 * s, by - uy * 3 * s);
+          ctx.lineTo(bx - ux * 8.5 * s + px * 2.2 * s, by - uy * 8.5 * s + py * 2.2 * s);
+          ctx.moveTo(bx - ux * 3 * s, by - uy * 3 * s);
+          ctx.lineTo(bx - ux * 8.5 * s - px * 2.2 * s, by - uy * 8.5 * s - py * 2.2 * s);
+          ctx.stroke();
+          ctx.fillStyle = '#B45309';
+          ctx.beginPath();
+          ctx.ellipse(bx, by, Math.max(0.5, 4.2 * s), Math.max(0.5, 1.7 * s), Math.atan2(uy, ux), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#F8FAFC';
+          ctx.beginPath();
+          ctx.arc(bx + ux * 0.6 * s, by + uy * 0.6 * s - 0.8 * s, Math.max(0.5, 1.25 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 跨河桥墩下方水流分水 V 字白沫与漩涡尾波
+        if (hasBridgeHere) {
+          const wp = posMod(t * 0.95 + tile.x * 0.3 + tile.y * 0.4, 1);
+          ctx.strokeStyle = `rgba(255,255,255,${(1 - wp) * (night > 0.4 ? 0.3 : 0.62)})`;
+          ctx.lineWidth = Math.max(0.8, 1.2 * s);
+          ctx.beginPath();
+          ctx.ellipse(sx + ux * 3.5 * s, sy + 2 * s + uy * 3.5 * s, Math.max(0.5, (4 + wp * 5.5) * s), Math.max(0.5, (2 + wp * 2.8) * s), 0, 0, Math.PI * 2);
           ctx.stroke();
         }
       } else {
         // 内湾泻湖晶莹波光与柔缓环纹
         const rp = posMod(t * 0.45 + tile.x * 0.4 + tile.y * 0.3, 1);
-        ctx.strokeStyle = night > 0.4 ? `rgba(165,243,252,${Math.sin(rp * Math.PI) * 0.28})` : `rgba(255,255,255,${Math.sin(rp * Math.PI) * 0.48})`;
-        ctx.lineWidth = Math.max(0.8, 1.1 * s);
+        ctx.strokeStyle = night > 0.4 ? `rgba(165,243,252,${Math.sin(rp * Math.PI) * 0.3})` : `rgba(255,255,255,${Math.sin(rp * Math.PI) * 0.52})`;
+        ctx.lineWidth = Math.max(0.8, 1.15 * s);
         ctx.beginPath();
         ctx.ellipse(sx, sy + 1 * s, Math.max(0.5, (3 + rp * 7) * s), Math.max(0.5, (1.5 + rp * 3.5) * s), 0, 0, Math.PI * 2);
         ctx.stroke();
@@ -1628,7 +2035,7 @@ export class Renderer {
       return;
     }
 
-    isoDiamond(ctx, sx, sy, tw + 0.6, th + 0.6);
+    isoDiamond(ctx, sx, sy, tw + 0.65, th + 0.65);
     const checker = (tile.x + tile.y) % 2 === 0;
     const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
     const isUnderground = bpMode === 'underground';
@@ -1667,15 +2074,96 @@ export class Renderer {
       return;
     }
 
+    const s = tw / ISO_TW;
+    // 自然油画感微生态地貌底色（以平滑空间波替代塑料感硬棋盘格！）
+    const bioWave = (Math.sin(tile.x * 0.31 + tile.y * 0.23) * Math.cos(tile.x * 0.17 - tile.y * 0.29) + 1) * 0.5;
     if (tile.terrain === 'sand') {
-      ctx.fillStyle = lerpColor(checker ? '#EED79B' : '#E9D193', '#3B424D', night * 0.68);
+      const sandDay = lerpColor(checker ? '#EED79B' : '#E9D092', '#E2C57E', bioWave * 0.45);
+      ctx.fillStyle = lerpColor(sandDay, '#3A414C', night * 0.68);
       ctx.fill();
+
+      // 滨海沙滩潮汐湿沙带与细腻沙纹
+      if (!isMacroLOD && !tile.building) {
+        const oMask = wMeta?.kind === 'land' ? wMeta.oceanMask || 0 : 0;
+        if (oMask) {
+          const swash = 0.16 + 0.09 * Math.sin(t * 1.9 + tile.x * 0.5 + tile.y * 0.4);
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = night > 0.4 ? `rgba(26, 36, 48, ${0.42 + swash})` : `rgba(176, 134, 68, ${0.32 + swash})`;
+          ctx.lineWidth = Math.max(2.4, 5.8 * s);
+          if (oMask & 4) {
+            ctx.beginPath();
+            ctx.moveTo(sx, sy + th);
+            ctx.lineTo(sx - tw, sy);
+            ctx.stroke();
+          }
+          if (oMask & 2) {
+            ctx.beginPath();
+            ctx.moveTo(sx + tw, sy);
+            ctx.lineTo(sx, sy + th);
+            ctx.stroke();
+          }
+          if (oMask & 1) {
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - th);
+            ctx.lineTo(sx + tw, sy);
+            ctx.stroke();
+          }
+          if (oMask & 8) {
+            ctx.beginPath();
+            ctx.moveTo(sx - tw, sy);
+            ctx.lineTo(sx, sy - th);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if ((tile.x * 13 + tile.y * 7) % 5 === 0) {
+          ctx.strokeStyle = night > 0.4 ? 'rgba(255,255,255,0.06)' : 'rgba(180, 140, 72, 0.22)';
+          ctx.lineWidth = Math.max(0.7, 0.9 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx - 5 * s, sy + 1 * s);
+          ctx.quadraticCurveTo(sx, sy - 1 * s, sx + 5 * s, sy + 1 * s);
+          ctx.stroke();
+        }
+      }
     } else if (tile.terrain === 'hill') {
-      ctx.fillStyle = lerpColor(checker ? '#5D9B38' : '#589635', '#19322E', night * 0.68);
+      const hillDay = lerpColor(checker ? '#5A9639' : '#559036', '#4D8733', bioWave * 0.5);
+      ctx.fillStyle = lerpColor(hillDay, '#18312D', night * 0.68);
       ctx.fill();
+      if (!isMacroLOD && !tile.building && (tile.x + tile.y) % 2 === 0) {
+        ctx.fillStyle = night > 0.4 ? 'rgba(255,255,255,0.03)' : 'rgba(190, 235, 130, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(sx - 2 * s, sy - 1.5 * s, Math.max(0.5, 9 * s), Math.max(0.5, 4.2 * s), -0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else {
-      ctx.fillStyle = lerpColor(checker ? '#6DAA3E' : '#69A63B', '#1D3834', night * 0.68);
+      const grassBase = lerpColor(checker ? '#69A440' : '#65A03D', '#5D9839', bioWave * 0.52);
+      const rMask = wMeta?.kind === 'land' ? wMeta.riverMask || 0 : 0;
+      const lushGrass = rMask ? lerpColor(grassBase, '#508E36', 0.28) : grassBase;
+      ctx.fillStyle = lerpColor(lushGrass, '#1B3632', night * 0.68);
       ctx.fill();
+
+      // 空旷草坪细腻微草丛与零星野花点缀（真实地景质感，绝不喧宾夺主）
+      if (!isMacroLOD && !tile.building && !tile.trackOverlay && s >= 0.62) {
+        const h = ((tile.x * 53 + tile.y * 97) ^ (tile.x * tile.y)) & 15;
+        if (h === 0 || h === 7) {
+          const ox = ((h - 3.5) * 1.8) * s;
+          const oy = (((tile.x + tile.y) % 3) - 1) * 2.2 * s;
+          ctx.strokeStyle = night > 0.4 ? 'rgba(40, 95, 70, 0.45)' : 'rgba(66, 122, 38, 0.42)';
+          ctx.lineWidth = Math.max(0.7, 0.9 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx + ox, sy + oy);
+          ctx.lineTo(sx + ox - 1.4 * s, sy + oy - 3.2 * s);
+          ctx.moveTo(sx + ox + 1.2 * s, sy + oy + 0.4 * s);
+          ctx.lineTo(sx + ox + 2.4 * s, sy + oy - 2.8 * s);
+          ctx.stroke();
+          if (h === 0 && night < 0.4) {
+            ctx.fillStyle = (tile.x + tile.y) % 2 === 0 ? 'rgba(254, 249, 195, 0.78)' : 'rgba(255, 255, 255, 0.72)';
+            ctx.beginPath();
+            ctx.arc(sx + ox + 2.6 * s, sy + oy - 2.2 * s, Math.max(0.5, 1.0 * s), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
     }
   }
 
@@ -2264,89 +2752,261 @@ export class Renderer {
     this._drawFacilityFallback(ctx, sx, sy, tw, th, b, s);
   }
 
-  // 天际线标志性菱形玻璃穹顶「市中心火车站」2.5D 矢量建筑
+  // 写实建筑风「市中心火车站」2.5D 矢量枢纽（石材广场 + 古典石构候车大厅 + 钢构拱形玻璃站棚 + 站前钟楼山花！）
   _drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint) {
     ctx.save();
     if (isBlueprint) ctx.globalAlpha = 0.85;
-    // 广场石材台基
-    isoBox(ctx, sx, sy + 2 * s, tw * 0.98, th * 0.98, 5 * s, '#E2E8F0', '#94A3B8', '#64748B');
-    // 主体钢构玻璃大厅
-    const hallH = 17 * s;
+    const isNight = night > 0.3;
+
+    // 1) 柔和投影与花岗岩站前广场台基
+    ctx.fillStyle = 'rgba(12, 24, 38, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 4.5 * s, Math.max(0.5, tw * 1.06), Math.max(0.5, th * 1.04), 0, 0, Math.PI * 2);
+    ctx.fill();
     isoBox(
       ctx,
       sx,
-      sy - 3 * s,
-      tw * 0.82,
-      th * 0.78,
-      hallH,
-      night > 0.35 ? '#0EA5E9' : '#BAE6FD',
-      night > 0.35 ? '#0369A1' : '#38BDF8',
-      night > 0.35 ? '#075985' : '#0284C7',
-      '#E0F2FE'
+      sy + 2.5 * s,
+      tw * 0.98,
+      th * 0.98,
+      4.5 * s,
+      lerpColor('#E5E7EB', '#334155', night * 0.65),
+      lerpColor('#CBD5E1', '#1E293B', night * 0.65),
+      lerpColor('#94A3B8', '#0F172A', night * 0.65)
     );
-    // 标志性菱形采光拱顶天窗与钢肋
-    ctx.fillStyle = night > 0.35 ? '#38BDF8' : '#F0F9FF';
-    ctx.beginPath();
-    ctx.moveTo(sx, sy - hallH - th * 0.9 - 6 * s);
-    ctx.lineTo(sx + tw * 0.76, sy - hallH - 2 * s);
-    ctx.lineTo(sx, sy - hallH + th * 0.65 - 2 * s);
-    ctx.lineTo(sx - tw * 0.76, sy - hallH - 2 * s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#0369A1';
-    ctx.lineWidth = Math.max(1, 1.5 * s);
-    ctx.stroke();
 
-    // 穹顶中脊发光灯带
-    const glow = 0.6 + 0.4 * Math.sin(t * 3.5);
-    ctx.strokeStyle = `rgba(254, 240, 138, ${night > 0.25 ? 0.95 : 0.45 + glow * 0.3})`;
+    // 2) 站台内部贯通微缩轨道线提示（一眼看出火车从这里进出站！）
+    ctx.strokeStyle = lerpColor('#64748B', '#334155', night * 0.5);
     ctx.lineWidth = Math.max(1.2, 2.2 * s);
     ctx.beginPath();
-    ctx.moveTo(sx - tw * 0.45, sy - hallH - 2 * s);
-    ctx.lineTo(sx + tw * 0.45, sy - hallH - 2 * s);
+    ctx.moveTo(sx - tw * 0.82, sy - th * 0.14);
+    ctx.lineTo(sx + tw * 0.82, sy - th * 0.14);
     ctx.stroke();
 
-    // 站前蓝色枢纽徽标
-    ctx.fillStyle = '#0284C7';
+    // 3) 后侧大跨度拱形钢构玻璃火车站棚（Barrel-Vaulted Train Shed）
+    const hallBaseY = sy - 2 * s;
+    const hallH = 16 * s;
+    isoBox(
+      ctx,
+      sx,
+      hallBaseY,
+      tw * 0.84,
+      th * 0.76,
+      hallH,
+      lerpColor('#CBD5E1', '#1E293B', night * 0.65),
+      lerpColor('#E2DDD2', '#334155', night * 0.68),
+      lerpColor('#B8B2A6', '#1E293B', night * 0.68),
+      lerpColor('#64748B', '#0F172A', night * 0.5)
+    );
+
+    // 暖色拱窗与玻璃幕墙灯火（左侧迎光石墙 + 右侧背光主立面）
+    const winCol = isNight ? '#FDE68A' : '#38BDF8';
+    const winStroke = isNight ? '#F59E0B' : '#0369A1';
+    for (let k = -1; k <= 1; k++) {
+      // 左立面高窗
+      const wxL = sx - tw * 0.56 + k * tw * 0.16;
+      const wyL = hallBaseY - 4 * s + k * th * 0.15;
+      ctx.fillStyle = winCol;
+      ctx.fillRect(wxL - 2.3 * s, wyL - 7.5 * s, 4.6 * s, 7.2 * s);
+      ctx.strokeStyle = winStroke;
+      ctx.lineWidth = Math.max(0.5, 0.7 * s);
+      ctx.strokeRect(wxL - 2.3 * s, wyL - 7.5 * s, 4.6 * s, 7.2 * s);
+
+      // 右立面高窗
+      const wxR = sx + tw * 0.24 + k * tw * 0.16;
+      const wyR = hallBaseY + th * 0.16 - 4 * s - k * th * 0.15;
+      ctx.fillStyle = isNight ? '#FEF08A' : '#7DD3FC';
+      ctx.fillRect(wxR - 2.3 * s, wyR - 7.5 * s, 4.6 * s, 7.2 * s);
+      ctx.strokeStyle = winStroke;
+      ctx.strokeRect(wxR - 2.3 * s, wyR - 7.5 * s, 4.6 * s, 7.2 * s);
+    }
+
+    // 4) 标志性钢肋弧形玻璃穹顶（多道弧形钢架 + 透亮天窗）
+    const roofY = hallBaseY - hallH;
+    const vaultG = ctx.createLinearGradient(sx - tw * 0.7, roofY - 12 * s, sx + tw * 0.7, roofY + 6 * s);
+    vaultG.addColorStop(0, isNight ? '#1E3A5F' : '#E0F2FE');
+    vaultG.addColorStop(0.5, isNight ? '#0284C7' : '#7DD3FC');
+    vaultG.addColorStop(1, isNight ? '#0C4A6E' : '#38BDF8');
+    ctx.fillStyle = vaultG;
     ctx.beginPath();
-    ctx.arc(sx, sy - hallH - th * 0.35, Math.max(3, 5 * s), 0, Math.PI * 2);
+    ctx.moveTo(sx - tw * 0.8, roofY - 1 * s);
+    ctx.quadraticCurveTo(sx - tw * 0.12, roofY - th * 1.15 - 10 * s, sx + tw * 0.8, roofY - 1 * s);
+    ctx.lineTo(sx, roofY + th * 0.72);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = Math.max(0.8, 1.3 * s);
+    ctx.strokeStyle = isNight ? '#38BDF8' : '#1E3A5F';
+    ctx.lineWidth = Math.max(0.9, 1.3 * s);
+    ctx.stroke();
+
+    // 穹顶钢结构拱肋（4 道清晰深灰钢梁，瞬间呈现真实火车站玻璃站棚！）
+    ctx.strokeStyle = isNight ? 'rgba(186, 230, 253, 0.55)' : 'rgba(30, 58, 95, 0.52)';
+    ctx.lineWidth = Math.max(0.8, 1.15 * s);
+    for (let r = -2; r <= 2; r++) {
+      const rx = sx + r * tw * 0.24;
+      const ryBase = roofY + Math.abs(r) * th * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(rx - tw * 0.18, ryBase + th * 0.15);
+      ctx.quadraticCurveTo(rx, ryBase - 9.5 * s, rx + tw * 0.18, ryBase - th * 0.08);
+      ctx.stroke();
+    }
+
+    // 5) 站前古典石质钟楼山花门廊 + 鎏金大钟
+    const gableY = roofY - 5 * s;
+    ctx.fillStyle = lerpColor('#F8FAFC', '#334155', night * 0.65);
+    ctx.strokeStyle = '#1E3A5F';
+    ctx.lineWidth = Math.max(0.8, 1.1 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx, gableY - 9.5 * s);
+    ctx.lineTo(sx + 9.5 * s, gableY + 2 * s);
+    ctx.lineTo(sx - 9.5 * s, gableY + 2 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 火车站大钟表盘（雪白表盘 + 金框 + 时分针）
+    const clockR = Math.max(2.4, 3.8 * s);
+    ctx.fillStyle = isNight ? '#FEF9C3' : '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(sx, gableY - 2.6 * s, clockR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#D97706';
+    ctx.lineWidth = Math.max(0.8, 1.1 * s);
+    ctx.stroke();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = Math.max(0.6, 0.85 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx, gableY - 2.6 * s);
+    ctx.lineTo(sx, gableY - 2.6 * s - clockR * 0.58);
+    ctx.moveTo(sx, gableY - 2.6 * s);
+    ctx.lineTo(sx + clockR * 0.45, gableY - 2.6 * s + clockR * 0.15);
+    ctx.stroke();
+
+    // 穹顶天窗夜光流彩灯带
+    const glow = 0.65 + 0.35 * Math.sin(t * 3.2);
+    ctx.strokeStyle = `rgba(254, 240, 138, ${isNight ? 0.92 : 0.35 + glow * 0.25})`;
+    ctx.lineWidth = Math.max(1.0, 1.7 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx - tw * 0.48, roofY - 6 * s);
+    ctx.quadraticCurveTo(sx, roofY - 12 * s, sx + tw * 0.48, roofY - 6 * s);
     ctx.stroke();
     ctx.restore();
   }
 
-  // 现代高架「轻轨地铁站」2.5D 矢量建筑
+  // 现代都市建筑风「轻轨地铁站」2.5D 矢量枢纽（进站广场 + 玻璃扶梯厅 + 抬升屏蔽门站台 + 流线钢肋玻璃雨棚 + 发光 M 标牌！）
   _drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint) {
     ctx.save();
     if (isBlueprint) ctx.globalAlpha = 0.85;
-    // 地面出入口广场
-    isoBox(ctx, sx, sy + 2 * s, tw * 0.84, th * 0.84, 3 * s, '#CBD5E1', '#64748B', '#475569');
-    // 高架支撑柱
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillRect(sx - tw * 0.36, sy - 12 * s, 4 * s, 12 * s);
-    ctx.fillRect(sx + tw * 0.24, sy - 12 * s, 4 * s, 12 * s);
-    // 抬升高架站台层
-    isoBox(ctx, sx, sy - 10 * s, tw * 0.78, th * 0.62, 5 * s, '#F8FAFC', '#0284C7', '#0369A1');
-    // 流线弧形青色玻璃雨棚
-    const pulse = 0.55 + 0.45 * Math.sin(t * 4);
+    const isNight = night > 0.3;
+
+    // 1) 投影与铺装进站广场
+    ctx.fillStyle = 'rgba(12, 24, 38, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 4 * s, Math.max(0.5, tw * 0.96), Math.max(0.5, th * 0.92), 0, 0, Math.PI * 2);
+    ctx.fill();
     isoBox(
       ctx,
       sx,
-      sy - 16 * s,
-      tw * 0.72,
-      th * 0.52,
-      6 * s,
-      night > 0.35 ? '#22D3EE' : '#67E8F9',
-      '#06B6D4',
-      '#0891B2',
-      '#ECFEFF'
+      sy + 2 * s,
+      tw * 0.9,
+      th * 0.88,
+      3.2 * s,
+      lerpColor('#E2E8F0', '#334155', night * 0.65),
+      lerpColor('#94A3B8', '#1E293B', night * 0.65),
+      lerpColor('#64748B', '#0F172A', night * 0.65)
     );
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.5 + pulse * 0.45})`;
+
+    // 2) 地面玻璃进站大厅 + 混凝土高架 Y 型支柱
+    isoBox(
+      ctx,
+      sx - tw * 0.16,
+      sy - 1 * s,
+      tw * 0.38,
+      th * 0.34,
+      9 * s,
+      isNight ? '#38BDF8' : '#E0F2FE',
+      isNight ? '#0369A1' : '#7DD3FC',
+      isNight ? '#0C4A6E' : '#0284C7',
+      '#1E293B'
+    );
+    ctx.fillStyle = lerpColor('#94A3B8', '#475569', night * 0.6);
+    ctx.fillRect(sx - tw * 0.42, sy - 11 * s, 4.2 * s, 11 * s);
+    ctx.fillRect(sx + tw * 0.3, sy - 11 * s, 4.2 * s, 11 * s);
+
+    // 3) 高架双侧站台层 + 醒目黄色安全盲道边线
+    const platY = sy - 10 * s;
+    isoBox(
+      ctx,
+      sx,
+      platY,
+      tw * 0.84,
+      th * 0.64,
+      4.5 * s,
+      lerpColor('#F8FAFC', '#334155', night * 0.62),
+      lerpColor('#64748B', '#1E293B', night * 0.62),
+      lerpColor('#475569', '#0F172A', night * 0.62),
+      '#06B6D4'
+    );
+    // 站台屏蔽门玻璃幕墙
+    isoBox(
+      ctx,
+      sx,
+      platY - 4.5 * s,
+      tw * 0.72,
+      th * 0.5,
+      5.5 * s,
+      isNight ? '#0E7490' : '#CFFAFE',
+      isNight ? '#FDE68A' : '#67E8F9',
+      isNight ? '#38BDF8' : '#22D3EE',
+      '#0891B2'
+    );
+
+    // 4) 流线型弧面玻璃雨棚与钛银拱肋
+    const roofY = platY - 10.5 * s;
+    const canopyG = ctx.createLinearGradient(sx - tw * 0.75, roofY - 8 * s, sx + tw * 0.75, roofY + 6 * s);
+    canopyG.addColorStop(0, isNight ? '#164E63' : '#ECFEFF');
+    canopyG.addColorStop(0.5, isNight ? '#06B6D4' : '#67E8F9');
+    canopyG.addColorStop(1, isNight ? '#0E7490' : '#22D3EE');
+    ctx.fillStyle = canopyG;
     ctx.beginPath();
-    ctx.arc(sx, sy - 23 * s, Math.max(2, 3.2 * s), 0, Math.PI * 2);
+    ctx.moveTo(sx - tw * 0.8, roofY + 1 * s);
+    ctx.quadraticCurveTo(sx, roofY - th * 0.9 - 7 * s, sx + tw * 0.8, roofY + 1 * s);
+    ctx.lineTo(sx, roofY + th * 0.62);
+    ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = isNight ? '#A5F3FC' : '#0E7490';
+    ctx.lineWidth = Math.max(0.9, 1.3 * s);
+    ctx.stroke();
+
+    // 雨棚金属骨架横肋
+    ctx.strokeStyle = isNight ? 'rgba(207, 250, 254, 0.55)' : 'rgba(14, 116, 144, 0.45)';
+    ctx.lineWidth = Math.max(0.75, 1.0 * s);
+    for (let r = -1; r <= 1; r++) {
+      const rx = sx + r * tw * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(rx - tw * 0.14, roofY + th * 0.22);
+      ctx.quadraticCurveTo(rx, roofY - 6 * s, rx + tw * 0.14, roofY - th * 0.12);
+      ctx.stroke();
+    }
+
+    // 5) 站前发光「M」地铁换乘立柱标识牌（高识别度都市地铁地标！）
+    const px = sx + tw * 0.52;
+    const py = sy - 1 * s;
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(px - 1.1 * s, py - 15 * s, 2.2 * s, 15 * s);
+    const pulse = 0.65 + 0.35 * Math.sin(t * 3.8);
+    ctx.fillStyle = isNight ? '#06B6D4' : '#0284C7';
+    ctx.beginPath();
+    ctx.arc(px, py - 16.5 * s, Math.max(2.6, 4.2 * s), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(236, 254, 255, ${0.7 + pulse * 0.3})`;
+    ctx.lineWidth = Math.max(0.8, 1.2 * s);
+    ctx.stroke();
+    if (s >= 0.65) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = `900 ${Math.max(5, Math.round(6.2 * s))}px ${FONT}`;
+      ctx.fillText('M', px, py - 16.2 * s);
+    }
     ctx.restore();
   }
 
@@ -2668,29 +3328,21 @@ export class Renderer {
     }
   }
 
-  // 绘制双向电气化铁路与高架/地下轻轨（自动生成跨河铁路拱桥、+10m 混凝土高架桥墩、-10m 地下隧道透视！）
-  _drawTrack(ctx, sx, sy, tw, th, obj, def, overWater, night, isBlueprint, bpMode) {
+  // 绘制清晰写实的双向电气化铁路与高架/地下地铁轻轨（碎石道砟 + 真实垂直枕木 + 平行双股亮钢轨 + 接触网门架 + 钢桁跨河铁路桥！）
+  _drawTrack(ctx, sx, sy, tw, th, obj, def, overWater, night, isBlueprint, bpMode, gx = 0, gy = 0, isMacroLOD = false) {
     const s = tw / ISO_TW;
     const isMetro = def.trackType === 'metro';
     const elev = obj.elevation || 0;
     const isTunnel = elev < 0;
     const isElevated = elev > 0;
-    const lift = isElevated ? 12 * s : overWater ? 5 * s : 0;
+    const lift = isElevated ? 12 * s : overWater ? 5.5 * s : 0;
     const ry = sy - lift;
     const mask = obj.trackMask || 0;
 
     ctx.save();
     if (isTunnel) {
       const showVivid = bpMode === 'underground' || bpMode === 'transit';
-      ctx.globalAlpha = showVivid ? 0.92 : 0.28;
-    }
-
-    // 高架混凝土箱梁支柱或跨河铁路桥墩
-    if (isElevated || overWater) {
-      ctx.fillStyle = isBlueprint ? '#93C5FD' : '#94A3B8';
-      ctx.fillRect(sx - 2.6 * s, ry + 2 * s, 5.2 * s, lift + (overWater ? 6 * s : 1 * s));
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(sx - 4 * s, sy + 1 * s, 8 * s, 2.5 * s);
+      ctx.globalAlpha = showVivid ? 0.94 : 0.36;
     }
 
     const dirs = [
@@ -2700,61 +3352,266 @@ export class Renderer {
       [8, -0.5, -0.5],
     ];
     const segs = [];
+    const extSegs = [];
     for (const [bit, dx, dy] of dirs) {
-      if (mask & bit) segs.push([sx + dx * tw, ry + dy * th]);
+      if (mask & bit) {
+        segs.push([sx + dx * tw, ry + dy * th]);
+        extSegs.push([sx + dx * tw * 1.14, ry + dy * th * 1.14]);
+      }
     }
     if (!segs.length) {
-      segs.push([sx - tw * 0.4, ry + th * 0.4], [sx + tw * 0.4, ry - th * 0.4]);
+      segs.push([sx - tw * 0.44, ry + th * 0.44], [sx + tw * 0.44, ry - th * 0.44]);
+      extSegs.push([sx - tw * 0.46, ry + th * 0.46], [sx + tw * 0.46, ry - th * 0.46]);
     }
 
-    // 1) 高架混凝土桥面 / 铁路道砟底床 / 隧道管廊
-    ctx.strokeStyle = isTunnel
-      ? '#38BDF8'
-      : isElevated
-        ? '#CBD5E1'
-        : overWater
-          ? '#94A3B8'
-          : lerpColor('#78716C', '#334155', night * 0.6);
-    ctx.lineWidth = Math.max(3, (isMetro ? 11.5 : 13) * s);
-    ctx.lineCap = 'round';
+    // 0) 高架桥地表投影阴影 + 立体 Y 型混凝土桥墩 / 跨河石墩
+    if (isElevated && !isTunnel) {
+      ctx.strokeStyle = 'rgba(12, 24, 38, 0.24)';
+      ctx.lineWidth = Math.max(3, (isMetro ? 11.5 : 13) * s);
+      ctx.lineCap = 'round';
+      for (const [ex, ey] of segs) {
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 1 * s);
+        ctx.lineTo(ex, ey + lift + 1 * s);
+        ctx.stroke();
+      }
+    }
+    if ((isElevated || overWater) && !isTunnel) {
+      const pierCol = isBlueprint ? '#93C5FD' : lerpColor('#94A3B8', '#475569', night * 0.65);
+      const pierDark = isBlueprint ? '#60A5FA' : lerpColor('#64748B', '#334155', night * 0.65);
+      const pierH = lift + (overWater ? 6 * s : 1.5 * s);
+      ctx.fillStyle = pierCol;
+      ctx.fillRect(sx - 2.6 * s, ry + 2.2 * s, 5.2 * s, pierH);
+      ctx.fillStyle = pierDark;
+      ctx.fillRect(sx + 0.4 * s, ry + 2.2 * s, 2.2 * s, pierH);
+      // 墩帽横梁 + 承台基座
+      ctx.fillStyle = pierCol;
+      ctx.fillRect(sx - 4.8 * s, ry + 1.8 * s, 9.6 * s, 2.2 * s);
+      ctx.fillStyle = pierDark;
+      ctx.fillRect(sx - 4.2 * s, sy + 1 * s, 8.4 * s, 2.6 * s);
+    }
+
+    // 1) 在格内精确裁剪绘制无接缝道砟路基、垂直枕木与平行双股钢轨
+    ctx.save();
+    isoDiamond(ctx, sx, ry, tw + 0.8, th + 0.8);
+    ctx.clip();
+    ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
-    for (const [ex, ey] of segs) {
-      ctx.beginPath();
-      ctx.moveTo(sx, ry);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
+
+    const strokeArms = (pts, col, lw, cap = 'round') => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.lineCap = cap;
+      for (const [ex, ey] of pts) {
+        ctx.beginPath();
+        ctx.moveTo(sx, ry);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+    };
+
+    if (isTunnel) {
+      // 地下地铁/铁路隧道透视管廊 + 发光双轨
+      strokeArms(extSegs, '#0F172A', Math.max(4, 13 * s));
+      strokeArms(extSegs, isMetro ? '#22D3EE' : '#60A5FA', Math.max(2.5, 9.5 * s));
+      strokeArms(extSegs, '#0C1A30', Math.max(1.8, 6.2 * s));
+    } else if (isMetro) {
+      // 轻轨/地铁：亮灰混凝土高架箱梁槽（外侧防撞隔音墙 + 电青色轨交饰条）或地面整体混凝土板
+      const deckOuter = isBlueprint
+        ? '#93C5FD'
+        : lerpColor(isElevated || overWater ? '#E2E8F0' : '#CBD5E1', '#475569', night * 0.65);
+      const deckTrim = isBlueprint ? '#38BDF8' : lerpColor('#06B6D4', '#0891B2', night * 0.45);
+      const deckBed = isBlueprint ? '#EFF6FF' : lerpColor('#526273', '#1E293B', night * 0.65);
+      strokeArms(extSegs, lerpColor('#64748B', '#1E293B', night * 0.65), Math.max(4, 14.5 * s));
+      strokeArms(extSegs, deckOuter, Math.max(3.5, 13.0 * s));
+      strokeArms(extSegs, deckTrim, Math.max(3, 10.6 * s));
+      strokeArms(extSegs, deckBed, Math.max(2.2, 8.6 * s));
+    } else {
+      // 双向铁路：高辨识度暖灰碎石道砟路基（彻底区别于深黑沥青公路！）
+      const edgeBallast = isBlueprint
+        ? '#93C5FD'
+        : overWater || isElevated
+          ? lerpColor('#64748B', '#334155', night * 0.65)
+          : lerpColor('#7D756A', '#2B303A', night * 0.68);
+      const ballastCol = isBlueprint
+        ? '#DBEAFE'
+        : overWater || isElevated
+          ? lerpColor('#CBD5E1', '#475569', night * 0.65)
+          : lerpColor('#C2B9AC', '#424954', night * 0.68);
+      const innerBedCol = isBlueprint
+        ? '#EFF6FF'
+        : overWater || isElevated
+          ? lerpColor('#94A3B8', '#334155', night * 0.65)
+          : lerpColor('#A79E90', '#373E49', night * 0.68);
+
+      strokeArms(extSegs, edgeBallast, Math.max(4.5, 16.5 * s));
+      strokeArms(extSegs, ballastCol, Math.max(3.8, 14.2 * s));
+      strokeArms(extSegs, innerBedCol, Math.max(3, 10.6 * s));
     }
 
-    // 2) 轨道梁心与双轨电青/银钢轨
-    ctx.strokeStyle = isTunnel ? '#0F172A' : isMetro ? '#0E7490' : '#334155';
-    ctx.lineWidth = Math.max(2, (isMetro ? 7.5 : 8.5) * s);
-    for (const [ex, ey] of segs) {
-      ctx.beginPath();
-      ctx.moveTo(sx, ry);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
+    // 2) 真实垂直枕木（沿每条轨臂法线垂直排列！）+ 平行双股金属亮钢轨！
+    const railOff = (isMetro ? 2.65 : 3.25) * s;
+    const tieHalf = (isMetro ? 4.0 : 5.3) * s;
+    const tieStep = Math.max(2.5, (isMetro ? 3.9 : 3.35) * s);
+    const tieCol = isTunnel
+      ? 'rgba(125, 211, 252, 0.5)'
+      : isMetro
+        ? lerpColor('#94A3B8', '#334155', night * 0.6)
+        : overWater || isElevated
+          ? lerpColor('#64748B', '#1E293B', night * 0.6)
+          : lerpColor('#5C402D', '#271E18', night * 0.65);
+    const tieHi = isMetro ? lerpColor('#CBD5E1', '#475569', night * 0.6) : lerpColor('#7D5A3E', '#3A2C23', night * 0.65);
+    const railCol = isTunnel
+      ? '#E0F2FE'
+      : isBlueprint
+        ? '#1D4ED8'
+        : lerpColor('#F8FAFC', '#CBD5E1', night * 0.45);
+    const railShadow = isTunnel ? 'rgba(6, 182, 212, 0.5)' : 'rgba(15, 23, 42, 0.62)';
+
+    if (!isMacroLOD) {
+      // 垂直枕木层
+      ctx.lineCap = 'butt';
+      for (const [ex, ey] of extSegs) {
+        const vx = ex - sx;
+        const vy = ey - ry;
+        const L = Math.hypot(vx, vy);
+        if (L < 2) continue;
+        const fx = vx / L;
+        const fy = vy / L;
+        const px = -fy;
+        const py = fx;
+        const steps = Math.max(2, Math.floor(L / tieStep));
+        for (let k = 0; k <= steps; k++) {
+          const d = k * tieStep;
+          if (d > L) break;
+          const cx = sx + fx * d;
+          const cy = ry + fy * d;
+          ctx.strokeStyle = tieCol;
+          ctx.lineWidth = Math.max(1.0, (isMetro ? 1.35 : 1.75) * s);
+          ctx.beginPath();
+          ctx.moveTo(cx - px * tieHalf, cy - py * tieHalf);
+          ctx.lineTo(cx + px * tieHalf, cy + py * tieHalf);
+          ctx.stroke();
+
+          if (!isTunnel && s >= 0.75) {
+            ctx.strokeStyle = tieHi;
+            ctx.lineWidth = Math.max(0.5, 0.65 * s);
+            ctx.beginPath();
+            ctx.moveTo(cx - px * (tieHalf - 0.5 * s), cy - py * (tieHalf - 0.5 * s) - 0.45 * s);
+            ctx.lineTo(cx + px * (tieHalf - 0.5 * s), cy + py * (tieHalf - 0.5 * s) - 0.45 * s);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 平行双股金属钢轨（带深色轨底影 + 银白反光轨顶，一目了然！）
+      ctx.lineCap = 'round';
+      for (const [ex, ey] of extSegs) {
+        const vx = ex - sx;
+        const vy = ey - ry;
+        const L = Math.hypot(vx, vy);
+        if (L < 2) continue;
+        const px = -vy / L;
+        const py = vx / L;
+
+        for (const side of [-1, 1]) {
+          const ox = px * railOff * side;
+          const oy = py * railOff * side;
+          // 轨底暗影
+          ctx.strokeStyle = railShadow;
+          ctx.lineWidth = Math.max(1.1, 1.75 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx + ox, ry + oy + 0.55 * s);
+          ctx.lineTo(ex + ox, ey + oy + 0.55 * s);
+          ctx.stroke();
+
+          // 亮银金属钢轨
+          ctx.strokeStyle = railCol;
+          ctx.lineWidth = Math.max(0.85, 1.2 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx + ox, ry + oy);
+          ctx.lineTo(ex + ox, ey + oy);
+          ctx.stroke();
+        }
+
+        // 轻轨/地铁专属电青色第三轨供电导条
+        if (isMetro && !isTunnel) {
+          ctx.strokeStyle = night > 0.35 ? '#67E8F9' : '#22D3EE';
+          ctx.lineWidth = Math.max(0.7, 1.0 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx, ry);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      }
+
+      // 铁路道岔/十字交叉钢轨菱形心（3路/4路交汇处）
+      if (segs.length >= 3) {
+        ctx.strokeStyle = railCol;
+        ctx.lineWidth = Math.max(0.85, 1.15 * s);
+        isoDiamond(ctx, sx, ry, railOff * 1.65, railOff * 0.95);
+        ctx.stroke();
+      }
+    } else {
+      // 宏观远景 LOD：清晰双色轨道亮带（绝不与黑柏油路混淆！）
+      strokeArms(extSegs, isMetro ? '#22D3EE' : '#F1F5F9', Math.max(1.3, 2.2 * s));
+    }
+    ctx.restore();
+
+    // 3) 跨河双侧钢桁拱桥（立体钢拱肋 + 竖向吊杆 + 顶撑，壮观大气！）
+    if (overWater && !isTunnel && !isMacroLOD) {
+      const archCol = isMetro ? '#38BDF8' : lerpColor('#E2E8F0', '#94A3B8', night * 0.45);
+      const archDark = isMetro ? '#0284C7' : lerpColor('#475569', '#1E293B', night * 0.55);
+      for (const sideOff of [-3.2 * s, 3.2 * s]) {
+        ctx.strokeStyle = archDark;
+        ctx.lineWidth = Math.max(1.4, 2.2 * s);
+        ctx.beginPath();
+        ctx.arc(sx, ry + sideOff - 0.5 * s, Math.max(0.5, 11.5 * s), Math.PI, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = archCol;
+        ctx.lineWidth = Math.max(0.95, 1.45 * s);
+        ctx.beginPath();
+        ctx.arc(sx, ry + sideOff - 1.2 * s, Math.max(0.5, 11.5 * s), Math.PI, 0);
+        ctx.stroke();
+
+        // 竖向钢吊杆
+        ctx.lineWidth = Math.max(0.6, 0.85 * s);
+        for (const frac of [-0.55, 0, 0.55]) {
+          const ux = frac * 11.5 * s;
+          const uy = Math.sqrt(Math.max(0, 1 - frac * frac)) * 11.5 * s;
+          ctx.beginPath();
+          ctx.moveTo(sx + ux, ry + sideOff - 1.2 * s);
+          ctx.lineTo(sx + ux, ry + sideOff - 1.2 * s - uy);
+          ctx.stroke();
+        }
+      }
     }
 
-    // 3) 轨道枕木 / 轻轨青色发光导轨
-    ctx.strokeStyle = isMetro ? '#67E8F9' : '#E2E8F0';
-    ctx.lineWidth = Math.max(1.2, 2.2 * s);
-    ctx.setLineDash(isTunnel ? [5 * s, 4 * s] : [3 * s, 3 * s]);
-    for (const [ex, ey] of segs) {
+    // 4) 铁路电气化接触网门架立柱（每 3 格矗立一座，进一步拉满真实铁路辨识度！）
+    if (!isMetro && !isTunnel && !overWater && !isMacroLOD && s >= 0.65 && (gx + gy) % 3 === 0) {
+      const poleCol = lerpColor('#64748B', '#334155', night * 0.5);
+      const px = sx - 8.5 * s;
+      const py = ry - 2.2 * s;
+      ctx.strokeStyle = poleCol;
+      ctx.lineWidth = Math.max(0.9, 1.25 * s);
       ctx.beginPath();
-      ctx.moveTo(sx, ry);
-      ctx.lineTo(ex, ey);
+      // 垂直电杆
+      ctx.moveTo(px, py);
+      ctx.lineTo(px, py - 11.5 * s);
+      // 悬臂支架
+      ctx.moveTo(px, py - 10.2 * s);
+      ctx.lineTo(px + 9.5 * s, py - 11.0 * s);
+      ctx.moveTo(px, py - 7.5 * s);
+      ctx.lineTo(px + 7.2 * s, py - 10.6 * s);
       ctx.stroke();
+      // 顶部微光绝缘子点
+      ctx.fillStyle = night > 0.35 ? '#38BDF8' : '#CBD5E1';
+      ctx.beginPath();
+      ctx.arc(px + 9.2 * s, py - 10.9 * s, Math.max(0.6, 1.0 * s), 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.setLineDash([]);
 
-    // 4) 跨河铁路钢拱桥桁架（还原视频跨越宽河的壮观铁路大桥！）
-    if (overWater && !isTunnel) {
-      ctx.strokeStyle = isMetro ? '#38BDF8' : '#E2E8F0';
-      ctx.lineWidth = Math.max(1.2, 1.8 * s);
-      ctx.beginPath();
-      ctx.arc(sx, ry - 1 * s, Math.max(0.5, 10 * s), Math.PI, 0);
-      ctx.stroke();
-    }
     ctx.restore();
   }
 
@@ -2826,18 +3683,22 @@ export class Renderer {
     return { groundBuckets, elevatedBuckets };
   }
 
-  _drawUndergroundTrains(ctx, eng, cam, H) {
+  _drawUndergroundTrains(ctx, eng, cam, H, night = 0, bpMode = 'normal', isMacroLOD = false) {
+    const showVivid = bpMode === 'underground' || bpMode === 'transit';
+    ctx.save();
+    ctx.globalAlpha = showVivid ? 0.96 : 0.42;
     const drawList = (list, isMetro) => {
       for (const tr of list || []) {
         const elev = eng._getTrackElevation
           ? eng._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType)
           : 0;
         if (elev >= 0) continue;
-        this._drawIsoTrain(ctx, tr, 0, isMetro, cam, H);
+        this._drawIsoTrain(ctx, eng, tr, 0, isMetro, cam, H, night, isMacroLOD);
       }
     };
     drawList(eng.trains, false);
     drawList(eng.metros, true);
+    ctx.restore();
   }
 
   _drawHighwayVehicles(ctx, eng, cam, H, night, isMacroLOD, dimmed = false) {
@@ -3290,35 +4151,314 @@ export class Renderer {
     }
   }
 
-  _drawIsoTrain(ctx, tr, liftBase, isMetro, cam, H) {
+  // 沿三段连续轨道路网采样编组车厢坐标与切向（支持 90° 弯道、桥梁与 2 格尽头往返平滑贴合！）
+  _sampleTrainCarPose(tr, sOff) {
+    const fx = tr.fromX;
+    const fy = tr.fromY;
+    const tx = tr.toX;
+    const ty = tr.toY;
+    const baseDx = tx - fx;
+    const baseDy = ty - fy;
+    const u = (tr.t || 0) + sOff;
+
+    if (u >= 0 && u <= 1) {
+      return { x: fx + baseDx * u, y: fy + baseDy * u, dx: baseDx, dy: baseDy };
+    }
+    if (u > 1) {
+      const rem = u - 1;
+      const nx = Number.isFinite(tr.nextX) ? tr.nextX : tx + baseDx;
+      const ny = Number.isFinite(tr.nextY) ? tr.nextY : ty + baseDy;
+      // 尽头站即将折返时限幅在轨端内，防止车头冲出轨外
+      if (nx === fx && ny === fy) {
+        return { x: tx + baseDx * Math.min(0.18, rem), y: ty + baseDy * Math.min(0.18, rem), dx: baseDx, dy: baseDy };
+      }
+      const ndx = nx - tx;
+      const ndy = ny - ty;
+      return { x: tx + ndx * rem, y: ty + ndy * rem, dx: ndx || baseDx, dy: ndy || baseDy };
+    }
+    // u < 0：回溯至前一段轨道 (prev -> from)
+    const back = -u;
+    const px = Number.isFinite(tr.prevX) ? tr.prevX : fx - baseDx;
+    const py = Number.isFinite(tr.prevY) ? tr.prevY : fy - baseDy;
+    if ((px === fx && py === fy) || (px === tx && py === ty)) {
+      return { x: fx - baseDx * Math.min(0.18, back), y: fy - baseDy * Math.min(0.18, back), dx: baseDx, dy: baseDy };
+    }
+    const pdx = fx - px;
+    const pdy = fy - py;
+    return { x: fx - pdx * back, y: fy - pdy * back, dx: pdx || baseDx, dy: pdy || baseDy };
+  }
+
+  // 2.5D 三节铰接式立体地铁/城际列车渲染器（流线驾驶舱、全景客窗、受电弓/空调机组、连接风挡、车头大灯与尾灯！）
+  _drawIsoTrain(ctx, eng, tr, liftBase, isMetro, cam, H, night = 0, isMacroLOD = false) {
     const s = cam.zoom;
+    const tw = ISO_TW * s;
+    const th = ISO_TH * s;
     const W = this.W;
-    const lift = liftBase * s;
-    const dx = tr.toX - tr.fromX;
-    const dy = tr.toY - tr.fromY;
-    const [hx, hy] = this.gridToScreen(tr.x, tr.y, cam, H, W);
-    if (hx < -36 || hx > W + 36 || hy < -36 || hy > H + 36) return;
-    const [tx, ty] = this.gridToScreen(tr.x - dx * 0.44, tr.y - dy * 0.44, cam, H, W);
+    const [chkX, chkY] = this.gridToScreen(tr.x, tr.y, cam, H, W);
+    if (chkX < -70 || chkX > W + 70 || chkY < -60 || chkY > H + 60) return;
+
+    const isSubway = isMetro || tr.livery === 'subway';
+    const bodyHex = isSubway ? '#F1F5F9' : '#FFFFFF';
+    const roofHex = isSubway ? '#CBD5E1' : '#E2E8F0';
+    const stripeHex = isSubway ? '#06B6D4' : '#2563EB';
+    const accentHex = isSubway ? '#0284C7' : '#DC2626';
+
+    const cars = [
+      { role: 'lead', pose: this._sampleTrainCarPose(tr, 0.34) },
+      { role: 'mid', pose: this._sampleTrainCarPose(tr, 0.0) },
+      { role: 'tail', pose: this._sampleTrainCarPose(tr, -0.34) },
+    ];
+
+    const getCarLift = (gx, gy) => {
+      if (!eng) return liftBase * s;
+      const elev = eng._getTrackElevation ? eng._getTrackElevation(Math.round(gx), Math.round(gy), tr.trackType) : 0;
+      if (elev > 0) return 12 * s;
+      const tile = eng.tileAt ? eng.tileAt(Math.round(gx), Math.round(gy)) : null;
+      if (tile && tile.terrain === 'water') return 5.5 * s;
+      return liftBase * s;
+    };
+
+    // 宏观远景 LOD：高辨识度 3 节发光编组带 + 车头灯，确保缩放全览时列车依然醒目清晰
+    if (isMacroLOD) {
+      const pLead = this.gridToScreen(cars[0].pose.x, cars[0].pose.y, cam, H, W);
+      const pMid = this.gridToScreen(cars[1].pose.x, cars[1].pose.y, cam, H, W);
+      const pTail = this.gridToScreen(cars[2].pose.x, cars[2].pose.y, cam, H, W);
+      const l = liftBase * s;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.lineWidth = Math.max(4.5, 8.2 * s);
+      ctx.beginPath();
+      ctx.moveTo(pTail[0], pTail[1] - l - 2 * s);
+      ctx.lineTo(pMid[0], pMid[1] - l - 2 * s);
+      ctx.lineTo(pLead[0], pLead[1] - l - 2 * s);
+      ctx.stroke();
+
+      ctx.strokeStyle = bodyHex;
+      ctx.lineWidth = Math.max(3.2, 6.2 * s);
+      ctx.stroke();
+
+      ctx.strokeStyle = stripeHex;
+      ctx.lineWidth = Math.max(1.5, 2.5 * s);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(pLead[0], pLead[1] - l - 2 * s, Math.max(1.4, 2.0 * s), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 严格按等距深度从远到近排序三节车厢，确保任意转向无遮挡错乱！
+    const ordered = cars
+      .map((c) => {
+        const [sx, sy] = this.gridToScreen(c.pose.x, c.pose.y, cam, H, W);
+        return { ...c, sx, sy: sy - getCarLift(c.pose.x, c.pose.y), depth: c.pose.x + c.pose.y };
+      })
+      .sort((a, b) => a.depth - b.depth);
+
+    const fillQuad = (p0, p1, p2, p3, fill, stroke = null, lw = 0.7) => {
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.lineTo(p3[0], p3[1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    };
+
+    const outline = 'rgba(15, 23, 42, 0.72)';
+    const outlineW = Math.max(0.55, 0.78 * s);
+    const halfLen = 0.155;
+    const halfWid = isSubway ? 0.095 : 0.098;
+
     ctx.save();
-    ctx.strokeStyle = tr.color;
-    ctx.lineWidth = Math.max(3, (isMetro ? 5.4 : 6.2) * s);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(tx, ty - lift - 2 * s);
-    ctx.lineTo(hx, hy - lift - 2 * s);
-    ctx.stroke();
+    // 车厢间深色柔性风挡连接节
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = Math.max(2.6, 5.4 * s);
+    ctx.lineCap = 'butt';
+    const cByRole = Object.fromEntries(ordered.map((c) => [c.role, c]));
+    for (const [a, b] of [
+      [cByRole.tail, cByRole.mid],
+      [cByRole.mid, cByRole.lead],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy - 3.6 * s);
+      ctx.lineTo(b.sx, b.sy - 3.6 * s);
+      ctx.stroke();
+    }
 
-    ctx.strokeStyle = tr.stripe;
-    ctx.lineWidth = Math.max(1.4, 2.2 * s);
-    ctx.beginPath();
-    ctx.moveTo(tx, ty - lift - 2 * s);
-    ctx.lineTo(hx, hy - lift - 2 * s);
-    ctx.stroke();
+    for (const car of ordered) {
+      const fLen = Math.hypot(car.pose.dx, car.pose.dy);
+      const fx = fLen > 0.001 ? car.pose.dx / fLen : 1;
+      const fy = fLen > 0.001 ? car.pose.dy / fLen : 0;
+      const rx = -fy;
+      const ry = fx;
+      const cx = car.sx;
+      const cy = car.sy;
 
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.arc(hx, hy - lift - 2 * s, Math.max(1.4, 2 * s), 0, Math.PI * 2);
-    ctx.fill();
+      const proj = (u, v, z) => {
+        const gx = u * fx + v * rx;
+        const gy = u * fy + v * ry;
+        return [cx + (gx - gy) * tw, cy + (gx + gy) * th - z];
+      };
+
+      const frontVisible = fx + fy >= 0;
+      const rightVisible = fx - fy >= 0;
+      const visSideV = rightVisible ? halfWid : -halfWid;
+      const visEndU = frontVisible ? halfLen : -halfLen;
+      const uNormX = frontVisible ? fx - fy : -(fx - fy);
+
+      const drawBox = (u0, u1, v0, v1, z0, z1, baseHex, topHex = null) => {
+        const topCol = topHex
+          ? lerpColor(topHex, '#0F172A', night * 0.34)
+          : lerpColor(baseHex, '#FFFFFF', 0.12);
+        const litFace = lerpColor(baseHex, '#0F172A', 0.08 + night * 0.34);
+        const darkFace = lerpColor(baseHex, '#0F172A', 0.24 + night * 0.36);
+        const uFace = frontVisible ? u1 : u0;
+        const vFace = rightVisible ? v1 : v0;
+        const endCol = uNormX < 0 ? litFace : darkFace;
+        const sideCol = uNormX < 0 ? darkFace : litFace;
+
+        fillQuad(proj(uFace, v0, z0), proj(uFace, v1, z0), proj(uFace, v1, z1), proj(uFace, v0, z1), endCol, outline, outlineW);
+        fillQuad(proj(u0, vFace, z0), proj(u1, vFace, z0), proj(u1, vFace, z1), proj(u0, vFace, z1), sideCol, outline, outlineW);
+        fillQuad(proj(u0, v0, z1), proj(u1, v0, z1), proj(u1, v1, z1), proj(u0, v1, z1), topCol, outline, outlineW);
+      };
+
+      // 1) 车底投影 + 夜间前照灯光锥
+      fillQuad(
+        proj(-halfLen - 0.02, -halfWid - 0.02, 0),
+        proj(halfLen + 0.02, -halfWid - 0.02, 0),
+        proj(halfLen + 0.02, halfWid + 0.02, 0),
+        proj(-halfLen - 0.02, halfWid + 0.02, 0),
+        'rgba(12, 22, 36, 0.36)'
+      );
+      if (car.role === 'lead' && night > 0.18) {
+        fillQuad(
+          proj(halfLen, -halfWid * 0.75, 0.8 * s),
+          proj(halfLen, halfWid * 0.75, 0.8 * s),
+          proj(halfLen + 0.48, halfWid * 1.65, 0.2 * s),
+          proj(halfLen + 0.48, -halfWid * 1.65, 0.2 * s),
+          `rgba(254, 240, 138, ${(night * 0.34).toFixed(2)})`
+        );
+      }
+
+      // 2) 黑色转向架底座裙板
+      drawBox(-halfLen * 0.92, halfLen * 0.92, -halfWid * 0.9, halfWid * 0.9, 0.4 * s, 1.7 * s, '#1E293B', '#334155');
+
+      // 3) 主车厢壳体
+      drawBox(-halfLen, halfLen, -halfWid, halfWid, 1.7 * s, 7.2 * s, bodyHex, roofHex);
+
+      // 4) 高对比度侧面地铁/城际涂装腰线 + 车头色带
+      const bandCol = lerpColor(stripeHex, '#0F172A', night * 0.25);
+      fillQuad(
+        proj(-halfLen + 0.005, visSideV, 2.25 * s),
+        proj(halfLen - 0.005, visSideV, 2.25 * s),
+        proj(halfLen - 0.005, visSideV, 3.65 * s),
+        proj(-halfLen + 0.005, visSideV, 3.65 * s),
+        bandCol
+      );
+      // 端面涂装装饰条
+      fillQuad(
+        proj(visEndU, -halfWid * 0.92, 2.25 * s),
+        proj(visEndU, halfWid * 0.92, 2.25 * s),
+        proj(visEndU, halfWid * 0.92, 3.65 * s),
+        proj(visEndU, -halfWid * 0.92, 3.65 * s),
+        car.role === 'lead' || car.role === 'tail' ? accentHex : bandCol
+      );
+
+      // 5) 侧面全景乘客车窗（夜间亮起温暖明亮的地铁车厢灯火！）
+      const sideWinCol = night > 0.28 ? '#FDE68A' : '#0F172A';
+      const sideWinHi = night > 0.28 ? '#FEF9C3' : '#38BDF8';
+      const winSegs = [
+        [-0.125, -0.055],
+        [-0.035, 0.035],
+        [0.055, 0.125],
+      ];
+      for (const [wu0, wu1] of winSegs) {
+        fillQuad(
+          proj(wu0, visSideV, 4.15 * s),
+          proj(wu1, visSideV, 4.15 * s),
+          proj(wu1, visSideV, 6.2 * s),
+          proj(wu0, visSideV, 6.2 * s),
+          sideWinCol
+        );
+        if (s >= 0.7) {
+          fillQuad(
+            proj(wu0 + 0.008, visSideV, 5.4 * s),
+            proj(wu1 - 0.008, visSideV, 5.4 * s),
+            proj(wu1 - 0.008, visSideV, 6.0 * s),
+            proj(wu0 + 0.008, visSideV, 6.0 * s),
+            sideWinHi
+          );
+        }
+      }
+
+      // 6) 车顶空调机组 / 城际列车中间车厢受电弓
+      if (isSubway) {
+        drawBox(-0.085, 0.085, -0.055, 0.055, 7.2 * s, 8.1 * s, '#94A3B8', '#E2E8F0');
+        // 车顶青色路线标识细带
+        fillQuad(
+          proj(-halfLen * 0.85, -0.022, 7.28 * s),
+          proj(halfLen * 0.85, -0.022, 7.28 * s),
+          proj(halfLen * 0.85, 0.022, 7.28 * s),
+          proj(-halfLen * 0.85, 0.022, 7.28 * s),
+          stripeHex
+        );
+      } else if (car.role === 'mid' && s >= 0.65) {
+        // 电气化受电弓支架
+        const [pBaseX, pBaseY] = proj(0, 0, 7.2 * s);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = Math.max(0.8, 1.15 * s);
+        ctx.beginPath();
+        ctx.moveTo(pBaseX - 3 * s, pBaseY);
+        ctx.lineTo(pBaseX, pBaseY - 3.6 * s);
+        ctx.lineTo(pBaseX + 3 * s, pBaseY);
+        ctx.moveTo(pBaseX - 3.8 * s, pBaseY - 3.6 * s);
+        ctx.lineTo(pBaseX + 3.8 * s, pBaseY - 3.6 * s);
+        ctx.stroke();
+      } else {
+        drawBox(-0.07, 0.07, -0.048, 0.048, 7.2 * s, 7.9 * s, '#CBD5E1', '#F8FAFC');
+      }
+
+      // 7) 驾驶室前挡风玻璃 + 高亮前大灯 / 后红色尾灯
+      if ((car.role === 'lead' && frontVisible) || (car.role === 'tail' && !frontVisible)) {
+        const isHeadEnd = car.role === 'lead' && frontVisible;
+        // 驾驶室宽幅前窗
+        fillQuad(
+          proj(visEndU, -halfWid * 0.78, 4.1 * s),
+          proj(visEndU, halfWid * 0.78, 4.1 * s),
+          proj(visEndU, halfWid * 0.78, 6.4 * s),
+          proj(visEndU, -halfWid * 0.78, 6.4 * s),
+          '#0F172A'
+        );
+        // 车顶线路 LED 电子牌
+        fillQuad(
+          proj(visEndU, -halfWid * 0.5, 6.45 * s),
+          proj(visEndU, halfWid * 0.5, 6.45 * s),
+          proj(visEndU, halfWid * 0.5, 6.95 * s),
+          proj(visEndU, -halfWid * 0.5, 6.95 * s),
+          isSubway ? '#22D3EE' : '#FBBF24'
+        );
+        const lCol = isHeadEnd ? '#FEF08A' : '#EF4444';
+        const lr = Math.max(0.9, (night > 0.25 ? 1.55 : 1.15) * s);
+        for (const lv of [-halfWid * 0.56, halfWid * 0.56]) {
+          const [lx, ly] = proj(visEndU, lv, 2.55 * s);
+          ctx.fillStyle = lCol;
+          ctx.beginPath();
+          ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
     ctx.restore();
   }
 
@@ -3801,34 +4941,88 @@ export class Renderer {
     this._addBtn(ix, iy, 36, 36, '信息视图', () => game.toggleInfoPanel());
 
     if (!game.visitingShowcase) {
+      const hasClaimableQuest = eng.getQuestStates().some((q) => q.canClaim);
       const quickBar = [
-        { label: '🗺 全览', id: '全览', col: '#0E7490', fn: () => game.fitCity() },
-        { label: '🏛 市政', id: '市政', col: '#1E293B', fn: () => game.openOverlay('policy') },
-        { label: '📋 任务', id: '任务', col: '#1E293B', fn: () => game.openOverlay('quests') },
-        { label: '📖 法典', id: '法典', col: '#1E293B', fn: () => game.openRules('core') },
-        { label: '📚 百科', id: '百科', col: '#1E293B', fn: () => game.openAlmanac(null, 'cards') },
-        { label: '🌆 示范城', id: '示范城', col: '#1E293B', fn: () => game.promptShowcaseVisit() },
-        { label: '📱 竖屏', id: '切换横竖屏', col: '#334155', fn: () => game.toggleViewMode() },
-        { label: '☰ 菜单', id: '菜单', col: '#1E293B', fn: () => game.openOverlay('menu') },
+        { label: '🗺 全览', id: '全览', accent: true, fn: () => game.fitCity() },
+        { label: '🏛 市政', id: '市政', fn: () => game.openOverlay('policy') },
+        { label: '📋 任务', id: '任务', badge: hasClaimableQuest, fn: () => game.openOverlay('quests') },
+        { label: '📖 法典', id: '法典', fn: () => game.openRules('core') },
+        { label: '📚 百科', id: '百科', fn: () => game.openAlmanac(null, 'cards') },
+        { label: '🌆 示范城', id: '示范城', fn: () => game.promptShowcaseVisit() },
+        { label: '📱 竖屏', id: '切换横竖屏', fn: () => game.toggleViewMode() },
+        { label: '☰ 菜单', id: '菜单', fn: () => game.openOverlay('menu') },
       ];
-      let qx = 58;
-      const maxQx = W - 188;
+      ctx.save();
+      ctx.font = `700 11px ${FONT}`;
+      const maxQx = W - 186;
+      const items = [];
+      let totalW = 8;
       for (const qb of quickBar) {
-        ctx.font = `700 11px ${FONT}`;
-        const qw = Math.max(58, Math.ceil(ctx.measureText(qb.label).width + 16));
-        if (qx + qw > maxQx) break;
-        roundRect(ctx, qx, 15, qw, 30, 9);
-        ctx.fillStyle = qb.col === '#1E293B' ? 'rgba(15, 23, 42, 0.86)' : 'rgba(14, 116, 144, 0.9)';
+        const qw = Math.max(56, Math.ceil(ctx.measureText(qb.label).width + 18));
+        if (58 + totalW + qw > maxQx) break;
+        items.push({ ...qb, qw });
+        totalW += qw + 2;
+      }
+      if (items.length) {
+        const barX = 58;
+        const barY = 13;
+        const barH = 34;
+        const barW = totalW + 4;
+        // 柔和玻璃阴影 + 统一磨砂暗色悬浮工具栏
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.32)';
+        roundRect(ctx, barX, barY + 3, barW, barH, 12);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+
+        const tbG = ctx.createLinearGradient(barX, barY, barX, barY + barH);
+        tbG.addColorStop(0, 'rgba(22, 34, 56, 0.92)');
+        tbG.addColorStop(1, 'rgba(13, 21, 38, 0.94)');
+        roundRect(ctx, barX, barY, barW, barH, 12);
+        ctx.fillStyle = tbG;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.38)';
         ctx.lineWidth = 1.1;
         ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillText(qb.label, qx + qw / 2, 30.5);
-        this._addBtn(qx, 15, qw, 30, qb.id, qb.fn);
-        qx += qw + 6;
+
+        // 顶部柔和玻璃高光细线
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        roundRect(ctx, barX + 10, barY + 1, barW - 20, 1.5, 1);
+        ctx.fill();
+
+        let qx = barX + 5;
+        items.forEach((qb, idx) => {
+          if (qb.accent) {
+            roundRect(ctx, qx, barY + 4, qb.qw, barH - 8, 8);
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.28)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+          ctx.textAlign = 'center';
+          ctx.fillStyle = qb.accent ? '#E0F2FE' : '#F1F5F9';
+          ctx.font = `700 11px ${FONT}`;
+          ctx.fillText(qb.label, qx + qb.qw / 2, barY + barH / 2 + 0.5);
+
+          if (qb.badge) {
+            ctx.fillStyle = '#4ADE80';
+            ctx.beginPath();
+            ctx.arc(qx + qb.qw - 7, barY + 8, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#064E3B';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          if (idx < items.length - 1 && !qb.accent) {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+            ctx.fillRect(qx + qb.qw + 0.5, barY + 8, 1, barH - 16);
+          }
+
+          this._addBtn(qx, barY + 2, qb.qw, barH - 4, qb.id, qb.fn);
+          qx += qb.qw + 2;
+        });
       }
+      ctx.restore();
     }
 
     // 2) 右上角：可点击/拖拽 48×48 交互式战术小地图
@@ -3944,7 +5138,7 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7DD3FC';
     ctx.font = `800 10px ${FONT}`;
-    ctx.fillText('🗺 战术地图 48×48', x + 10, y + 13);
+    ctx.fillText('🗺 战术地图', x + 10, y + 13);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#CBD5E1';
     ctx.font = `700 9.5px ${FONT}`;
@@ -4048,6 +5242,22 @@ export class Renderer {
       ctx.stroke();
     }
 
+    // 在小地图上实时闪烁奔跑中的地铁与城际列车光点
+    for (const tr of eng.trains || []) {
+      const [tx, ty] = toMini(tr.x, tr.y);
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const mt of eng.metros || []) {
+      const [tx, ty] = toMini(mt.x, mt.y);
+      ctx.fillStyle = '#22D3EE';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // 当前主镜头视野框投影到小地图
     const camCenter = this.screenToGridFloat(this.W * 0.5, this.H * 0.46, game.camera, this.H, this.W);
     const tl = this.screenToGridFloat(0, 0, game.camera, this.H, this.W);
@@ -4103,12 +5313,24 @@ export class Renderer {
     const barW = W - 20;
 
     ctx.save();
-    roundRect(ctx, barX, barY, barW, barH, 14);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.93)';
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
+    roundRect(ctx, barX, barY + 3, barW, barH, 14);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 1.3;
+
+    const dockG = ctx.createLinearGradient(barX, barY, barX, barY + barH);
+    dockG.addColorStop(0, 'rgba(20, 31, 52, 0.94)');
+    dockG.addColorStop(1, 'rgba(11, 18, 33, 0.96)');
+    roundRect(ctx, barX, barY, barW, barH, 14);
+    ctx.fillStyle = dockG;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 1.25;
     ctx.stroke();
+
+    // 顶部柔和玻璃高光条
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    roundRect(ctx, barX + 14, barY + 1, barW - 28, 1.5, 1);
+    ctx.fill();
 
     // ---- 1) 左侧城市遥测区（等级 + 人口 + 幸福 + 资金/净收 + 竖向 R/C/I 需求条）----
     const lvNum = eng.displayLevel || eng.mayorTier || 1;
@@ -4208,13 +5430,18 @@ export class Renderer {
       roundRect(ctx, bx, by, btnW, bh, 9);
       ctx.fillStyle = active
         ? it.id === 'bulldoze'
-          ? '#DC2626'
-          : '#0EA5E9'
-        : 'rgba(30, 41, 59, 0.92)';
+          ? 'rgba(220, 38, 38, 0.92)'
+          : 'rgba(14, 165, 233, 0.9)'
+        : 'rgba(30, 41, 59, 0.88)';
       ctx.fill();
-      ctx.strokeStyle = active ? '#E0F2FE' : 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = active ? 1.8 : 1;
+      ctx.strokeStyle = active ? '#E0F2FE' : 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = active ? 1.6 : 1;
       ctx.stroke();
+      if (active) {
+        roundRect(ctx, bx + 8, by + 1.5, btnW - 16, 2.4, 1.2);
+        ctx.fillStyle = it.id === 'bulldoze' ? '#FCA5A5' : '#BAE6FD';
+        ctx.fill();
+      }
 
       ctx.textAlign = 'center';
       ctx.font = `700 ${btnW >= 44 ? 17 : 15}px ${FONT}`;
@@ -4284,8 +5511,31 @@ export class Renderer {
     const showToolOpts = panel === 'road' || panel === 'transit';
 
     ctx.save();
+    // 道路/轨交施工时的轻量化操作引导胶囊（明确提示拖拽铺设、自动发车与跨河架桥）
+    if (showToolOpts && !game.pendingRoad && !game.pendingPlacement) {
+      const selDef = FACILITY_MAP[game.selectedFacility] || {};
+      const tipStr = selDef.isTrack
+        ? `🚆 拖拽铺设${selDef.name || '轨道'} · 连通 ≥2 格即自动发车 · 支持直线/曲线、跨河桥与升降标高`
+        : selDef.isRoad
+          ? `🛣 拖拽铺设${selDef.name || '道路'} · 支持直线/曲线、跨河大桥与高架快速路`
+          : `🚉 点击地图选择位置预览并确认建造${selDef.name || '交通枢纽'}`;
+      ctx.font = `700 10.5px ${FONT}`;
+      const twPill = Math.min(drawerW - 24, ctx.measureText(tipStr).width + 26);
+      const txPill = Math.floor((W - twPill) / 2);
+      const tyPill = drawerY - 28;
+      roundRect(ctx, txPill, tyPill, twPill, 22, 11);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillText(tipStr, txPill + twPill / 2, tyPill + 11.5, twPill - 16);
+    }
+
     roundRect(ctx, drawerX, drawerY, drawerW, drawerH, 14);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.91)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
     ctx.lineWidth = 1.3;
@@ -4527,40 +5777,127 @@ export class Renderer {
       ctx.stroke();
     } else if (kind === 'metro_track' || kind === 'rail_track') {
       const isMetro = kind === 'metro_track';
-      // 桥墩
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillRect(cx - 12, cy + 2, 4, 12);
-      ctx.fillRect(cx + 8, cy - 6, 4, 12);
-      // 轨梁
-      ctx.strokeStyle = isMetro ? '#06B6D4' : '#3B82F6';
-      ctx.lineWidth = 8;
+      const x0 = cx - 21;
+      const y0 = cy + 9;
+      const x1 = cx + 21;
+      const y1 = cy - 9;
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const L = Math.hypot(dx, dy);
+      const px = -dy / L;
+      const py = dx / L;
+
+      if (isMetro) {
+        // 高架轻轨混凝土支柱与青边箱梁
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillRect(cx - 12, cy + 4, 3.8, 12);
+        ctx.fillRect(cx + 8, cy - 4, 3.8, 12);
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 11;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.strokeStyle = '#06B6D4';
+        ctx.lineWidth = 8.4;
+        ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 6.2;
+        ctx.stroke();
+      } else {
+        // 写实碎石道砟路基
+        ctx.strokeStyle = '#7D756A';
+        ctx.lineWidth = 12.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.strokeStyle = '#C2B9AC';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+      }
+
+      // 垂直枕木
+      ctx.strokeStyle = isMetro ? '#94A3B8' : '#5C402D';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'butt';
+      for (let i = 1; i <= 7; i++) {
+        const f = i / 8;
+        const tx = x0 + dx * f;
+        const ty = y0 + dy * f;
+        ctx.beginPath();
+        ctx.moveTo(tx - px * 4.5, ty - py * 4.5);
+        ctx.lineTo(tx + px * 4.5, ty + py * 4.5);
+        ctx.stroke();
+      }
+
+      // 平行双股亮钢轨
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 1.4;
       ctx.lineCap = 'round';
+      for (const side of [-2.4, 2.4]) {
+        ctx.beginPath();
+        ctx.moveTo(x0 + px * side, y0 + py * side);
+        ctx.lineTo(x1 + px * side, y1 + py * side);
+        ctx.stroke();
+      }
+
+      // 轨上微缩地铁/城际列车剪影（卡片与检视窗一眼即识！）
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 4.6;
       ctx.beginPath();
-      ctx.moveTo(cx - 20, cy + 6);
-      ctx.lineTo(cx + 20, cy - 10);
+      ctx.moveTo(cx - 8, cy + 1.5);
+      ctx.lineTo(cx + 8, cy - 5.3);
       ctx.stroke();
-      ctx.strokeStyle = '#E0F2FE';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = isMetro ? '#06B6D4' : '#2563EB';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+      ctx.fillStyle = '#FEF08A';
       ctx.beginPath();
-      ctx.moveTo(cx - 18, cy + 5);
-      ctx.lineTo(cx + 18, cy - 9);
-      ctx.stroke();
+      ctx.arc(cx + 8, cy - 5.3, 1.5, 0, Math.PI * 2);
+      ctx.fill();
     } else if (kind === 'metro_station') {
-      isoBox(ctx, cx, cy + 10, 18, 9, 6, '#E2E8F0', '#0284C7', '#0369A1');
-      isoBox(ctx, cx, cy + 3, 16, 8, 7, '#67E8F9', '#06B6D4', '#0891B2');
-    } else if (kind === 'rail_hub') {
-      isoBox(ctx, cx, cy + 12, 22, 11, 8, '#BAE6FD', '#38BDF8', '#0284C7', '#F0F9FF');
-      ctx.fillStyle = '#F0F9FF';
+      isoBox(ctx, cx, cy + 12, 20, 10, 4, '#CBD5E1', '#64748B', '#475569');
+      isoBox(ctx, cx, cy + 5, 18, 9, 6, '#F8FAFC', '#0284C7', '#0369A1', '#06B6D4');
+      ctx.fillStyle = '#67E8F9';
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 12);
-      ctx.lineTo(cx + 18, cy - 1);
-      ctx.lineTo(cx, cy + 8);
-      ctx.lineTo(cx - 18, cy - 1);
+      ctx.moveTo(cx - 18, cy - 1);
+      ctx.quadraticCurveTo(cx, cy - 14, cx + 18, cy - 1);
+      ctx.lineTo(cx, cy + 7);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#0369A1';
+      ctx.strokeStyle = '#0E7490';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#0284C7';
+      ctx.beginPath();
+      ctx.arc(cx + 14, cy - 6, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = `900 6px ${FONT}`;
+      ctx.fillText('M', cx + 14, cy - 5.8);
+    } else if (kind === 'rail_hub') {
+      isoBox(ctx, cx, cy + 13, 22, 11, 5, '#E2E8F0', '#94A3B8', '#64748B');
+      isoBox(ctx, cx, cy + 7, 19, 9, 8, '#CBD5E1', '#E2DDD2', '#B8B2A6', '#475569');
+      ctx.fillStyle = '#7DD3FC';
+      ctx.beginPath();
+      ctx.moveTo(cx - 19, cy - 1);
+      ctx.quadraticCurveTo(cx, cy - 15, cx + 19, cy - 1);
+      ctx.lineTo(cx, cy + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#1E3A5F';
       ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 6, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#D97706';
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
     ctx.restore();
@@ -5351,12 +6688,15 @@ export class Renderer {
     ctx.fillStyle = style.theme || '#38BDF8';
     ctx.fill();
 
-    // 左侧 2.5D 高清建筑模型展示盒
+    // 左侧 2.5D 高清建筑/轨交模型展示盒（优先高清精灵，道路/铁路/地铁站采用矢量微缩工程图，彻底告别暗淡模糊图标！）
     roundRect(ctx, cx + 10, cy + 14, 70, 72, 12);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    const thumbG = ctx.createLinearGradient(cx + 10, cy + 14, cx + 10, cy + 86);
+    thumbG.addColorStop(0, 'rgba(30, 58, 95, 0.55)');
+    thumbG.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
+    ctx.fillStyle = thumbG;
     ctx.fill();
-    ctx.strokeStyle = `${style.theme || '#38BDF8'}55`;
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = `${style.theme || '#38BDF8'}77`;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
 
     const spKey = resolveBuildingSpriteKey(b);
@@ -5364,6 +6704,8 @@ export class Renderer {
     if (sp) {
       const sc = Math.min(58 / sp.w, 60 / sp.h);
       ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, cx + 10 + (70 - sp.w * sc) / 2, cy + 14 + (72 - sp.h * sc) / 2, sp.w * sc, sp.h * sc);
+    } else if (['road', 'avenue', 'highway', 'rail_track', 'metro_track', 'rail_hub', 'metro_station'].includes(b.id)) {
+      this._drawFacilityCardThumb(ctx, b.id, cx + 45, cy + 50, 56, 56, false);
     } else {
       ctx.textAlign = 'center';
       ctx.font = `700 28px ${FONT}`;
@@ -5518,24 +6860,73 @@ export class Renderer {
     } else if (role === 'transit') {
       ctx.fillStyle = '#7DD3FC';
       ctx.font = `700 10.5px ${FONT}`;
-      ctx.fillText(
-        `🛣 ${b.roadConnected ? '已并入市政厅主干网 (+8%税)' : '⚠ 孤立路段（请连通主路）'} · 全城交通 ${eng.stats.trafficScore || 85}%`,
-        tx,
-        midY,
-        cardW - 104
-      );
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = `600 10px ${FONT}`;
-      ctx.fillText(
-        b.id === 'bus_stop'
-          ? `🚌 TOD 辐射 ${def.radius} 格 · 已服务 ${b.coveredBuildings || 0} 处商住建筑`
-          : b.id === 'avenue'
-            ? '🌿 林荫道自带 1.8 格吸污净化并缓解交通拥堵'
-            : '💡 市长 Lv.2 起可一键升级为法式林荫大道，大幅减噪提速',
-        tx,
-        midY + 21,
-        cardW - 104
-      );
+      if (def.isTrack) {
+        const isMetro = def.trackType === 'metro';
+        const elev = b.elevation || 0;
+        const elevLbl = elev > 0 ? `+${elev}m 高架线` : elev < 0 ? `${elev}m 地下隧道` : '0m 地面双线';
+        const netTiles = isMetro ? eng.stats.metroTiles || 0 : eng.stats.railTiles || 0;
+        const activeTrains = isMetro ? (eng.metros || []).length : (eng.trains || []).length;
+        ctx.fillText(
+          `🚆 ${elevLbl}${b.isBridge ? ' · 跨河钢拱桥' : ''} · 全网 ${netTiles} 格 · 在线列车 ${activeTrains} 列`,
+          tx,
+          midY,
+          cardW - 104
+        );
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 10px ${FONT}`;
+        ctx.fillText(
+          activeTrains > 0
+            ? `✨ 地铁/城际列车正在本线自动运行 · 可点击下方按钮一键切换标高`
+            : `💡 再延伸 1 格连通轨道或衔接车站即可自动发车！`,
+          tx,
+          midY + 21,
+          cardW - 104
+        );
+      } else if (def.isTransitStation) {
+        ctx.fillText(
+          `🚉 TOD 辐射 ${def.radius} 格 · 服务 ${b.coveredBuildings || 0} 处建筑 (${b.coveredPop || 0}人) · 客流 ${eng.stats.transitRidership || 0}`,
+          tx,
+          midY,
+          cardW - 104
+        );
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 10px ${FONT}`;
+        ctx.fillText(
+          `🚆 在线列车 ${(eng.trains || []).length + (eng.metros || []).length} 列 · 接驳双向铁路或轻轨线即可联动发车 · 文旅 +$${def.tourism || 0}/日`,
+          tx,
+          midY + 21,
+          cardW - 104
+        );
+      } else if (b.id === 'highway') {
+        ctx.fillText(
+          `🛣 ${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '双向城市快速路'} · 全城交通 ${eng.stats.trafficScore || 85}%`,
+          tx,
+          midY,
+          cardW - 104
+        );
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 10px ${FONT}`;
+        ctx.fillText('⚡ 48×48 跨区物流与通勤动脉，显著分流中心城区车流并提升商业效率', tx, midY + 21, cardW - 104);
+      } else {
+        ctx.fillText(
+          `🛣 ${b.roadConnected ? '已并入市政厅主干网 (+8%税)' : '⚠ 孤立路段（请连通主路）'} · 全城交通 ${eng.stats.trafficScore || 85}%`,
+          tx,
+          midY,
+          cardW - 104
+        );
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 10px ${FONT}`;
+        ctx.fillText(
+          b.id === 'bus_stop'
+            ? `🚌 TOD 辐射 ${def.radius} 格 · 已服务 ${b.coveredBuildings || 0} 处商住建筑`
+            : b.id === 'avenue'
+              ? '🌿 林荫道自带 1.8 格吸污净化并缓解交通拥堵'
+              : '💡 市长 Lv.2 起可一键升级为法式林荫大道，大幅减噪提速',
+          tx,
+          midY + 21,
+          cardW - 104
+        );
+      }
     } else {
       // 市政厅 / 地标奇观特化 UX：五维城市评级概览
       const d = eng.stats.cityDimensions || {};
@@ -5578,6 +6969,37 @@ export class Renderer {
         disabled: !upgradeInfo.canUpgrade,
         fn: () => game.upgradeSelected(),
       });
+    }
+    if (def.isTrack && def.supportsElevation) {
+      const curElev = b.elevation || 0;
+      const isWaterTile = tile.terrain === 'water' || !!b.isBridge;
+      if (curElev !== 10) {
+        actionBtns.push({
+          label: '⬆ 高架 $20',
+          btnId: '轨道高架',
+          col: eng.cash >= 20 ? '#0284C7' : '#334155',
+          disabled: eng.cash < 20,
+          fn: () => game.setSelectedTrackElevation(10),
+        });
+      }
+      if (curElev !== 0) {
+        actionBtns.push({
+          label: '━ 地面 $20',
+          btnId: '轨道地面',
+          col: eng.cash >= 20 ? '#0EA5E9' : '#334155',
+          disabled: eng.cash < 20,
+          fn: () => game.setSelectedTrackElevation(0),
+        });
+      }
+      if (curElev !== -10 && !isWaterTile) {
+        actionBtns.push({
+          label: '⬇ 隧道 $20',
+          btnId: '轨道隧道',
+          col: eng.cash >= 20 ? '#4F46E5' : '#334155',
+          disabled: eng.cash < 20,
+          fn: () => game.setSelectedTrackElevation(-10),
+        });
+      }
     }
     if (specialAction) {
       const compactSp =
