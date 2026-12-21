@@ -1,0 +1,908 @@
+// True-3D architectural builders for Services, Leisure, Landmarks & Transit (18 building types / 20 variants)
+// Modeled 1-to-1 after assets/buildings-atlas.png with real 3D architectural relief
+import { Group } from 'three';
+import {
+  UNIT_BOX,
+  UNIT_CYL_12,
+  UNIT_SPHERE_12,
+  UNIT_ICO,
+  gableRoofGeo,
+  pedimentGeo,
+  mansardFrustumGeo,
+  pillSlabGeo,
+  hollowOvalBowlGeo,
+  waveRoofShellGeo,
+  waveBodyGeo,
+  archVaultGeo,
+  flaredTowerShaftGeo,
+  spiralSlideGeo,
+  spiralRampGeo,
+  taperedCylGeo,
+  makeMesh,
+} from './primitives.js';
+
+function addAnimatedFountainSpray(b, fx, fy, fz, radius = 0.04, height = 0.11) {
+  b.addAnimated((group, p, animated, gx, gy) => {
+    const sprayMat = p.std('#E0F7FF', 0.16, 0.1, {
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.28,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    const jet = new Group();
+    jet.position.set(fx, fy, fz);
+    jet.add(makeMesh(taperedCylGeo(radius * 0.32, radius * 0.65, height, 8), sprayMat, 0, height * 0.5, 0, 1, 1, 1, 0, 0, 0, false, false));
+    jet.add(makeMesh(UNIT_SPHERE_12, sprayMat, 0, height * 0.95, 0, radius * 2.1, radius * 1.15, radius * 2.1, 0, 0, 0, false, false));
+    group.add(jet);
+    animated.push({ type: 'spray', mesh: jet, phase: (gx * 0.9 + gy * 1.3) % 6.28 });
+  });
+}
+
+export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
+  const {
+    whiteMat,
+    creamMat,
+    stoneMat,
+    concrete,
+    steelMat,
+    lawn,
+    hedge,
+    goldMat,
+    poolCyan,
+    warmWin,
+    coolWin,
+  } = shared;
+
+  switch (id) {
+    // =========================================================================
+    // 13. FIRE STATION (Atlas Row 3 Col 4: Crimson Brick + Tall Hose Tower + 3 Engine Bays + 3D Fire Engine)
+    // =========================================================================
+    case 'fire_station': {
+      const brick = pal.textured('redBrick', { roughness: 0.74 });
+      const limestone = pal.std('#F3E8D4', 0.66);
+      const bayRed = pal.std('#991B1B', 0.58, 0.15);
+      const darkBay = pal.std('#1E293B', 0.85);
+      const roofGravel = pal.std('#94A3B8', 0.82);
+
+      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Main crimson brick firehouse hall + limestone belt & top cornice
+      b.box(brick, 0.06, 0.25, -0.05, 0.66, 0.37, 0.52);
+      b.box(limestone, 0.06, 0.245, -0.05, 0.685, 0.024, 0.545);
+      b.box(limestone, 0.06, 0.445, -0.05, 0.7, 0.032, 0.56);
+      b.box(brick, 0.06, 0.478, -0.05, 0.66, 0.036, 0.52);
+      b.box(roofGravel, 0.06, 0.482, -0.05, 0.6, 0.02, 0.46);
+
+      // Tall square corner hose-drying tower with louvered belfry openings & limestone cornice
+      b.box(brick, -0.27, 0.48, -0.22, 0.21, 0.84, 0.21);
+      b.box(limestone, -0.27, 0.68, -0.22, 0.23, 0.022, 0.23);
+      b.box(limestone, -0.27, 0.91, -0.22, 0.24, 0.032, 0.24);
+      b.box(brick, -0.27, 0.94, -0.22, 0.21, 0.03, 0.21);
+      // Louvered tower belfry arches
+      b.box(darkBay, -0.27, 0.8, -0.112, 0.09, 0.12, 0.012);
+      b.box(darkBay, -0.162, 0.8, -0.22, 0.012, 0.12, 0.09);
+
+      // 3 recessed fire-engine garage bays with limestone arches (right bay partially open!)
+      for (let i = 0; i < 3; i++) {
+        const bx = -0.13 + i * 0.19;
+        b.box(limestone, bx, 0.15, 0.214, 0.16, 0.175, 0.018);
+        if (i === 2) {
+          b.box(darkBay, bx, 0.145, 0.218, 0.13, 0.155, 0.012);
+          b.box(bayRed, bx, 0.2, 0.222, 0.13, 0.045, 0.01);
+        } else {
+          b.box(bayRed, bx, 0.145, 0.218, 0.132, 0.155, 0.012);
+          b.box(warmWin, bx, 0.175, 0.226, 0.105, 0.032, 0.006);
+        }
+        // Recessed upstairs windows with cream sills & lintels
+        b.box(limestone, bx, 0.34, 0.214, 0.11, 0.115, 0.016);
+        b.box(warmWin, bx, 0.34, 0.22, 0.084, 0.09, 0.008);
+      }
+
+      // Red rooftop pennant flag & detailed miniature 3D fire engine parked on apron!
+      b.cyl(steelMat, 0.06, 0.56, -0.05, 0.007, 0.16, 6);
+      b.box(pal.std('#EF4444', 0.55), 0.105, 0.615, -0.05, 0.085, 0.045, 0.01);
+      b.addVehicle(0.18, 0.062, 0.34, Math.PI / 2, '#DC2626', 'fire_truck');
+      break;
+    }
+
+    // =========================================================================
+    // 14. POLICE STATION (Atlas Row 3 Col 5: Symmetrical White & Cobalt HQ + Portico + Patrol Cruisers)
+    // =========================================================================
+    case 'police_station': {
+      const cobalt = pal.std('#2563EB', 0.42, 0.22);
+      const deepBlue = pal.std('#1D4ED8', 0.45, 0.25);
+      const facadeW = pal.std('#F6F9FD', 0.54, 0.06);
+
+      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Symmetrical civic wings + raised central headquarters block
+      b.box(facadeW, 0, 0.28, -0.07, 0.76, 0.43, 0.5);
+      b.box(facadeW, 0, 0.33, -0.07, 0.34, 0.52, 0.54);
+      // Bold cobalt roof fascia bands & mid-floor trim
+      b.box(cobalt, 0, 0.51, -0.07, 0.79, 0.045, 0.53);
+      b.box(cobalt, 0, 0.605, -0.07, 0.37, 0.055, 0.57);
+      b.box(cobalt, 0, 0.28, -0.07, 0.775, 0.026, 0.515);
+
+      // Deeply recessed cobalt-framed windows on flanking wings (front & sides)
+      for (const wx of [-0.28, -0.18, 0.18, 0.28]) {
+        for (const wy of [0.18, 0.38]) {
+          b.box(cobalt, wx, wy, 0.184, 0.074, 0.105, 0.016);
+          b.box(coolWin, wx, wy, 0.19, 0.054, 0.084, 0.008);
+        }
+      }
+      for (const wz of [-0.2, 0.05]) {
+        for (const wy of [0.18, 0.38]) {
+          b.box(cobalt, 0.384, wy, wz, 0.016, 0.105, 0.095);
+          b.box(coolWin, 0.39, wy, wz, 0.008, 0.084, 0.074);
+          b.box(cobalt, -0.384, wy, wz, 0.016, 0.105, 0.095);
+          b.box(coolWin, -0.39, wy, wz, 0.008, 0.084, 0.074);
+        }
+      }
+
+      // Grand front colonnaded entrance portico with golden police shield emblem
+      b.box(stoneMat, 0, 0.08, 0.23, 0.3, 0.04, 0.16);
+      b.box(facadeW, 0, 0.21, 0.19, 0.26, 0.23, 0.08);
+      for (const cx of [-0.11, -0.04, 0.04, 0.11]) {
+        b.cyl(facadeW, cx, 0.195, 0.28, 0.014, 0.2, 8);
+      }
+      b.box(cobalt, 0, 0.31, 0.24, 0.3, 0.045, 0.14);
+      b.box(goldMat, 0, 0.45, 0.208, 0.085, 0.1, 0.02);
+      b.box(coolWin, 0, 0.17, 0.234, 0.12, 0.13, 0.01);
+
+      // Rooftop comms antenna + animated pulsing sky-blue police beacon!
+      b.cyl(steelMat, 0, 0.71, -0.07, 0.012, 0.18, 8);
+      b.addAnimated((group, p, animated) => {
+        const bMat = p.std('#38BDF8', 0.18, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.95, beacon: true });
+        const orb = makeMesh(UNIT_SPHERE_12, bMat, 0, 0.81, -0.07, 0.068, 0.068, 0.068, 0, 0, 0, false, false);
+        group.add(orb);
+        animated.push({ type: 'beacon', mesh: orb });
+      });
+
+      // Twin miniature 3D patrol cruisers parked on apron
+      b.addVehicle(-0.24, 0.062, 0.34, Math.PI / 2, '#1D4ED8', 'police');
+      b.addVehicle(0.24, 0.062, 0.34, Math.PI / 2, '#1D4ED8', 'police');
+      b.box(deepBlue, 0, 0.312, 0.312, 0.22, 0.026, 0.01);
+      break;
+    }
+
+    // =========================================================================
+    // 15. SCHOOL (Atlas Row 7 Col 1: Yellow-Brick U-Wing + Gabled Terracotta Roofs + Clocktower + Playground!)
+    // =========================================================================
+    case 'school': {
+      const yBrick = pal.textured('yellowBrick', { roughness: 0.74 });
+      const terra = pal.textured('terracottaRoof', { roughness: 0.72 });
+      const clockMat = pal.textured('clockFace', { roughness: 0.35 });
+      const courtMat = pal.textured('schoolCourt', { roughness: 0.76 });
+
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Central rear academic wing + true ExtrudeGeometry pitched terracotta gable roof
+      b.box(yBrick, 0, 0.21, -0.18, 0.78, 0.29, 0.28);
+      b.addGeo(gableRoofGeo(0.82, 0.14, 0.33), terra, 0, 0.352, -0.18);
+
+      // Two symmetrical forward-projecting classroom wings + pitched gable roofs (ridge along Z!)
+      for (const sx of [-0.27, 0.27]) {
+        b.box(yBrick, sx, 0.195, 0.06, 0.24, 0.26, 0.34);
+        b.addGeo(gableRoofGeo(0.38, 0.12, 0.28), terra, sx, 0.322, 0.06, 1, 1, 1, Math.PI / 2);
+        // Framed windows on wing front & outer sides
+        for (const wy of [0.15, 0.26]) {
+          b.box(creamMat, sx, wy, 0.234, 0.13, 0.068, 0.012);
+          b.box(warmWin, sx, wy, 0.24, 0.105, 0.05, 0.006);
+        }
+        const ox = sx > 0 ? sx + 0.124 : sx - 0.124;
+        for (const wz of [-0.02, 0.12]) {
+          b.box(creamMat, ox, 0.22, wz, 0.012, 0.085, 0.088);
+          b.box(warmWin, ox + (sx > 0 ? 0.005 : -0.005), 0.22, wz, 0.006, 0.065, 0.068);
+        }
+      }
+
+      // Iconic central projecting entrance + clocktower pediment with crisp golden clock face & cupola!
+      b.box(yBrick, 0, 0.28, -0.04, 0.22, 0.42, 0.18);
+      b.addGeo(gableRoofGeo(0.22, 0.13, 0.26), terra, 0, 0.488, -0.04, 1, 1, 1, Math.PI / 2);
+      b.box(creamMat, 0, 0.14, 0.055, 0.12, 0.14, 0.016);
+      b.box(warmWin, 0, 0.14, 0.062, 0.08, 0.11, 0.008);
+      // Clock face medallion on clocktower front
+      b.cyl(clockMat, 0, 0.42, 0.054, 0.055, 0.014, 14, 0, Math.PI / 2);
+      // Cupola bell lantern atop clocktower
+      b.cyl(creamMat, 0, 0.62, -0.04, 0.045, 0.075, 8);
+      b.cone(terra, 0, 0.7, -0.04, 0.058, 0.09, false);
+
+      // Front multi-sport basketball/playground court + landscaped trees
+      b.box(stoneMat, 0, 0.064, 0.25, 0.34, 0.01, 0.26, 0, 0, 0, false, true);
+      b.box(courtMat, 0, 0.07, 0.27, 0.29, 0.008, 0.2, 0, 0, 0, false, true);
+      b.addMiniTree(-0.37, 0.058, 0.34, 0.52, 'oak');
+      b.addMiniTree(0.37, 0.058, 0.34, 0.52, 'oak');
+      break;
+    }
+
+    // =========================================================================
+    // 16. HOSPITAL (Atlas Row 3 Col 2: Crisp White & Mint L-Wing + Real Floor Slabs + Twin Red-Cross Helipads + Ambulance!)
+    // =========================================================================
+    case 'hospital': {
+      const clinWhite = pal.std('#F7FBFC', 0.46, 0.08);
+      const mint = pal.std('#2FA8A2', 0.42, 0.16);
+      const crossPad = pal.textured('redCrossPad', { roughness: 0.5 });
+      const hospWin = pal.glass('#5BBFD8', '#E0F7FF', 0.52);
+
+      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+
+      const buildWardBlock = (cx, cz, w, d, floors, floorH = 0.145) => {
+        const y0 = 0.06;
+        const totH = floors * floorH;
+        // Recessed continuous glazing core
+        b.box(hospWin, cx, y0 + totH * 0.5, cz, w - 0.036, totH - 0.01, d - 0.036);
+        // Protruding floor slab spandrels on every ward story
+        for (let f = 0; f <= floors; f++) {
+          const fy = y0 + f * floorH;
+          b.box(clinWhite, cx, fy + 0.026, cz, w + 0.014, 0.052, d + 0.014);
+        }
+        // Crisp corner pilasters & mint vertical architectural accent fins
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            b.box(clinWhite, cx + sx * (w * 0.5 - 0.018), y0 + totH * 0.5, cz + sz * (d * 0.5 - 0.018), 0.044, totH + 0.03, 0.044);
+          }
+        }
+        b.box(mint, cx, y0 + totH + 0.058, cz, w + 0.024, 0.03, d + 0.024);
+        return y0 + totH + 0.072;
+      };
+
+      // Stepped L-wing main hospital wards
+      const yMain = buildWardBlock(-0.11, -0.15, 0.62, 0.42, 5, 0.145);
+      const yWing = buildWardBlock(0.18, 0.11, 0.36, 0.42, 4, 0.145);
+      // Mint vertical stairwell core accent on main front facade
+      b.box(mint, -0.22, 0.43, 0.07, 0.09, 0.72, 0.024);
+      b.box(pal.std('#E11D48', 0.45), -0.22, 0.72, 0.086, 0.06, 0.018, 0.008);
+      b.box(pal.std('#E11D48', 0.45), -0.22, 0.72, 0.086, 0.018, 0.06, 0.008);
+
+      // Rooftop mechanical penthouse on upper ward + raised Red-Cross helipad on east wing!
+      b.box(clinWhite, -0.2, yMain + 0.04, -0.18, 0.26, 0.08, 0.2);
+      b.cyl(clinWhite, 0.18, yWing + 0.018, 0.11, 0.165, 0.03, 18);
+      b.cyl(crossPad, 0.18, yWing + 0.038, 0.11, 0.145, 0.012, 18);
+
+      // Ground-floor covered ER ambulance portico + second Red-Cross roof pad!
+      b.box(clinWhite, -0.15, 0.15, 0.22, 0.32, 0.18, 0.24);
+      b.box(mint, -0.15, 0.245, 0.22, 0.34, 0.022, 0.26);
+      b.cyl(crossPad, -0.15, 0.264, 0.22, 0.105, 0.012, 16);
+      // ER portico overhang & columns
+      b.box(clinWhite, -0.15, 0.19, 0.36, 0.24, 0.026, 0.11);
+      b.cyl(clinWhite, -0.25, 0.125, 0.4, 0.013, 0.13, 8);
+      b.cyl(clinWhite, -0.05, 0.125, 0.4, 0.013, 0.13, 8);
+
+      // Detailed miniature 3D white ambulance + courtyard oak
+      b.addVehicle(-0.08, 0.062, 0.38, 0.0, '#FFFFFF', 'ambulance');
+      b.addMiniTree(-0.36, 0.058, 0.33, 0.56, 'oak');
+      break;
+    }
+
+    // =========================================================================
+    // 17. UNIVERSITY (Atlas Row 4 Col 1: Classical Domed Limestone Hall + Curved Modern Glass Library + Quad!)
+    // =========================================================================
+    case 'university': {
+      const stone = pal.textured('ashlarStone', { roughness: 0.66 });
+      const libGlass = pal.textured('curtainGlass', { roughness: 0.22, metalness: 0.24, emissiveTex: 'glassEmissive', nightScale: 0.52 });
+      const tealDome = pal.std('#34A0A4', 0.42, 0.34);
+
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Quad stone walkways
+      b.box(stoneMat, -0.04, 0.063, 0.24, 0.62, 0.01, 0.12, 0, 0, 0, false, true);
+      b.box(stoneMat, -0.18, 0.063, 0.18, 0.12, 0.01, 0.32, 0, 0, 0, false, true);
+
+      // Left: Neoclassical limestone domed hall with grand portico columns & true triangular pediment!
+      b.box(stoneMat, -0.2, 0.09, -0.14, 0.46, 0.06, 0.46);
+      b.box(stone, -0.2, 0.27, -0.15, 0.42, 0.32, 0.4);
+      b.box(creamMat, -0.2, 0.44, -0.15, 0.45, 0.028, 0.43);
+      // 4 fluted portico columns + classical triangular pediment facing +Z
+      for (const cx of [-0.32, -0.24, -0.16, -0.08]) {
+        b.cyl(whiteMat, cx, 0.25, 0.08, 0.015, 0.28, 8);
+      }
+      b.box(creamMat, -0.2, 0.395, 0.075, 0.31, 0.026, 0.08);
+      b.addGeo(pedimentGeo(0.32, 0.1, 0.08), creamMat, -0.2, 0.408, 0.075);
+      // Colonnaded drum & copper-verdigris ribbed dome + lantern
+      b.cyl(creamMat, -0.2, 0.51, -0.15, 0.145, 0.12, 16);
+      b.sphere(tealDome, -0.2, 0.585, -0.15, 0.28, 0.25, 0.28);
+      b.cyl(whiteMat, -0.2, 0.72, -0.15, 0.036, 0.06, 10);
+      b.cone(tealDome, -0.2, 0.77, -0.15, 0.04, 0.06, false);
+
+      // Right: Sweeping curved modern sky-blue glass library wing with cantilevered white louvers!
+      for (let f = 0; f < 3; f++) {
+        const fy = 0.07 + f * 0.115;
+        b.addGeo(pillSlabGeo(0.46, 0.26, 0.022), whiteMat, 0.22, fy, 0.02, 1, 1, 1, 1.32);
+        b.addGeo(pillSlabGeo(0.42, 0.22, 0.095), libGlass, 0.22, fy + 0.022, 0.02, 1, 1, 1, 1.32);
+      }
+      b.addGeo(pillSlabGeo(0.49, 0.28, 0.028), whiteMat, 0.22, 0.415, 0.02, 1, 1, 1, 1.32);
+
+      // Campus quad circular turquoise fountain + animated sparkling spray + oaks
+      b.cyl(whiteMat, -0.02, 0.085, 0.27, 0.105, 0.04, 14);
+      b.cyl(poolCyan, -0.02, 0.108, 0.27, 0.086, 0.012, 14, 0, 0, 0, false, true);
+      addAnimatedFountainSpray(b, -0.02, 0.112, 0.27, 0.026, 0.075);
+      b.addMiniTree(-0.36, 0.058, 0.31, 0.62, 'oak');
+      b.addMiniTree(0.32, 0.058, 0.34, 0.56, 'oak');
+      break;
+    }
+
+    // =========================================================================
+    // 18. PARK (Atlas Row 4 Col 2: Pink Sakura Blossoms + Winding Koi Pond + Curved Red Wooden Bridge!)
+    // =========================================================================
+    case 'park': {
+      const wood = pal.std('#A13C27', 0.72);
+      const railWood = pal.std('#C24930', 0.7);
+      const boulder = pal.std('#94A3B8', 0.85);
+      const lily = pal.std('#38A149', 0.78);
+
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Multi-lobe recessed turquoise koi pond with natural stone edge & lily pads
+      b.cyl(stoneMat, -0.11, 0.064, -0.1, 0.22, 0.016, 18, 0, 0, 0, false, true);
+      b.cyl(stoneMat, 0.13, 0.064, 0.13, 0.23, 0.016, 18, 0, 0, 0, false, true);
+      b.cyl(poolCyan, -0.11, 0.072, -0.1, 0.195, 0.012, 18, 0, 0, 0, false, true);
+      b.cyl(poolCyan, 0.13, 0.072, 0.13, 0.205, 0.012, 18, 0, 0, 0, false, true);
+      // Shoreline boulders & floating lily pads
+      for (const [rx, rz, rs] of [[-0.26, -0.02, 0.065], [0.08, -0.22, 0.055], [0.28, 0.04, 0.06], [-0.04, 0.28, 0.055]]) {
+        b.sphere(boulder, rx, 0.08, rz, rs, rs * 0.65, rs * 0.85);
+      }
+      b.cyl(lily, -0.18, 0.081, -0.14, 0.032, 0.006, 8, 0, 0, 0, false, false);
+      b.cyl(lily, 0.18, 0.081, 0.18, 0.036, 0.006, 8, 0, 0, 0, false, false);
+
+      // Iconic curved red-mahogany arched wooden Japanese footbridge with handrail arches!
+      b.addGeo(archVaultGeo(0.145, 0.1, 0.11, 0.016, 12, 0.22, Math.PI - 0.22), wood, 0.01, 0.052, 0.01, 1, 1, 1, -Math.PI / 4);
+      b.addGeo(archVaultGeo(0.148, 0.135, 0.014, 0.012, 12, 0.22, Math.PI - 0.22), railWood, 0.01 + 0.036, 0.056, 0.01 + 0.036, 1, 1, 1, -Math.PI / 4);
+      b.addGeo(archVaultGeo(0.148, 0.135, 0.014, 0.012, 12, 0.22, Math.PI - 0.22), railWood, 0.01 - 0.036, 0.056, 0.01 - 0.036, 1, 1, 1, -Math.PI / 4);
+
+      // Garden stone lantern + lush billowing pink sakura cherry blossom trees!
+      b.cyl(stoneMat, -0.06, 0.11, 0.29, 0.018, 0.08, 6);
+      b.box(warmWin, -0.06, 0.16, 0.29, 0.034, 0.034, 0.034);
+      b.cone(stoneMat, -0.06, 0.195, 0.29, 0.042, 0.035, true, Math.PI / 4);
+
+      b.addMiniTree(-0.29, 0.058, -0.28, 0.96, 'cherry');
+      b.addMiniTree(0.29, 0.058, -0.24, 0.88, 'cherry');
+      b.addMiniTree(-0.28, 0.058, 0.26, 0.82, 'cherry');
+      b.addMiniTree(0.29, 0.058, 0.3, 0.62, 'oak');
+      break;
+    }
+
+    // =========================================================================
+    // 19. PLAZA (Atlas Row 5 Col 1: Tilted Rotating Rubik's Cube Art Sculpture over Symmetrical Reflecting Pool!)
+    // =========================================================================
+    case 'plaza': {
+      b.box(stoneMat, 0, 0.055, 0, 0.88, 0.028, 0.88, 0, 0, 0, false, true);
+      // Symmetrical stepped white stone reflecting basin + 4 walkway bridges
+      b.box(whiteMat, 0, 0.075, 0, 0.64, 0.028, 0.64, 0, 0, 0, false, true);
+      b.box(poolCyan, 0, 0.088, 0, 0.56, 0.016, 0.56, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.095, 0, 0.14, 0.024, 0.68, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.095, 0, 0.68, 0.024, 0.14, 0, 0, 0, false, true);
+      // Sleek tapered pedestal
+      b.addGeo(mansardFrustumGeo(0.14, 0.14, 0.22, 0.22, 0.06), whiteMat, 0, 0.095, 0);
+
+      // Iconic tilted rotating Rubik's Cube art sculpture!
+      b.addAnimated((group, p, animated) => {
+        const rubik = p.textured('rubikFace', { roughness: 0.26, metalness: 0.14 });
+        const cubeWrap = new Group();
+        cubeWrap.position.set(0, 0.37, 0);
+        const cube = makeMesh(UNIT_BOX, rubik, 0, 0, 0, 0.35, 0.35, 0.35, Math.PI / 4, Math.PI / 5, Math.PI / 6);
+        cubeWrap.add(cube);
+        group.add(cubeWrap);
+        animated.push({ type: 'fountain', mesh: cubeWrap });
+      });
+
+      // Corner raised planter beds + lush trees
+      for (const [tx, tz, kind] of [[-0.36, -0.36, 'oak'], [0.36, 0.36, 'oak'], [0.36, -0.36, 'gold'], [-0.36, 0.36, 'gold']]) {
+        b.box(whiteMat, tx, 0.08, tz, 0.14, 0.036, 0.14);
+        b.addMiniTree(tx, 0.085, tz, 0.56, kind);
+      }
+      break;
+    }
+
+    // =========================================================================
+    // 20. WATER PARK (Atlas Row 5 Col 4: True 3D Helical Spiraling Blue & Orange Waterslides + Lagoon Pools + Palms!)
+    // =========================================================================
+    case 'water_park': {
+      const slideBlue = pal.std('#0284C7', 0.24, 0.2);
+      const slideOrange = pal.std('#F59E0B', 0.24, 0.18);
+      const deck = pal.std('#EDE5D5', 0.8);
+      const timber = pal.std('#9A6B42', 0.78);
+      const umbrella = pal.std('#38BDF8', 0.52);
+
+      b.box(deck, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Multi-lobe turquoise resort lagoon pools with raised white pool coping
+      for (const [px, pz, pr] of [[-0.12, 0.08, 0.26], [0.16, 0.17, 0.22], [0.08, -0.1, 0.19]]) {
+        b.cyl(whiteMat, px, 0.068, pz, pr + 0.022, 0.024, 18, 0, 0, 0, false, true);
+        b.cyl(poolCyan, px, 0.078, pz, pr, 0.016, 18, 0, 0, 0, false, true);
+      }
+      // Central splash fountain + animated spray!
+      b.cyl(whiteMat, 0.06, 0.095, 0.22, 0.045, 0.04, 10);
+      addAnimatedFountainSpray(b, 0.06, 0.115, 0.22, 0.032, 0.095);
+
+      // Central waterslide launch tower platform + access stairs + steel support columns
+      const tx = -0.02, tz = -0.12;
+      b.cyl(timber, tx, 0.34, tz, 0.04, 0.56, 10);
+      b.cyl(whiteMat, tx, 0.61, tz, 0.105, 0.028, 12);
+      b.torus(whiteMat, tx, 0.655, tz, 0.21, 0.21, 0.06, 0, Math.PI / 2, 0);
+      // Vertical support posts bracing the spiral chutes
+      for (const [sx, sz, sh] of [[-0.19, -0.18, 0.34], [0.15, -0.16, 0.36], [-0.14, 0.04, 0.24], [0.14, 0.02, 0.26]]) {
+        b.cyl(steelMat, sx, 0.06 + sh * 0.5, sz, 0.011, sh, 6);
+      }
+
+      // TWO TRUE 3D HELICAL SPIRALING WATERSLIDES (TubeGeometry along CatmullRomCurve3)!
+      b.addGeo(spiralSlideGeo(0.11, 0.22, 0.61, 0.11, 1.55, 0.036, 0.4, 1), slideBlue, tx, 0, tz);
+      b.addGeo(spiralSlideGeo(0.12, 0.23, 0.58, 0.11, 1.45, 0.034, Math.PI + 0.6, -1), slideOrange, tx, 0, tz);
+
+      // White poolside resort cabanas, beach umbrellas & tropical palms!
+      for (const [cx, cz] of [[-0.35, -0.08], [0.35, -0.08]]) {
+        b.box(whiteMat, cx, 0.11, cz, 0.12, 0.085, 0.12);
+        b.addGeo(mansardFrustumGeo(0.01, 0.01, 0.15, 0.15, 0.055), whiteMat, cx, 0.152, cz);
+      }
+      for (const [ux, uz] of [[-0.31, 0.2], [0.32, 0.18]]) {
+        b.cyl(timber, ux, 0.11, uz, 0.008, 0.1, 6);
+        b.cone(umbrella, ux, 0.165, uz, 0.065, 0.03, false);
+      }
+      b.addMiniTree(-0.34, 0.058, 0.34, 0.74, 'palm');
+      b.addMiniTree(0.35, 0.058, 0.32, 0.72, 'palm');
+      b.addMiniTree(0.34, 0.058, -0.32, 0.66, 'palm');
+      break;
+    }
+
+    // =========================================================================
+    // 21. SPORTS ARENA (Atlas Row 7 Col 5: True HOLLOW Oval Ribbed Arena Bowl + Sunken Sky-Blue Tennis Court!)
+    // =========================================================================
+    case 'sports_arena': {
+      const court = pal.textured('tennisCourt', { roughness: 0.52 });
+      const bowlOuter = pal.std('#F3F7FB', 0.46, 0.14);
+      const seatTier1 = pal.std('#CBD5E1', 0.72);
+      const seatTier2 = pal.std('#94A3B8', 0.74);
+
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Sunken sky-blue tennis court sitting right inside the hollow bowl!
+      b.box(court, 0, 0.072, 0, 0.48, 0.016, 0.34, 0, 0, 0, false, true);
+      // Tiny white center tennis net
+      b.box(whiteMat, 0, 0.095, 0, 0.008, 0.032, 0.28, 0, 0, 0, false, false);
+
+      // True HOLLOW ExtrudeGeometry oval bowl — stepped interior spectator tiers + outer shell!
+      b.addGeo(hollowOvalBowlGeo(0.43, 0.36, 0.33, 0.26, 0.24, 30), bowlOuter, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.34, 0.27, 0.28, 0.21, 0.15, 28), seatTier1, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.29, 0.22, 0.24, 0.17, 0.08, 28), seatTier2, 0, 0.06, 0);
+      // Crisp overhanging white arena canopy collar rim
+      b.addGeo(hollowOvalBowlGeo(0.445, 0.375, 0.31, 0.24, 0.028, 30), whiteMat, 0, 0.295, 0);
+
+      // 20 crisp vertical exterior structural fin ribs hugging the oval outer facade
+      for (let i = 0; i < 20; i++) {
+        const a = (i * Math.PI * 2) / 20;
+        const rx = Math.cos(a) * 0.432;
+        const rz = Math.sin(a) * 0.362;
+        b.box(whiteMat, rx, 0.18, rz, 0.018, 0.23, 0.028, -a);
+      }
+      b.addMiniTree(-0.37, 0.058, 0.36, 0.44, 'oak');
+      b.addMiniTree(0.37, 0.058, -0.36, 0.44, 'oak');
+      break;
+    }
+
+    // =========================================================================
+    // 22. STADIUM (Atlas Row 3 Col 3: True HOLLOW Oval Bowl + Sunken Football Pitch + Twin Arched Glass Canopies!)
+    // =========================================================================
+    case 'stadium': {
+      const pitch = pal.textured('stadiumPitch', { roughness: 0.78 });
+      const archGlass = pal.std('#4FC3F7', 0.22, 0.24, { transparent: true, opacity: 0.78, doubleSide: true });
+      const seatTier = pal.std('#CBD5E1', 0.72);
+      const seatBlue = pal.std('#60A5FA', 0.68);
+      const floodGlow = pal.std('#FEF08A', 0.2, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.85, nightWindow: true });
+
+      b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Sunken striped emerald football pitch inside the hollow bowl + tiny white goals!
+      b.box(pitch, 0, 0.072, 0, 0.56, 0.016, 0.38, 0, 0, 0, false, true);
+      for (const gx of [-0.23, 0.23]) {
+        b.box(whiteMat, gx, 0.095, 0, 0.014, 0.032, 0.09, 0, 0, 0, false, false);
+      }
+
+      // True HOLLOW ExtrudeGeometry oval stadium bowl with two stepped seating tiers!
+      b.addGeo(hollowOvalBowlGeo(0.45, 0.38, 0.35, 0.28, 0.23, 32), whiteMat, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.36, 0.29, 0.3, 0.23, 0.145, 28), seatBlue, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.31, 0.24, 0.26, 0.19, 0.075, 28), seatTier, 0, 0.06, 0);
+
+      // Sweeping twin arched translucent sky-blue glass & white steel roof canopies over both grandstands!
+      for (const side of [-1, 1]) {
+        // Curved cantilevered blue glass canopy vault along grandstand flank (tilted inward over seating!)
+        b.addGeo(archVaultGeo(0.38, 0.22, 0.19, 0.016, 16, 0.32, Math.PI - 0.32), archGlass, 0, 0.22, side * 0.24, 1, 1, 1, Math.PI / 2, -side * 0.36, 0);
+        // Sculptural white arched structural spine beam crowning the roof canopy
+        b.addGeo(archVaultGeo(0.395, 0.245, 0.032, 0.024, 16, 0.28, Math.PI - 0.28), whiteMat, 0, 0.22, side * 0.265, 1, 1, 1, Math.PI / 2, -side * 0.36, 0);
+      }
+
+      // 4 angled corner LED stadium floodlight pylons
+      for (const [fx, fz] of [[-0.36, -0.34], [0.36, -0.34], [-0.36, 0.34], [0.36, 0.34]]) {
+        b.cyl(steelMat, fx, 0.26, fz, 0.013, 0.38, 6);
+        b.box(steelMat, fx, 0.46, fz, 0.075, 0.055, 0.028, Math.atan2(-fx, -fz));
+        b.box(floodGlow, fx * 0.96, 0.46, fz * 0.96, 0.065, 0.042, 0.016, Math.atan2(-fx, -fz));
+      }
+      break;
+    }
+
+    // =========================================================================
+    // 23. CITY HALL (Lv.1 Teal-Cupola Capitol | Lv.2 Wide Classical Hall | Lv.3 Golden-Domed Palace + Fountain!)
+    // =========================================================================
+    case 'city_hall': {
+      const stone = pal.textured('ashlarStone', { roughness: 0.64 });
+      const tealRoof = pal.std('#34A0A4', 0.4, 0.3);
+      const slateRoof = pal.textured('mansardSlate', { roughness: 0.62 });
+      const clockMat = pal.textured('clockFace', { roughness: 0.35 });
+      const baseH = lv === 1 ? 0.36 : lv === 2 ? 0.42 : 0.48;
+
+      // Monumental stepped plaza & grand entrance staircase
+      b.box(stoneMat, 0, 0.062, 0, 0.9, 0.044, 0.9, 0, 0, 0, false, true);
+      b.box(whiteMat, 0, 0.105, -0.02, 0.82, 0.048, 0.74);
+      // Grand front steps descending to plaza
+      for (let s = 0; s < 3; s++) {
+        b.box(creamMat, 0, 0.088 + s * 0.018, 0.33 - s * 0.036, 0.34, 0.018, 0.042);
+      }
+
+      // Main classical civic wing + flanking slightly-projecting end pavilions
+      b.box(stone, 0, 0.13 + baseH * 0.5, -0.08, 0.76, baseH, 0.48);
+      b.box(creamMat, 0, 0.13 + baseH + 0.018, -0.08, 0.8, 0.036, 0.52);
+      // Recessed tall civic windows along ALL 4 facades so City Hall glows warmly from every 360-deg night angle!
+      for (const wx of [-0.28, -0.18, 0.18, 0.28]) {
+        b.box(creamMat, wx, 0.13 + baseH * 0.52, 0.165, 0.062, baseH * 0.62, 0.016);
+        b.box(warmWin, wx, 0.13 + baseH * 0.52, 0.172, 0.044, baseH * 0.5, 0.008);
+      }
+      for (const wx of [-0.28, -0.14, 0, 0.14, 0.28]) {
+        b.box(creamMat, wx, 0.13 + baseH * 0.52, -0.324, 0.064, baseH * 0.6, 0.016);
+        b.box(warmWin, wx, 0.13 + baseH * 0.52, -0.33, 0.046, baseH * 0.48, 0.008);
+      }
+      for (const wz of [-0.22, -0.08, 0.06]) {
+        b.box(creamMat, 0.384, 0.13 + baseH * 0.52, wz, 0.016, baseH * 0.6, 0.064);
+        b.box(warmWin, 0.39, 0.13 + baseH * 0.52, wz, 0.008, baseH * 0.48, 0.046);
+        b.box(creamMat, -0.384, 0.13 + baseH * 0.52, wz, 0.016, baseH * 0.6, 0.064);
+        b.box(warmWin, -0.39, 0.13 + baseH * 0.52, wz, 0.008, baseH * 0.48, 0.046);
+      }
+      // Illuminated grand portico entry doors behind colonnade
+      b.box(warmWin, 0, 0.13 + baseH * 0.45, 0.166, 0.16, baseH * 0.65, 0.012);
+
+      // 6 fluted white portico columns + true ExtrudeGeometry classical triangular pediment!
+      for (let i = -2; i <= 2; i++) {
+        b.cyl(whiteMat, i * 0.072, 0.13 + baseH * 0.48, 0.22, 0.016, baseH * 0.94, 8);
+      }
+      b.box(creamMat, 0, 0.13 + baseH + 0.01, 0.21, 0.38, 0.032, 0.11);
+      b.addGeo(pedimentGeo(0.4, 0.135, 0.11), creamMat, 0, 0.13 + baseH + 0.025, 0.21);
+
+      const roofY = 0.13 + baseH + 0.034;
+      if (lv === 1) {
+        // Atlas Row 2 Col 5: Teal copper hipped roof + square clock drum + tall teal cupola dome + golden finial!
+        b.addGeo(mansardFrustumGeo(0.56, 0.3, 0.76, 0.48, 0.11), tealRoof, 0, roofY, -0.08);
+        b.box(whiteMat, 0, roofY + 0.17, -0.08, 0.22, 0.16, 0.22);
+        b.cyl(clockMat, 0, roofY + 0.18, 0.034, 0.048, 0.012, 12, 0, Math.PI / 2);
+        b.cyl(whiteMat, 0, roofY + 0.28, -0.08, 0.11, 0.08, 14);
+        b.sphere(tealRoof, 0, roofY + 0.35, -0.08, 0.23, 0.22, 0.23);
+        b.cyl(goldMat, 0, roofY + 0.5, -0.08, 0.011, 0.15, 8);
+      } else if (lv === 2) {
+        // Atlas Row 4 Col 4: Expanded parliamentary hall + sloped slate mansard roof + clock cupola + flags!
+        b.box(stone, -0.32, 0.13 + baseH * 0.46, 0.08, 0.18, baseH * 0.92, 0.22);
+        b.box(stone, 0.32, 0.13 + baseH * 0.46, 0.08, 0.18, baseH * 0.92, 0.22);
+        b.addGeo(mansardFrustumGeo(0.58, 0.3, 0.78, 0.5, 0.135), slateRoof, 0, roofY, -0.08);
+        b.box(creamMat, 0, roofY + 0.18, -0.08, 0.2, 0.15, 0.2);
+        b.cyl(clockMat, 0, roofY + 0.19, 0.024, 0.048, 0.012, 12, 0, Math.PI / 2);
+        b.sphere(pal.std('#475569', 0.5), 0, roofY + 0.28, -0.08, 0.19, 0.16, 0.19);
+        // Ceremonial flags on plaza
+        for (const fx of [-0.26, 0.26]) {
+          b.cyl(whiteMat, fx, 0.21, 0.37, 0.006, 0.26, 6);
+          b.box(pal.std('#2563EB', 0.5), fx + 0.032, 0.31, 0.37, 0.06, 0.034, 0.008);
+        }
+      } else {
+        // Lv.3: Atlas Row 2 Col 3 — Magnificent Golden-Domed Capitol Palace + front circular turquoise fountain + cypresses!
+        // Balustrade parapet + illuminated colonnaded circular drum + ribbed warmly-uplit golden dome + lantern spire!
+        const litGold = pal.std('#EAB848', 0.26, 0.62, { emissive: '#D98E1A', emissiveIntensity: 0.04, nightWindow: true, nightScale: 0.36 });
+        b.box(whiteMat, 0, roofY + 0.022, -0.08, 0.74, 0.044, 0.46);
+        b.cyl(warmWin, 0, roofY + 0.14, -0.08, 0.214, 0.18, 18);
+        b.cyl(whiteMat, 0, roofY + 0.055, -0.08, 0.228, 0.04, 18);
+        b.cyl(whiteMat, 0, roofY + 0.235, -0.08, 0.232, 0.04, 18);
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI * 2) / 12;
+          b.cyl(creamMat, Math.cos(a) * 0.228, roofY + 0.14, -0.08 + Math.sin(a) * 0.228, 0.013, 0.2, 6);
+        }
+        b.sphere(litGold, 0, roofY + 0.28, -0.08, 0.44, 0.4, 0.44);
+        // Subtle raised golden dome ribs
+        for (let i = 0; i < 6; i++) {
+          b.torus(litGold, 0, roofY + 0.28, -0.08, 0.45, 0.41, 0.075, (i * Math.PI) / 6, 0, 0);
+        }
+        b.cyl(warmWin, 0, roofY + 0.5, -0.08, 0.045, 0.08, 10);
+        b.sphere(litGold, 0, roofY + 0.555, -0.08, 0.09, 0.07, 0.09);
+        b.cyl(litGold, 0, roofY + 0.65, -0.08, 0.012, 0.14, 8);
+
+        // Front circular turquoise plaza fountain + animated shimmering water jets!
+        b.cyl(whiteMat, 0, 0.1, 0.37, 0.135, 0.045, 16);
+        b.cyl(poolCyan, 0, 0.126, 0.37, 0.115, 0.014, 16, 0, 0, 0, false, true);
+        addAnimatedFountainSpray(b, 0, 0.13, 0.37, 0.032, 0.09);
+
+        // Flanking rows of neat Italian cypresses & ceremonial flags
+        for (const [tx, tz] of [[-0.38, 0.28], [-0.38, 0.12], [0.38, 0.28], [0.38, 0.12]]) {
+          b.addMiniTree(tx, 0.078, tz, 0.72, 'cypress');
+        }
+      }
+      break;
+    }
+
+    // =========================================================================
+    // 24. AQUARIUM (Atlas Row 6 Col 1: Double-Wave Sculptural Glass Pavilion + Crescent Dolphin Lagoon!)
+    // =========================================================================
+    case 'aquarium': {
+      const waveGlass = pal.textured('curtainGlass', { roughness: 0.18, metalness: 0.26, emissiveTex: 'glassEmissive', nightScale: 0.56 });
+      const deckWood = pal.std('#C9A87C', 0.76);
+      const roofCyan = pal.std('#5AC8FA', 0.22, 0.22, { transparent: true, opacity: 0.76 });
+
+      b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Warm coastal boardwalk deck
+      b.box(deckWood, -0.02, 0.066, 0.14, 0.74, 0.012, 0.42, 0, 0, 0, false, true);
+      // Outdoor crescent turquoise dolphin lagoon with white coping rim
+      b.ellCyl(whiteMat, -0.1, 0.078, 0.23, 0.54, 0.032, 0.34, 18, -0.12, false, true);
+      b.ellCyl(poolCyan, -0.1, 0.095, 0.23, 0.48, 0.014, 0.28, 18, -0.12, false, true);
+      addAnimatedFountainSpray(b, -0.12, 0.102, 0.23, 0.028, 0.065);
+
+      // True ExtrudeGeometry double-wave sculptural glass aquarium hall & overhanging white wave roof!
+      b.addGeo(waveBodyGeo(0.7, 0.44, 0.42), waveGlass, 0.06, 0.065, -0.12, 1, 1, 1, -0.18);
+      b.addGeo(waveRoofShellGeo(0.74, 0.44, 0.46, 0.042), whiteMat, 0.06, 0.075, -0.12, 1, 1, 1, -0.18);
+      b.addGeo(waveRoofShellGeo(0.68, 0.44, 0.36, 0.025), roofCyan, 0.06, 0.098, -0.12, 1, 1, 1, -0.18);
+      // Curved white structural arch ribs along the wave facade
+      for (let i = -2; i <= 2; i++) {
+        b.box(whiteMat, 0.06 + i * 0.14, 0.24, 0.09, 0.022, 0.34, 0.032, -0.18);
+      }
+      b.addMiniTree(0.36, 0.058, 0.32, 0.58, 'palm');
+      break;
+    }
+
+    // =========================================================================
+    // 25. GRAND HOTEL (Atlas Row 1 Col 3: Sleek Oval Sky-Glass Tower + 3D Vertical Mullions + Gold Collar Bands + Portico!)
+    // =========================================================================
+    case 'grand_hotel': {
+      const hGlass = pal.textured('hotelGlass', {
+        roughness: 0.2,
+        metalness: 0.28,
+        emissiveTex: 'glassEmissive',
+        emissiveColor: '#FFF0B3',
+        nightScale: 0.64,
+      });
+      const crownGlass = pal.glass('#7ADAF7', '#FEF08A', 0.65);
+
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.068, 0, 0.78, 0.036, 0.78, 0, 0, 0, false, true);
+      // Grand curved white porte-cochère entrance canopy on columns
+      b.addGeo(pillSlabGeo(0.38, 0.22, 0.032), whiteMat, 0, 0.195, 0.28);
+      for (const cx of [-0.13, 0.13]) {
+        b.cyl(whiteMat, cx, 0.13, 0.34, 0.016, 0.13, 8);
+      }
+      b.box(warmWin, 0, 0.14, 0.22, 0.24, 0.12, 0.02);
+
+      // Sleek oval sky-blue glass landmark tower + 16 protruding 3D vertical structural mullions!
+      const rx = 0.31, rz = 0.22, h = 1.62;
+      b.ellCyl(hGlass, 0, 0.08 + h * 0.5, -0.02, rx * 2, h, rz * 2, 24);
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI * 2) / 16;
+        const mx = Math.cos(a) * (rx + 0.004);
+        const mz = -0.02 + Math.sin(a) * (rz + 0.004);
+        b.box(whiteMat, mx, 0.08 + h * 0.5, mz, 0.012, h, 0.012, -a);
+      }
+      // 5 protruding beveled champagne-gold horizontal architectural collar bands
+      for (const gy of [0.22, 0.58, 0.94, 1.3, 1.68]) {
+        b.ellCyl(goldMat, 0, gy, -0.02, (rx + 0.018) * 2, 0.032, (rz + 0.018) * 2, 24);
+      }
+      // Recessed glowing sky-lounge glass crown + rooftop terrace parapet & rooftop lounge pool
+      b.ellCyl(crownGlass, 0, 1.755, -0.02, (rx - 0.03) * 2, 0.11, (rz - 0.03) * 2, 20);
+      b.ellCyl(whiteMat, 0, 1.815, -0.02, (rx - 0.01) * 2, 0.024, (rz - 0.01) * 2, 20);
+      b.ellCyl(poolCyan, 0, 1.83, -0.02, 0.28, 0.01, 0.18, 16, 0, false, false);
+
+      b.addMiniTree(-0.35, 0.058, 0.32, 0.56, 'oak');
+      b.addMiniTree(0.35, 0.058, 0.32, 0.56, 'oak');
+      break;
+    }
+
+    // =========================================================================
+    // 26. CENTRAL PARK (Atlas Row 4 Col 3: Stone Cross Paths + Ornate Tiered Fountain w/ Spray + Gold/Emerald Trees!)
+    // =========================================================================
+    case 'central_park': {
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Formal travertine cross-axis promenade paths & circular central plaza
+      b.box(stoneMat, 0, 0.064, 0, 0.15, 0.016, 0.86, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.064, 0, 0.86, 0.016, 0.15, 0, 0, 0, false, true);
+      b.cyl(stoneMat, 0, 0.068, 0, 0.255, 0.02, 20, 0, 0, 0, false, true);
+
+      // Ornate multi-tiered white marble fountain in turquoise circular basin + animated spray!
+      b.cyl(whiteMat, 0, 0.098, 0, 0.2, 0.052, 20);
+      b.cyl(poolCyan, 0, 0.128, 0, 0.174, 0.014, 20, 0, 0, 0, false, true);
+      b.cyl(whiteMat, 0, 0.185, 0, 0.048, 0.11, 12);
+      b.cyl(whiteMat, 0, 0.225, 0, 0.105, 0.026, 16);
+      b.cyl(whiteMat, 0, 0.275, 0, 0.032, 0.08, 10);
+      b.cyl(whiteMat, 0, 0.305, 0, 0.06, 0.02, 12);
+      addAnimatedFountainSpray(b, 0, 0.315, 0, 0.036, 0.11);
+
+      // Low manicured hedges framing the 4 lawn quadrants + alternating gold & emerald trees!
+      for (const [qx, qz, kind] of [[-0.28, -0.28, 'gold'], [0.28, -0.28, 'oak'], [-0.28, 0.28, 'oak'], [0.28, 0.28, 'gold']]) {
+        b.box(hedge, qx, 0.08, qz > 0 ? 0.11 : -0.11, 0.22, 0.04, 0.036);
+        b.box(hedge, qx > 0 ? 0.11 : -0.11, 0.08, qz, 0.036, 0.04, 0.22);
+        b.addMiniTree(qx, 0.058, qz, 0.84, kind);
+      }
+      break;
+    }
+
+    // =========================================================================
+    // 27. TOWER (Atlas Row 1 Col 2: Concave LatheGeometry Flared Shaft + Spiral Ramp + Rotating Crystal Geodesic Orb!)
+    // =========================================================================
+    case 'tower': {
+      const towerBlue = pal.std('#3E88D4', 0.32, 0.3);
+      const rampBlue = pal.std('#8FD3F4', 0.42, 0.2);
+
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Landscaped circular base plaza & sweeping elevated spiral entrance ramp!
+      b.cyl(whiteMat, 0, 0.075, 0, 0.4, 0.04, 20, 0, 0, 0, false, true);
+      b.addGeo(spiralRampGeo(0.35, 0.09, 0.28, -0.4, Math.PI * 1.45, 0.036), whiteMat, 0, 0, 0);
+      b.addGeo(spiralRampGeo(0.35, 0.105, 0.295, -0.4, Math.PI * 1.45, 0.022), rampBlue, 0, 0, 0);
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        const a = -0.4 + t * (Math.PI * 1.45 + 0.4);
+        const rad = 0.35 * (1 - t * 0.14);
+        const h = 0.09 + t * 0.19;
+        b.cyl(whiteMat, Math.cos(a) * rad, 0.06 + h * 0.5, Math.sin(a) * rad, 0.012, h, 6);
+      }
+
+      // True LatheGeometry concave-flared sculptural white observation shaft!
+      b.addGeo(flaredTowerShaftGeo(), whiteMat, 0, 0.09, 0);
+      // 4 vertical sky-blue glass elevator channels wrapping the hyperboloid shaft
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        b.strut(towerBlue, [Math.cos(a) * 0.18, 0.14, Math.sin(a) * 0.18], [Math.cos(a) * 0.088, 0.92, Math.sin(a) * 0.088], 0.02);
+        b.strut(towerBlue, [Math.cos(a) * 0.088, 0.92, Math.sin(a) * 0.088], [Math.cos(a) * 0.175, 1.56, Math.sin(a) * 0.175], 0.02);
+      }
+
+      // Sculpted multi-tiered cantilevered observation collar pod (warm glowing panoramic window deck at night!)
+      b.cyl(towerBlue, 0, 1.62, 0, 0.225, 0.075, 20);
+      b.cyl(whiteMat, 0, 1.675, 0, 0.265, 0.055, 20);
+      b.cyl(warmWin, 0, 1.725, 0, 0.238, 0.064, 20);
+      b.cyl(whiteMat, 0, 1.768, 0, 0.255, 0.032, 20);
+
+      // Tall needle antenna spire + animated rotating crystal geodesic orb (crisp blue crystal shading at night, never blown-out white!)
+      b.cyl(whiteMat, 0, 2.46, 0, 0.015, 0.58, 8);
+      b.addAnimated((group, p, animated) => {
+        const crystal = p.std('#66C7EC', 0.16, 0.34, { emissive: '#0EA5E9', emissiveIntensity: 0.06, nightWindow: true, nightScale: 0.28 });
+        const ribMat = p.std('#DCEEFF', 0.35, 0.28);
+        const orbGroup = new Group();
+        orbGroup.position.set(0, 2.02, 0);
+        orbGroup.add(makeMesh(UNIT_ICO, crystal, 0, 0, 0, 0.44, 0.44, 0.44));
+        orbGroup.add(makeMesh(UNIT_CYL_12, ribMat, 0, 0, 0, 0.455, 0.022, 0.455, 0, 0, 0, false, false));
+        group.add(orbGroup);
+        animated.push({ type: 'fountain', mesh: orbGroup });
+
+        const tipMat = p.std('#F43F5E', 0.18, 0.1, { emissive: '#F43F5E', emissiveIntensity: 1.0, beacon: true });
+        const tip = makeMesh(UNIT_SPHERE_12, tipMat, 0, 2.77, 0, 0.062, 0.062, 0.062, 0, 0, 0, false, false);
+        group.add(tip);
+        animated.push({ type: 'beacon', mesh: tip });
+      });
+      break;
+    }
+
+    // =========================================================================
+    // 28. BUS STOP (Atlas Row 6 Col 4: True Curved Arched Sky-Glass Vault Canopy + 3D Blue City Bus!)
+    // =========================================================================
+    case 'bus_stop': {
+      const archGlass = pal.std('#68D3F0', 0.18, 0.22, { transparent: true, opacity: 0.7, doubleSide: true });
+      const asphalt = pal.std('#475569', 0.84);
+      const curb = pal.std('#FACC15', 0.65);
+
+      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.box(asphalt, 0, 0.066, 0.02, 0.82, 0.012, 0.44, 0, 0, 0, false, true);
+      b.box(curb, 0, 0.072, -0.21, 0.8, 0.014, 0.024, 0, 0, 0, false, true);
+      // Passenger waiting bench & digital route totem
+      b.box(steelMat, -0.1, 0.1, -0.28, 0.24, 0.028, 0.065);
+      b.cyl(steelMat, 0.34, 0.19, -0.27, 0.012, 0.26, 6);
+      b.box(pal.std('#0284C7', 0.35), 0.34, 0.28, -0.27, 0.075, 0.095, 0.024);
+
+      // True ExtrudeGeometry curved translucent sky-blue arched glass vault + 6 white steel rib arches!
+      b.addGeo(archVaultGeo(0.32, 0.31, 0.72, 0.014, 16), archGlass, 0, 0.07, 0.0);
+      for (let i = 0; i < 6; i++) {
+        const rx = -0.35 + i * 0.14;
+        b.addGeo(archVaultGeo(0.334, 0.324, 0.024, 0.022, 16), whiteMat, rx, 0.07, 0.0);
+      }
+      // Detailed miniature 3D electric-blue city transit bus parked inside bay!
+      b.addVehicle(-0.02, 0.074, 0.04, 0, '#2563EB', 'bus');
+      break;
+    }
+
+    // =========================================================================
+    // 29. METRO STATION (Elevated Skytrain Station: Straight Barrel Vault OR Open 4-Way Corner Pavilion with ZERO clipping!)
+    // =========================================================================
+    case 'metro_station': {
+      const archGlass = pal.std('#68D3F0', 0.18, 0.22, {
+        transparent: true,
+        opacity: 0.62,
+        emissive: '#0EA5E9',
+        emissiveIntensity: 0.08,
+        nightWindow: true,
+        nightScale: 0.26,
+        doubleSide: true,
+      });
+      const cyan = pal.std('#06B6D4', 0.32, 0.32);
+      const tactile = pal.std('#FACC15', 0.65);
+      const isCorner = !!extra.isCorner;
+
+      b.box(concrete, 0, 0.056, 0, 0.9, 0.032, 0.88, 0, 0, 0, false, true);
+      // Ground glazed concourse lobby
+      b.box(whiteMat, 0, 0.175, 0, 0.48, 0.21, 0.44);
+      b.box(warmWin, 0, 0.175, 0, 0.495, 0.13, 0.38);
+      // 4 corner concrete viaduct pier columns (kept at outer corners clear of both road & track axes)
+      for (const [px, pz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
+        b.cyl(concrete, px, 0.33, pz, 0.036, 0.54, 10);
+      }
+
+      if (isCorner) {
+        // 4-way / 90°-turn open-sided elevated skytrain pavilion: all 4 cardinal track portals stay 100% open & unclipped!
+        for (const [px, pz] of [[-0.34, -0.34], [0.34, -0.34], [-0.34, 0.34], [0.34, 0.34]]) {
+          b.box(whiteMat, px, 0.585, pz, 0.2, 0.068, 0.2);
+          b.cyl(whiteMat, px, 0.82, pz, 0.022, 0.46, 8);
+        }
+        // High overarching translucent cyan pavilion roof clearing all 4 elevated track directions (y = 0.98..1.14)
+        b.box(whiteMat, 0, 1.03, 0, 0.84, 0.028, 0.84);
+        b.box(archGlass, 0, 1.055, 0, 0.74, 0.024, 0.74);
+        b.addGeo(archVaultGeo(0.36, 0.16, 0.76, 0.018, 14), archGlass, 0, 1.03, 0);
+        b.addGeo(archVaultGeo(0.36, 0.16, 0.76, 0.018, 14), archGlass, 0, 1.03, 0, 1, 1, 1, Math.PI / 2);
+        b.box(cyan, 0, 1.2, 0, 0.82, 0.032, 0.075);
+        b.box(cyan, 0, 1.2, 0, 0.075, 0.032, 0.82);
+      } else {
+        // Straight-track boarding platforms & classic overarching ribbed cyan barrel-vault canopy
+        for (const side of [-1, 1]) {
+          b.box(whiteMat, 0, 0.585, side * 0.31, 0.92, 0.068, 0.17);
+          b.box(tactile, 0, 0.622, side * 0.235, 0.9, 0.008, 0.018);
+        }
+        b.addGeo(archVaultGeo(0.41, 0.4, 0.84, 0.016, 18), archGlass, 0, 0.62, 0);
+        for (const rx of [-0.41, -0.2, 0, 0.2, 0.41]) {
+          b.addGeo(archVaultGeo(0.425, 0.415, 0.026, 0.026, 18), whiteMat, rx, 0.62, 0);
+        }
+        b.box(cyan, 0, 1.045, 0, 0.88, 0.036, 0.085);
+      }
+
+      // Glowing 'M' station transit totem
+      b.cyl(steelMat, 0.4, 0.24, 0.39, 0.016, 0.36, 6);
+      b.addAnimated((group, p, animated) => {
+        const bMat = p.std('#06B6D4', 0.22, 0.2, { emissive: '#22D3EE', emissiveIntensity: 0.78, beacon: true });
+        const m = makeMesh(UNIT_SPHERE_12, bMat, 0.4, 0.45, 0.39, 0.095, 0.095, 0.095, 0, 0, 0, false, false);
+        group.add(m);
+        animated.push({ type: 'beacon', mesh: m });
+      });
+      break;
+    }
+
+    // =========================================================================
+    // 30. RAIL HUB (Grand Intercity Central Station: Neoclassical Clock Concourse + Vaulted Glass Train Shed!)
+    // =========================================================================
+    case 'rail_hub': {
+      const stone = pal.textured('ashlarStone', { roughness: 0.66 });
+      const clockMat = pal.textured('clockFace', { roughness: 0.34 });
+      const shedGlass = pal.std('#68BCE2', 0.2, 0.26, {
+        transparent: true,
+        opacity: 0.66,
+        emissive: '#0284C7',
+        emissiveIntensity: 0.06,
+        nightWindow: true,
+        nightScale: 0.22,
+        doubleSide: true,
+      });
+
+      b.box(concrete, 0, 0.056, 0, 0.92, 0.036, 0.92, 0, 0, 0, false, true);
+      // Neoclassical stone front concourse headhouse
+      b.box(stone, 0, 0.26, 0.25, 0.86, 0.38, 0.3);
+      b.box(creamMat, 0, 0.46, 0.25, 0.89, 0.03, 0.33);
+      // Recessed arched grand entrance portals & pilasters
+      for (const px of [-0.36, -0.18, 0.18, 0.36]) {
+        b.box(whiteMat, px, 0.26, 0.405, 0.036, 0.37, 0.022);
+      }
+      for (const wx of [-0.27, 0, 0.27]) {
+        b.box(warmWin, wx, 0.2, 0.404, 0.12, 0.21, 0.014);
+      }
+      // Projecting central clock pavilion with true ExtrudeGeometry classical triangular pediment & golden clock!
+      b.box(creamMat, 0, 0.54, 0.27, 0.28, 0.14, 0.18);
+      b.addGeo(pedimentGeo(0.32, 0.11, 0.2), creamMat, 0, 0.61, 0.27);
+      b.cyl(clockMat, 0, 0.555, 0.365, 0.062, 0.016, 14, 0, Math.PI / 2);
+
+      // Rear true vaulted glass-and-steel curved train shed welcoming ground-level railway tracks!
+      b.box(stoneMat, 0, 0.11, -0.34, 0.88, 0.07, 0.12);
+      b.box(stoneMat, 0, 0.11, 0.05, 0.88, 0.07, 0.1);
+      b.addGeo(archVaultGeo(0.28, 0.36, 0.82, 0.016, 18), shedGlass, 0, 0.13, -0.15);
+      for (const sx of [-0.4, -0.2, 0, 0.2, 0.4]) {
+        b.addGeo(archVaultGeo(0.295, 0.375, 0.028, 0.026, 18), steelMat, sx, 0.13, -0.15);
+      }
+      break;
+    }
+
+    default:
+      return false;
+  }
+  return true;
+}

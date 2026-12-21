@@ -115,12 +115,13 @@ export class Scene3D {
       this.sun.shadow.mapSize.height = 1024;
       this.sun.shadow.camera.near = 6;
       this.sun.shadow.camera.far = 130;
-      const d = 26;
+      const d = 22;
       this.sun.shadow.camera.left = -d;
       this.sun.shadow.camera.right = d;
       this.sun.shadow.camera.top = d;
       this.sun.shadow.camera.bottom = -d;
-      this.sun.shadow.bias = -0.0005;
+      this.sun.shadow.bias = -0.0003;
+      this.sun.shadow.normalBias = 0.025;
       this.scene.add(this.sun);
       this.scene.add(this.sun.target);
 
@@ -329,20 +330,23 @@ export class Scene3D {
           netHash += `${tile.idx}:${b.id}:${b.roadMask || 0}:${b.trackMask || 0}:${b.elevation || 0}:${b.isBridge ? 1 : 0};`;
         } else {
           activeIndices.add(tile.idx);
-          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}`;
-          const existing = this.buildingEntries.get(tile.idx);
-          if (!existing || existing.key !== bKey) {
-            if (existing) this.buildingsGroup.remove(existing.group);
+          const isCornerMetro = b.id === 'metro_station' && ((b.trackMask || 0) & (1 | 4)) !== 0 && ((b.trackMask || 0) & (2 | 8)) !== 0;
+          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}`;
+          let entry = this.buildingEntries.get(tile.idx);
+          if (!entry || entry.key !== bKey) {
+            if (entry) this.buildingsGroup.remove(entry.group);
             const group = createBuildingMesh(b, this.pal, tile.x, tile.y);
             group.position.set(tile.x, getTileSurfaceY(tile), tile.y);
             this.buildingsGroup.add(group);
-            this.buildingEntries.set(tile.idx, {
+            entry = {
               key: bKey,
               group,
               animated: group.userData.animated || [],
               baseY: getTileSurfaceY(tile),
-            });
+            };
+            this.buildingEntries.set(tile.idx, entry);
           }
+          entry.group.rotation.y = this._computeBuildingYaw(eng, tile, b);
         }
       }
 
@@ -373,6 +377,58 @@ export class Scene3D {
     }
   }
 
+  _computeBuildingYaw(eng, tile, b) {
+    const id = b.id;
+    const x = tile.x;
+    const y = tile.y;
+    const isRoadAt = (gx, gy) => {
+      const t = eng.tileAt(gx, gy);
+      return !!(t && t.building && FACILITY_MAP[t.building.id]?.isRoad);
+    };
+    const roadS = isRoadAt(x, y + 1); // +Z -> ry = 0
+    const roadE = isRoadAt(x + 1, y); // +X -> ry = PI/2
+    const roadN = isRoadAt(x, y - 1); // -Z -> ry = PI
+    const roadW = isRoadAt(x - 1, y); // -X -> ry = -PI/2
+
+    // Transit stations align cleanly with their connected tracks so trains glide straight through vaults
+    if (id === 'metro_station' || id === 'rail_hub') {
+      const tm = b.trackMask || 0;
+      const hasNS = (tm & (1 | 4)) !== 0;
+      const hasEW = (tm & (2 | 8)) !== 0;
+      if (hasNS && !hasEW) {
+        if (id === 'rail_hub' && roadW && !roadE) return -Math.PI / 2;
+        return Math.PI / 2;
+      }
+      if (id === 'rail_hub' && roadN && !roadS) return Math.PI;
+      return 0;
+    }
+
+    if (id === 'bus_stop') {
+      if ((roadE || roadW) && !(roadS || roadN)) return Math.PI / 2;
+      return 0;
+    }
+
+    // Face adjacent street cleanly; on corner lots, pick naturally between visible camera-facing streets
+    const adj = [];
+    if (roadS) adj.push(0);
+    if (roadE) adj.push(Math.PI / 2);
+    if (roadN) adj.push(Math.PI);
+    if (roadW) adj.push(-Math.PI / 2);
+
+    if (adj.length === 1) return adj[0];
+    if (adj.length > 1) {
+      const front = adj.filter((a) => a === 0 || a === Math.PI / 2);
+      const pool = front.length ? front : adj;
+      return pool[(x * 7 + y * 13) % pool.length];
+    }
+
+    // Unroaded landmarks stay upright toward default camera; unroaded zones/parks get gentle deterministic variation
+    if (id === 'city_hall' || id === 'tower' || id === 'police_station' || id === 'fire_station' || id === 'school' || id === 'hospital') {
+      return 0;
+    }
+    return (((x * 3 + y * 5) & 3) * Math.PI) / 2;
+  }
+
   _animateBuildings(time, dt) {
     for (const entry of this.buildingEntries.values()) {
       for (const a of entry.animated) {
@@ -380,6 +436,22 @@ export class Scene3D {
           a.mesh.rotation.z = time * 2.8 + (a.phase || 0);
         } else if (a.type === 'fountain') {
           a.mesh.rotation.y += dt * 0.9;
+        } else if (a.type === 'skimmer') {
+          a.mesh.rotation.y = time * 0.55 + (a.phase || 0);
+        } else if (a.type === 'smoke') {
+          const p = (time * 0.36 + (a.phase || 0)) % 1;
+          a.mesh.position.set(
+            a.baseX + p * 0.1 + Math.sin(time * 1.4 + (a.phase || 0) * 6.28) * 0.025,
+            a.baseY + p * 0.44,
+            a.baseZ - p * 0.04
+          );
+          const env = Math.sin(p * Math.PI);
+          const sc = Math.max(0.01, (0.55 + p * 1.25) * env);
+          a.mesh.scale.set(sc * 0.11, sc * 0.09, sc * 0.11);
+        } else if (a.type === 'spray') {
+          const pulse = 0.86 + 0.18 * Math.sin(time * 5.2 + (a.phase || 0));
+          a.mesh.scale.set(0.95 + 0.08 * Math.cos(time * 4.1 + (a.phase || 0)), pulse, 0.95 + 0.08 * Math.cos(time * 4.1 + (a.phase || 0)));
+          a.mesh.rotation.y = time * 1.4;
         }
       }
     }

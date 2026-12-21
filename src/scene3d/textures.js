@@ -583,6 +583,176 @@ export class TextureKit {
           }
         }, { repeat: true });
 
+      // 22) Clean Terracotta European Brick Masonry (for 3D relief walls with real windows/quoins)
+      case 'brickWall':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#C96D46';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 16;
+          const rh = h / rows;
+          for (let r = 0; r < rows; r++) {
+            const y = r * rh;
+            const off = (r % 2) * 16;
+            for (let x = -16; x < w; x += 32) {
+              const shade = ((r * 7 + (x >> 4) * 13) % 5);
+              ctx.fillStyle = shade === 0 ? '#BD613C' : shade === 1 ? '#D67B52' : '#CA6F48';
+              ctx.fillRect(x + off + 1, y + 1, 30, rh - 2);
+            }
+            ctx.fillStyle = 'rgba(235, 220, 198, 0.28)';
+            ctx.fillRect(0, y, w, 1.2);
+          }
+        }, { repeat: true });
+
+      // 23) Deep Red Civic / Industrial Brick (Fire Station, Power Plant, Brick Factory)
+      case 'redBrick':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#B84B39';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 16;
+          const rh = h / rows;
+          for (let r = 0; r < rows; r++) {
+            const y = r * rh;
+            const off = (r % 2) * 16;
+            for (let x = -16; x < w; x += 32) {
+              const shade = ((r * 11 + (x >> 4) * 5) % 4);
+              ctx.fillStyle = shade === 0 ? '#A53F2F' : shade === 1 ? '#C65744' : '#B74B39';
+              ctx.fillRect(x + off + 1, y + 1, 30, rh - 2);
+            }
+            ctx.fillStyle = 'rgba(240, 228, 210, 0.24)';
+            ctx.fillRect(0, y, w, 1.2);
+          }
+        }, { repeat: true });
+
+      // 24) Warm Honey-Ochre Schoolhouse Brick
+      case 'yellowBrick':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#E0A354';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 16;
+          const rh = h / rows;
+          for (let r = 0; r < rows; r++) {
+            const y = r * rh;
+            const off = (r % 2) * 16;
+            for (let x = -16; x < w; x += 32) {
+              const shade = ((r * 9 + (x >> 4) * 7) % 4);
+              ctx.fillStyle = shade === 0 ? '#D49546' : shade === 1 ? '#E8B064' : '#DF9F50';
+              ctx.fillRect(x + off + 1, y + 1, 30, rh - 2);
+            }
+            ctx.fillStyle = 'rgba(250, 240, 220, 0.28)';
+            ctx.fillRect(0, y, w, 1.1);
+          }
+        }, { repeat: true });
+
+      // 25) Carved Neoclassical Ashlar Limestone Blocks
+      case 'ashlarStone':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#F3EDE0';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 8;
+          const rh = h / rows;
+          for (let r = 0; r < rows; r++) {
+            const y = r * rh;
+            const off = (r % 2) * 24;
+            for (let x = -24; x < w; x += 48) {
+              ctx.fillStyle = ((r + (x >> 4)) % 2 === 0) ? '#F6F0E4' : '#EDE5D5';
+              ctx.fillRect(x + off + 1, y + 1, 46, rh - 2);
+            }
+            ctx.fillStyle = 'rgba(182, 168, 146, 0.34)';
+            ctx.fillRect(0, y, w, 1.4);
+          }
+        }, { repeat: true });
+
+      // 26) Crisp Architectural Clock Face (School, City Hall, Rail Hub)
+      case 'clockFace':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#E5B856';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#FFFDF7';
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, w * 0.43, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#1E293B';
+          ctx.lineWidth = 4;
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6;
+            ctx.beginPath();
+            ctx.moveTo(w / 2 + Math.cos(a) * w * 0.32, h / 2 + Math.sin(a) * h * 0.32);
+            ctx.lineTo(w / 2 + Math.cos(a) * w * 0.39, h / 2 + Math.sin(a) * h * 0.39);
+            ctx.stroke();
+          }
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(w / 2, h / 2);
+          ctx.lineTo(w / 2, h * 0.24);
+          ctx.moveTo(w / 2, h / 2);
+          ctx.lineTo(w * 0.72, h * 0.56);
+          ctx.stroke();
+        }, { repeat: false });
+
+      // 27) Schoolyard Multi-Sport Playground Court
+      case 'schoolCourt':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#48B85B';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#E88B3C';
+          ctx.fillRect(10, 12, w - 20, h - 24);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(10, 12, w - 20, h - 24);
+          ctx.beginPath();
+          ctx.moveTo(w / 2, 12);
+          ctx.lineTo(w / 2, h - 12);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, 16, 0, Math.PI * 2);
+          ctx.stroke();
+        }, { repeat: false });
+
+      // 28) Parisian Café Striped Fabric Awnings
+      case 'awningGreen':
+        return buildTex(128, 64, (ctx, w, h) => {
+          for (let i = 0; i < 8; i++) {
+            ctx.fillStyle = i % 2 === 0 ? '#16A34A' : '#FFFDF7';
+            ctx.fillRect((i * w) / 8, 0, w / 8 + 1, h);
+          }
+        }, { repeat: false });
+
+      case 'awningOrange':
+        return buildTex(128, 64, (ctx, w, h) => {
+          for (let i = 0; i < 8; i++) {
+            ctx.fillStyle = i % 2 === 0 ? '#EA580C' : '#FFFDF7';
+            ctx.fillRect((i * w) / 8, 0, w / 8 + 1, h);
+          }
+        }, { repeat: false });
+
+      // 29) Sleek Curtain-Wall Glass Panel (fine mullions & diagonal sky reflection)
+      case 'curtainGlass':
+        return buildTex(256, 256, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#2B93C4');
+          g.addColorStop(0.42, '#5CC7E8');
+          g.addColorStop(0.7, '#99E6FA');
+          g.addColorStop(1, '#34A2D1');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.beginPath();
+          ctx.moveTo(0, h * 0.22);
+          ctx.lineTo(w * 0.52, 0);
+          ctx.lineTo(w * 0.78, 0);
+          ctx.lineTo(0, h * 0.54);
+          ctx.closePath();
+          ctx.fill();
+          for (let x = 0; x < w; x += 32) {
+            ctx.fillStyle = 'rgba(230, 246, 255, 0.55)';
+            ctx.fillRect(x, 0, 2, h);
+          }
+          for (let y = 0; y < h; y += 32) {
+            ctx.fillStyle = 'rgba(15, 58, 86, 0.24)';
+            ctx.fillRect(0, y, w, 2.5);
+          }
+        }, { repeat: true });
+
       default:
         return null;
     }
