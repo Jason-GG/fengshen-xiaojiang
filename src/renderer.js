@@ -5327,9 +5327,9 @@ export class Renderer {
         this._addBtn(px, rp.y, pw, 25, rp.btnLabel, rp.onClick);
       }
 
-      // 移动端 3D / 2.5D 模式切换与视角旋转微缩胶囊
+      // 移动端 2.5D / 3D 模式切换与视角旋转微缩胶囊
       if (game.scene3d && game.scene3d.ready) {
-        this._render3DControlBar(ctx, game, LOGICAL_W - 108, 104, 98, 24, true);
+        this._render3DControlBar(ctx, game, LOGICAL_W - 114, 104, 104, 24, true);
       }
     }
 
@@ -5551,55 +5551,90 @@ export class Renderer {
   }
 
   // 右上角交互式 48×48 菱形战术小地图（点击/拖拽秒飞全图 + 相机视口框 + 缩放/全览钮）
-  // 3D / 2.5D 视图切换 + 360° 轨道旋转与俯仰倾角紧凑悬浮控制栏
+  // 2.5D / 3D 分段视图切换器 + 3D 模式下 360° 轨道旋转与俯仰倾角控制栏
   _render3DControlBar(ctx, game, x, y, w, h, compact = false) {
     const is3d = game.renderMode === '3d';
-    ctx.save();
-    roundRect(ctx, x, y, w, h, 10);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fill();
-    ctx.strokeStyle = is3d ? 'rgba(56, 189, 248, 0.65)' : 'rgba(148, 163, 184, 0.45)';
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    const btns = is3d
-      ? compact
-        ? [
-            { txt: '3D', id: '切换3D', flex: 1.5, active: true, fn: () => game.toggleRenderMode() },
-            { txt: '⟲', id: '左旋视角', flex: 1, fn: () => game.rotateCamera90(-1) },
-            { txt: '⟳', id: '右旋视角', flex: 1, fn: () => game.rotateCamera90(1) },
-          ]
-        : [
-            { txt: '🧊3D', id: '切换3D', flex: 1.6, active: true, fn: () => game.toggleRenderMode() },
-            { txt: '⟲', id: '左旋视角', flex: 1, fn: () => game.rotateCamera90(-1) },
-            { txt: '⟳', id: '右旋视角', flex: 1, fn: () => game.rotateCamera90(1) },
-            { txt: '📐', id: '切换倾角', flex: 1, fn: () => game.cycleCameraTilt() },
-          ]
-      : [{ txt: compact ? '2.5D→3D' : '🗺 2.5D · 切3D', id: '切换3D', flex: 1, active: false, fn: () => game.toggleRenderMode() }];
-
-    const totalFlex = btns.reduce((s, b) => s + b.flex, 0);
-    const pad = 3;
-    const gap = 3;
-    const availW = w - pad * 2 - gap * (btns.length - 1);
-    let bx = x + pad;
-    for (const b of btns) {
-      const bw = (availW * b.flex) / totalFlex;
-      roundRect(ctx, bx, y + 3, bw, h - 6, 7);
-      ctx.fillStyle = b.active ? 'rgba(14, 165, 233, 0.34)' : 'rgba(30, 41, 59, 0.9)';
+    const drawStrip = (sx, sy, sw, sh, btns, highlightBorder) => {
+      ctx.save();
+      roundRect(ctx, sx, sy, sw, sh, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.fill();
-      if (b.active) {
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
+      ctx.strokeStyle = highlightBorder ? 'rgba(56, 189, 248, 0.65)' : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      const totalFlex = btns.reduce((s, b) => s + b.flex, 0);
+      const pad = 3;
+      const gap = 3;
+      const availW = sw - pad * 2 - gap * (btns.length - 1);
+      let bx = sx + pad;
+      for (const b of btns) {
+        const bw = (availW * b.flex) / totalFlex;
+        roundRect(ctx, bx, sy + 3, bw, sh - 6, 7);
+        ctx.fillStyle = b.active ? 'rgba(14, 165, 233, 0.38)' : 'rgba(30, 41, 59, 0.9)';
+        ctx.fill();
+        if (b.active) {
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = b.active ? '#E0F2FE' : '#CBD5E1';
+        ctx.font = `800 ${compact ? 10 : 10.5}px ${FONT}`;
+        ctx.fillText(b.txt, bx + bw / 2, sy + sh / 2 + 0.5);
+        this._addBtn(bx, sy + 2, bw, sh - 4, b.id, b.fn);
+        bx += bw + gap;
       }
-      ctx.textAlign = 'center';
-      ctx.fillStyle = b.active ? '#E0F2FE' : '#F1F5F9';
-      ctx.font = `800 ${compact ? 10 : 10.5}px ${FONT}`;
-      ctx.fillText(b.txt, bx + bw / 2, y + h / 2 + 0.5);
-      this._addBtn(bx, y + 2, bw, h - 4, b.id, b.fn);
-      bx += bw + gap;
+      ctx.restore();
+    };
+
+    // Row 1: 清晰的 2.5D | 3D 分段切换（原版 2.5D 与 3D 立体随时一键互切）
+    drawStrip(
+      x,
+      y,
+      w,
+      h,
+      [
+        {
+          txt: compact ? '2.5D' : '🗺 2.5D',
+          id: '切换2.5D',
+          flex: 1,
+          active: !is3d,
+          fn: () => {
+            game.sound.playClick();
+            game.setRenderMode('2d', { persist: true, silent: false });
+          },
+        },
+        {
+          txt: compact ? '3D' : '🧊 3D',
+          id: '切换3D',
+          flex: 1,
+          active: is3d,
+          fn: () => {
+            game.sound.playClick();
+            game.setRenderMode('3d', { persist: true, silent: false });
+          },
+        },
+      ],
+      is3d
+    );
+
+    // Row 2: 仅在 3D 视图下展开 360° 轨道旋转与俯仰倾角工具条
+    if (is3d) {
+      const subH = compact ? 22 : 24;
+      drawStrip(
+        x,
+        y + h + 4,
+        w,
+        subH,
+        [
+          { txt: compact ? '⟲' : '⟲ 左旋', id: '左旋视角', flex: 1, active: false, fn: () => game.rotateCamera90(-1) },
+          { txt: compact ? '⟳' : '⟳ 右旋', id: '右旋视角', flex: 1, active: false, fn: () => game.rotateCamera90(1) },
+          { txt: compact ? '📐' : '📐 倾角', id: '切换倾角', flex: 1, active: false, fn: () => game.cycleCameraTilt() },
+        ],
+        true
+      );
     }
-    ctx.restore();
   }
 
   _renderMinimap(ctx, game, x, y, w, h) {

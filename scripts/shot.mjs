@@ -40,15 +40,25 @@ const browser = await chromium.launch({
   await page.waitForFunction(() => window.__POCKET_MAYOR__ && window.__POCKET_MAYOR__.assets.isAllReady(), { timeout: 10000 });
   await page.waitForTimeout(200);
 
-  // L1. 宽屏 Lv.36 天际湾大都会全景（市中心火车站 + 跨河双向铁路桥 + 地上高架轻轨 + 右上战术小地图）
+  // L0. 默认原版 2.5D 视图大都会全景（验证默认启动原版 2.5D + 右上 2.5D|3D 分段切换条）
   await page.evaluate(() => {
     const g = window.__POCKET_MAYOR__;
     g.guideline.stop(g.engine, true);
     g.enterShowcase(true);
     for (let i = 0; i < 20; i++) g.activeEngine.step(0.05);
+    g.setRenderMode('2d', { persist: false, silent: true });
     g.panToTile(26, 24, { targetZoom: 0.72 });
   });
   await page.waitForTimeout(220);
+  await page.screenshot({ path: resolve('screenshots/landscape-25d-original.png') });
+
+  // L1. 宽屏 Lv.36 天际湾大都会 3D 全景（基于 2.5D 实景忠实重建的 3D 建筑群、有机草坪海岸、跨河铁路桥与高架轻轨）
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.setRenderMode('3d', { persist: false, silent: true });
+    g.panToTile(26, 24, { targetZoom: 0.72 });
+  });
+  await page.waitForTimeout(260);
   await page.screenshot({ path: resolve('screenshots/landscape-metropolis.png') });
 
   // L1b. 宽屏街景近景特写：3D 立体轿车/出租车/公交车/货车右行车道、人行道漫步市民与建筑光照遮挡校验
@@ -165,9 +175,19 @@ const browser = await chromium.launch({
   await page.waitForTimeout(160);
   await page.screenshot({ path: resolve('screenshots/portrait-transit-mobile.png') });
 
+  // 竖屏 3D 模式截图：检验移动端窄屏下 2.5D|3D 分段切换 + 第二行轨道控制条（⟲/⟳/📐）零重叠
   await page.evaluate(() => {
     const g = window.__POCKET_MAYOR__;
     g.closeBuildPanel(true);
+    g.setRenderMode('3d', { persist: false, silent: true });
+    g.panToTile(g.engine.stats.cityHallPos[0], g.engine.stats.cityHallPos[1], { targetZoom: 0.95 });
+  });
+  await page.waitForTimeout(240);
+  await page.screenshot({ path: resolve('screenshots/portrait-3d-mobile.png') });
+
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.setRenderMode('2d', { persist: false, silent: true });
     g.openAlmanac('rail_hub', 'cards');
   });
   await page.waitForTimeout(140);

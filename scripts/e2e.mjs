@@ -91,10 +91,10 @@ function makeHelpers(page) {
 
   const { tapLogical, tapButton, tapTile } = makeHelpers(page);
 
-  console.log('1. [宽屏横屏 1280×720] 验证全屏宽屏逻辑尺寸、全真 3D WebGL 引擎、图集加载与章节01');
+  console.log('1. [宽屏横屏 1280×720] 验证全屏宽屏逻辑尺寸、默认原版 2.5D 视图、3D WebGL 就绪、图集加载与章节01');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.isLandscape), true);
-  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', 'H5 支持 WebGL 时应默认启动全真 3D 模式');
-  assert.equal(await page.evaluate(() => !!window.__POCKET_MAYOR__.scene3d?.ready), true, 'Three.js Scene3D 应就绪');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '2d', '默认应启动原版 2.5D 视图');
+  assert.equal(await page.evaluate(() => !!window.__POCKET_MAYOR__.scene3d?.ready), true, 'Three.js Scene3D 应就绪待切换');
   assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.W)) >= 1000);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.H), 600);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.assets.isAllReady()), true);
@@ -170,7 +170,10 @@ function makeHelpers(page) {
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.unlockedTiles), 320);
 
-  // 3D 视角 360° 轨道旋转、倾角切换、射线拾取回环精度与 3D <-> 2.5D 实时切换校验
+  // 2.5D <-> 3D 分段切换、3D 360° 轨道旋转、倾角切换与射线拾取回环精度校验
+  await tapButton('切换3D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '点击 3D 分段钮应平滑切入 3D 视图');
+
   const yawBefore = await page.evaluate(() => window.__POCKET_MAYOR__.camera.yaw);
   await tapButton('右旋视角');
   const yawAfter = await page.evaluate(() => window.__POCKET_MAYOR__.camera.yaw);
@@ -190,10 +193,15 @@ function makeHelpers(page) {
   });
   assert.deepEqual(pickCheck.back, { x: pickCheck.tx, y: pickCheck.ty }, '旋转 3D 视角后 gridToScreen -> screenToGrid 射线拾取应零偏差');
 
+  await tapButton('切换2.5D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '2d', '点击 2.5D 分段钮应平滑切回原版 2.5D 视图');
   await tapButton('切换3D');
-  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '2d', '点击切换3D应平滑切入 2.5D 模式');
-  await tapButton('切换3D');
-  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '再次点击应切回全真 3D 模式');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '再次点击 3D 应切回 3D 视图');
+  await page.reload();
+  await page.waitForTimeout(380);
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '刷新后应持久化保留用户选中的 3D 视图模式');
+  await tapButton('切换2.5D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '2d', '切回 2.5D 模式应恢复原版视图');
   await page.evaluate(() => window.__POCKET_MAYOR__.resetCamera());
 
   // 横屏 <-> 竖屏实时切换校验

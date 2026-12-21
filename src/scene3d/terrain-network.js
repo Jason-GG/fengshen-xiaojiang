@@ -9,6 +9,7 @@ import {
   BoxGeometry,
   CylinderGeometry,
   ConeGeometry,
+  SphereGeometry,
   PlaneGeometry,
   RingGeometry,
   BufferGeometry,
@@ -30,7 +31,7 @@ import { createBuildingMesh } from './models.js';
 
 export const ELEV_Y = {
   UNDERGROUND: -0.28,
-  WATER: -0.14,
+  WATER: -0.06,
   GROUND: 0.0,
   HILL: 0.14,
   BRIDGE: 0.16,
@@ -42,6 +43,7 @@ export const ELEV_Y = {
 const UNIT_BOX = new BoxGeometry(1, 1, 1);
 const UNIT_CYL = new CylinderGeometry(0.5, 0.5, 1, 8);
 const UNIT_CONE = new ConeGeometry(0.5, 1, 7);
+const UNIT_SPHERE = new SphereGeometry(0.5, 10, 8);
 const UNIT_PLANE = new PlaneGeometry(1, 1);
 UNIT_PLANE.rotateX(-Math.PI / 2);
 
@@ -113,6 +115,8 @@ export class WorldLayer3D {
 
     this.waterMesh = null;
     this.waterMat = null;
+    this.waterTex = null;
+    this.boats = [];
     this.crossingGates = [];
     this.tunnelMeshes = [];
     this.overlayInst = null;
@@ -132,31 +136,41 @@ export class WorldLayer3D {
 
     // Deep seabed plane under entire 48x48 + surrounding bay
     const seabed = new Mesh(
-      new PlaneGeometry(170, 170).rotateX(-Math.PI / 2),
-      pal.std('#164E63', 0.92, 0.02)
+      new PlaneGeometry(175, 175).rotateX(-Math.PI / 2),
+      pal.std('#166284', 0.9, 0.02)
     );
     seabed.position.set(mid, -0.52, mid);
     seabed.receiveShadow = true;
     this.surroundingGroup.add(seabed);
 
-    // Animated glistening ocean & river surface plane
+    // Shimmering animated ocean & river surface matched to 2.5D's turquoise-cerulean bay (subtle luminous sheen prevents black night ponds!)
+    this.waterTex = pal.tex ? pal.tex.get('waterSurface') : null;
     this.waterMat = new MeshStandardMaterial({
-      color: new Color('#0EA5E9'),
+      color: new Color('#38BBE0'),
+      map: this.waterTex || null,
+      emissive: new Color('#0E4E70'),
+      emissiveIntensity: 0.22,
       roughness: 0.16,
-      metalness: 0.25,
+      metalness: 0.16,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
     });
     this.waterMesh = new Mesh(
-      new PlaneGeometry(165, 165).rotateX(-Math.PI / 2),
+      new PlaneGeometry(170, 170).rotateX(-Math.PI / 2),
       this.waterMat
     );
     this.waterMesh.position.set(mid, ELEV_Y.WATER, mid);
     this.waterMesh.receiveShadow = true;
     this.surroundingGroup.add(this.waterMesh);
 
-    // Surrounding natural landmass on North (-z) & West (-x) margins (with coastal drop-off on South/East bay!)
-    const landMat = pal.std('#5F9B3B', 0.92);
+    // Surrounding natural sunlit landmass on North (-z) & West (-x) margins (with coastal bay on South/East)
+    const meadowTex = pal.tex ? pal.tex.get('meadowGrass') : null;
+    const landMat = new MeshStandardMaterial({
+      color: new Color('#8FC07E'),
+      map: meadowTex || null,
+      roughness: 0.9,
+      metalness: 0.01,
+    });
     const northLand = new Mesh(new BoxGeometry(120, 0.55, 38), landMat);
     northLand.position.set(mid - 8, -0.275, -19.5);
     northLand.receiveShadow = true;
@@ -167,16 +181,39 @@ export class WorldLayer3D {
     westLand.receiveShadow = true;
     this.surroundingGroup.add(westLand);
 
-    // Scenic low-poly mountain range along distant North & West horizon
-    const mtnBase = pal.std('#3F7236', 0.9);
-    const mtnPeak = pal.std('#64748B', 0.85);
+    // Scenic coastal sailboats gliding across the Southern & Eastern sunny bay (faithful to 2.5D world!)
+    const hullMat = pal.std('#F8FAFC', 0.45, 0.1);
+    const sailMat = pal.std('#FFFFFF', 0.55, 0.02);
+    const trimMat = pal.std('#0284C7', 0.45, 0.15);
+    const boatSpecs = [
+      { bx: 24, bz: MAX_GRID_SIZE + 2.8, ax: 3.0, az: 0.45, spd: 0.22, ph: 0 },
+      { bx: 39, bz: MAX_GRID_SIZE + 2.4, ax: 2.5, az: 0.4, spd: 0.18, ph: 1.8 },
+      { bx: 12, bz: MAX_GRID_SIZE + 4.0, ax: 2.2, az: 0.35, spd: 0.16, ph: 3.1 },
+      { bx: MAX_GRID_SIZE + 2.9, bz: 35, ax: 0.4, az: 2.8, spd: 0.19, ph: 0.9 },
+    ];
+    for (const sp of boatSpecs) {
+      const bg = new Group();
+      addPart(bg, UNIT_BOX, hullMat, 0, 0.05, 0, 0.56, 0.1, 0.22, 0, 0, 0, true, false);
+      addPart(bg, UNIT_BOX, trimMat, 0, 0.105, 0, 0.52, 0.025, 0.2, 0, 0, 0, false, false);
+      addPart(bg, UNIT_CONE, sailMat, 0.02, 0.36, 0, 0.14, 0.52, 0.36, 0, 0, 0, true, false);
+      bg.position.set(sp.bx, ELEV_Y.WATER, sp.bz);
+      this.surroundingGroup.add(bg);
+      this.boats.push({ group: bg, ...sp });
+    }
+
+    // Scenic layered natural mountain range along distant North & West horizon (multi-ridge organic silhouettes)
+    const mtnBase = pal.std('#4E8744', 0.9);
+    const mtnMid = pal.std('#5F9254', 0.88);
+    const mtnPeak = pal.std('#D8E6EE', 0.82);
     const mtnSpots = [
-      [-10, -8, 9, 5.2], [2, -10, 11, 6.4], [16, -9, 10, 5.5], [30, -10, 12, 6.8], [44, -9, 9, 4.9],
-      [-11, 6, 9, 5.0], [-12, 20, 10, 5.8], [-11, 34, 8.5, 4.6], [-10, 46, 8, 4.2],
+      [-10, -8, 9, 4.8], [2, -10, 11, 6.0], [16, -9, 10, 5.2], [30, -10, 12, 6.4], [44, -9, 9, 4.6],
+      [-11, 6, 9, 4.8], [-12, 20, 10, 5.4], [-11, 34, 8.5, 4.4], [-10, 46, 8, 4.0],
     ];
     for (const [mx, mz, mr, mh] of mtnSpots) {
-      addPart(this.surroundingGroup, UNIT_CONE, mtnBase, mx, mh * 0.45, mz, mr, mh, mr, mx * 0.3, 0, 0, false, true);
-      addPart(this.surroundingGroup, UNIT_CONE, mtnPeak, mx, mh * 0.78, mz, mr * 0.42, mh * 0.36, mr * 0.42, mx * 0.3, 0, 0, false, false);
+      addPart(this.surroundingGroup, UNIT_CONE, mtnBase, mx, mh * 0.42, mz, mr, mh, mr * 0.85, mx * 0.35, 0, 0, false, true);
+      addPart(this.surroundingGroup, UNIT_CONE, mtnMid, mx + mr * 0.34, mh * 0.3, mz + 1.2, mr * 0.72, mh * 0.68, mr * 0.68, mx * 0.7 + 0.5, 0, 0, false, true);
+      addPart(this.surroundingGroup, UNIT_CONE, mtnBase, mx - mr * 0.3, mh * 0.26, mz + 0.8, mr * 0.62, mh * 0.58, mr * 0.62, mx * 0.5 + 1.1, 0, 0, false, true);
+      addPart(this.surroundingGroup, UNIT_CONE, mtnPeak, mx, mh * 0.79, mz, mr * 0.29, mh * 0.28, mr * 0.26, mx * 0.35, 0, 0, false, false);
     }
 
     // Western Regional Perimeter Expressway (matches engine.highwayCars at gx = -1.55 / -2.15, gy = -2..50)
@@ -242,53 +279,133 @@ export class WorldLayer3D {
       }
     }
 
-    // 1) Land tile plinths (0.55 deep so shorelines reveal crisp earthen/sandy banks above water!)
+    // 1) Organic sunlit meadow land plinths (NO harsh checkerboard — uses seamless meadowGrass CanvasTexture + soft natural drift!)
     if (landTiles.length > 0) {
-      const landGeo = new BoxGeometry(1.004, 0.55, 1.004);
-      const landMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0.02 });
+      const landGeo = new BoxGeometry(1.005, 0.55, 1.005);
+      const meadowTex = this.pal.tex ? this.pal.tex.get('meadowGrass') : null;
+      const landMat = new MeshStandardMaterial({
+        map: meadowTex || null,
+        roughness: 0.88,
+        metalness: 0.01,
+      });
       const inst = new InstancedMesh(landGeo, landMat, landTiles.length);
       inst.receiveShadow = true;
+
+      const shorePlacements = [];
+      const foamPlacements = [];
 
       for (let i = 0; i < landTiles.length; i++) {
         const tile = landTiles[i];
         const isHill = tile.terrain === 'hill';
+        const isSand = tile.terrain === 'sand';
         const topY = isHill ? ELEV_Y.HILL : ELEV_Y.GROUND;
         _dummy.position.set(tile.x, topY - 0.275, tile.y);
         _dummy.scale.set(1, 1, 1);
-        _dummy.rotation.set(0, 0, 0);
+        _dummy.rotation.set(0, (((tile.x * 7 + tile.y * 13) & 3) * Math.PI) / 2, 0);
         _dummy.updateMatrix();
         inst.setMatrixAt(i, _dummy.matrix);
 
-        const checker = ((tile.x + tile.y) & 1) === 0;
-        if (!tile.unlocked) {
-          _col.set(isHill ? '#467B35' : checker ? '#528A38' : '#4D8335');
+        // Soft macro organic meadow tone drift (matches 2.5D painterly grass, zero chess-board artifacts!)
+        const wave = Math.sin(tile.x * 0.22 + tile.y * 0.16) * 0.5 + Math.cos(tile.x * 0.13 - tile.y * 0.19) * 0.5;
+        const nearWater = eng.isAdjacentToWater(tile.x, tile.y);
+        if (isSand) {
+          _col.set('#F7E8BD');
+        } else if (!tile.unlocked) {
+          _col.set(isHill ? '#7EA672' : wave > 0.2 ? '#8AB77E' : '#83B078');
         } else if (isHill) {
-          _col.set(checker ? '#65A343' : '#5E9C3E');
+          _col.set(wave > 0.15 ? '#96CE7B' : '#8EC674');
+        } else if (nearWater) {
+          _col.set('#B4DC8A');
         } else {
-          // Sandy coastline tint if adjacent to water
-          const nearWater = eng.isAdjacentToWater(tile.x, tile.y);
-          _col.set(nearWater ? (checker ? '#86B856' : '#7FB050') : checker ? '#76B546' : '#6EAD40');
+          _col.set(wave > 0.25 ? '#B1E286' : wave < -0.25 ? '#A2D479' : '#AADB80');
         }
         inst.setColorAt(i, _col);
+
+        // Natural sandy coastal beach shelves & white shoreline foam ribbons where land meets water
+        if (nearWater) {
+          const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+          for (const [dx, dz] of dirs) {
+            const nb = eng.tileAt(tile.x + dx, tile.y + dz);
+            const isWaterNb = nb ? nb.terrain === 'water' : (tile.y + dz >= MAX_GRID_SIZE || (tile.x + dx >= MAX_GRID_SIZE && tile.y >= 18));
+            if (isWaterNb) {
+              shorePlacements.push({
+                x: tile.x + dx * 0.54,
+                z: tile.y + dz * 0.54,
+                sx: dx !== 0 ? 0.3 : 1.08,
+                sz: dz !== 0 ? 0.3 : 1.08,
+              });
+              foamPlacements.push({
+                x: tile.x + dx * 0.72,
+                z: tile.y + dz * 0.72,
+                sx: dx !== 0 ? 0.14 : 1.06,
+                sz: dz !== 0 ? 0.14 : 1.06,
+              });
+            }
+          }
+        }
       }
       inst.instanceMatrix.needsUpdate = true;
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       this.terrainGroup.add(inst);
+
+      // Sloped warm sandy beach & riverbank collar
+      if (shorePlacements.length > 0) {
+        const sandTex = this.pal.tex ? this.pal.tex.get('sandShore') : null;
+        const shoreMat = new MeshStandardMaterial({
+          color: new Color('#EEDBB0'),
+          map: sandTex || null,
+          roughness: 0.9,
+          metalness: 0.02,
+        });
+        const sInst = new InstancedMesh(UNIT_BOX, shoreMat, shorePlacements.length);
+        sInst.receiveShadow = true;
+        for (let i = 0; i < shorePlacements.length; i++) {
+          const sp = shorePlacements[i];
+          _dummy.position.set(sp.x, ELEV_Y.WATER + 0.015, sp.z);
+          _dummy.scale.set(sp.sx, 0.085, sp.sz);
+          _dummy.rotation.set(0, 0, 0);
+          _dummy.updateMatrix();
+          sInst.setMatrixAt(i, _dummy.matrix);
+        }
+        sInst.instanceMatrix.needsUpdate = true;
+        this.terrainGroup.add(sInst);
+      }
+
+      // Delicate white coastal surf foam strips along water edges
+      if (foamPlacements.length > 0) {
+        const foamMat = new MeshBasicMaterial({
+          color: new Color('#E6FAFF'),
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+        });
+        const fInst = new InstancedMesh(UNIT_PLANE, foamMat, foamPlacements.length);
+        for (let i = 0; i < foamPlacements.length; i++) {
+          const fp = foamPlacements[i];
+          _dummy.position.set(fp.x, ELEV_Y.WATER + 0.018, fp.z);
+          _dummy.scale.set(fp.sx, 1, fp.sz);
+          _dummy.rotation.set(0, 0, 0);
+          _dummy.updateMatrix();
+          fInst.setMatrixAt(i, _dummy.matrix);
+        }
+        fInst.instanceMatrix.needsUpdate = true;
+        this.terrainGroup.add(fInst);
+      }
     }
 
-    // 2) Soft organic hill contours (only subtle varied grass mounds on vacant/outer hills, avoiding flat polka-dot discs)
+    // 2) Soft organic hill contours (gentle rolling sunlit hill swells)
     const moundTiles = hillTiles.filter((t) => !t.building && ((t.x * 13 + t.y * 29) % 3 !== 0));
     if (moundTiles.length > 0) {
-      const hillGeo = new ConeGeometry(0.68, 0.24, 6);
-      const hillMat = this.pal.std('#528B37', 0.92);
+      const hillGeo = new SphereGeometry(0.65, 10, 6);
+      const hillMat = this.pal.std('#68B145', 0.9);
       const hInst = new InstancedMesh(hillGeo, hillMat, moundTiles.length);
       hInst.receiveShadow = true;
       for (let i = 0; i < moundTiles.length; i++) {
         const t = moundTiles[i];
         const sc = 0.85 + ((t.x * 7 + t.y * 11) % 4) * 0.14;
-        _dummy.position.set(t.x, ELEV_Y.HILL + 0.05 * sc, t.y);
-        _dummy.scale.set(sc, sc * 0.65, sc);
-        _dummy.rotation.set(0, (t.x * 0.9 + t.y * 1.3), 0);
+        _dummy.position.set(t.x, ELEV_Y.HILL - 0.05, t.y);
+        _dummy.scale.set(sc, sc * 0.24, sc);
+        _dummy.rotation.set(0, t.x * 0.9 + t.y * 1.3, 0);
         _dummy.updateMatrix();
         hInst.setMatrixAt(i, _dummy.matrix);
       }
@@ -296,11 +413,11 @@ export class WorldLayer3D {
       this.terrainGroup.add(hInst);
     }
 
-    // 3) Instanced forest trees (trunks + layered crowns — just 3 draw calls for hundreds of trees!)
+    // 3) Instanced lush 2.5D-style rounded leafy trees (trunks + twin sunlit spherical foliage puffs!)
     if (treePlacements.length > 0) {
-      const trunkInst = new InstancedMesh(UNIT_CYL, this.pal.std('#78472A', 0.9), treePlacements.length);
-      const crownInst = new InstancedMesh(UNIT_CONE, new MeshStandardMaterial({ roughness: 0.85, metalness: 0.02 }), treePlacements.length);
-      const crownTopInst = new InstancedMesh(UNIT_CONE, new MeshStandardMaterial({ roughness: 0.85, metalness: 0.02 }), treePlacements.length);
+      const trunkInst = new InstancedMesh(UNIT_CYL, this.pal.std('#7D5233', 0.9), treePlacements.length);
+      const crownInst = new InstancedMesh(UNIT_SPHERE, new MeshStandardMaterial({ roughness: 0.82, metalness: 0.02 }), treePlacements.length);
+      const crownTopInst = new InstancedMesh(UNIT_SPHERE, new MeshStandardMaterial({ roughness: 0.8, metalness: 0.02 }), treePlacements.length);
       crownInst.castShadow = true;
       crownTopInst.castShadow = true;
 
@@ -309,23 +426,23 @@ export class WorldLayer3D {
         const sc = tp.scale;
         _dummy.rotation.set(0, i * 0.7, 0);
 
-        _dummy.position.set(tp.x, tp.y + 0.11 * sc, tp.z);
-        _dummy.scale.set(0.08 * sc, 0.22 * sc, 0.08 * sc);
+        _dummy.position.set(tp.x, tp.y + 0.12 * sc, tp.z);
+        _dummy.scale.set(0.085 * sc, 0.24 * sc, 0.085 * sc);
         _dummy.updateMatrix();
         trunkInst.setMatrixAt(i, _dummy.matrix);
 
         _dummy.position.set(tp.x, tp.y + 0.34 * sc, tp.z);
-        _dummy.scale.set(0.36 * sc, 0.4 * sc, 0.36 * sc);
+        _dummy.scale.set(0.42 * sc, 0.34 * sc, 0.42 * sc);
         _dummy.updateMatrix();
         crownInst.setMatrixAt(i, _dummy.matrix);
-        _col.set(tp.gold ? '#D97706' : '#166534');
+        _col.set(tp.gold ? '#DF9226' : '#3B8D35');
         crownInst.setColorAt(i, _col);
 
-        _dummy.position.set(tp.x, tp.y + 0.54 * sc, tp.z);
-        _dummy.scale.set(0.25 * sc, 0.3 * sc, 0.25 * sc);
+        _dummy.position.set(tp.x + 0.06 * sc, tp.y + 0.46 * sc, tp.z - 0.05 * sc);
+        _dummy.scale.set(0.3 * sc, 0.26 * sc, 0.3 * sc);
         _dummy.updateMatrix();
         crownTopInst.setMatrixAt(i, _dummy.matrix);
-        _col.set(tp.gold ? '#F59E0B' : '#15803D');
+        _col.set(tp.gold ? '#F4BD3C' : '#65BA44');
         crownTopInst.setColorAt(i, _col);
       }
       trunkInst.instanceMatrix.needsUpdate = true;
@@ -385,12 +502,18 @@ export class WorldLayer3D {
     const concrete = pal.std('#94A3B8', 0.8);
     const dashYellow = pal.std('#FACC15', 0.55);
     const dashWhite = pal.std('#F8FAFC', 0.6);
-    const medianGreen = pal.std('#22C55E', 0.85);
+    const medianCurb = pal.std('#E7E0D2', 0.78);
+    const medianGreen = pal.std('#47A843', 0.84);
+    const aveTrunk = pal.std('#7D5233', 0.88);
+    const aveCrownDark = pal.std('#3A8D34', 0.82);
+    const aveCrownLight = pal.std('#68BE47', 0.78);
+    const lampPostMat = pal.std('#334155', 0.5, 0.5);
+    const lampGlowMat = pal.std('#FEF08A', 0.2, 0.05, { emissive: '#FDE047', emissiveIntensity: 0.9, nightWindow: true, nightScale: 1.35 });
     const ballast = pal.std('#78716C', 0.92);
     const sleeperMat = pal.std('#57534E', 0.88);
     const railSteel = pal.std('#E2E8F0', 0.3, 0.82);
-    const metroGirder = pal.std('#E2E8F0', 0.62, 0.15);
-    const metroAccent = pal.std('#06B6D4', 0.38, 0.3);
+    const metroGirder = pal.std('#9FB0C4', 0.52, 0.24);
+    const metroAccent = pal.std('#06B6D4', 0.34, 0.32);
     const bridgeBlue = pal.std('#2563EB', 0.45, 0.45);
     const redMat = pal.std('#EF4444', 0.42);
     const whiteMat = pal.std('#F8FAFC', 0.5);
@@ -411,9 +534,10 @@ export class WorldLayer3D {
       roughness: 0.3,
     });
 
-    // Collect static network boxes & cylinders by material into InstancedMeshes (~16 draw calls instead of ~1,500!)
+    // Collect static network boxes, cylinders & tree spheres by material into InstancedMeshes
     const boxBatches = new Map();
     const cylBatches = new Map();
+    const sphBatches = new Map();
     const pushBox = (mat, wx, wy, wz, sx, sy, sz, ry = 0, cast = false, receive = true) => {
       let arr = boxBatches.get(mat);
       if (!arr) {
@@ -434,14 +558,24 @@ export class WorldLayer3D {
       if (receive) arr.receive = true;
       arr.items.push([wx, wy, wz, sx, sy, sz, ry]);
     };
+    const pushSph = (mat, wx, wy, wz, sx, sy, sz, ry = 0, cast = true, receive = true) => {
+      let arr = sphBatches.get(mat);
+      if (!arr) {
+        arr = { cast: false, receive: false, items: [] };
+        sphBatches.set(mat, arr);
+      }
+      if (cast) arr.cast = true;
+      if (receive) arr.receive = true;
+      arr.items.push([wx, wy, wz, sx, sy, sz, ry]);
+    };
 
     const addSegmentArms = (tx, tz, mask, y, width, height, mat, cast = false, receive = true) => {
       pushBox(mat, tx, y, tz, width, height, width, 0, cast, receive);
       const armLen = 0.5;
       if (mask & 1) pushBox(mat, tx, y, tz - 0.25, width, height, armLen, 0, cast, receive); // N
       if (mask & 4) pushBox(mat, tx, y, tz + 0.25, width, height, armLen, 0, cast, receive); // S
-      if (mask & 2) pushBox(mat, tx + 0.25, y, tz, armLen, height, width, 0, cast, receive); // E
-      if (mask & 8) pushBox(mat, tx - 0.25, y, tz, armLen, height, width, 0, cast, receive); // W
+      if (mask & 2) pushBox(mat, tx + 0.25, y + 0.002, tz, armLen, height, width, 0, cast, receive); // E (micro Y offset eliminates + Z-fighting)
+      if (mask & 8) pushBox(mat, tx - 0.25, y + 0.002, tz, armLen, height, width, 0, cast, receive); // W
     };
 
     const drawRoadTile = (tile, b) => {
@@ -454,21 +588,85 @@ export class WorldLayer3D {
       const isWater = tile.terrain === 'water' || !!b.isBridge;
       const topY = getRoadSurfaceY(tile);
 
-      const deckW = isHw ? 0.78 : isAve ? 0.7 : 0.58;
-      const walkW = isHw ? 0.88 : isAve ? 0.86 : 0.76;
+      const deckW = isHw ? 0.78 : isAve ? 0.74 : 0.58;
+      const walkW = isHw ? 0.88 : isAve ? 0.9 : 0.76;
 
       addSegmentArms(tx, tz, mask, topY - 0.025, walkW, 0.05, isHw || isWater || elev > 0 ? concrete : sidewalk, elev > 0 || isWater, true);
       addSegmentArms(tx, tz, mask, topY + 0.005, deckW, 0.022, isHw ? hwAsphalt : asphalt, false, true);
 
-      const lineMat = isAve ? medianGreen : isHw ? dashYellow : dashWhite;
-      const lineW = isAve ? 0.1 : 0.04;
-      if (mask & 1) pushBox(lineMat, tx, topY + 0.02, tz - 0.32, lineW, 0.012, 0.34, 0, false, false);
-      if (mask & 4) pushBox(lineMat, tx, topY + 0.02, tz + 0.32, lineW, 0.012, 0.34, 0, false, false);
-      if (mask & 2) pushBox(lineMat, tx + 0.32, topY + 0.02, tz, 0.34, 0.012, lineW, 0, false, false);
-      if (mask & 8) pushBox(lineMat, tx - 0.32, topY + 0.02, tz, 0.34, 0.012, lineW, 0, false, false);
+      const hasLevelCross = !!(tile.trackOverlay && (tile.trackOverlay.elevation || 0) === 0);
+      const armCount = ((mask & 1) ? 1 : 0) + ((mask & 2) ? 1 : 0) + ((mask & 4) ? 1 : 0) + ((mask & 8) ? 1 : 0);
 
-      if (isAve && elev === 0 && !isWater && (mask === 5 || mask === 10)) {
-        pushCyl(medianGreen, tx, topY + 0.12, tz, 0.12, 0.18, 0.12, 0, true, false);
+      // Crisp white pedestrian zebra crosswalks at 3-way & 4-way ground road/avenue intersections
+      if (!isHw && !hasLevelCross && elev === 0 && armCount >= 3) {
+        const stripeOffsets = [-0.18, -0.06, 0.06, 0.18];
+        if (mask & 1) for (const ox of stripeOffsets) pushBox(dashWhite, tx + ox, topY + 0.02, tz - 0.34, 0.055, 0.008, 0.13, 0, false, false);
+        if (mask & 4) for (const ox of stripeOffsets) pushBox(dashWhite, tx + ox, topY + 0.02, tz + 0.34, 0.055, 0.008, 0.13, 0, false, false);
+        if (mask & 2) for (const oz of stripeOffsets) pushBox(dashWhite, tx + 0.34, topY + 0.02, tz + oz, 0.13, 0.008, 0.055, 0, false, false);
+        if (mask & 8) for (const oz of stripeOffsets) pushBox(dashWhite, tx - 0.34, topY + 0.02, tz + oz, 0.13, 0.008, 0.055, 0, false, false);
+      }
+
+      if (isAve) {
+        // Raised stone-curbed lush green boulevard median with real rounded French plane trees & warm streetlamps!
+        // At 3/4-way intersections (armCount >= 3), pull median cleanly back so center intersection stays 100% open asphalt!
+        if (!hasLevelCross) {
+          const curW = 0.145;
+          const turfW = 0.1;
+          const isXsec = armCount >= 3;
+          const armOff = isXsec ? 0.44 : 0.28;
+          const armLen = isXsec ? 0.12 : 0.44;
+          if (!isXsec) {
+            pushBox(medianCurb, tx, topY + 0.028, tz, curW, 0.028, curW, 0, false, true);
+            pushBox(medianGreen, tx, topY + 0.044, tz, turfW, 0.012, turfW, 0, false, true);
+          }
+          if (mask & 1) {
+            pushBox(medianCurb, tx, topY + 0.028, tz - armOff, curW, 0.028, armLen, 0, false, true);
+            pushBox(medianGreen, tx, topY + 0.044, tz - armOff, turfW, 0.012, armLen, 0, false, true);
+          }
+          if (mask & 4) {
+            pushBox(medianCurb, tx, topY + 0.028, tz + armOff, curW, 0.028, armLen, 0, false, true);
+            pushBox(medianGreen, tx, topY + 0.044, tz + armOff, turfW, 0.012, armLen, 0, false, true);
+          }
+          if (mask & 2) {
+            pushBox(medianCurb, tx + armOff, topY + 0.028, tz, armLen, 0.028, curW, 0, false, true);
+            pushBox(medianGreen, tx + armOff, topY + 0.044, tz, armLen, 0.012, turfW, 0, false, true);
+          }
+          if (mask & 8) {
+            pushBox(medianCurb, tx - armOff, topY + 0.028, tz, armLen, 0.028, curW, 0, false, true);
+            pushBox(medianGreen, tx - armOff, topY + 0.044, tz, armLen, 0.012, turfW, 0, false, true);
+          }
+
+          // Plant lush two-tone leafy boulevard trees + warm vintage streetlamps along straight/corner medians
+          const pushBoulevardTree = (bx, bz, sc = 1.0) => {
+            pushCyl(aveTrunk, bx, topY + 0.05 + 0.075 * sc, bz, 0.036 * sc, 0.15 * sc, 0.036 * sc, 0, true, false);
+            pushSph(aveCrownDark, bx, topY + 0.05 + 0.19 * sc, bz, 0.2 * sc, 0.16 * sc, 0.2 * sc, 0, true, true);
+            pushSph(aveCrownLight, bx + 0.035 * sc, topY + 0.05 + 0.235 * sc, bz - 0.025 * sc, 0.145 * sc, 0.125 * sc, 0.145 * sc, 0, true, false);
+          };
+          const pushLamp = (lx, lz) => {
+            pushCyl(lampPostMat, lx, topY + 0.05 + 0.12, lz, 0.02, 0.24, 0.02, 0, false, false);
+            pushSph(lampGlowMat, lx, topY + 0.05 + 0.26, lz, 0.065, 0.065, 0.065, 0, false, false);
+          };
+          if (elev === 0 && !isXsec) {
+            if (mask === 5) {
+              pushBoulevardTree(tx, tz - 0.24, 0.94);
+              pushBoulevardTree(tx, tz + 0.24, 0.92);
+              if (((tx + tz) & 1) === 0) pushLamp(tx, tz);
+            } else if (mask === 10) {
+              pushBoulevardTree(tx - 0.24, tz, 0.94);
+              pushBoulevardTree(tx + 0.24, tz, 0.92);
+              if (((tx + tz) & 1) === 0) pushLamp(tx, tz);
+            } else {
+              pushBoulevardTree(tx, tz, 0.96);
+            }
+          }
+        }
+      } else {
+        const lineMat = isHw ? dashYellow : dashWhite;
+        const lineW = 0.04;
+        if (mask & 1) pushBox(lineMat, tx, topY + 0.02, tz - 0.32, lineW, 0.012, 0.34, 0, false, false);
+        if (mask & 4) pushBox(lineMat, tx, topY + 0.02, tz + 0.32, lineW, 0.012, 0.34, 0, false, false);
+        if (mask & 2) pushBox(lineMat, tx + 0.32, topY + 0.02, tz, 0.34, 0.012, lineW, 0, false, false);
+        if (mask & 8) pushBox(lineMat, tx - 0.32, topY + 0.02, tz, 0.34, 0.012, lineW, 0, false, false);
       }
 
       if (elev > 0 || isWater) {
@@ -555,11 +753,14 @@ export class WorldLayer3D {
       }
 
       if (elev > 0) {
-        addSegmentArms(tx, tz, mask, topY - 0.04, 0.56, 0.09, metroGirder, true, true);
-        if (isMetro) addSegmentArms(tx, tz, mask, topY - 0.085, 0.6, 0.025, metroAccent, false, false);
-        const baseY = isWater ? -0.48 : getTileSurfaceY(tile);
-        const pierH = Math.max(0.18, topY - 0.08 - baseY);
-        pushCyl(concrete, tx, baseY + pierH * 0.5, tz, 0.18, pierH, 0.18, 0, true, true);
+        // Slim, modern elevated monorail / viaduct guideway with metallic silver deck & cyan trim (matching 2.5D lightness!)
+        const deckW = isMetro ? 0.38 : 0.48;
+        const deckH = isMetro ? 0.055 : 0.075;
+        addSegmentArms(tx, tz, mask, topY - deckH * 0.5, deckW, deckH, metroGirder, true, true);
+        if (isMetro) addSegmentArms(tx, tz, mask, topY - deckH - 0.008, deckW + 0.04, 0.022, metroAccent, false, false);
+        const baseY = isWater ? -0.42 : getTileSurfaceY(tile);
+        const pierH = Math.max(0.18, topY - deckH - baseY);
+        pushCyl(concrete, tx, baseY + pierH * 0.5, tz, isMetro ? 0.13 : 0.16, pierH, isMetro ? 0.13 : 0.16, 0, true, true);
       } else if (isWater) {
         addSegmentArms(tx, tz, mask, topY - 0.03, 0.56, 0.08, concrete, true, true);
         const pierH = topY + 0.44;
@@ -647,6 +848,7 @@ export class WorldLayer3D {
     };
     flushBatch(UNIT_BOX, boxBatches);
     flushBatch(UNIT_CYL, cylBatches);
+    flushBatch(UNIT_SPHERE, sphBatches);
   }
 
   syncOverlay(eng, bpMode, overlayKey) {
@@ -885,12 +1087,24 @@ export class WorldLayer3D {
   }
 
   animate(eng, night, bpMode, time, dt) {
-    // Shimmer ocean/river water smoothly with day/night cycle
+    // Shimmer ocean/river water smoothly with day/night cycle + gently glide bay sailboats
     if (this.waterMat) {
-      const dayCol = new Color('#0EA5E9');
-      const nightCol = new Color('#0C2D48');
+      const dayCol = new Color('#36B7DA');
+      const nightCol = new Color('#0E3554');
       this.waterMat.color.copy(dayCol).lerp(nightCol, night);
-      this.waterMesh.position.y = ELEV_Y.WATER + Math.sin(time * 1.6) * 0.014;
+      this.waterMesh.position.y = ELEV_Y.WATER + Math.sin(time * 1.45) * 0.012;
+      if (this.waterTex) {
+        this.waterTex.offset.x = (time * 0.018) % 1;
+        this.waterTex.offset.y = (time * 0.012) % 1;
+      }
+    }
+    for (const b of this.boats) {
+      const nx = b.bx + Math.sin(time * b.spd + b.ph) * b.ax;
+      const nz = b.bz + Math.cos(time * b.spd * 0.9 + b.ph) * b.az;
+      const vx = Math.cos(time * b.spd + b.ph) * b.ax * b.spd;
+      const vz = -Math.sin(time * b.spd * 0.9 + b.ph) * b.az * b.spd * 0.9;
+      b.group.position.set(nx, ELEV_Y.WATER + Math.sin(time * 2.2 + b.ph) * 0.014, nz);
+      b.group.rotation.y = Math.atan2(-vz, vx);
     }
 
     // Toggle underground tunnel prominence

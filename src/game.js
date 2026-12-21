@@ -156,9 +156,13 @@ export class Game {
       hudCanvas: this._compositeHud ? this.hudCanvas : null,
     });
     if (this.scene3d.ready) {
-      this.renderMode = '3d';
+      const want3d = this.save && this.save.renderMode === '3d';
+      this.renderMode = want3d ? '3d' : '2d';
       this.scene3d.resize(this.bw, this.bh, this.W, this.H);
-      this.renderer.setScene3D(this.scene3d, true);
+      this.renderer.setScene3D(this.scene3d, want3d);
+      if (this.glCanvas && this.glCanvas.style) {
+        this.glCanvas.style.display = want3d ? 'block' : 'none';
+      }
     } else {
       this.scene3d = null;
       this.renderMode = '2d';
@@ -167,28 +171,45 @@ export class Game {
     }
   }
 
-  setRenderMode(mode) {
-    const want3d = mode === '3d' && !!(this.scene3d && this.scene3d.ready);
+  setRenderMode(mode, { persist = true, silent = true } = {}) {
+    const req3d = mode === '3d';
+    if (req3d && !(this.scene3d && this.scene3d.ready)) {
+      if (!silent) this.vfx.addBanner('当前环境不支持 WebGL 3D，保持原版 2.5D 视图', '#FBBF24');
+      return;
+    }
+    const want3d = req3d && !!(this.scene3d && this.scene3d.ready);
+    const changed = this.renderMode !== (want3d ? '3d' : '2d');
     this.renderMode = want3d ? '3d' : '2d';
     this.renderer.setScene3D(this.scene3d, want3d);
     if (this.glCanvas && this.glCanvas.style) {
       this.glCanvas.style.display = want3d ? 'block' : 'none';
     }
-    // Keep camera focus synchronized smoothly between 3D and 2.5D views
+    if (want3d) {
+      if (!Number.isFinite(this.camera.yaw)) this.camera.yaw = Math.PI / 4;
+      if (!Number.isFinite(this.camera.pitch)) this.camera.pitch = 0.68;
+      this.scene3d.resize(this.bw, this.bh, this.W, this.H);
+    }
+    // Keep camera focus synchronized smoothly between 2.5D and 3D views
     this.panToTile(this.camera.targetX ?? 24, this.camera.targetY ?? 24);
+    if (persist) {
+      this.save.renderMode = this.renderMode;
+      this.persistSave();
+    }
+    if (!silent && changed) {
+      this.vfx.addBanner(
+        this.renderMode === '3d' ? '🧊 已切换至 3D 立体视图（右键/Q/E 旋转）' : '🗺 已切换至原版 2.5D 视图',
+        '#38BDF8'
+      );
+    }
   }
 
   toggleRenderMode() {
     this.sound.playClick();
     if (!this.scene3d || !this.scene3d.ready) {
-      this.vfx.addBanner('当前环境不支持 WebGL 3D，保持 2.5D 模式', '#FBBF24');
+      this.vfx.addBanner('当前环境不支持 WebGL 3D，保持原版 2.5D 视图', '#FBBF24');
       return;
     }
-    this.setRenderMode(this.renderMode === '3d' ? '2d' : '3d');
-    this.vfx.addBanner(
-      this.renderMode === '3d' ? '🧊 已切换至全真 3D 视角（右键/Q/E 旋转）' : '🗺 已切换至经典 2.5D 视角',
-      '#38BDF8'
-    );
+    this.setRenderMode(this.renderMode === '3d' ? '2d' : '3d', { persist: true, silent: false });
   }
 
   orbitBy(dYaw = 0, dPitch = 0) {
@@ -304,14 +325,22 @@ export class Game {
   _loadSave() {
     try {
       const raw = this.platform.loadSave();
-      if (raw) return normalizeSave(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const save = normalizeSave(parsed);
+        save.renderMode = parsed && parsed.renderMode === '3d' ? '3d' : '2d';
+        return save;
+      }
     } catch (e) {
       /* ignore */
     }
-    return createDefaultSave();
+    const save = createDefaultSave();
+    save.renderMode = '2d';
+    return save;
   }
 
   persistSave() {
+    this.save.renderMode = this.renderMode === '3d' ? '3d' : '2d';
     if (this.engine) {
       this.save.activeCity = this.engine.exportState();
       this.save.tutorialDone = !!this.engine.tutorialDone;
@@ -1798,7 +1827,7 @@ export class Game {
     this.renderer.render(ctx, this, this.H, this.W);
     ctx.restore();
     if (this._compositeHud && this.scene3d && this.scene3d.ready) {
-      this.scene3d.compositeHud();
+      this.scene3d.compositeHud(!use3D);
     }
   }
 }

@@ -32,11 +32,11 @@ const GROUND_PLANE = new Plane(new Vector3(0, 1, 0), 0);
 const _v3 = new Vector3();
 const _ndc = new Vector2();
 const _hit = new Vector3();
-const _skyDay = new Color('#7DD3FC');
+const _skyDay = new Color('#8AD6F5');
 const _skyDusk = new Color('#F59E0B');
 const _skyNight = new Color('#0B192E');
 const _skyCur = new Color();
-const _sunDay = new Color('#FFFBEB');
+const _sunDay = new Color('#FFF8EB');
 const _sunDusk = new Color('#FDBA74');
 const _sunNight = new Color('#93C5FD');
 const _sunCur = new Color();
@@ -88,34 +88,39 @@ export class Scene3D {
       this.renderer.setPixelRatio(1);
       this.renderer.outputColorSpace = SRGBColorSpace;
       this.renderer.toneMapping = ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.08;
+      this.renderer.toneMappingExposure = 1.12;
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = PCFShadowMap;
       this.renderer.autoClear = true;
 
       this.scene = new Scene();
-      this.scene.background = new Color('#7DD3FC');
-      this.scene.fog = new Fog('#8ED6F8', 48, 155);
+      this.scene.background = new Color('#8AD6F5');
+      this.scene.fog = new Fog('#A8DFF7', 58, 175);
 
-      this.camera = new PerspectiveCamera(38, 16 / 9, 0.4, 240);
+      // Architectural diorama telephoto FOV (30 deg) preserves crisp 2.5D-like building proportions while enabling 360° 3D orbit!
+      this.camera = new PerspectiveCamera(30, 16 / 9, 0.5, 260);
 
-      // Lighting rig: Hemisphere sky/ground bounce + shadow-casting Sun/Moon
-      this.hemi = new HemisphereLight('#E0F2FE', '#4D7C3F', 0.92);
+      // Warm sunlit miniature diorama lighting rig: bright sky/meadow hemisphere + crisp Sun + soft sky fill (prevents dark muddy shadow faces!)
+      this.hemi = new HemisphereLight('#ECF8FF', '#8CB872', 1.15);
       this.scene.add(this.hemi);
 
-      this.sun = new DirectionalLight('#FFFBEB', 1.65);
-      this.sun.position.set(42, 46, 36);
+      this.fill = new DirectionalLight('#D8F0FF', 0.48);
+      this.fill.position.set(-28, 22, -24);
+      this.scene.add(this.fill);
+
+      this.sun = new DirectionalLight('#FFF8EB', 1.55);
+      this.sun.position.set(36, 48, 30);
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.width = 768;
-      this.sun.shadow.mapSize.height = 768;
+      this.sun.shadow.mapSize.width = 1024;
+      this.sun.shadow.mapSize.height = 1024;
       this.sun.shadow.camera.near = 6;
-      this.sun.shadow.camera.far = 120;
-      const d = 24;
+      this.sun.shadow.camera.far = 130;
+      const d = 26;
       this.sun.shadow.camera.left = -d;
       this.sun.shadow.camera.right = d;
       this.sun.shadow.camera.top = d;
       this.sun.shadow.camera.bottom = -d;
-      this.sun.shadow.bias = -0.0008;
+      this.sun.shadow.bias = -0.0005;
       this.scene.add(this.sun);
       this.scene.add(this.sun.target);
 
@@ -195,9 +200,9 @@ export class Scene3D {
     const pitch = Number.isFinite(cam.pitch) ? cam.pitch : 0.76;
     const zoom = Math.max(0.2, cam.zoom || 0.88);
 
-    // Map zoom (0.24..2.2) smoothly to camera orbit radius, compensating for narrow portrait aspect ratios
+    // Map zoom (0.24..2.2) smoothly to camera orbit radius matched to 30-deg telephoto diorama FOV
     const aspectComp = aspect < 1.0 ? Math.min(2.05, 1.0 / Math.max(0.48, aspect)) : 1.0;
-    const dist = Math.max(6.2, Math.min(110, (18.8 * aspectComp) / Math.pow(zoom, 0.92)));
+    const dist = Math.max(7.6, Math.min(132, (23.6 * aspectComp) / Math.pow(zoom, 0.92)));
     const horiz = dist * Math.cos(pitch);
     const camX = tx + Math.cos(yaw) * horiz;
     const camY = Math.max(2.2, dist * Math.sin(pitch));
@@ -281,13 +286,19 @@ export class Scene3D {
     if (mode === 'dusk') {
       _sunCur.copy(_sunDusk);
       this.sun.intensity = 0.72;
-      this.sun.position.set(tx + 34, 14, tz + 10);
-      this.hemi.intensity = 0.42;
+      this.sun.position.set(tx + 34, 15, tz + 10);
+      this.hemi.color.set('#3B6998');
+      this.hemi.groundColor.set('#1E3A5F');
+      this.hemi.intensity = 0.52;
+      if (this.fill) this.fill.intensity = 0.18;
     } else {
       _sunCur.copy(_sunDay).lerp(_sunNight, night);
-      this.sun.intensity = 1.7 - night * 1.15;
-      this.sun.position.set(tx + 24, 34 - night * 8, tz + 18);
-      this.hemi.intensity = 0.95 - night * 0.58;
+      this.sun.intensity = 1.55 - night * 1.02;
+      this.sun.position.set(tx + 24, 36 - night * 8, tz + 18);
+      this.hemi.color.set('#ECF8FF').lerp(new Color('#3B6998'), night);
+      this.hemi.groundColor.set('#8CB872').lerp(new Color('#1E3A5F'), night);
+      this.hemi.intensity = 1.15 - night * 0.68;
+      if (this.fill) this.fill.intensity = 0.48 - night * 0.34;
     }
     this.sun.color.copy(_sunCur);
   }
@@ -405,11 +416,11 @@ export class Scene3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  compositeHud() {
+  compositeHud(clearFirst = false) {
     if (!this.ready || !this._hudScene || !this._hudTex) return;
     this._hudTex.needsUpdate = true;
     const prevAuto = this.renderer.autoClear;
-    this.renderer.autoClear = false;
+    this.renderer.autoClear = !!clearFirst;
     this.renderer.render(this._hudScene, this._hudCam);
     this.renderer.autoClear = prevAuto;
   }
