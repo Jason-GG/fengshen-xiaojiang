@@ -948,6 +948,415 @@ export class TextureKit {
           }
         }, { repeat: false });
 
+      // 32) Big Ben (Elizabeth Tower) Square Gilded Neo-Gothic Clock Dial
+      case 'bigBenClock':
+        return buildTex(256, 256, (ctx, w, h) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          // Carved honey limestone surround + recessed dark Gothic frame
+          ctx.fillStyle = '#D8B671';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#6E501F';
+          ctx.lineWidth = 8;
+          ctx.strokeRect(4, 4, w - 8, h - 8);
+          ctx.strokeStyle = '#EAB949';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(11, 11, w - 22, h - 22);
+
+          // Ornate Gothic gilded corner spandrel shields & quatrefoils
+          for (const [sx, sy] of [[28, 28], [w - 28, 28], [28, h - 28], [w - 28, h - 28]]) {
+            ctx.fillStyle = '#7C5A21';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#F2C95D';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#8B2E24';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Outer gilded iron ring & cusp bosses
+          ctx.fillStyle = '#B8892B';
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.445, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#F8D872';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.43, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Milk-white opal glass dial face
+          const dg = ctx.createRadialGradient(cx, cy, 8, cx, cy, w * 0.41);
+          dg.addColorStop(0, '#FFFDF7');
+          dg.addColorStop(0.75, '#FAF3DC');
+          dg.addColorStop(1, '#EDE0BA');
+          ctx.fillStyle = dg;
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.405, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Fine golden Gothic concentric tracery rings & radial lead bars
+          ctx.strokeStyle = '#C89B3C';
+          ctx.lineWidth = 2.4;
+          for (const rr of [0.385, 0.275, 0.165]) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, w * rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.lineWidth = 1.8;
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * w * 0.165, cy + Math.sin(a) * w * 0.165);
+            ctx.lineTo(cx + Math.cos(a) * w * 0.385, cy + Math.sin(a) * w * 0.385);
+            ctx.stroke();
+          }
+          // Inner gilded Gothic rosette
+          ctx.strokeStyle = '#D4A53E';
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6;
+            ctx.beginPath();
+            ctx.arc(cx + Math.cos(a) * w * 0.11, cy + Math.sin(a) * w * 0.11, 8, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Outer 60-minute dark tick ring
+          ctx.strokeStyle = '#1E293B';
+          for (let i = 0; i < 60; i++) {
+            const a = (i * Math.PI) / 30;
+            const isHr = i % 5 === 0;
+            ctx.lineWidth = isHr ? 3.2 : 1.4;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * w * (isHr ? 0.358 : 0.37), cy + Math.sin(a) * w * (isHr ? 0.358 : 0.37));
+            ctx.lineTo(cx + Math.cos(a) * w * 0.398, cy + Math.sin(a) * w * 0.398);
+            ctx.stroke();
+          }
+
+          // Bold Victorian Roman numerals I..XII
+          const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 18px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6 - Math.PI / 2;
+            const rx = cx + Math.cos(a) * w * 0.322;
+            const ry = cy + Math.sin(a) * w * 0.322;
+            ctx.save();
+            ctx.translate(rx, ry);
+            ctx.rotate(a + Math.PI / 2);
+            ctx.fillText(numerals[i], 0, 0);
+            ctx.restore();
+          }
+
+          // Ornate pierced black Gothic spade hour hand (10) & long minute hand (2)
+          const drawHand = (ang, len, wid, spade) => {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(ang);
+            ctx.fillStyle = '#0B1220';
+            ctx.beginPath();
+            ctx.moveTo(-wid * 0.65, 14);
+            ctx.lineTo(-wid * 0.45, -len * 0.68);
+            if (spade) {
+              ctx.lineTo(-wid * 1.4, -len * 0.72);
+              ctx.lineTo(0, -len);
+              ctx.lineTo(wid * 1.4, -len * 0.72);
+            } else {
+              ctx.lineTo(0, -len);
+            }
+            ctx.lineTo(wid * 0.45, -len * 0.68);
+            ctx.lineTo(wid * 0.65, 14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          };
+          drawHand(-Math.PI * 0.32, w * 0.23, 6.2, true);
+          drawHand(Math.PI * 0.34, w * 0.355, 4.2, false);
+
+          // Central gilded boss
+          ctx.fillStyle = '#EAB308';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }, { repeat: false });
+
+      case 'bigBenClockEmissive':
+        return buildTex(256, 256, (ctx, w, h) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, w * 0.4);
+          g.addColorStop(0, '#FFFBEB');
+          g.addColorStop(0.75, '#FEF08A');
+          g.addColorStop(1, '#F59E0B');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.395, 0, Math.PI * 2);
+          ctx.fill();
+          // Silhouette hands & center boss unlit so clock reads razor-sharp at night
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.sin(-Math.PI * 0.32) * w * 0.22, cy - Math.cos(-Math.PI * 0.32) * w * 0.22);
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.sin(Math.PI * 0.34) * w * 0.35, cy - Math.cos(Math.PI * 0.34) * w * 0.35);
+          ctx.stroke();
+        }, { repeat: false });
+
+      // 33) Elizabeth Tower Honey Anston Limestone Perpendicular-Gothic Shaft
+      case 'bigBenShaft':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#DFC07E';
+          ctx.fillRect(0, 0, w, h);
+          // Subtle horizontal ashlar courses
+          ctx.fillStyle = 'rgba(130, 96, 42, 0.14)';
+          for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 1.5);
+          // 5 recessed perpendicular-Gothic vertical bays
+          const bays = 5;
+          const bw = w / bays;
+          for (let c = 0; c < bays; c++) {
+            const x0 = c * bw;
+            // Raised sunlit stone pier & recessed groove
+            ctx.fillStyle = '#EDD59D';
+            ctx.fillRect(x0, 0, 7, h);
+            ctx.fillStyle = '#A88242';
+            ctx.fillRect(x0 + 7, 0, 3, h);
+            ctx.fillRect(x0 + bw - 3, 0, 3, h);
+            // 4 vertical tiers of narrow pointed-arch Gothic lancet windows & carved stone spandrels
+            for (let r = 0; r < 4; r++) {
+              const y0 = r * 64;
+              // Carved spandrel band
+              ctx.fillStyle = '#C7A058';
+              ctx.fillRect(x0 + 10, y0, bw - 13, 14);
+              ctx.fillStyle = '#F5E4B8';
+              ctx.fillRect(x0 + 10, y0, bw - 13, 2.5);
+              ctx.fillStyle = '#8F6A2E';
+              ctx.fillRect(x0 + 10, y0 + 12, bw - 13, 2);
+              // Pointed Gothic lancet opening
+              const lx = x0 + 15;
+              const lw = bw - 23;
+              const ly = y0 + 20;
+              const lh = 38;
+              ctx.fillStyle = '#314457';
+              ctx.beginPath();
+              ctx.moveTo(lx, ly + lh);
+              ctx.lineTo(lx, ly + 11);
+              ctx.quadraticCurveTo(lx + lw * 0.5, ly - 3, lx + lw, ly + 11);
+              ctx.lineTo(lx + lw, ly + lh);
+              ctx.closePath();
+              ctx.fill();
+              // Central delicate stone mullion & transom
+              ctx.fillStyle = '#E5C786';
+              ctx.fillRect(lx + lw * 0.5 - 1.2, ly + 4, 2.4, lh - 4);
+              ctx.fillRect(lx, ly + lh * 0.52, lw, 2);
+            }
+          }
+        }, { repeat: true });
+
+      case 'bigBenShaftEmissive':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const bays = 5;
+          const bw = w / bays;
+          for (let c = 0; c < bays; c++) {
+            for (let r = 0; r < 4; r++) {
+              if (((c * 5 + r * 3) % 7) > 3) continue;
+              ctx.fillStyle = ((c + r) % 2 === 0) ? '#FDE68A' : '#FBBF24';
+              ctx.fillRect(c * bw + 17, r * 64 + 27, bw - 27, 26);
+            }
+          }
+        }, { repeat: true });
+
+      // 34) Palace of Westminster Neo-Gothic Mullioned Facade
+      case 'westminsterFacade':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#DFBF7C';
+          ctx.fillRect(0, 0, w, h);
+          // Stone string courses & diapered Gothic spandrel friezes
+          for (const sy of [0, 118, 236]) {
+            ctx.fillStyle = '#BE964E';
+            ctx.fillRect(0, sy, w, 18);
+            ctx.fillStyle = '#F3DFB0';
+            ctx.fillRect(0, sy, w, 3);
+            ctx.fillStyle = '#8A662C';
+            ctx.fillRect(0, sy + 15, w, 3);
+          }
+          const bays = 4;
+          const bw = w / bays;
+          for (let c = 0; c < bays; c++) {
+            const x0 = c * bw;
+            // Protruding Gothic pier pilaster
+            ctx.fillStyle = '#EED7A1';
+            ctx.fillRect(x0, 0, 10, h);
+            ctx.fillStyle = '#A67F3F';
+            ctx.fillRect(x0 + 10, 0, 3, h);
+            // 2 grand tiers of triple-mullioned pointed Gothic bay windows
+            for (let r = 0; r < 2; r++) {
+              const wy = r === 0 ? 24 : 142;
+              const wh = 86;
+              const wx = x0 + 16;
+              const ww = bw - 22;
+              ctx.fillStyle = '#9D783B';
+              ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+              const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+              g.addColorStop(0, '#2A4156');
+              g.addColorStop(0.55, '#3E607D');
+              g.addColorStop(1, '#26394B');
+              ctx.fillStyle = g;
+              ctx.fillRect(wx, wy, ww, wh);
+              // Pointed Gothic stone tracery cusps + 2 slim vertical mullions & 2 horizontal transoms
+              ctx.fillStyle = '#E4C684';
+              ctx.fillRect(wx + ww * 0.33 - 1.5, wy, 3, wh);
+              ctx.fillRect(wx + ww * 0.67 - 1.5, wy, 3, wh);
+              ctx.fillRect(wx, wy + wh * 0.34, ww, 3);
+              ctx.fillRect(wx, wy + wh * 0.68, ww, 3);
+              // Carved trefoil arch spandrel across window head
+              ctx.fillStyle = '#D9B66E';
+              ctx.fillRect(wx, wy, ww, 8);
+              for (let k = 0; k < 3; k++) {
+                ctx.fillStyle = '#2A4156';
+                ctx.beginPath();
+                ctx.arc(wx + ww * (0.165 + k * 0.335), wy + 10, ww * 0.12, Math.PI, 0);
+                ctx.fill();
+              }
+            }
+          }
+        }, { repeat: true });
+
+      case 'westminsterEmissive':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const bays = 4;
+          const bw = w / bays;
+          for (let c = 0; c < bays; c++) {
+            for (let r = 0; r < 2; r++) {
+              const wy = r === 0 ? 32 : 150;
+              ctx.fillStyle = ((c + r) % 2 === 0) ? '#FEF08A' : '#FDBA4D';
+              ctx.fillRect(c * bw + 18, wy, bw - 26, 74);
+              // Keep stone mullions dark in silhouette
+              ctx.fillStyle = '#000000';
+              const ww = bw - 22;
+              const wx = c * bw + 16;
+              ctx.fillRect(wx + ww * 0.33 - 1.5, wy, 3, 76);
+              ctx.fillRect(wx + ww * 0.67 - 1.5, wy, 3, 76);
+              ctx.fillRect(wx, wy + 22, ww, 3);
+              ctx.fillRect(wx, wy + 50, ww, 3);
+            }
+          }
+        }, { repeat: true });
+
+      // 35) Sydney Opera House Glossy White & Warm Cream Swedish Ceramic Chevron Tiles
+      case 'operaTiles':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(0, 0, w, h);
+          // Subtle warm ivory-cream chevron tile bands & delicate rib lines (matching Utzon's glazed/matte ceramic pattern)
+          ctx.strokeStyle = '#EAE4D8';
+          ctx.lineWidth = 4;
+          for (let y = -128; y < 256; y += 14) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w * 0.5, y + 26);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+          // Fine precast concrete rib seam lines along shell span
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+          ctx.lineWidth = 1.2;
+          for (let x = 0; x < w; x += 16) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+          }
+        }, { repeat: true });
+
+      // 36) Sydney Opera House Recessed Bronze-Mullion Suspended Glass Curtain Wall
+      case 'operaGlass':
+        return buildTex(128, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#162738');
+          g.addColorStop(0.45, '#253D4E');
+          g.addColorStop(0.85, '#3E3A36');
+          g.addColorStop(1, '#26201C');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Subtle angled harbour sky reflection sheen
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(w * 0.55, 0);
+          ctx.lineTo(w * 0.2, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fill();
+          // Fine bronze-gold radiating structural mullions & glazing transoms
+          ctx.strokeStyle = '#A6865A';
+          ctx.lineWidth = 2;
+          for (let x = 8; x < w; x += 16) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = '#7C6342';
+          ctx.lineWidth = 1.5;
+          for (let y = 16; y < h; y += 22) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+        }, { repeat: true });
+
+      case 'operaGlassEmissive':
+        return buildTex(128, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#B45309');
+          g.addColorStop(0.5, '#F59E0B');
+          g.addColorStop(1, '#FEF08A');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Dark silhouetted bronze mullions over warm concert hall glow
+          ctx.fillStyle = '#000000';
+          for (let x = 7; x < w; x += 16) ctx.fillRect(x, 0, 2.5, h);
+          for (let y = 15; y < h; y += 22) ctx.fillRect(0, y, w, 2);
+        }, { repeat: true });
+
+      // 37) Statue of Liberty Tabula Ansata Inscribed Tablet (JULY IV MDCCLXXVI)
+      case 'libertyTablet':
+        return buildTex(64, 96, (ctx, w, h) => {
+          ctx.fillStyle = '#78D0B6';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#337562';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(4, 4, w - 8, h - 8);
+          ctx.fillStyle = '#5CB99E';
+          ctx.fillRect(8, 8, w - 16, h - 16);
+          ctx.fillStyle = '#25594A';
+          ctx.font = 'bold 10px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('JULY IV', w / 2, h * 0.36);
+          ctx.font = 'bold 8px Georgia, serif';
+          ctx.fillText('MDCCLXXVI', w / 2, h * 0.62);
+          ctx.fillRect(14, h * 0.48, w - 28, 2);
+        }, { repeat: false });
+
       default:
         return null;
     }

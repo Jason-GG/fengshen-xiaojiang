@@ -1,6 +1,14 @@
 // True-3D architectural builders for Services, Leisure, Landmarks & Transit (18 building types / 20 variants)
 // Modeled 1-to-1 after assets/buildings-atlas.png with real 3D architectural relief
-import { Group, Shape, ExtrudeGeometry } from 'three';
+import {
+  Group,
+  Shape,
+  ExtrudeGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
+  LatheGeometry,
+  Vector2,
+} from 'three';
 import {
   UNIT_BOX,
   UNIT_CYL_12,
@@ -74,20 +82,317 @@ function getRailHubRoofGeos() {
   return { wingGeo: _railHubWingGeo, archFillGeo: _railHubArchFillGeo };
 }
 
-let _operaSailCache = new Map();
-function getOperaSailGeo(w, h, d) {
-  const key = `${w.toFixed(3)}:${h.toFixed(3)}:${d.toFixed(3)}`;
-  if (_operaSailCache.has(key)) return _operaSailCache.get(key);
-  const s = new Shape();
-  // Graceful curving pointed Opera House ceramic sail profile (base Y=0, crest Y=h)
-  s.moveTo(-w * 0.5, 0);
-  s.quadraticCurveTo(-w * 0.42, h * 0.68, w * 0.34, h);
-  s.quadraticCurveTo(w * 0.52, h * 0.46, w * 0.42, 0);
-  s.closePath();
-  const g = new ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 14 });
-  g.translate(0, 0, -d / 2);
+let _operaShellCache = new Map();
+// True 3D double-curved pointed-ogive spherical-vault sail shell for Sydney Opera House
+// Opens toward +Z; sharp dorsal ridge at v=0; outer ceramic shell + inner vaulted soffit + crisp front rim
+function operaVaultShellGeo(w, h, len, lean = 0.54, thick = 0.015) {
+  const key = `os:${w.toFixed(3)}:${h.toFixed(3)}:${len.toFixed(3)}:${lean.toFixed(2)}:${thick.toFixed(3)}`;
+  if (_operaShellCache.has(key)) return _operaShellCache.get(key);
+
+  const NU = 14;
+  const NV = 7; // per half (left & right split along dorsal ridge for crisp sculptural crease)
+  const pos = [];
+  const uv = [];
+  const idx = [];
+
+  const evalOuter = (u, s, sgn) => {
+    const ySpine = h * (0.44 * u + 0.56 * Math.sin(u * Math.PI * 0.5));
+    const zSpine = -len * 0.48 + len * (0.48 + lean) * Math.pow(u, 1.52);
+    const xRim = w * 0.5 * Math.pow(Math.max(0, 1 - u), 0.72) * (1 + 0.14 * Math.sin(u * Math.PI));
+    const yRim = h * Math.pow(u, 0.92);
+    const zRim = len * (0.1 + (lean - 0.1) * Math.pow(u, 1.24));
+
+    const x = sgn * xRim * (0.68 * s + 0.32 * Math.sin(s * Math.PI * 0.5));
+    const y = ySpine * (1 - s) + yRim * s + h * 0.042 * Math.sin(s * Math.PI) * Math.sin(u * Math.PI);
+    const z = zSpine + (zRim - zSpine) * Math.pow(s, 1.36);
+    return [x, y, z];
+  };
+
+  const evalInner = (u, s, sgn) => {
+    const [x, y, z] = evalOuter(u, s, sgn);
+    const taper = Math.max(0.06, 1 - u * 0.88);
+    const ix = x * (1 - 0.11 * taper);
+    const iy = Math.max(0, y - thick * 0.72 * taper);
+    const iz = z + thick * (1.25 - 0.35 * s) * taper;
+    return [ix, iy, iz];
+  };
+
+  const pushVert = (p, uCoord, vCoord) => {
+    const vi = pos.length / 3;
+    pos.push(p[0], p[1], p[2]);
+    uv.push(uCoord, vCoord);
+    return vi;
+  };
+
+  // Build left half (sgn = -1) and right half (sgn = +1) separately so dorsal ridge has a sharp highlight crease
+  for (const sgn of [-1, 1]) {
+    const outerGrid = [];
+    const innerGrid = [];
+    for (let i = 0; i <= NU; i++) {
+      const u = i / NU;
+      const oRow = [];
+      const iRow = [];
+      for (let j = 0; j <= NV; j++) {
+        const s = j / NV;
+        oRow.push(pushVert(evalOuter(u, s, sgn), s * 1.4, u * 1.8));
+        iRow.push(pushVert(evalInner(u, s, sgn), s * 1.4, u * 1.8));
+      }
+      outerGrid.push(oRow);
+      innerGrid.push(iRow);
+    }
+
+    for (let i = 0; i < NU; i++) {
+      for (let j = 0; j < NV; j++) {
+        const a = outerGrid[i][j];
+        const b = outerGrid[i + 1][j];
+        const c = outerGrid[i + 1][j + 1];
+        const d = outerGrid[i][j + 1];
+        if (sgn > 0) {
+          idx.push(a, b, c, a, c, d);
+        } else {
+          idx.push(a, c, b, a, d, c);
+        }
+
+        const ia = innerGrid[i][j];
+        const ib = innerGrid[i + 1][j];
+        const ic = innerGrid[i + 1][j + 1];
+        const id = innerGrid[i][j + 1];
+        if (sgn > 0) {
+          idx.push(ia, ic, ib, ia, id, ic);
+        } else {
+          idx.push(ia, ib, ic, ia, ic, id);
+        }
+      }
+    }
+
+    // Crisp front arched lip rim connecting outer rim (s=1) to inner rim (s=1)
+    const rimOut = [];
+    const rimIn = [];
+    for (let i = 0; i <= NU; i++) {
+      const u = i / NU;
+      rimOut.push(pushVert(evalOuter(u, 1, sgn), 0, u));
+      rimIn.push(pushVert(evalInner(u, 1, sgn), 0.15, u));
+    }
+    for (let i = 0; i < NU; i++) {
+      const a = rimOut[i];
+      const b = rimOut[i + 1];
+      const c = rimIn[i + 1];
+      const d = rimIn[i];
+      if (sgn > 0) {
+        idx.push(a, b, c, a, c, d);
+      } else {
+        idx.push(a, c, b, a, d, c);
+      }
+    }
+  }
+
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
   g.computeVertexNormals();
-  _operaSailCache.set(key, g);
+  _operaShellCache.set(key, g);
+  return g;
+}
+
+// Recessed splayed bronze-mullion glass curtain wall tucked strictly INSIDE the arched sail opening
+function operaGlassWallGeo(w, h, len, lean = 0.54) {
+  const key = `og:${w.toFixed(3)}:${h.toFixed(3)}:${len.toFixed(3)}:${lean.toFixed(2)}`;
+  if (_operaShellCache.has(key)) return _operaShellCache.get(key);
+
+  const NU = 10;
+  const NX = 6;
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  const grid = [];
+
+  for (let i = 0; i <= NU; i++) {
+    const u = (i / NU) * 0.9;
+    const xRim = w * 0.5 * Math.pow(Math.max(0, 1 - u), 0.72) * (1 + 0.14 * Math.sin(u * Math.PI)) * 0.85;
+    const y = h * Math.pow(u, 0.92) * 0.88;
+    const zRim = len * (0.1 + (lean - 0.1) * Math.pow(u, 1.24));
+    // Tucked inside overhanging ceramic brow, subtly faceted outward at center
+    const zBase = zRim - len * (0.09 + 0.16 * u);
+    const row = [];
+    for (let j = 0; j <= NX; j++) {
+      const t = -1 + (2 * j) / NX;
+      const x = t * xRim;
+      const z = zBase + (1 - t * t) * len * 0.055 * (1 - u * 0.5);
+      const vi = pos.length / 3;
+      pos.push(x, y, z);
+      uv.push((t * 0.5 + 0.5) * 1.6, u * 1.6);
+      row.push(vi);
+    }
+    grid.push(row);
+  }
+
+  for (let i = 0; i < NU; i++) {
+    for (let j = 0; j < NX; j++) {
+      const a = grid[i][j];
+      const b = grid[i][j + 1];
+      const c = grid[i + 1][j + 1];
+      const d = grid[i + 1][j];
+      idx.push(a, b, c, a, c, d);
+    }
+  }
+
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  _operaShellCache.set(key, g);
+  return g;
+}
+
+// True 11-pointed Fort Wood star bastion (base Y=0, top Y=h)
+function fortWoodStarGeo(rOut, rIn, h, points = 11) {
+  const key = `fws:${rOut.toFixed(3)}:${rIn.toFixed(3)}:${h.toFixed(3)}:${points}`;
+  if (_operaShellCache.has(key)) return _operaShellCache.get(key);
+  const s = new Shape();
+  const total = points * 2;
+  for (let i = 0; i < total; i++) {
+    const a = (i * Math.PI) / points - Math.PI / 2;
+    const r = i % 2 === 0 ? rOut : rIn;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) s.moveTo(x, y);
+    else s.lineTo(x, y);
+  }
+  s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  g.computeVertexNormals();
+  _operaShellCache.set(key, g);
+  return g;
+}
+
+// Sculpted contrapposto pleated classical toga gown for Statue of Liberty (base Y=0, shoulder Y=0.72)
+function libertyGownGeo() {
+  if (_operaShellCache.has('libGown')) return _operaShellCache.get('libGown');
+  const NU = 20;
+  const NT = 32;
+  const H = 0.72;
+  const pos = [];
+  const uv = [];
+  const idx = [];
+
+  const profile = [
+    [0.0, 0.118, 0.104, 0.0, -0.005],
+    [0.18, 0.108, 0.094, 0.002, -0.004],
+    [0.36, 0.101, 0.086, 0.005, 0.0],
+    [0.54, 0.098, 0.082, 0.008, 0.002],
+    [0.7, 0.077, 0.064, 0.004, 0.005],
+    [0.86, 0.089, 0.074, 0.0, 0.011],
+    [1.0, 0.082, 0.056, 0.0, 0.005],
+  ];
+
+  const sampleProfile = (u) => {
+    for (let k = 0; k < profile.length - 1; k++) {
+      const p0 = profile[k];
+      const p1 = profile[k + 1];
+      if (u <= p1[0] || k === profile.length - 2) {
+        const t = Math.max(0, Math.min(1, (u - p0[0]) / (p1[0] - p0[0])));
+        const st = t * t * (3 - 2 * t);
+        return [
+          p0[1] + (p1[1] - p0[1]) * st,
+          p0[2] + (p1[2] - p0[2]) * st,
+          p0[3] + (p1[3] - p0[3]) * st,
+          p0[4] + (p1[4] - p0[4]) * st,
+        ];
+      }
+    }
+    return [0.082, 0.056, 0, 0.005];
+  };
+
+  const grid = [];
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU;
+    const [rx, rz, cx, cz] = sampleProfile(u);
+    const y = u * H;
+    const pleatAmp = 0.082 * (1 - u * 0.42);
+    const row = [];
+    for (let j = 0; j <= NT; j++) {
+      const th = (j / NT) * Math.PI * 2;
+      const drape =
+        1 +
+        pleatAmp * Math.sin(14 * th + u * 2.1) +
+        0.045 * Math.cos(6 * th - u * 1.5);
+      const x = cx + Math.sin(th) * rx * drape;
+      const z = cz + Math.cos(th) * rz * drape;
+      const vi = pos.length / 3;
+      pos.push(x, y, z);
+      uv.push(j / NT, u);
+      row.push(vi);
+    }
+    grid.push(row);
+  }
+
+  for (let i = 0; i < NU; i++) {
+    for (let j = 0; j < NT; j++) {
+      const a = grid[i][j];
+      const b = grid[i][j + 1];
+      const c = grid[i + 1][j + 1];
+      const d = grid[i + 1][j];
+      idx.push(a, b, c, a, c, d);
+    }
+  }
+
+  // Cap top & bottom cleanly
+  const topCenter = pos.length / 3;
+  pos.push(0, H, 0.005);
+  uv.push(0.5, 1);
+  for (let j = 0; j < NT; j++) {
+    idx.push(topCenter, grid[NU][j], grid[NU][j + 1]);
+  }
+  const botCenter = pos.length / 3;
+  pos.push(0, 0, -0.005);
+  uv.push(0.5, 0);
+  for (let j = 0; j < NT; j++) {
+    idx.push(botCenter, grid[0][j + 1], grid[0][j]);
+  }
+
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  _operaShellCache.set('libGown', g);
+  return g;
+}
+
+// Tapered flat-blade radiant crown spike for Statue of Liberty (base Y=0, tip Y=len)
+function libertyCrownRayGeo(len = 0.115, baseW = 0.022, thick = 0.008) {
+  const key = `lcr:${len.toFixed(3)}:${baseW.toFixed(3)}:${thick.toFixed(3)}`;
+  if (_operaShellCache.has(key)) return _operaShellCache.get(key);
+  const s = new Shape();
+  s.moveTo(-baseW * 0.5, 0);
+  s.lineTo(baseW * 0.5, 0);
+  s.lineTo(0, len);
+  s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: thick, bevelEnabled: false });
+  g.translate(0, 0, -thick / 2);
+  g.computeVertexNormals();
+  _operaShellCache.set(key, g);
+  return g;
+}
+
+// Sculpted 24k gilded torch flame teardrop (base Y=0, tip Y=0.145)
+function libertyFlameGeo() {
+  if (_operaShellCache.has('libFlame')) return _operaShellCache.get('libFlame');
+  const pts = [
+    new Vector2(0.001, 0.0),
+    new Vector2(0.024, 0.012),
+    new Vector2(0.036, 0.036),
+    new Vector2(0.034, 0.068),
+    new Vector2(0.023, 0.1),
+    new Vector2(0.01, 0.128),
+    new Vector2(0.001, 0.146),
+  ];
+  const g = new LatheGeometry(pts, 12);
+  g.computeVertexNormals();
+  _operaShellCache.set('libFlame', g);
   return g;
 }
 
@@ -1364,185 +1669,386 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 33. BIG BEN (London: Neo-Gothic Elizabeth Tower + 4 Illuminated Clock Faces + Parliament Wing!)
+    // 33. BIG BEN (London: Neo-Gothic Elizabeth Tower + 4 Gilded Clock Dials + Stepped Belfry Spire + Palace of Westminster!)
     // =========================================================================
     case 'big_ben': {
-      const limestone = pal.std('#E5C585', 0.68, 0.06);
-      const sandDark = pal.std('#B99252', 0.72, 0.08);
-      const slateMat = pal.std('#354152', 0.54, 0.24);
-      const clockGlow = pal.std('#FEFCE8', 0.2, 0.1, {
-        emissive: '#FDE047',
-        emissiveIntensity: 0.16,
-        nightWindow: true,
-        nightScale: 0.78,
+      const limestone = pal.std('#E2C27E', 0.66, 0.06);
+      const sandDark = pal.std('#B68E4C', 0.72, 0.08);
+      const slateTex = pal.textured('mansardSlate', { color: '#94A3B8', roughness: 0.52, metalness: 0.28 });
+      const ironDark = pal.std('#293443', 0.46, 0.42);
+      const shaftMat = pal.textured('bigBenShaft', {
+        roughness: 0.68,
+        metalness: 0.06,
+        emissiveTex: 'bigBenShaftEmissive',
+        emissiveColor: '#FDE68A',
+        nightScale: 0.55,
       });
-      const handMat = pal.std('#1E293B', 0.4, 0.3);
+      const clockMat = pal.textured('bigBenClock', {
+        roughness: 0.28,
+        metalness: 0.14,
+        emissiveTex: 'bigBenClockEmissive',
+        emissiveColor: '#FEF08A',
+        nightScale: 0.88,
+      });
+      const westMat = pal.textured('westminsterFacade', {
+        roughness: 0.68,
+        metalness: 0.06,
+        emissiveTex: 'westminsterEmissive',
+        emissiveColor: '#FDE68A',
+        nightScale: 0.64,
+      });
+      const belfryGlow = pal.std('#FEF3C7', 0.22, 0.1, {
+        emissive: '#FBBF24',
+        emissiveIntensity: 0.18,
+        nightWindow: true,
+        nightScale: 0.82,
+      });
+      const bellBronze = pal.std('#6E5228', 0.36, 0.62);
 
-      // Westminster riverside stone & lawn terrace
+      // Thames riverside stone embankment & Parliament Square lawn
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      b.box(stoneMat, 0, 0.068, 0, 0.82, 0.022, 0.78, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.068, 0, 0.82, 0.024, 0.78, 0, 0, 0, false, true);
+      b.box(sandDark, 0, 0.088, 0.38, 0.82, 0.022, 0.022);
 
       // Attached Palace of Westminster Neo-Gothic wing (-X side)
-      b.box(limestone, -0.22, 0.29, 0.02, 0.38, 0.42, 0.46);
-      b.box(warmWin, -0.22, 0.3, 0.02, 0.39, 0.24, 0.36);
-      b.addGeo(gableRoofGeo(0.4, 0.16, 0.48), slateMat, -0.22, 0.5, 0.02);
-      for (const [px, pz] of [[-0.4, -0.19], [-0.4, 0.23]]) {
-        b.cyl(sandDark, px, 0.42, pz, 0.022, 0.68, 6);
-        b.cone(goldMat, px, 0.8, pz, 0.026, 0.09, true);
+      const wx = -0.21;
+      const wz = 0.02;
+      b.box(sandDark, wx, 0.102, wz, 0.41, 0.05, 0.48);
+      b.box(westMat, wx, 0.315, wz, 0.39, 0.38, 0.46);
+      // 3D Gothic vertical buttress ribs & string courses on Palace wing
+      for (const ox of [-0.19, -0.065, 0.065, 0.19]) {
+        b.box(limestone, wx + ox, 0.315, wz + 0.233, 0.022, 0.39, 0.016);
+        b.box(limestone, wx + ox, 0.315, wz - 0.233, 0.022, 0.39, 0.016);
+      }
+      for (const oz of [-0.14, 0, 0.14]) {
+        b.box(limestone, wx - 0.198, 0.315, wz + oz, 0.016, 0.39, 0.022);
+      }
+      b.box(sandDark, wx, 0.31, wz, 0.408, 0.02, 0.478);
+      b.box(sandDark, wx, 0.508, wz, 0.412, 0.024, 0.482);
+      // Crenellated Gothic parapet merlons along Westminster eaves
+      for (let m = 0; m < 5; m++) {
+        const mx = wx - 0.16 + m * 0.08;
+        b.box(limestone, mx, 0.532, wz + 0.232, 0.042, 0.028, 0.02);
+        b.box(limestone, mx, 0.532, wz - 0.232, 0.042, 0.028, 0.02);
+      }
+      // Steep pitched slate roof + gilded ridge cresting + miniature roof dormers
+      b.addGeo(gableRoofGeo(0.41, 0.175, 0.465), slateTex, wx, 0.52, wz);
+      b.box(goldMat, wx, 0.702, wz, 0.41, 0.018, 0.016);
+      for (const dx of [-0.09, 0.09]) {
+        b.box(limestone, wx + dx, 0.58, wz + 0.145, 0.055, 0.06, 0.06);
+        b.addGeo(gableRoofGeo(0.064, 0.042, 0.072), slateTex, wx + dx, 0.61, wz + 0.145, 1, 1, 1, Math.PI / 2);
+        b.box(limestone, wx + dx, 0.58, wz - 0.145, 0.055, 0.06, 0.06);
+        b.addGeo(gableRoofGeo(0.064, 0.042, 0.072), slateTex, wx + dx, 0.61, wz - 0.145, 1, 1, 1, Math.PI / 2);
+      }
+      // Octagonal Gothic corner turrets with golden spirelets
+      for (const [px, pz] of [[-0.4, -0.2], [-0.4, 0.24]]) {
+        b.cyl(limestone, px, 0.4, pz, 0.028, 0.64, 8);
+        b.cyl(sandDark, px, 0.725, pz, 0.034, 0.024, 8);
+        b.cone(goldMat, px, 0.79, pz, 0.028, 0.11, false);
       }
 
-      // Main square Elizabeth Tower Gothic shaft (+X center-right)
-      const tx = 0.12;
-      b.box(limestone, tx, 0.72, 0, 0.32, 1.3, 0.32);
-      for (const ox of [-0.155, -0.06, 0.06, 0.155]) {
-        b.box(sandDark, tx + ox, 0.72, 0.162, 0.022, 1.28, 0.018);
-        b.box(sandDark, tx + ox, 0.72, -0.162, 0.022, 1.28, 0.018);
+      // Main slender square Elizabeth Tower Gothic shaft (+X center-right)
+      const tx = 0.15;
+      b.box(sandDark, tx, 0.125, 0, 0.33, 0.095, 0.33);
+      b.box(shaftMat, tx, 0.775, 0, 0.285, 1.21, 0.285);
+      // 4 crisp 3D corner Gothic buttress piers & 3 carved stone string-course cornices
+      for (const [cx, cz] of [[-0.142, -0.142], [0.142, -0.142], [0.142, 0.142], [-0.142, 0.142]]) {
+        b.box(limestone, tx + cx, 0.78, cz, 0.032, 1.22, 0.032);
       }
-      for (const oz of [-0.155, -0.06, 0.06, 0.155]) {
-        b.box(sandDark, tx + 0.162, 0.72, oz, 0.018, 1.28, 0.022);
-        b.box(sandDark, tx - 0.162, 0.72, oz, 0.018, 1.28, 0.022);
+      for (const sy of [0.54, 0.92, 1.28]) {
+        b.box(sandDark, tx, sy, 0, 0.312, 0.026, 0.312);
       }
 
-      // Cantilevered gilded Clock Stage housing 4 luminous circular clock dials
-      b.box(sandDark, tx, 1.385, 0, 0.37, 0.04, 0.37);
-      b.box(limestone, tx, 1.56, 0, 0.35, 0.31, 0.35);
-      b.box(goldMat, tx, 1.725, 0, 0.38, 0.032, 0.38);
+      // Corbelled Gothic flaring brackets & gilded Latin inscription frieze beneath Clock Stage
+      b.addGeo(mansardFrustumGeo(0.355, 0.355, 0.292, 0.292, 0.085), sandDark, tx, 1.375, 0);
+      b.box(goldMat, tx, 1.468, 0, 0.365, 0.018, 0.365);
+      b.box(sandDark, tx, 1.486, 0, 0.358, 0.02, 0.358);
 
+      // Cantilevered Clock Stage housing 4 ornate square gilded Roman-numeral clock faces
+      b.box(limestone, tx, 1.645, 0, 0.34, 0.305, 0.34);
       for (const side of [-1, 1]) {
-        b.cyl(goldMat, tx, 1.56, side * 0.18, 0.112, 0.016, 16, 0, Math.PI / 2);
-        b.cyl(clockGlow, tx, 1.56, side * 0.185, 0.095, 0.012, 16, 0, Math.PI / 2);
-        b.box(handMat, tx, 1.59, side * 0.193, 0.012, 0.068, 0.008);
-        b.box(handMat, tx + side * 0.025, 1.56, side * 0.193, 0.052, 0.012, 0.008);
+        // +Z / -Z faces
+        b.box(goldMat, tx, 1.645, side * 0.172, 0.278, 0.278, 0.012);
+        b.box(clockMat, tx, 1.645, side * 0.179, 0.258, 0.258, 0.01);
+        // +X / -X faces
+        b.box(goldMat, tx + side * 0.172, 1.645, 0, 0.012, 0.278, 0.278);
+        b.box(clockMat, tx + side * 0.179, 1.645, 0, 0.01, 0.258, 0.258);
+      }
+      // 4 tall slender Gothic corner turret piers & gilded pinnacles rising past parapet
+      for (const [cx, cz] of [[-0.168, -0.168], [0.168, -0.168], [0.168, 0.168], [-0.168, 0.168]]) {
+        b.box(limestone, tx + cx, 1.66, cz, 0.036, 0.34, 0.036);
+        b.cone(goldMat, tx + cx, 1.885, cz, 0.024, 0.115, true, Math.PI / 4);
+      }
+      // Upper gilded shield frieze & gallery parapet
+      b.box(sandDark, tx, 1.812, 0, 0.37, 0.032, 0.37);
+      b.box(goldMat, tx, 1.838, 0, 0.382, 0.022, 0.382);
 
-        b.cyl(goldMat, tx + side * 0.18, 1.56, 0, 0.112, 0.016, 16, 0, 0, Math.PI / 2);
-        b.cyl(clockGlow, tx + side * 0.185, 1.56, 0, 0.095, 0.012, 16, 0, 0, Math.PI / 2);
-        b.box(handMat, tx + side * 0.193, 1.59, 0, 0.008, 0.068, 0.012);
-        b.box(handMat, tx + side * 0.193, 1.56, side * 0.025, 0.008, 0.012, 0.052);
+      // Authentic 4-Stage Stepped Elizabeth Tower Cast-Iron & Slate Neo-Gothic Spire
+      // Stage 1: Steep sloped lower slate roof with 4 gilded hip ribs & 4 Gothic dormer lucarnes
+      b.addGeo(mansardFrustumGeo(0.205, 0.205, 0.346, 0.346, 0.175), slateTex, tx, 1.848, 0);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        b.strut(goldMat, [tx + sx * 0.172, 1.852, sz * 0.172], [tx + sx * 0.104, 2.024, sz * 0.104], 0.008);
+      }
+      for (const side of [-1, 1]) {
+        b.box(goldMat, tx, 1.925, side * 0.145, 0.052, 0.064, 0.036);
+        b.addGeo(gableRoofGeo(0.06, 0.04, 0.048), slateTex, tx, 1.957, side * 0.145, 1, 1, 1, Math.PI / 2);
+        b.box(goldMat, tx + side * 0.145, 1.925, 0, 0.036, 0.064, 0.052);
+        b.addGeo(gableRoofGeo(0.06, 0.04, 0.048), slateTex, tx + side * 0.145, 1.957, 0);
       }
 
-      // Open arched belfry lantern, steep charcoal-slate pyramidal roof spire & golden crown finial
-      b.box(clockGlow, tx, 1.815, 0, 0.22, 0.15, 0.22);
-      for (const [cx, cz] of [[-0.125, -0.125], [0.125, -0.125], [0.125, 0.125], [-0.125, 0.125]]) {
-        b.box(sandDark, tx + cx, 1.82, cz, 0.04, 0.17, 0.04);
+      // Stage 2: Open arched Gothic Belfry Lantern housing Great Bell "Big Ben"
+      b.box(belfryGlow, tx, 2.1, 0, 0.148, 0.148, 0.148);
+      b.addGeo(taperedCylGeo(0.028, 0.046, 0.064, 10), bellBronze, tx, 2.095, 0);
+      for (const [cx, cz] of [[-0.092, -0.092], [0.092, -0.092], [0.092, 0.092], [-0.092, 0.092]]) {
+        b.box(ironDark, tx + cx, 2.102, cz, 0.028, 0.162, 0.028);
       }
-      b.cone(slateMat, tx, 2.08, 0, 0.22, 0.36, true, Math.PI / 4);
-      b.cyl(goldMat, tx, 2.31, 0, 0.014, 0.12, 8);
-      b.sphere(goldMat, tx, 2.37, 0, 0.042, 0.042, 0.042);
+      for (const m of [-0.03, 0.03]) {
+        b.box(ironDark, tx + m, 2.102, 0.092, 0.012, 0.15, 0.012);
+        b.box(ironDark, tx + m, 2.102, -0.092, 0.012, 0.15, 0.012);
+        b.box(ironDark, tx + 0.092, 2.102, m, 0.012, 0.15, 0.012);
+        b.box(ironDark, tx - 0.092, 2.102, m, 0.012, 0.15, 0.012);
+      }
+      // Gilded belfry gallery cornice & 4 corner gilded pinnacle spirelets
+      b.box(goldMat, tx, 2.186, 0, 0.224, 0.024, 0.224);
+      for (const [cx, cz] of [[-0.105, -0.105], [0.105, -0.105], [0.105, 0.105], [-0.105, 0.105]]) {
+        b.cone(goldMat, tx + cx, 2.238, cz, 0.018, 0.088, true, Math.PI / 4);
+      }
+
+      // Stage 3: Steep two-tier concave-flared Gothic upper spire + Ayrton Light lantern
+      b.addGeo(mansardFrustumGeo(0.084, 0.084, 0.194, 0.194, 0.15), slateTex, tx, 2.196, 0);
+      b.box(belfryGlow, tx, 2.352, 0, 0.09, 0.032, 0.09);
+      b.box(goldMat, tx, 2.372, 0, 0.098, 0.012, 0.098);
+      b.addGeo(mansardFrustumGeo(0.016, 0.016, 0.084, 0.084, 0.132), slateTex, tx, 2.378, 0);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        b.strut(goldMat, [tx + sx * 0.096, 2.198, sz * 0.096], [tx + sx * 0.043, 2.35, sz * 0.043], 0.006);
+        b.strut(goldMat, [tx + sx * 0.042, 2.378, sz * 0.042], [tx + sx * 0.008, 2.51, sz * 0.008], 0.005);
+      }
+
+      // Stage 4: Gilded orb, crown & tall lightning-rod spire finial
+      b.sphere(goldMat, tx, 2.525, 0, 0.044, 0.044, 0.044);
+      b.cyl(goldMat, tx, 2.595, 0, 0.009, 0.125, 8);
       break;
     }
 
     // =========================================================================
-    // 34. SYDNEY OPERA HOUSE (Sydney: Sculptural Curving White Ceramic Sail Shells + Harbor Sandstone Podium!)
+    // 34. SYDNEY OPERA HOUSE (Sydney: Double-Curved Ceramic Vault Sail Shells + Recessed Glass + Bennelong Podium!)
     // =========================================================================
     case 'opera_house': {
-      const podiumMat = pal.std('#DFC7A0', 0.72, 0.04);
-      const podiumDark = pal.std('#C2A67C', 0.76, 0.04);
-      const ceramicWhite = pal.std('#F8FAFC', 0.24, 0.14, {
-        emissive: '#FEF3C7',
-        emissiveIntensity: 0.02,
+      const harborWater = pal.std('#1689C6', 0.14, 0.16, { emissive: '#0369A1', emissiveIntensity: 0.16, water: true });
+      const podiumTop = pal.std('#E2C8A5', 0.7, 0.04);
+      const podiumBase = pal.std('#BE9F79', 0.76, 0.04);
+      const concourseDark = pal.std('#243547', 0.45, 0.25);
+      const ceramicMain = pal.textured('operaTiles', {
+        color: '#FFFFFF',
+        roughness: 0.2,
+        metalness: 0.12,
+        emissiveColor: '#FEF3C7',
         nightWindow: true,
-        nightScale: 0.24,
+        nightScale: 0.22,
       });
-      const ceramicIvory = pal.std('#DCE4EE', 0.32, 0.12, {
-        emissive: '#FDE68A',
-        emissiveIntensity: 0.015,
+      const ceramicCream = pal.textured('operaTiles', {
+        color: '#F2EDE4',
+        roughness: 0.24,
+        metalness: 0.1,
+        emissiveColor: '#FDE68A',
         nightWindow: true,
         nightScale: 0.18,
       });
-      const bronzeGlass = pal.glass('#8B5E34', '#FBBF24', 0.92);
+      const operaGlassMat = pal.textured('operaGlass', {
+        roughness: 0.18,
+        metalness: 0.34,
+        emissiveTex: 'operaGlassEmissive',
+        emissiveColor: '#FDBA4D',
+        nightScale: 0.86,
+      });
 
-      // Harbor turquoise water perimeter & monumental terraced Bennelong sandstone podium
-      b.box(poolCyan, 0, 0.052, 0, 0.9, 0.02, 0.9, 0, 0, 0, false, true);
-      b.box(podiumDark, 0, 0.095, -0.02, 0.84, 0.075, 0.78, 0, 0, 0, true, true);
-      b.box(podiumMat, 0, 0.155, -0.05, 0.76, 0.055, 0.68, 0, 0, 0, true, true);
-      for (let st = 0; st < 4; st++) {
-        b.box(podiumMat, 0, 0.075 + st * 0.024, 0.39 - st * 0.03, 0.56, 0.024, 0.036, 0, 0, 0, false, true);
+      // Deep Sydney Harbour water perimeter + Bennelong Point monumental two-tier rose-granite podium
+      b.box(harborWater, 0, 0.052, 0, 0.9, 0.02, 0.9, 0, 0, 0, false, true);
+      b.box(podiumBase, 0, 0.092, -0.02, 0.84, 0.068, 0.78, 0, 0, 0, true, true);
+      // Recessed dark harbour-side concourse arcade bays around podium base
+      for (const side of [-1, 1]) {
+        for (const bz of [-0.24, -0.08, 0.08, 0.22]) {
+          b.box(concourseDark, side * 0.418, 0.088, bz, 0.014, 0.042, 0.095);
+        }
+      }
+      b.box(podiumTop, 0, 0.148, -0.045, 0.79, 0.048, 0.71, 0, 0, 0, true, true);
+      b.box(whiteMat, 0, 0.173, -0.045, 0.796, 0.008, 0.716, 0, 0, 0, false, true);
+
+      // Broad Monumental Forecourt Ceremonial Steps cascading toward +Z harbour plaza
+      for (let st = 0; st < 6; st++) {
+        const yStep = 0.068 + st * 0.018;
+        const zStep = 0.415 - st * 0.022;
+        b.box(podiumTop, 0, yStep, zStep, 0.56, 0.018, 0.028, 0, 0, 0, false, true);
       }
 
-      // Cluster A: Grand Concert Hall (left wing, crisp separated overlapping white ceramic sail shells)
-      const clusterA = [
-        { x: -0.19, z: -0.22, w: 0.3, h: 0.58, d: 0.18, ry: 0.12, mat: ceramicWhite },
-        { x: -0.15, z: -0.03, w: 0.28, h: 0.46, d: 0.17, ry: 0.12, mat: ceramicIvory },
-        { x: -0.12, z: 0.15, w: 0.24, h: 0.34, d: 0.16, ry: 0.12, mat: ceramicWhite },
-        { x: -0.21, z: -0.31, w: 0.2, h: 0.32, d: 0.14, ry: Math.PI + 0.12, mat: ceramicIvory },
-      ];
-      for (const sh of clusterA) {
-        b.addGeo(getOperaSailGeo(sh.w, sh.h, sh.d), sh.mat, sh.x, 0.18, sh.z, 1, 1, 1, sh.ry);
-      }
-      // Illuminated warm bronze theatre curtain walls proud of open vaulted sail mouths
-      b.box(bronzeGlass, -0.055, 0.34, -0.22, 0.055, 0.28, 0.15, 0.12);
-      b.box(bronzeGlass, -0.025, 0.3, -0.03, 0.055, 0.22, 0.14, 0.12);
-      b.box(bronzeGlass, -0.01, 0.26, 0.15, 0.055, 0.16, 0.13, 0.12);
-      b.box(bronzeGlass, -0.12, 0.25, 0.24, 0.15, 0.13, 0.035, 0.12);
+      const addOperaShell = (x, z, w, h, len, lean, ry, mat, withGlass = true) => {
+        b.addGeo(operaVaultShellGeo(w, h, len, lean, 0.015), mat, x, 0.174, z, 1, 1, 1, ry);
+        if (withGlass) {
+          b.addGeo(operaGlassWallGeo(w, h, len, lean), operaGlassMat, x, 0.174, z, 1, 1, 1, ry);
+        }
+      };
 
-      // Cluster B: Joan Sutherland Theatre (right wing, separated curving sail shells)
-      const clusterB = [
-        { x: 0.18, z: -0.16, w: 0.27, h: 0.48, d: 0.17, ry: -0.14, mat: ceramicWhite },
-        { x: 0.2, z: 0.03, w: 0.24, h: 0.37, d: 0.16, ry: -0.14, mat: ceramicIvory },
-        { x: 0.15, z: -0.28, w: 0.19, h: 0.29, d: 0.14, ry: Math.PI - 0.14, mat: ceramicWhite },
-      ];
-      for (const sh of clusterB) {
-        b.addGeo(getOperaSailGeo(sh.w, sh.h, sh.d), sh.mat, sh.x, 0.18, sh.z, 1, 1, 1, sh.ry);
-      }
-      b.box(bronzeGlass, 0.3, 0.31, -0.16, 0.05, 0.23, 0.14, -0.14);
-      b.box(bronzeGlass, 0.31, 0.27, 0.03, 0.05, 0.17, 0.13, -0.14);
-      b.box(bronzeGlass, 0.2, 0.24, 0.13, 0.14, 0.12, 0.035, -0.14);
+      // Cluster A: Grand Concert Hall (west/left sweeping parallel ridge: 3 nested forward sails + 2 opposing rear sails)
+      const ryA = 0.2;
+      addOperaShell(-0.17, -0.07, 0.31, 0.62, 0.27, 0.54, ryA, ceramicMain, true);
+      addOperaShell(-0.14, 0.055, 0.27, 0.47, 0.23, 0.52, ryA, ceramicCream, true);
+      addOperaShell(-0.11, 0.17, 0.22, 0.33, 0.19, 0.48, ryA, ceramicMain, true);
+      addOperaShell(-0.2, -0.2, 0.26, 0.44, 0.22, 0.48, ryA + Math.PI, ceramicCream, true);
+      addOperaShell(-0.22, -0.285, 0.19, 0.26, 0.16, 0.44, ryA + Math.PI, ceramicMain, true);
 
-      // Cluster C: Bennelong Pavilion front mini sail shell with warm amber foyer glass
-      b.addGeo(getOperaSailGeo(0.18, 0.23, 0.13), ceramicWhite, 0.21, 0.18, 0.24, 1, 1, 1, -0.35);
-      b.box(bronzeGlass, 0.29, 0.23, 0.27, 0.045, 0.095, 0.1, -0.35);
+      // Cluster B: Joan Sutherland Theatre (east/right parallel ridge: slightly lower harmonious fan of sails)
+      const ryB = 0.12;
+      addOperaShell(0.16, -0.055, 0.27, 0.52, 0.24, 0.52, ryB, ceramicMain, true);
+      addOperaShell(0.18, 0.065, 0.23, 0.39, 0.2, 0.5, ryB, ceramicCream, true);
+      addOperaShell(0.2, 0.17, 0.19, 0.27, 0.16, 0.46, ryB, ceramicMain, true);
+      addOperaShell(0.14, -0.185, 0.23, 0.37, 0.19, 0.46, ryB + Math.PI, ceramicCream, true);
+      addOperaShell(0.12, -0.265, 0.17, 0.22, 0.14, 0.42, ryB + Math.PI, ceramicMain, true);
+
+      // Cluster C: Bennelong Restaurant Pavilion (front-left sculptural pair of mini curved sails)
+      const ryC = -0.42;
+      addOperaShell(-0.255, 0.235, 0.17, 0.25, 0.155, 0.48, ryC, ceramicMain, true);
+      addOperaShell(-0.285, 0.165, 0.13, 0.17, 0.12, 0.44, ryC + Math.PI, ceramicCream, true);
       break;
     }
 
     // =========================================================================
-    // 35. STATUE OF LIBERTY (New York: Star Fort Wood Bastion + Classical Granite Pedestal + Copper Lady & Glowing Torch!)
+    // 35. STATUE OF LIBERTY (New York: 11-Point Fort Wood Star + Ionic Colonnade Pedestal + Sculpted Draped Copper Lady & Torch!)
     // =========================================================================
     case 'statue_liberty': {
-      const patina = pal.std('#52B69A', 0.42, 0.34);
-      const patinaLight = pal.std('#76C8B1', 0.38, 0.32);
-      const granite = pal.std('#D6CEBF', 0.72, 0.06);
-      const graniteDark = pal.std('#B3AA9B', 0.76, 0.06);
+      const patina = pal.std('#60C0A4', 0.42, 0.32);
+      const patinaLight = pal.std('#7ED4BB', 0.38, 0.3);
+      const patinaDark = pal.std('#42957D', 0.46, 0.34);
+      const bronzeDark = pal.std('#315A50', 0.48, 0.46);
+      const granite = pal.std('#D9D1C2', 0.72, 0.06);
+      const graniteDark = pal.std('#B5AC9C', 0.76, 0.06);
+      const loggiaCore = pal.std('#2A3947', 0.55, 0.18, {
+        emissive: '#FDE68A',
+        emissiveIntensity: 0.04,
+        nightWindow: true,
+        nightScale: 0.52,
+      });
+      const medalBronze = pal.std('#7E6846', 0.42, 0.54);
+      const tabletMat = pal.textured('libertyTablet', { roughness: 0.42, metalness: 0.3 });
+      const torchLantern = pal.std('#FDE68A', 0.16, 0.14, {
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.42,
+        nightWindow: true,
+        nightScale: 0.9,
+      });
 
-      // Emerald Liberty Island park plinth & trees
+      // Emerald Liberty Island park plinth, radiating granite walkways & clipped perimeter trees
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      for (const [tx, tz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
-        b.addMiniTree(tx, 0.062, tz, 0.56, 'oak');
+      b.box(stoneMat, 0, 0.064, 0, 0.12, 0.008, 0.84, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.064, 0, 0.84, 0.008, 0.12, 0, 0, 0, false, true);
+      for (const [tx, tz] of [[-0.365, -0.365], [0.365, -0.365], [-0.365, 0.365], [0.365, 0.365]]) {
+        b.addMiniTree(tx, 0.062, tz, 0.5, 'oak');
       }
 
-      // Star-shaped Fort Wood stone bastion (3 rotated overlapping masonry stars)
-      for (let k = 0; k < 3; k++) {
-        b.box(graniteDark, 0, 0.125, 0, 0.58, 0.13, 0.58, (k * Math.PI) / 6);
+      // Authentic 11-pointed star Fort Wood granite bastion + parapet coping + inner rampart deck
+      b.addGeo(fortWoodStarGeo(0.355, 0.238, 0.142, 11), graniteDark, 0, 0.064, 0);
+      b.addGeo(fortWoodStarGeo(0.362, 0.244, 0.018, 11), granite, 0, 0.204, 0);
+      b.addGeo(fortWoodStarGeo(0.265, 0.202, 0.032, 11), granite, 0, 0.214, 0);
+
+      // Richard Morris Hunt Classical Granite Pedestal (rusticated base, battered shaft, pilasters, medallions & Ionic loggia)
+      b.box(graniteDark, 0, 0.295, 0, 0.335, 0.105, 0.335);
+      // 4 arched entrance portals on lower pedestal base
+      for (const side of [-1, 1]) {
+        b.box(loggiaCore, 0, 0.285, side * 0.168, 0.068, 0.075, 0.012);
+        b.box(loggiaCore, side * 0.168, 0.285, 0, 0.012, 0.075, 0.068);
       }
-      b.box(granite, 0, 0.215, 0, 0.48, 0.06, 0.48, Math.PI / 4);
+      // Subtle battered main pedestal shaft + 4 rusticated corner pilasters
+      b.addGeo(mansardFrustumGeo(0.262, 0.262, 0.306, 0.306, 0.32), granite, 0, 0.345, 0);
+      for (const [cx, cz] of [[-0.136, -0.136], [0.136, -0.136], [0.136, 0.136], [-0.136, 0.136]]) {
+        b.box(graniteDark, cx, 0.505, cz, 0.034, 0.32, 0.034);
+      }
+      // Carved stone frieze & 3 bronze shield medallions per face
+      b.box(graniteDark, 0, 0.618, 0, 0.282, 0.044, 0.282);
+      for (const side of [-1, 1]) {
+        for (const mo of [-0.068, 0, 0.068]) {
+          b.cyl(medalBronze, mo, 0.618, side * 0.143, 0.016, 0.008, 10, 0, Math.PI / 2);
+          b.cyl(medalBronze, side * 0.143, 0.618, mo, 0.016, 0.008, 10, 0, 0, Math.PI / 2);
+        }
+      }
+      b.box(graniteDark, 0, 0.674, 0, 0.308, 0.026, 0.308);
 
-      // Tiered classical granite pedestal with recessed colonnade arches
-      b.box(granite, 0, 0.42, 0, 0.34, 0.38, 0.34);
-      b.box(graniteDark, 0, 0.52, 0, 0.356, 0.065, 0.356);
-      b.box(granite, 0, 0.68, 0, 0.28, 0.16, 0.28);
-      b.box(graniteDark, 0, 0.775, 0, 0.31, 0.036, 0.31);
-      b.box(warmWin, 0, 0.68, 0, 0.292, 0.065, 0.22);
-      b.box(warmWin, 0, 0.68, 0, 0.22, 0.065, 0.292);
+      // True 3D Open Ionic Colonnade Loggia (dark recessed gallery + 5 slim stone columns per face + corner piers)
+      b.box(loggiaCore, 0, 0.752, 0, 0.212, 0.13, 0.212);
+      for (const [cx, cz] of [[-0.125, -0.125], [0.125, -0.125], [0.125, 0.125], [-0.125, 0.125]]) {
+        b.box(granite, cx, 0.752, cz, 0.03, 0.132, 0.03);
+      }
+      for (const side of [-1, 1]) {
+        for (const co of [-0.075, -0.025, 0.025, 0.075]) {
+          b.cyl(granite, co, 0.752, side * 0.124, 0.011, 0.132, 8);
+          b.cyl(granite, side * 0.124, 0.752, co, 0.011, 0.132, 8);
+        }
+      }
+      // Cantilevered observation balcony cornice, parapet & dark patinated bronze statue plinth
+      b.box(graniteDark, 0, 0.828, 0, 0.318, 0.024, 0.318);
+      b.box(granite, 0, 0.86, 0, 0.286, 0.04, 0.286);
+      b.box(bronzeDark, 0, 0.905, 0, 0.212, 0.054, 0.212);
 
-      // Oxidized verdigris copper Lady Liberty sculpture (taperedCylGeo takes rTop first, rBot second, centered at Y=0)
-      b.addGeo(taperedCylGeo(0.076, 0.118, 0.5, 12), patina, 0, 1.04, 0); // solid draped skirt y=0.79..1.29
-      b.addGeo(taperedCylGeo(0.064, 0.082, 0.29, 10), patinaLight, 0.005, 1.41, 0.005); // upper bodice & sash y=1.265..1.555
-      b.sphere(patina, 0, 1.545, 0, 0.16, 0.1, 0.12);
-      b.cyl(patina, 0, 1.605, 0, 0.036, 0.07, 8); // neck seamlessly connecting shoulders to head
-      b.box(patinaLight, -0.095, 1.46, 0.045, 0.07, 0.14, 0.035, 0.25, 0, 0.18);
-      b.sphere(patinaLight, 0, 1.665, 0, 0.115, 0.125, 0.115);
-      b.cyl(patina, 0, 1.71, 0, 0.062, 0.025, 10);
+      // Sculpted Verdigris Copper Lady Liberty (facing +Z: RIGHT arm -X holds torch, LEFT arm +X cradles tablet!)
+      // 1) Pleated contrapposto classical toga gown (y = 0.93..1.65)
+      b.addGeo(libertyGownGeo(), patina, 0, 0.93, 0);
+      // 2) Layered sculpted diagonal palla cloak wrapping from left shoulder (+X) across torso to right hip (-X)
+      b.strut(patinaDark, [0.072, 1.62, 0.028], [-0.084, 1.37, 0.052], 0.034);
+      b.strut(patinaLight, [0.062, 1.6, 0.042], [-0.074, 1.4, 0.062], 0.024);
+      b.strut(patinaDark, [0.088, 1.54, -0.005], [0.095, 1.18, -0.018], 0.036);
+      b.strut(patinaLight, [-0.082, 1.37, 0.045], [-0.096, 1.06, 0.025], 0.032);
+
+      // 3) Draped classical shoulders, neck, sculpted head, braided hair chignon & iconic 7-ray crown
+      b.sphere(patina, 0, 1.635, 0.006, 0.172, 0.084, 0.114);
+      b.cyl(patina, 0, 1.695, 0.008, 0.029, 0.066, 10);
+      b.sphere(patinaLight, 0, 1.765, 0.012, 0.096, 0.112, 0.102);
+      b.box(patinaLight, 0, 1.764, 0.062, 0.014, 0.026, 0.016); // subtle classical nose bridge facing +Z
+      b.sphere(patinaDark, 0, 1.755, -0.044, 0.062, 0.056, 0.052); // classical rear hair chignon bun
+      // Circular crown diadem band with dark window cutouts + 7 bold flat-blade radiant spikes
+      b.cyl(patina, 0, 1.806, 0.012, 0.054, 0.026, 12);
+      b.cyl(bronzeDark, 0, 1.805, 0.014, 0.056, 0.009, 12);
+      const rayGeo = libertyCrownRayGeo(0.112, 0.022, 0.008);
       for (let i = 0; i < 7; i++) {
-        const a = -0.95 + (i / 6) * 1.9;
-        b.strut(patinaLight, [Math.sin(a) * 0.045, 1.715, 0.02], [Math.sin(a) * 0.125, 1.815, 0.03], 0.008);
+        const a = -1.2 + (i / 6) * 2.4;
+        const bx = Math.sin(a) * 0.048;
+        const by = 1.808 + Math.cos(a) * 0.024;
+        b.addGeo(rayGeo, patinaLight, bx, by, 0.022, 1, 1, 1, 0, 0.16, -a);
       }
-      b.strut(patina, [0.068, 1.56, 0.01], [0.108, 1.96, 0.02], 0.024);
-      b.cyl(goldMat, 0.112, 2.02, 0.02, 0.038, 0.08, 10);
-      b.cyl(goldMat, 0.112, 2.065, 0.02, 0.052, 0.022, 10);
 
-      // Animated flickering golden freedom torch flame
+      // 4) LEFT arm (+X) cradling the angled inscribed Tabula Ansata tablet (JULY IV MDCCLXXVI)
+      b.strut(patinaDark, [0.072, 1.62, 0.006], [0.098, 1.5, 0.024], 0.028);
+      b.strut(patina, [0.098, 1.5, 0.024], [0.072, 1.465, 0.064], 0.022);
+      b.box(tabletMat, 0.088, 1.535, 0.06, 0.084, 0.156, 0.022, -0.32, 0.1, -0.18);
+      b.box(patinaLight, 0.078, 1.615, 0.052, 0.046, 0.018, 0.022, -0.32, 0.1, -0.18);
+
+      // 5) RIGHT arm (-X) raised aloft with draped sleeve, natural elbow bend & iconic sculpted torch
+      b.sphere(patinaDark, -0.078, 1.63, 0.008, 0.066, 0.074, 0.062);
+      b.strut(patina, [-0.076, 1.635, 0.01], [-0.112, 1.815, 0.018], 0.025);
+      b.strut(patinaLight, [-0.112, 1.815, 0.018], [-0.116, 2.025, 0.022], 0.021);
+      b.sphere(patinaLight, -0.116, 2.038, 0.022, 0.036, 0.034, 0.036);
+
+      // Sculpted bronze torch handle, flared acanthus cup, circular gallery balcony + railing, lantern & 24k gold flame
+      const tx = -0.116;
+      const tz = 0.022;
+      b.addGeo(taperedCylGeo(0.02, 0.013, 0.1, 10), bronzeDark, tx, 2.07, tz);
+      b.addGeo(taperedCylGeo(0.044, 0.02, 0.048, 12), patinaDark, tx, 2.138, tz);
+      b.cyl(bronzeDark, tx, 2.164, tz, 0.056, 0.014, 14);
+      b.torus(goldMat, tx, 2.184, tz, 0.106, 0.106, 0.032, 0, Math.PI / 2);
+      b.cyl(torchLantern, tx, 2.2, tz, 0.034, 0.042, 12);
+      for (const [mx, mz] of [[-0.034, 0], [0.034, 0], [0, -0.034], [0, 0.034]]) {
+        b.box(bronzeDark, tx + mx, 2.2, tz + mz, 0.007, 0.044, 0.007);
+      }
+      b.addGeo(libertyFlameGeo(), goldMat, tx, 2.216, tz);
+
+      // Animated flickering golden freedom torch flame aura
       b.addAnimated((group, p, animated) => {
-        const flameMat = p.std('#FDE047', 0.14, 0.1, { emissive: '#F59E0B', emissiveIntensity: 1.05, beacon: true });
-        const flame = makeMesh(UNIT_CONE_4, flameMat, 0.112, 2.135, 0.02, 0.072, 0.13, 0.072, 0, 0, 0, false, false);
+        const flameMat = p.std('#FEF08A', 0.12, 0.08, {
+          emissive: '#F59E0B',
+          emissiveIntensity: 1.05,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          beacon: true,
+        });
+        const flame = makeMesh(libertyFlameGeo(), flameMat, tx, 2.212, tz, 1.18, 1.08, 1.18, 0, 0, 0, false, false);
         group.add(flame);
         animated.push({ type: 'beacon', mesh: flame });
       });

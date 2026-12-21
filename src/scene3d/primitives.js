@@ -425,18 +425,19 @@ export class MaterialPalette {
   }
 
   textured(texName, opts = {}) {
-    const key = `t:${texName}:${opts.color || '#FFFFFF'}:${opts.roughness ?? 0.65}:${opts.metalness ?? 0.1}:${opts.emissiveTex || ''}:${opts.opacity ?? 1}:${!!opts.transparent}`;
+    const key = `t:${texName}:${opts.color || '#FFFFFF'}:${opts.roughness ?? 0.65}:${opts.metalness ?? 0.1}:${opts.emissiveTex || ''}:${opts.emissiveColor || ''}:${opts.nightScale ?? ''}:${!!opts.nightWindow}:${opts.opacity ?? 1}:${!!opts.transparent}`;
     if (this._cache.has(key)) return this._cache.get(key);
     const map = this.tex.get(texName);
     const emissiveMap = opts.emissiveTex ? this.tex.get(opts.emissiveTex) : null;
+    const hasEmissive = !!(emissiveMap || opts.emissiveColor || opts.nightWindow);
     const mat = new MeshStandardMaterial({
       color: new Color(opts.color || '#FFFFFF'),
       map: map || null,
       roughness: opts.roughness ?? 0.65,
       metalness: opts.metalness ?? 0.1,
-      emissive: emissiveMap ? new Color(opts.emissiveColor || '#FFEFA8') : new Color(0x000000),
+      emissive: hasEmissive ? new Color(opts.emissiveColor || '#FFEFA8') : new Color(0x000000),
       emissiveMap: emissiveMap || null,
-      emissiveIntensity: emissiveMap ? 0.04 : 0,
+      emissiveIntensity: opts.emissiveIntensity ?? (emissiveMap ? 0.04 : 0),
       transparent: !!opts.transparent,
       opacity: opts.opacity ?? 1,
     });

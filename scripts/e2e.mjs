@@ -170,11 +170,11 @@ function makeHelpers(page) {
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.unlockedTiles), 320);
 
-  // 世界著名地标奇观抽屉分页、建造埃菲尔铁塔 / 东京铁塔 / 哈利法塔并校验 3D WebGL 渲染零报错
+  // 世界著名地标奇观抽屉分页、建造全部6大国际地标并校验 3D WebGL 渲染零报错
   await page.evaluate(() => {
     const g = window.__POCKET_MAYOR__;
     g.engine.mayorTier = 5;
-    g.engine.cash = 80000;
+    g.engine.cash = 200000;
     g.resetCamera();
   });
   await tapButton('分类:城市地标');
@@ -185,6 +185,15 @@ function makeHelpers(page) {
   await tapButton('确认建造');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.tokyo_tower), 1, '应成功建造东京铁塔');
   await tapButton('托盘右翻');
+  await tapButton('设施:大本钟');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.big_ben), 1, '分页后应成功建造大本钟');
+  await tapButton('设施:歌剧院');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.opera_house), 1, '分页后应成功建造悉尼歌剧院');
+  await tapButton('设施:自由女神');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.statue_liberty), 1, '分页后应成功建造自由女神像');
   await tapButton('设施:哈利法塔');
   await tapButton('确认建造');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.burj_khalifa), 1, '分页后应成功建造 Lv.5 终极奇观哈利法塔');
