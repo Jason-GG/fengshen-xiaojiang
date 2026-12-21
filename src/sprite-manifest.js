@@ -477,6 +477,16 @@ export const SPRITE_MANIFEST = {
       "anchorY": 0.96,
       "tileSpan": 1.38
     },
+    "metro_station": {
+      "sheet": "buildings",
+      "x": 614,
+      "y": 1306,
+      "w": 172,
+      "h": 160,
+      "anchorX": 0.497,
+      "anchorY": 0.96,
+      "tileSpan": 1.24
+    },
     "eiffel_tower": {
       "sheet": "buildings",
       "x": 4,

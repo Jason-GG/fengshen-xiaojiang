@@ -19,6 +19,9 @@ import {
   MeshStandardMaterial,
   MeshBasicMaterial,
   DoubleSide,
+  Vector3,
+  Quaternion,
+  Matrix4,
 } from 'three';
 import {
   MAX_GRID_SIZE,
@@ -35,10 +38,10 @@ export const ELEV_Y = {
   WATER: -0.06,
   GROUND: 0.0,
   HILL: 0.14,
-  BRIDGE: 0.16,
-  HIGHWAY_ELEV: 0.62,
-  TRACK_ELEV: 0.68,
-  TRACK_SUPER_ELEV: 0.92,
+  BRIDGE: 0.24,
+  HIGHWAY_ELEV: 0.66,
+  TRACK_ELEV: 0.72,
+  TRACK_SUPER_ELEV: 0.96,
 };
 
 const UNIT_BOX = new BoxGeometry(1, 1, 1);
@@ -50,6 +53,13 @@ UNIT_PLANE.rotateX(-Math.PI / 2);
 
 const _dummy = new Object3D();
 const _col = new Color();
+const _up = new Vector3(0, 1, 0);
+const _pA = new Vector3();
+const _pB = new Vector3();
+const _dir = new Vector3();
+const _mid = new Vector3();
+const _scl = new Vector3();
+const _quat = new Quaternion();
 
 export function getTileSurfaceY(tile) {
   if (!tile) return 0;
@@ -516,6 +526,12 @@ export class WorldLayer3D {
     const metroGirder = pal.std('#9FB0C4', 0.52, 0.24);
     const metroAccent = pal.std('#06B6D4', 0.34, 0.32);
     const bridgeBlue = pal.std('#2563EB', 0.45, 0.45);
+    const bridgeGirder = pal.std('#8A9BAE', 0.74, 0.16);
+    const bridgePierMat = pal.std('#BAC6D4', 0.78, 0.08);
+    const bridgeArchWhite = pal.std('#F8FAFC', 0.36, 0.26);
+    const bridgeCableSteel = pal.std('#E2E8F0', 0.28, 0.65);
+    const bridgeOrange = pal.std('#F97316', 0.4, 0.22);
+    const bridgeFoam = pal.std('#F0FDFF', 0.4, 0.0, { transparent: true, opacity: 0.82 });
     const redMat = pal.std('#EF4444', 0.42);
     const whiteMat = pal.std('#F8FAFC', 0.5);
     const tunnelRailMat = new MeshStandardMaterial({
@@ -535,11 +551,12 @@ export class WorldLayer3D {
       roughness: 0.3,
     });
 
-    // Collect static network boxes, cylinders & tree spheres by material into InstancedMeshes
+    // Collect static network boxes, cylinders, 3D angled struts & tree spheres by material into InstancedMeshes
     const boxBatches = new Map();
     const cylBatches = new Map();
     const sphBatches = new Map();
-    const pushBox = (mat, wx, wy, wz, sx, sy, sz, ry = 0, cast = false, receive = true) => {
+    const strutBatches = new Map();
+    const pushBox = (mat, wx, wy, wz, sx, sy, sz, ry = 0, cast = false, receive = true, rx = 0, rz = 0) => {
       let arr = boxBatches.get(mat);
       if (!arr) {
         arr = { cast: false, receive: false, items: [] };
@@ -547,7 +564,7 @@ export class WorldLayer3D {
       }
       if (cast) arr.cast = true;
       if (receive) arr.receive = true;
-      arr.items.push([wx, wy, wz, sx, sy, sz, ry]);
+      arr.items.push([wx, wy, wz, sx, sy, sz, ry, rx, rz]);
     };
     const pushCyl = (mat, wx, wy, wz, sx, sy, sz, ry = 0, cast = true, receive = true) => {
       let arr = cylBatches.get(mat);
@@ -557,7 +574,7 @@ export class WorldLayer3D {
       }
       if (cast) arr.cast = true;
       if (receive) arr.receive = true;
-      arr.items.push([wx, wy, wz, sx, sy, sz, ry]);
+      arr.items.push([wx, wy, wz, sx, sy, sz, ry, 0, 0]);
     };
     const pushSph = (mat, wx, wy, wz, sx, sy, sz, ry = 0, cast = true, receive = true) => {
       let arr = sphBatches.get(mat);
@@ -567,7 +584,26 @@ export class WorldLayer3D {
       }
       if (cast) arr.cast = true;
       if (receive) arr.receive = true;
-      arr.items.push([wx, wy, wz, sx, sy, sz, ry]);
+      arr.items.push([wx, wy, wz, sx, sy, sz, ry, 0, 0]);
+    };
+    const pushStrut = (mat, p1, p2, radius = 0.014, cast = true) => {
+      _pA.set(p1[0], p1[1], p1[2]);
+      _pB.set(p2[0], p2[1], p2[2]);
+      _dir.subVectors(_pB, _pA);
+      const len = _dir.length();
+      if (len < 0.001) return;
+      _mid.addVectors(_pA, _pB).multiplyScalar(0.5);
+      _dir.divideScalar(len);
+      _quat.setFromUnitVectors(_up, _dir);
+      _scl.set(radius * 2, len, radius * 2);
+      const m4 = new Matrix4().compose(_mid, _quat, _scl);
+      let arr = strutBatches.get(mat);
+      if (!arr) {
+        arr = { cast: false, receive: false, mats: [] };
+        strutBatches.set(mat, arr);
+      }
+      if (cast) arr.cast = true;
+      arr.mats.push(m4);
     };
 
     const addSegmentArms = (tx, tz, mask, y, width, height, mat, cast = false, receive = true) => {
@@ -597,6 +633,17 @@ export class WorldLayer3D {
 
       const hasLevelCross = getTrackOverlays(tile).some((ov) => (ov.elevation || 0) === 0);
       const armCount = ((mask & 1) ? 1 : 0) + ((mask & 2) ? 1 : 0) + ((mask & 4) ? 1 : 0) + ((mask & 8) ? 1 : 0);
+      // Detect adjacent water river bridges on land road tiles so boulevard trees never clip sloped approach ramps!
+      let adjBridgeMask = 0;
+      if (!isWater && elev === 0) {
+        for (const [bit, dx, dz] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]]) {
+          if (!(mask & bit)) continue;
+          const nb = eng.tileAt(tx + dx, tz + dz);
+          if (nb && nb.building && FACILITY_MAP[nb.building.id]?.isRoad && (nb.building.elevation || 0) === 0 && (nb.terrain === 'water' || nb.building.isBridge)) {
+            adjBridgeMask |= bit;
+          }
+        }
+      }
 
       // Crisp white pedestrian zebra crosswalks at 3-way & 4-way ground road/avenue intersections
       if (!isHw && !hasLevelCross && elev === 0 && armCount >= 3) {
@@ -647,16 +694,16 @@ export class WorldLayer3D {
             pushCyl(lampPostMat, lx, topY + 0.05 + 0.12, lz, 0.02, 0.24, 0.02, 0, false, false);
             pushSph(lampGlowMat, lx, topY + 0.05 + 0.26, lz, 0.065, 0.065, 0.065, 0, false, false);
           };
-          if (elev === 0 && !isXsec) {
+          if (elev === 0 && !isXsec && !isWater) {
             if (mask === 5) {
-              pushBoulevardTree(tx, tz - 0.24, 0.94);
-              pushBoulevardTree(tx, tz + 0.24, 0.92);
-              if (((tx + tz) & 1) === 0) pushLamp(tx, tz);
+              if (!(adjBridgeMask & 1)) pushBoulevardTree(tx, tz - 0.24, 0.94);
+              if (!(adjBridgeMask & 4)) pushBoulevardTree(tx, tz + 0.24, 0.92);
+              if (!adjBridgeMask && ((tx + tz) & 1) === 0) pushLamp(tx, tz);
             } else if (mask === 10) {
-              pushBoulevardTree(tx - 0.24, tz, 0.94);
-              pushBoulevardTree(tx + 0.24, tz, 0.92);
-              if (((tx + tz) & 1) === 0) pushLamp(tx, tz);
-            } else {
+              if (!(adjBridgeMask & 8)) pushBoulevardTree(tx - 0.24, tz, 0.94);
+              if (!(adjBridgeMask & 2)) pushBoulevardTree(tx + 0.24, tz, 0.92);
+              if (!adjBridgeMask && ((tx + tz) & 1) === 0) pushLamp(tx, tz);
+            } else if (!adjBridgeMask) {
               pushBoulevardTree(tx, tz, 0.96);
             }
           }
@@ -670,12 +717,177 @@ export class WorldLayer3D {
         if (mask & 8) pushBox(lineMat, tx - 0.32, topY + 0.02, tz, 0.34, 0.012, lineW, 0, false, false);
       }
 
-      if (elev > 0 || isWater) {
+      if (isWater && elev === 0) {
+        // 3D Architectural River Bridge: deep box-girder underside, twin concrete river piers + waterline foam collars,
+        // open-edge safety railings, bridge lamps, and tier-distinct arches / bowstrings / cable-stayed pylons!
+        const girderThick = isHw ? 0.11 : 0.095;
+        addSegmentArms(tx, tz, mask, topY - 0.055 - girderThick * 0.5, walkW - 0.04, girderThick, bridgeGirder, true, true);
+
+        const baseY = -0.48;
+        const pierH = Math.max(0.2, topY - 0.09 - baseY);
+        const ewSpan = (mask & (2 | 8)) !== 0 && (mask & (1 | 4)) === 0;
+        const pierCoords = ewSpan
+          ? [[tx, tz - walkW * 0.3], [tx, tz + walkW * 0.3]]
+          : [[tx - walkW * 0.3, tz], [tx + walkW * 0.3, tz]];
+        // Pier cap cross-beam + twin fluted concrete river piers + waterline foam collars
+        pushBox(bridgePierMat, tx, topY - 0.125, tz, ewSpan ? 0.2 : walkW * 0.86, 0.075, ewSpan ? walkW * 0.86 : 0.2, 0, true, true);
+        for (const [px, pz] of pierCoords) {
+          pushCyl(bridgePierMat, px, baseY + pierH * 0.5, pz, 0.15, pierH, 0.15, 0, true, true);
+          pushCyl(concrete, px, ELEV_Y.WATER - 0.015, pz, 0.24, 0.095, 0.24, 0, false, true);
+          pushCyl(bridgeFoam, px, ELEV_Y.WATER + 0.036, pz, 0.36, 0.016, 0.36, 0, false, false);
+        }
+
+        // Open-side bridge parapets, arches, stay cables, and lampposts (automatically respects roadMask!)
+        const edgeOff = walkW * 0.48;
+        const openSides = [
+          [1, tx, tz - edgeOff, 1, 0], // N edge (spans along X)
+          [4, tx, tz + edgeOff, 1, 0], // S edge (spans along X)
+          [2, tx + edgeOff, tz, 0, 1], // E edge (spans along Z)
+          [8, tx - edgeOff, tz, 0, 1], // W edge (spans along Z)
+        ];
+        // For highway bridges: symmetric twin-tower cable-stayed pylons on every span tile adjacent to a bank (or alternating on 3+ wide spans)
+        let hwPylonOnTile = ((tx + tz) & 1) === 0;
+        if (isHw) {
+          const spanDirs = ewSpan ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]];
+          const touchesBank = spanDirs.some(([dx, dz]) => {
+            const nb = eng.tileAt(tx + dx, tz + dz);
+            return nb && nb.terrain !== 'water';
+          });
+          if (touchesBank) hwPylonOnTile = true;
+        }
+        for (const [bit, ex, ez, spanX, spanZ] of openSides) {
+          if (mask & bit) continue;
+          const p0 = [ex - spanX * 0.48, topY + 0.02, ez - spanZ * 0.48];
+          const p1 = [ex + spanX * 0.48, topY + 0.02, ez + spanZ * 0.48];
+
+          if (isHw) {
+            // Highway Cable-Stayed River Bridge: concrete Jersey barriers + orange top rail + symmetric twin-leg pylons & stay-cable fan!
+            pushBox(concrete, ex, topY + 0.055, ez, spanX ? 0.98 : 0.06, 0.11, spanZ ? 0.98 : 0.06, 0, true, true);
+            pushBox(bridgeOrange, ex, topY + 0.118, ez, spanX ? 0.98 : 0.068, 0.026, spanZ ? 0.98 : 0.068, 0, false, false);
+            if (hwPylonOnTile) {
+              const pyH = 1.18;
+              pushBox(bridgeArchWhite, ex, topY + pyH * 0.5, ez, 0.095, pyH, 0.095, 0, true, true);
+              pushBox(bridgeOrange, ex, topY + pyH - 0.11, ez, 0.11, 0.11, 0.11, 0, false, false);
+              // Diagonal steel stay cables fanning down to both ends of the span!
+              for (const f of [-0.46, -0.26, 0.26, 0.46]) {
+                const topOff = Math.abs(f) > 0.35 ? 0.16 : 0.06;
+                pushStrut(
+                  bridgeCableSteel,
+                  [ex, topY + pyH - topOff, ez],
+                  [ex + spanX * f, topY + 0.11, ez + spanZ * f],
+                  0.0085,
+                  false
+                );
+              }
+            } else {
+              pushCyl(lampPostMat, ex, topY + 0.22, ez, 0.022, 0.28, 0.022, 0, false, false);
+              pushSph(lampGlowMat, ex, topY + 0.37, ez, 0.06, 0.05, 0.06, 0, false, false);
+            }
+          } else if (isAve) {
+            // Avenue Tied-Arch (Bowstring) Boulevard Bridge: white steel arch rib + vertical hanger rods + balustrade + globe lamps!
+            pushBox(bridgeArchWhite, ex, topY + 0.045, ez, spanX ? 0.98 : 0.045, 0.085, spanZ ? 0.98 : 0.045, 0, true, true);
+            const archH = 0.44;
+            const segs = 6;
+            let prev = [p0[0], p0[1] + 0.04, p0[2]];
+            for (let k = 1; k <= segs; k++) {
+              const t = k / segs;
+              const ay = topY + 0.06 + 4 * t * (1 - t) * archH;
+              const cur = [p0[0] + (p1[0] - p0[0]) * t, ay, p0[2] + (p1[2] - p0[2]) * t];
+              pushStrut(bridgeArchWhite, prev, cur, 0.024, true);
+              if (k < segs) {
+                pushStrut(bridgeCableSteel, [cur[0], topY + 0.06, cur[2]], cur, 0.0085, false);
+              }
+              prev = cur;
+            }
+            pushCyl(lampPostMat, ex, topY + 0.19, ez, 0.02, 0.24, 0.02, 0, false, false);
+            pushSph(lampGlowMat, ex, topY + 0.32, ez, 0.065, 0.065, 0.065, 0, false, false);
+          } else {
+            // Classic 2-Lane Stone/Concrete Arch Bridge: stone parapet + post-and-rail balustrade + curved underside arch rib + bridge lamps!
+            pushBox(bridgePierMat, ex, topY + 0.032, ez, spanX ? 0.98 : 0.052, 0.064, spanZ ? 0.98 : 0.052, 0, true, true);
+            pushBox(bridgeArchWhite, ex, topY + 0.115, ez, spanX ? 0.98 : 0.034, 0.022, spanZ ? 0.98 : 0.034, 0, false, false);
+            for (const f of [-0.44, -0.22, 0, 0.22, 0.44]) {
+              const isEnd = Math.abs(f) > 0.4;
+              pushBox(
+                isEnd ? bridgeArchWhite : lampPostMat,
+                ex + spanX * f,
+                topY + 0.078,
+                ez + spanZ * f,
+                isEnd ? 0.055 : 0.024,
+                0.095,
+                isEnd ? 0.055 : 0.024,
+                0,
+                false,
+                false
+              );
+            }
+            // Curved concrete underside bridge arch spanning below the deck
+            const aSegs = 5;
+            let prevA = [ex - spanX * 0.46, topY - 0.28, ez - spanZ * 0.46];
+            for (let k = 1; k <= aSegs; k++) {
+              const t = k / aSegs;
+              const ay = topY - 0.28 + 4 * t * (1 - t) * 0.19;
+              const curA = [ex + spanX * (-0.46 + 0.92 * t), ay, ez + spanZ * (-0.46 + 0.92 * t)];
+              pushStrut(bridgePierMat, prevA, curA, 0.028, true);
+              prevA = curA;
+            }
+            pushCyl(lampPostMat, ex, topY + 0.21, ez, 0.018, 0.22, 0.018, 0, false, false);
+            pushSph(lampGlowMat, ex, topY + 0.33, ez, 0.058, 0.058, 0.058, 0, false, false);
+          }
+        }
+        // Overhead steel portal tie-beam connecting twin highway pylons across the bridge deck
+        if (isHw && hwPylonOnTile) {
+          if (!(mask & 1) && !(mask & 4)) {
+            pushBox(bridgeArchWhite, tx, topY + 0.96, tz, 0.085, 0.08, walkW * 0.98, 0, true, false);
+          } else if (!(mask & 2) && !(mask & 8)) {
+            pushBox(bridgeArchWhite, tx, topY + 0.96, tz, walkW * 0.98, 0.08, 0.085, 0, true, false);
+          }
+        }
+      } else if (elev > 0) {
         const baseY = isWater ? -0.48 : getTileSurfaceY(tile);
         const pierH = Math.max(0.15, topY - 0.04 - baseY);
         pushCyl(concrete, tx, baseY + pierH * 0.5, tz, 0.2, pierH, 0.2, 0, true, true);
-        if (elev > 0) {
-          pushBox(concrete, tx, topY - 0.09, tz, 0.72, 0.08, 0.22, mask === 10 ? Math.PI / 2 : 0, true, false);
+        pushBox(concrete, tx, topY - 0.09, tz, 0.72, 0.08, 0.22, mask === 10 ? Math.PI / 2 : 0, true, false);
+      } else if (adjBridgeMask) {
+        // Sloped stone bridgehead approach ramp with matching lane markings & tapered side barriers!
+        const adjBridge = [
+          [1, 0, -1],
+          [2, 1, 0],
+          [4, 0, 1],
+          [8, -1, 0],
+        ];
+        for (const [bit, dx, dz] of adjBridge) {
+          if (!(adjBridgeMask & bit)) continue;
+          const rampH = ELEV_Y.BRIDGE - topY;
+          const rampLen = 0.54;
+          const pitch = Math.atan2(rampH, rampLen);
+          const rmx = tx + dx * 0.26;
+          const rmz = tz + dz * 0.26;
+          const rmy = topY + rampH * 0.5;
+          const rx = dz !== 0 ? -dz * pitch : 0;
+          const rz = dx !== 0 ? dx * pitch : 0;
+          // Solid concrete abutment wedge + asphalt deck
+          pushBox(concrete, rmx, rmy - 0.035, rmz, dx !== 0 ? rampLen : walkW, 0.075, dz !== 0 ? rampLen : walkW, 0, true, true, rx, rz);
+          pushBox(isHw ? hwAsphalt : asphalt, rmx, rmy + 0.008, rmz, dx !== 0 ? rampLen : deckW, 0.022, dz !== 0 ? rampLen : deckW, 0, false, true, rx, rz);
+          // Matching centerline markings / green avenue median on ramp!
+          if (isAve) {
+            pushBox(medianCurb, rmx, rmy + 0.026, rmz, dx !== 0 ? rampLen * 0.92 : 0.14, 0.024, dz !== 0 ? rampLen * 0.92 : 0.14, 0, false, true, rx, rz);
+            pushBox(medianGreen, rmx, rmy + 0.04, rmz, dx !== 0 ? rampLen * 0.9 : 0.095, 0.012, dz !== 0 ? rampLen * 0.9 : 0.095, 0, false, true, rx, rz);
+          } else {
+            const lm = isHw ? dashYellow : dashWhite;
+            pushBox(lm, rmx, rmy + 0.022, rmz, dx !== 0 ? rampLen * 0.72 : 0.04, 0.012, dz !== 0 ? rampLen * 0.72 : 0.04, 0, false, false, rx, rz);
+          }
+          // Tapered side abutment wing-walls / highway orange guardrail connecting smoothly to bridge parapet!
+          const sideOff = walkW * 0.48;
+          for (const sgn of [-1, 1]) {
+            const wx = dx !== 0 ? rmx : rmx + sgn * sideOff;
+            const wz = dz !== 0 ? rmz : rmz + sgn * sideOff;
+            pushBox(concrete, wx, rmy + 0.045, wz, dx !== 0 ? rampLen : 0.055, 0.085, dz !== 0 ? rampLen : 0.055, 0, true, true, rx, rz);
+            if (isHw) {
+              pushBox(bridgeOrange, wx, rmy + 0.095, wz, dx !== 0 ? rampLen : 0.064, 0.024, dz !== 0 ? rampLen : 0.064, 0, false, false, rx, rz);
+            } else {
+              pushBox(bridgeArchWhite, wx, rmy + 0.092, wz, dx !== 0 ? rampLen : 0.036, 0.02, dz !== 0 ? rampLen : 0.036, 0, false, false, rx, rz);
+            }
+          }
         }
       }
     };
@@ -828,7 +1040,7 @@ export class WorldLayer3D {
       }
     }
 
-    // Flush batched boxes & cylinders into ultra-lean InstancedMeshes
+    // Flush batched boxes, cylinders, spheres & 3D struts into ultra-lean InstancedMeshes
     const flushBatch = (geo, map) => {
       for (const [mat, batch] of map.entries()) {
         if (!batch.items.length) continue;
@@ -836,9 +1048,9 @@ export class WorldLayer3D {
         inst.castShadow = batch.cast;
         inst.receiveShadow = batch.receive;
         for (let i = 0; i < batch.items.length; i++) {
-          const [wx, wy, wz, sx, sy, sz, ry] = batch.items[i];
+          const [wx, wy, wz, sx, sy, sz, ry, rx = 0, rz = 0] = batch.items[i];
           _dummy.position.set(wx, wy, wz);
-          _dummy.rotation.set(0, ry, 0);
+          _dummy.rotation.set(rx, ry, rz);
           _dummy.scale.set(sx, sy, sz);
           _dummy.updateMatrix();
           inst.setMatrixAt(i, _dummy.matrix);
@@ -850,6 +1062,17 @@ export class WorldLayer3D {
     flushBatch(UNIT_BOX, boxBatches);
     flushBatch(UNIT_CYL, cylBatches);
     flushBatch(UNIT_SPHERE, sphBatches);
+    for (const [mat, batch] of strutBatches.entries()) {
+      if (!batch.mats.length) continue;
+      const inst = new InstancedMesh(UNIT_CYL, mat, batch.mats.length);
+      inst.castShadow = batch.cast;
+      inst.receiveShadow = batch.receive;
+      for (let i = 0; i < batch.mats.length; i++) {
+        inst.setMatrixAt(i, batch.mats[i]);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.networkGroup.add(inst);
+    }
   }
 
   syncOverlay(eng, bpMode, overlayKey) {

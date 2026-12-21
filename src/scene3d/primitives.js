@@ -176,7 +176,7 @@ export function sailTowerGeo(w, h, d) {
     const g = new ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 16 });
     g.translate(0, 0, -d / 2);
     g.computeVertexNormals();
-    return scaleUV(g, 1.4, 1.4);
+    return scaleUV(g, 2.6, 2.4);
   });
 }
 

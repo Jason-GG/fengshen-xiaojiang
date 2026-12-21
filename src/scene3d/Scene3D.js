@@ -89,31 +89,38 @@ export class Scene3D {
       this.renderer.setPixelRatio(1);
       this.renderer.outputColorSpace = SRGBColorSpace;
       this.renderer.toneMapping = ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.toneMappingExposure = 1.04;
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = PCFShadowMap;
       this.renderer.autoClear = true;
 
       this.scene = new Scene();
       this.scene.background = new Color('#8AD6F5');
-      this.scene.fog = new Fog('#A8DFF7', 58, 175);
+      this.scene.fog = new Fog('#A8DFF7', 66, 195);
 
       // Architectural diorama telephoto FOV (30 deg) preserves crisp 2.5D-like building proportions while enabling 360° 3D orbit!
       this.camera = new PerspectiveCamera(30, 16 / 9, 0.5, 260);
 
-      // Warm sunlit miniature diorama lighting rig: bright sky/meadow hemisphere + crisp Sun + soft sky fill (prevents dark muddy shadow faces!)
-      this.hemi = new HemisphereLight('#ECF8FF', '#8CB872', 1.15);
+      // Crisp high-contrast architectural lighting rig: warm sunlit key + cool sky shadow contrast (matches 2.5D buildings-atlas vibrancy!)
+      this.hemi = new HemisphereLight('#DCEFFF', '#7FA862', 0.78);
       this.scene.add(this.hemi);
 
-      this.fill = new DirectionalLight('#D8F0FF', 0.48);
+      this.fill = new DirectionalLight('#BFDFF8', 0.28);
       this.fill.position.set(-28, 22, -24);
       this.scene.add(this.fill);
 
-      this.sun = new DirectionalLight('#FFF8EB', 1.55);
+      const isWechatEnv = typeof wx !== 'undefined' && typeof document === 'undefined';
+      const dbgExt = gl.getExtension && gl.getExtension('WEBGL_debug_renderer_info');
+      const glRendererStr = String(
+        (dbgExt ? gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || ''
+      );
+      this._isSoftwareGl = /swiftshader|llvmpipe|software|mesa/i.test(glRendererStr);
+      const useHighRes = !isWechatEnv && !this._isSoftwareGl;
+      this.sun = new DirectionalLight('#FFF4DF', 1.85);
       this.sun.position.set(36, 48, 30);
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.width = 1024;
-      this.sun.shadow.mapSize.height = 1024;
+      this.sun.shadow.mapSize.width = useHighRes ? 2048 : 1024;
+      this.sun.shadow.mapSize.height = useHighRes ? 2048 : 1024;
       this.sun.shadow.camera.near = 6;
       this.sun.shadow.camera.far = 130;
       const d = 22;
@@ -121,15 +128,19 @@ export class Scene3D {
       this.sun.shadow.camera.right = d;
       this.sun.shadow.camera.top = d;
       this.sun.shadow.camera.bottom = -d;
-      this.sun.shadow.bias = -0.0003;
-      this.sun.shadow.normalBias = 0.025;
+      this.sun.shadow.bias = -0.00025;
+      this.sun.shadow.normalBias = 0.02;
       this.scene.add(this.sun);
       this.scene.add(this.sun.target);
 
       this.pal = new MaterialPalette();
+      if (this.pal.tex && typeof this.pal.tex.setMaxAnisotropy === 'function' && this.renderer.capabilities) {
+        const hwAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
+        this.pal.tex.setMaxAnisotropy(useHighRes ? hwAniso : 1);
+      }
       this.world = new WorldLayer3D(this.pal);
       this.buildingsGroup = new Group();
-      this.traffic = new TrafficLayer3D();
+      this.traffic = new TrafficLayer3D(this.pal);
 
       this.scene.add(this.world.root, this.buildingsGroup, this.traffic.root);
 
@@ -160,8 +171,9 @@ export class Scene3D {
 
   resize(bw, bh, logicalW, logicalH) {
     if (!this.ready) return;
-    // Cap WebGL backing buffer to 1280px max dimension for silky 60FPS on high-DPR mobile/WeChat while 2D HUD stays full Retina
-    const maxDim = 1280;
+    // Allow full crisp 2048px Retina WebGL sharpness on hardware desktop GPUs while keeping 1280px cap on WeChat mobile & software WebGL
+    const isWechatEnv = typeof wx !== 'undefined' && typeof document === 'undefined';
+    const maxDim = isWechatEnv || this._isSoftwareGl ? 1280 : 2048;
     const rawW = Math.max(1, Math.round(bw || 1));
     const rawH = Math.max(1, Math.round(bh || 1));
     const scale = Math.max(rawW, rawH) > maxDim ? maxDim / Math.max(rawW, rawH) : 1;
@@ -287,20 +299,20 @@ export class Scene3D {
 
     if (mode === 'dusk') {
       _sunCur.copy(_sunDusk);
-      this.sun.intensity = 0.72;
+      this.sun.intensity = 0.78;
       this.sun.position.set(tx + 34, 15, tz + 10);
       this.hemi.color.set('#3B6998');
       this.hemi.groundColor.set('#1E3A5F');
-      this.hemi.intensity = 0.52;
-      if (this.fill) this.fill.intensity = 0.18;
+      this.hemi.intensity = 0.48;
+      if (this.fill) this.fill.intensity = 0.16;
     } else {
       _sunCur.copy(_sunDay).lerp(_sunNight, night);
-      this.sun.intensity = 1.55 - night * 1.02;
+      this.sun.intensity = 1.85 - night * 1.25;
       this.sun.position.set(tx + 24, 36 - night * 8, tz + 18);
-      this.hemi.color.set('#ECF8FF').lerp(new Color('#3B6998'), night);
-      this.hemi.groundColor.set('#8CB872').lerp(new Color('#1E3A5F'), night);
-      this.hemi.intensity = 1.15 - night * 0.68;
-      if (this.fill) this.fill.intensity = 0.48 - night * 0.34;
+      this.hemi.color.set('#DCEFFF').lerp(new Color('#3B6998'), night);
+      this.hemi.groundColor.set('#7FA862').lerp(new Color('#1E3A5F'), night);
+      this.hemi.intensity = 0.78 - night * 0.42;
+      if (this.fill) this.fill.intensity = 0.28 - night * 0.18;
     }
     this.sun.color.copy(_sunCur);
   }

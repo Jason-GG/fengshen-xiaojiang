@@ -264,47 +264,54 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.addMiniTree(0.24, 0.068, 0.24, 0.72, 'oak');
         b.addMiniTree(0.1, 0.068, 0.32, 0.52, 'oak');
       } else {
-        // Lv.3: Atlas Row 1 Col 5 — Stepped asymmetrical ivory luxury terrace high-rise with
-        // REAL 3D wrap-around floor slabs, 3D translucent sky-blue balcony glass balustrades on EVERY floor,
-        // vertical corner columns, deeply recessed lit window glazing, and lush rooftop terrace gardens!
+        // Lv.3: Atlas Row 1 Col 5 — Stepped asymmetrical warm-sandstone luxury terrace high-rise with
+        // deep reflective sapphire glazing, crisp cream wrap-around balcony slabs, clear sky-blue balustrades,
+        // and lush sunlit asymmetrical cascade of rooftop garden terraces!
         const res3Mats = {
-          cream: pal.std('#F7EFE0', 0.62, 0.05),
-          slabEdge: pal.std('#FFFDF7', 0.52, 0.06),
-          warmWin: pal.glass('#5DBAE0', '#FEF08A', 0.72),
-          balcGlass: pal.std('#76D4F5', 0.14, 0.24, { transparent: true, opacity: 0.56, depthWrite: false }),
-          railWhite: pal.std('#FFFFFF', 0.42, 0.12),
-          darkFrame: pal.std('#3A536B', 0.5, 0.22),
+          cream: pal.std('#EBD9BA', 0.64, 0.04),
+          slabEdge: pal.std('#FCF5E6', 0.5, 0.05),
+          warmWin: pal.glass('#24658E', '#FDE68A', 0.8),
+          balcGlass: pal.std('#5AC3E8', 0.14, 0.26, { transparent: true, opacity: 0.42, depthWrite: false }),
+          railWhite: pal.std('#FFFDF8', 0.4, 0.1),
+          darkFrame: pal.std('#1E3A52', 0.46, 0.24),
         };
+        const sunLawn = pal.std('#65BE3F', 0.84, 0.02);
+        const sunShrub = pal.std('#47A230', 0.82, 0.02);
         b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Ground stone plaza & recessed glazed entrance lobby
+        // Ground stone plaza & recessed warm-lit double-height glazed entrance lobby
         b.box(stoneMat, 0, 0.075, 0, 0.82, 0.04, 0.8, 0, 0, 0, false, true);
         b.box(res3Mats.cream, 0, 0.145, -0.02, 0.74, 0.11, 0.7, 0);
-        b.box(warmWin, 0, 0.135, 0.335, 0.28, 0.09, 0.014);
-        b.box(res3Mats.slabEdge, 0, 0.195, 0.36, 0.34, 0.022, 0.08);
+        b.box(res3Mats.warmWin, 0, 0.135, 0.335, 0.32, 0.09, 0.014);
+        b.box(res3Mats.warmWin, 0.355, 0.135, -0.02, 0.014, 0.09, 0.28);
+        b.box(res3Mats.slabEdge, 0, 0.195, 0.365, 0.38, 0.024, 0.09);
 
-        // Tier 1: Lower 5-floor terraced podium block
-        const y1 = addRes3Tier(b, res3Mats, 0.0, 0.2, -0.02, 0.68, 0.64, 5, 0.135);
-        // Lush landscaped terrace garden on front-right setback of Tier 1
-        b.box(hedge, 0.1, y1 + 0.028, 0.22, 0.46, 0.05, 0.16);
-        b.box(hedge, 0.24, y1 + 0.028, -0.02, 0.15, 0.05, 0.52);
-        b.addMiniTree(0.24, y1 + 0.03, 0.2, 0.36, 'oak');
+        // Tier 1: Lower 4-floor terraced podium block
+        const y1 = addRes3Tier(b, res3Mats, 0.0, 0.2, -0.02, 0.68, 0.64, 4, 0.142);
+        // Lush landscaped terrace garden cascading along front & right setback of Tier 1
+        b.box(sunLawn, 0.06, y1 + 0.012, 0.18, 0.56, 0.02, 0.24);
+        b.box(sunShrub, 0.12, y1 + 0.036, 0.23, 0.44, 0.048, 0.13);
+        b.box(sunShrub, 0.24, y1 + 0.036, -0.02, 0.14, 0.048, 0.48);
+        b.addMiniTree(0.24, y1 + 0.02, 0.2, 0.42, 'oak');
+        b.addMiniTree(-0.14, y1 + 0.02, 0.22, 0.34, 'oak');
 
         // Tier 2: Mid 3-floor asymmetrical setback block
-        const y2 = addRes3Tier(b, res3Mats, -0.08, y1, -0.08, 0.5, 0.48, 3, 0.135);
-        // Mid terrace lush planters
-        b.box(hedge, 0.05, y2 + 0.028, 0.09, 0.22, 0.05, 0.12);
-        b.addMiniTree(0.08, y2 + 0.03, 0.08, 0.32, 'oak');
+        const y2 = addRes3Tier(b, res3Mats, -0.09, y1, -0.09, 0.5, 0.48, 3, 0.142);
+        // Mid terrace sunlit garden planters & terrace lounge tree
+        b.box(sunLawn, 0.02, y2 + 0.012, 0.06, 0.28, 0.02, 0.18);
+        b.box(sunShrub, 0.05, y2 + 0.034, 0.09, 0.22, 0.046, 0.11);
+        b.addMiniTree(0.08, y2 + 0.02, 0.08, 0.38, 'oak');
 
-        // Tier 3: Penthouse 2-floor crown + sky-garden rooftop park
-        const y3 = addRes3Tier(b, res3Mats, -0.14, y2, -0.14, 0.34, 0.32, 2, 0.135);
-        b.box(lawn, -0.14, y3 + 0.012, -0.14, 0.28, 0.022, 0.26);
-        b.box(hedge, -0.14, y3 + 0.034, -0.14, 0.24, 0.044, 0.22);
-        b.addMiniTree(-0.18, y3 + 0.03, -0.17, 0.38, 'oak');
-        b.addMiniTree(-0.08, y3 + 0.03, -0.1, 0.3, 'oak');
+        // Tier 3: Penthouse 2-floor crown + vibrant sky-garden rooftop park (matches atlas Row 1 Col 5!)
+        const y3 = addRes3Tier(b, res3Mats, -0.15, y2, -0.15, 0.36, 0.34, 2, 0.14);
+        b.box(sunLawn, -0.15, y3 + 0.014, -0.15, 0.32, 0.024, 0.3);
+        b.box(sunShrub, -0.15, y3 + 0.038, -0.15, 0.26, 0.044, 0.24);
+        b.addMiniTree(-0.2, y3 + 0.024, -0.19, 0.44, 'oak');
+        b.addMiniTree(-0.08, y3 + 0.024, -0.11, 0.36, 'oak');
 
-        // Ground sidewalk trees
-        b.addMiniTree(0.36, 0.06, 0.34, 0.56, 'oak');
-        b.addMiniTree(-0.36, 0.06, 0.34, 0.52, 'oak');
+        // Ground sidewalk trees & warm shrub border
+        b.addMiniTree(0.36, 0.06, 0.34, 0.6, 'oak');
+        b.addMiniTree(-0.36, 0.06, 0.34, 0.55, 'oak');
+        b.box(sunShrub, 0.37, 0.084, 0.04, 0.055, 0.048, 0.42);
       }
       break;
     }
@@ -524,13 +531,18 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         // Left: True ExtrudeGeometry Curved Sail Skyscraper!
         const sailBaseY = 0.165;
         b.addGeo(sailTowerGeo(0.42, 1.92, 0.34), sailGlass, -0.14, sailBaseY, -0.06);
-        // Bold vertical architectural white exoskeleton spine & outer fins framing the sail
-        b.box(trimWhite, -0.355, sailBaseY + 0.94, -0.06, 0.032, 1.88, 0.38);
+        // Crisp vertical white exoskeleton corner ribs & slender mullions (keeping the -X turquoise glass spine open & gleaming!)
+        b.box(trimWhite, -0.352, sailBaseY + 0.94, 0.114, 0.03, 1.88, 0.03);
+        b.box(trimWhite, -0.352, sailBaseY + 0.94, -0.234, 0.03, 1.88, 0.03);
+        b.box(trimWhite, -0.354, sailBaseY + 0.94, -0.06, 0.018, 1.88, 0.022);
+        b.box(trimWhite, -0.354, sailBaseY + 0.94, 0.028, 0.014, 1.88, 0.016);
+        b.box(trimWhite, -0.354, sailBaseY + 0.94, -0.148, 0.014, 1.88, 0.016);
         b.box(trimWhite, -0.25, sailBaseY + 0.96, 0.115, 0.022, 1.92, 0.022);
         b.box(trimWhite, -0.25, sailBaseY + 0.96, -0.235, 0.022, 1.92, 0.022);
         b.box(trimWhite, -0.11, sailBaseY + 0.86, 0.115, 0.02, 1.72, 0.02);
         b.box(trimWhite, -0.11, sailBaseY + 0.86, -0.235, 0.02, 1.72, 0.02);
-        b.box(trimWhite, 0.072, sailBaseY + 0.44, -0.06, 0.026, 0.88, 0.36);
+        b.box(trimWhite, 0.072, sailBaseY + 0.44, 0.114, 0.026, 0.88, 0.026);
+        b.box(trimWhite, 0.072, sailBaseY + 0.44, -0.234, 0.026, 0.88, 0.026);
         // Subtle horizontal white floor bands along the sail facade
         for (let f = 1; f <= 8; f++) {
           const fy = sailBaseY + f * 0.2;
@@ -858,32 +870,53 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     }
 
     // =========================================================================
-    // 8. SOLAR PLANT (Atlas Row 8 Col 1: Tilted Deep-Blue PV Arrays on Steel Racks + Inverter House)
+    // 8. SOLAR PLANT (Atlas Row 8 Col 1: 3 Long Continuous Deep-Sapphire PV Array Banks + Steel Trusses + Inverter Station!)
     // =========================================================================
     case 'solar_plant': {
-      const pv = pal.textured('solarGrid', { roughness: 0.18, metalness: 0.48 });
-      const rackMat = pal.std('#94A3B8', 0.48, 0.52);
-      const pad = pal.std('#E4EAF0', 0.8);
+      const pv = pal.textured('solarGrid', { roughness: 0.16, metalness: 0.44 });
+      const rackMat = pal.std('#64748B', 0.44, 0.58);
+      const frameAlum = pal.std('#E2E8F0', 0.38, 0.45);
+      const pad = pal.std('#DCE4EC', 0.82);
+      const invBlue = pal.std('#2563EB', 0.42, 0.22);
 
-      b.box(pad, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      for (let r = -1; r <= 1; r++) {
-        for (let c = -1; c <= 1; c++) {
-          if (r === -1 && c === 1) continue;
-          const px = c * 0.255;
-          const pz = r * 0.255;
-          // Angled aluminum rack pedestals
-          b.cyl(rackMat, px - 0.07, 0.095, pz, 0.01, 0.08, 6);
-          b.cyl(rackMat, px + 0.07, 0.095, pz, 0.01, 0.08, 6);
-          // Framed tilted solar panel
-          b.box(whiteMat, px, 0.142, pz, 0.228, 0.016, 0.195, 0, 0.44, 0);
-          b.box(pv, px, 0.15, pz + 0.004, 0.208, 0.008, 0.175, 0, 0.44, 0);
+      b.box(lawn, 0, 0.05, 0, 0.9, 0.018, 0.9, 0, 0, 0, false, true);
+      b.box(pad, 0, 0.06, 0, 0.82, 0.018, 0.82, 0, 0, 0, false, true);
+
+      // 3 continuous full-row tilted deep-sapphire solar array banks (matches Atlas Row 8 Col 1!)
+      const rows = [
+        { pz: 0.24, cols: [-0.26, 0.0, 0.26] },
+        { pz: -0.02, cols: [-0.26, 0.0, 0.26] },
+        { pz: -0.27, cols: [-0.26, -0.02] },
+      ];
+      for (const row of rows) {
+        const minX = row.cols[0] - 0.1;
+        const maxX = row.cols[row.cols.length - 1] + 0.1;
+        const rowW = maxX - minX;
+        const midX = (minX + maxX) * 0.5;
+        // Concrete foundation curb strip & longitudinal steel torque tube
+        b.box(concrete, midX, 0.072, row.pz, rowW + 0.04, 0.018, 0.06, 0, 0, 0, false, true);
+        b.box(rackMat, midX, 0.135, row.pz, rowW, 0.018, 0.022);
+        for (const px of row.cols) {
+          // Angled A-frame steel support legs
+          b.strut(rackMat, [px - 0.07, 0.075, row.pz - 0.055], [px - 0.07, 0.165, row.pz - 0.02], 0.008);
+          b.strut(rackMat, [px + 0.07, 0.075, row.pz - 0.055], [px + 0.07, 0.165, row.pz - 0.02], 0.008);
+          b.strut(rackMat, [px - 0.07, 0.075, row.pz + 0.045], [px - 0.07, 0.125, row.pz + 0.02], 0.008);
+          b.strut(rackMat, [px + 0.07, 0.075, row.pz + 0.045], [px + 0.07, 0.125, row.pz + 0.02], 0.008);
+          // Wide framed tilted photovoltaic panel module
+          b.box(frameAlum, px, 0.155, row.pz, 0.244, 0.016, 0.21, 0, 0.48, 0);
+          b.box(pv, px, 0.163, row.pz + 0.004, 0.228, 0.008, 0.194, 0, 0.48, 0);
         }
       }
-      // White inverter control house + rooftop cooling units
-      b.box(whiteMat, 0.27, 0.15, -0.25, 0.22, 0.18, 0.2);
-      b.box(concrete, 0.27, 0.246, -0.25, 0.24, 0.018, 0.22);
-      b.box(rackMat, 0.23, 0.275, -0.25, 0.07, 0.04, 0.07);
-      b.box(rackMat, 0.32, 0.275, -0.25, 0.06, 0.036, 0.06);
+
+      // Crisp white-and-blue inverter control substation building with cooling vents & blue accent band
+      b.box(whiteMat, 0.27, 0.16, -0.25, 0.25, 0.19, 0.22);
+      b.box(invBlue, 0.27, 0.242, -0.25, 0.264, 0.024, 0.234);
+      b.box(concrete, 0.27, 0.262, -0.25, 0.26, 0.018, 0.23);
+      // Louvered equipment doors & windows on front & sides
+      b.box(coolWin, 0.27, 0.17, -0.136, 0.14, 0.065, 0.01);
+      b.box(rackMat, 0.398, 0.155, -0.25, 0.01, 0.095, 0.12);
+      b.box(rackMat, 0.22, 0.292, -0.25, 0.075, 0.042, 0.075);
+      b.box(rackMat, 0.32, 0.292, -0.25, 0.065, 0.038, 0.065);
       break;
     }
 
@@ -955,44 +988,58 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     }
 
     // =========================================================================
-    // 11. WATER PUMP (Atlas Row 6 Col 2: Silver Sphere Pressure Vessel + Silos + Clarifiers w/ Rotating Skimmers!)
+    // 11. WATER PUMP (Atlas Row 6 Col 2: Gleaming Silver Sphere Vessel + Ribbed Silos + Vivid Turquoise Clarifiers + Control House!)
     // =========================================================================
     case 'water_pump': {
-      const silver = pal.std('#DCE4EE', 0.28, 0.62);
-      const pipe = pal.std('#94A3B8', 0.4, 0.58);
-      const basinWall = pal.std('#E2E8F0', 0.7);
+      const silver = pal.std('#E5EDF5', 0.22, 0.68);
+      const darkSteel = pal.std('#475569', 0.42, 0.62);
+      const pipe = pal.std('#94A3B8', 0.34, 0.64);
+      const basinWall = pal.std('#F1F5F9', 0.64);
+      const vividWater = pal.std('#16C4E8', 0.12, 0.14, { emissive: '#0891B2', emissiveIntensity: 0.24, water: true });
+      const blueTrim = pal.std('#0284C7', 0.38, 0.25);
 
-      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Gleaming metallic silver spherical pressure tank on angled tripod legs
-      b.sphere(silver, 0.04, 0.35, -0.18, 0.35);
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
-        b.strut(steelMat, [0.04 + Math.cos(a) * 0.13, 0.06, -0.18 + Math.sin(a) * 0.13], [0.04 + Math.cos(a) * 0.1, 0.28, -0.18 + Math.sin(a) * 0.1], 0.013);
+      b.box(lawn, 0, 0.05, 0, 0.9, 0.018, 0.9, 0, 0, 0, false, true);
+      b.box(concrete, 0, 0.06, 0, 0.84, 0.02, 0.84, 0, 0, 0, false, true);
+      // Gleaming metallic silver spherical pressure vessel with equatorial steel flange ring & braced legs
+      b.sphere(silver, 0.05, 0.37, -0.17, 0.37);
+      b.torus(darkSteel, 0.05, 0.37, -0.17, 0.378, 0.378, 0.075, 0, Math.PI / 2, 0);
+      b.cyl(blueTrim, 0.05, 0.56, -0.17, 0.036, 0.04, 10);
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + Math.PI / 6;
+        b.strut(darkSteel, [0.05 + Math.cos(a) * 0.14, 0.07, -0.17 + Math.sin(a) * 0.14], [0.05 + Math.cos(a) * 0.11, 0.3, -0.17 + Math.sin(a) * 0.11], 0.013);
       }
-      // Twin silver filter silos + overhead pipe manifold
-      b.cyl(silver, -0.27, 0.24, -0.15, 0.105, 0.36, 14);
-      b.sphere(silver, -0.27, 0.42, -0.15, 0.205, 0.08, 0.205);
-      b.cyl(silver, -0.16, 0.19, -0.3, 0.085, 0.26, 12);
-      b.strut(pipe, [-0.27, 0.34, -0.15], [0.04, 0.34, -0.18], 0.018);
-      b.strut(pipe, [0.04, 0.22, -0.18], [0.24, 0.22, 0.06], 0.018);
+      // Twin ribbed silver filter silos + overhead pipe manifold + valves
+      b.cyl(silver, -0.27, 0.25, -0.15, 0.11, 0.38, 16);
+      b.sphere(silver, -0.27, 0.44, -0.15, 0.215, 0.085, 0.215);
+      b.torus(darkSteel, -0.27, 0.24, -0.15, 0.228, 0.228, 0.065, 0, Math.PI / 2, 0);
+      b.torus(darkSteel, -0.27, 0.36, -0.15, 0.228, 0.228, 0.065, 0, Math.PI / 2, 0);
+      b.cyl(silver, -0.15, 0.21, -0.31, 0.088, 0.28, 14);
+      b.sphere(silver, -0.15, 0.35, -0.31, 0.172, 0.07, 0.172);
+      b.strut(pipe, [-0.27, 0.36, -0.15], [0.05, 0.36, -0.17], 0.02);
+      b.strut(pipe, [0.05, 0.23, -0.17], [0.24, 0.23, 0.06], 0.02);
+      b.strut(blueTrim, [-0.16, 0.14, 0.02], [-0.16, 0.14, 0.22], 0.018);
 
-      // Pump control house
-      b.box(whiteMat, 0.27, 0.17, 0.07, 0.26, 0.22, 0.28);
-      b.box(steelMat, 0.27, 0.288, 0.07, 0.28, 0.02, 0.3);
-      b.box(coolWin, 0.27, 0.19, 0.214, 0.16, 0.065, 0.01);
+      // Detailed white-and-blue pump control house with 4-side framed windows & roof HVAC
+      b.box(whiteMat, 0.27, 0.175, 0.07, 0.27, 0.23, 0.28);
+      b.box(blueTrim, 0.27, 0.288, 0.07, 0.288, 0.028, 0.298);
+      b.box(darkSteel, 0.27, 0.31, 0.07, 0.23, 0.02, 0.24);
+      b.box(coolWin, 0.27, 0.195, 0.215, 0.17, 0.072, 0.01);
+      b.box(coolWin, 0.27, 0.195, -0.075, 0.15, 0.068, 0.01);
+      b.box(coolWin, 0.41, 0.195, 0.07, 0.01, 0.072, 0.16);
 
-      // Twin circular turquoise sedimentation clarifiers + animated rotating skimmer arms!
-      const basins = [[-0.16, 0.22], [0.11, 0.28]];
+      // Twin prominent circular vivid-turquoise sedimentation clarifiers + animated rotating steel skimmer bridges!
+      const basins = [[-0.17, 0.22], [0.12, 0.27]];
       for (const [bx, bz] of basins) {
-        b.cyl(basinWall, bx, 0.095, bz, 0.155, 0.08, 18);
-        b.cyl(poolCyan, bx, 0.14, bz, 0.135, 0.014, 18, 0, 0, 0, false, true);
-        b.cyl(whiteMat, bx, 0.155, bz, 0.024, 0.04, 10);
+        b.cyl(basinWall, bx, 0.105, bz, 0.168, 0.095, 20);
+        b.cyl(vividWater, bx, 0.156, bz, 0.148, 0.016, 20, 0, 0, 0, false, true);
+        b.torus(basinWall, bx, 0.156, bz, 0.326, 0.326, 0.06, 0, Math.PI / 2, 0);
+        b.cyl(whiteMat, bx, 0.172, bz, 0.028, 0.044, 10);
       }
       b.addAnimated((group, p, animated, gx, gy) => {
-        const armMat = p.std('#CBD5E1', 0.45, 0.45);
+        const armMat = p.std('#E2E8F0', 0.42, 0.48);
         for (let i = 0; i < basins.length; i++) {
           const [bx, bz] = basins[i];
-          const arm = makeMesh(UNIT_BOX, armMat, bx, 0.168, bz, 0.255, 0.014, 0.024);
+          const arm = makeMesh(UNIT_BOX, armMat, bx, 0.186, bz, 0.285, 0.016, 0.028);
           group.add(arm);
           animated.push({ type: 'skimmer', mesh: arm, phase: i * 1.6 + gx * 0.4 + gy * 0.7 });
         }

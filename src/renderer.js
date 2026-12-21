@@ -620,7 +620,9 @@ export class Renderer {
             isBlueprint,
             tile.terrain === 'water' || !!b.isBridge,
             b.elevation || 0,
-            isMacroLOD
+            isMacroLOD,
+            gx,
+            gy
           );
           for (const ov of groundOverlays) {
             const oDef = FACILITY_MAP[ov.id];
@@ -660,6 +662,7 @@ export class Renderer {
       const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
       const elevatedRoadDraws = [];
       const elevatedTrackDraws = [];
+      const bridgeFgDraws = [];
       for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
@@ -668,8 +671,11 @@ export class Renderer {
 
         if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
+          if (def && def.isRoad && (tile.building.elevation || 0) === 0 && (tile.terrain === 'water' || tile.building.isBridge)) {
+            bridgeFgDraws.push([sx, sy, tile.building, gx, gy]);
+          }
           if (def && def.isRoad && (tile.building.elevation || 0) > 0) {
-            elevatedRoadDraws.push([sx, sy, tile.building, tile.terrain === 'water']);
+            elevatedRoadDraws.push([sx, sy, tile.building, tile.terrain === 'water', gx, gy]);
           } else if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
             elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === 'water', gx, gy]);
           } else if (def && !def.isRoad && !def.isTrack) {
@@ -730,8 +736,15 @@ export class Renderer {
         ctx.restore();
       }
 
+      // 6a.2) 跨河公路桥前景护栏/拱肋/斜拉索（在桥面车辆之后绘制，使车流真实穿梭于桥梁护栏与索塔之间！）
+      if (!isMacroLOD && bridgeFgDraws.length) {
+        for (const [bsx, bsy, bObj, bgx, bgy] of bridgeFgDraws) {
+          this._drawRoadBridgeForeground(ctx, bsx, bsy, tw, th, bObj.roadMask || 0, bObj.id, night, isBlueprint, bgx, bgy);
+        }
+      }
+
       // 6a.5) 高架城市高速 (+10m) 上跨地面铁路与道路，及其桥面行驶车流
-      for (const [rsx, rsy, rObj, rWater] of elevatedRoadDraws) {
+      for (const [rsx, rsy, rObj, rWater, rgx, rgy] of elevatedRoadDraws) {
         this._drawRoad(
           ctx,
           rsx,
@@ -744,7 +757,9 @@ export class Renderer {
           isBlueprint,
           rWater || !!rObj.isBridge,
           rObj.elevation || 0,
-          isMacroLOD
+          isMacroLOD,
+          rgx,
+          rgy
         );
       }
       const erBucket = elevatedRoadBuckets.get(s);
@@ -2823,11 +2838,7 @@ export class Renderer {
     const id = b.id;
     const s = tw / ISO_TW;
     if (id === 'road' || id === 'avenue' || id === 'highway') {
-      this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id, night, isBlueprint, !!b.isBridge, b.elevation || 0, isMacroLOD);
-      return;
-    }
-    if (id === 'metro_station') {
-      this._drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
+      this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id, night, isBlueprint, !!b.isBridge, b.elevation || 0, isMacroLOD, gx, gy);
       return;
     }
 
@@ -2869,6 +2880,10 @@ export class Renderer {
 
     if (id === 'rail_hub') {
       this._drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
+      return;
+    }
+    if (id === 'metro_station') {
+      this._drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
       return;
     }
 
@@ -3207,21 +3222,31 @@ export class Renderer {
         ctx.arc(sx + (i === 0 ? -5 : 6) * s, sy - 6 * s - Math.sin(p * Math.PI) * 10 * s, safeR(2.2 * s), 0, Math.PI * 2);
         ctx.fill();
       }
-    } else if (id === 'aquarium' || id === 'rail_hub') {
-      // 科技海洋馆 / 市中心高铁枢纽：菱格采光玻璃穹顶流光 + 枢纽青光指示柱微脉冲
+    } else if (id === 'aquarium' || id === 'rail_hub' || id === 'metro_station') {
+      // 科技海洋馆 / 市中心高铁枢纽 / 现代高架轻轨站：玻璃采光雨棚流光 + 枢纽青光指示柱微脉冲
       const shimmer = posMod(t * 0.6 + phase, 2.4);
       if (shimmer < 0.8) {
         const p = shimmer / 0.8;
         ctx.fillStyle = `rgba(186, 230, 253, ${Math.sin(p * Math.PI) * (night > 0.25 ? 0.62 : 0.46)})`;
         ctx.beginPath();
-        ctx.ellipse(sx + (p - 0.5) * 24 * s, dy + drawH * (id === 'rail_hub' ? 0.28 : 0.34), safeR(8 * s), safeR(3 * s), -0.35, 0, Math.PI * 2);
+        ctx.ellipse(
+          sx + (p - 0.5) * 24 * s,
+          dy + drawH * (id === 'metro_station' ? 0.24 : id === 'rail_hub' ? 0.28 : 0.34),
+          safeR(8 * s),
+          safeR(3 * s),
+          -0.35,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
       }
-      if (id === 'rail_hub' && night > 0.25) {
+      if ((id === 'rail_hub' || id === 'metro_station') && night > 0.25) {
         const pulse = 0.55 + 0.45 * Math.sin(t * 3.4 + phase);
         ctx.fillStyle = `rgba(56, 189, 248, ${night * (0.45 + pulse * 0.45)})`;
+        const bx = id === 'metro_station' ? sx + drawW * 0.01 : sx - drawW * 0.145;
+        const by = id === 'metro_station' ? dy + drawH * 0.79 : dy + drawH * 0.72;
         ctx.beginPath();
-        ctx.arc(sx - drawW * 0.145, dy + drawH * 0.72, safeR(3.0 * s), 0, Math.PI * 2);
+        ctx.arc(bx, by, safeR(2.9 * s), 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (id === 'grand_hotel') {
@@ -3448,25 +3473,113 @@ export class Renderer {
     isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, h, def.accent || '#F8FAFC', def.color || '#64748B', '#334155');
   }
 
-  _drawRoad(ctx, sx, sy, tw, th, mask, roadKind, night, isBlueprint = false, isBridge = false, elevation = 0, isMacroLOD = false) {
+  _drawRoad(ctx, sx, sy, tw, th, mask, roadKind, night, isBlueprint = false, isBridge = false, elevation = 0, isMacroLOD = false, gx = 0, gy = 0) {
     const s = tw / ISO_TW;
     const isAvenue = roadKind === 'avenue' || roadKind === true;
     const isHighway = roadKind === 'highway';
-    const lift = isBridge ? 4 * s : elevation > 0 ? 8 * s : 0;
+    const lift = elevation > 0 ? 10 * s : isBridge ? 7 * s : 0;
     const ry = sy - lift;
 
-    // 跨河桥墩或高架桥墩
+    // 跨河大桥水面投影 + 双列立体混凝土桥墩 + 水面浪花环 + 桥面箱梁底腹与跨河石拱
     if (isBridge || elevation > 0) {
-      ctx.fillStyle = isBlueprint ? '#93C5FD' : '#64748B';
-      ctx.fillRect(sx - 3 * s, ry + 2 * s, 6 * s, lift + (isBridge ? 6 * s : 2 * s));
+      if (isBridge && !isBlueprint) {
+        // 桥体在河面上的深蓝投影，一眼立现架空跨越河道的立体纵深！
+        ctx.save();
+        isoDiamond(ctx, sx, sy + 2.4 * s, tw * 0.98, th * 0.98);
+        ctx.fillStyle = night > 0.3 ? 'rgba(6, 16, 32, 0.44)' : 'rgba(10, 42, 68, 0.32)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const pierLit = isBlueprint ? '#93C5FD' : lerpColor('#CBD5E1', '#475569', night * 0.65);
+      const pierMid = isBlueprint ? '#60A5FA' : lerpColor('#94A3B8', '#334155', night * 0.65);
+      const pierDark = isBlueprint ? '#3B82F6' : lerpColor('#64748B', '#1E293B', night * 0.65);
+      const pierW = (isHighway ? 5.2 : 4.4) * s;
+      const pierH = lift + (isBridge ? 5.8 * s : 2.4 * s);
+      const ewSpan = (mask & (2 | 8)) !== 0 && (mask & (1 | 4)) === 0;
+      // Keep twin river piers strictly inside the water tile diamond (never spilling onto dry riverbanks!)
+      const pierOffsets = isBridge
+        ? ewSpan
+          ? [[-4.8 * s, 2.4 * s], [4.8 * s, -2.4 * s]]
+          : [[-4.8 * s, -2.4 * s], [4.8 * s, 2.4 * s]]
+        : [[0, 0]];
+
+      for (const [ox, oy] of pierOffsets) {
+        const px = sx + ox;
+        const pyTop = ry + oy + 2.2 * s;
+        // 河面承台白色水流波纹环
+        if (isBridge && !isBlueprint && !isMacroLOD) {
+          ctx.fillStyle = night > 0.35 ? 'rgba(186, 230, 253, 0.32)' : 'rgba(240, 253, 255, 0.62)';
+          ctx.beginPath();
+          ctx.ellipse(px, pyTop + pierH - 0.5 * s, Math.max(1.5, pierW * 1.15), Math.max(0.8, pierW * 0.48), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 双面受光立体桥墩柱
+        ctx.fillStyle = pierLit;
+        ctx.fillRect(px - pierW * 0.5, pyTop, pierW * 0.52, pierH);
+        ctx.fillStyle = pierDark;
+        ctx.fillRect(px + pierW * 0.02, pyTop, pierW * 0.48, pierH);
+        // 墩帽倒角横梁
+        ctx.fillStyle = pierMid;
+        ctx.fillRect(px - pierW * 0.78, pyTop - 1.2 * s, pierW * 1.56, 2.3 * s);
+      }
+
+      // 立体桥面箱梁底腹侧壁（前右 E / 前左 S 双向立面 + 明显石拱弧底，彻底告别纸片贴水感！）
+      const girderH = (isHighway ? 5.0 : isBridge ? 5.2 : 3.2) * s;
+      const frontLeftFace = lerpColor(isHighway ? '#94A3B8' : '#B8C4D4', '#334155', night * 0.68);
+      const frontRightFace = lerpColor(isHighway ? '#64748B' : '#7E8FA6', '#1E293B', night * 0.68);
+      const girderLine = lerpColor('#475569', '#0F172A', night * 0.65);
+
+      // 前左（S, bit 4）桥侧箱梁立面 + 拱底弧线
+      ctx.beginPath();
+      ctx.moveTo(sx - tw * 1.005, ry);
+      ctx.lineTo(sx, ry + th * 1.005);
+      ctx.lineTo(sx, ry + th * 1.005 + girderH);
+      if (isBridge && !(mask & 4) && !isMacroLOD) {
+        ctx.quadraticCurveTo(sx - tw * 0.5, ry + th * 0.5 + girderH * 0.05, sx - tw * 1.005, ry + girderH);
+      } else {
+        ctx.lineTo(sx - tw * 1.005, ry + girderH);
+      }
+      ctx.closePath();
+      ctx.fillStyle = isBlueprint ? '#93C5FD' : frontLeftFace;
+      ctx.fill();
+      if (!isMacroLOD) {
+        ctx.strokeStyle = girderLine;
+        ctx.lineWidth = Math.max(0.6, 0.85 * s);
+        ctx.stroke();
+      }
+
+      // 前右（E, bit 2）桥侧箱梁立面 + 拱底弧线
+      ctx.beginPath();
+      ctx.moveTo(sx, ry + th * 1.005);
+      ctx.lineTo(sx + tw * 1.005, ry);
+      ctx.lineTo(sx + tw * 1.005, ry + girderH);
+      if (isBridge && !(mask & 2) && !isMacroLOD) {
+        ctx.quadraticCurveTo(sx + tw * 0.5, ry + th * 0.5 + girderH * 0.05, sx, ry + th * 1.005 + girderH);
+      } else {
+        ctx.lineTo(sx, ry + th * 1.005 + girderH);
+      }
+      ctx.closePath();
+      ctx.fillStyle = isBlueprint ? '#60A5FA' : frontRightFace;
+      ctx.fill();
+      if (!isMacroLOD) {
+        ctx.strokeStyle = girderLine;
+        ctx.lineWidth = Math.max(0.6, 0.85 * s);
+        ctx.stroke();
+      }
     }
 
-    // 路面基底（跨河桥带混凝土外侧护栏，高速带橘色快速路肩）
+    // 跨河桥远侧（背向镜头 N bit1 / W bit8）护栏、钢拱肋或斜拉索塔（绘于桥面及车流之后，形成真正前后纵深！）
+    if (isBridge && !isMacroLOD) {
+      this._drawRoadBridgeSide(ctx, sx, ry, tw, th, s, mask, roadKind, night, isBlueprint, gx, gy, 'back');
+    }
+
+    // 路面基底（跨河桥带亮花岗岩桥面人行道与护栏基座，高速带快速路混凝土肩带）
     isoDiamond(ctx, sx, ry, tw * 0.99, th * 0.99);
     ctx.fillStyle = isBlueprint
       ? '#EFF6FF'
       : isBridge
-        ? lerpColor('#E2E8F0', '#475569', night * 0.65)
+        ? lerpColor(isHighway ? '#CBD5E1' : '#E5EBF2', '#475569', night * 0.65)
         : isHighway
           ? lerpColor('#94A3B8', '#334155', night * 0.68)
           : lerpColor('#D1D8E0', '#334155', night * 0.68);
@@ -3574,27 +3687,228 @@ export class Renderer {
     }
     ctx.restore();
 
-    // 跨河桥仅在无道路衔接的外侧绘制桥面护栏
-    if (isBridge && !isMacroLOD) {
-      const bridgeEdges = [
-        [1, sx, ry - th * 0.99, sx + tw * 0.99, ry],
-        [2, sx + tw * 0.99, ry, sx, ry + th * 0.99],
-        [4, sx, ry + th * 0.99, sx - tw * 0.99, ry],
-        [8, sx - tw * 0.99, ry, sx, ry - th * 0.99],
-      ];
-      ctx.save();
-      ctx.strokeStyle = isHighway ? '#F97316' : lerpColor('#CBD5E1', '#64748B', night * 0.65);
-      ctx.lineWidth = Math.max(1.2, 1.8 * s);
-      ctx.lineCap = 'round';
-      for (const [bit, x0, y0, x1, y1] of bridgeEdges) {
-        if (mask & bit) continue;
+    // 跨河高架（elevation > 0 时在 Pass B 绘制）需一并补全前景护栏与斜拉索
+    if (isBridge && elevation > 0 && !isMacroLOD) {
+      this._drawRoadBridgeSide(ctx, sx, ry, tw, th, s, mask, roadKind, night, isBlueprint, gx, gy, 'front');
+    }
+  }
+
+  _drawRoadBridgeForeground(ctx, sx, sy, tw, th, mask, roadKind, night, isBlueprint, gx = 0, gy = 0) {
+    const s = tw / ISO_TW;
+    const ry = sy - 7 * s;
+    this._drawRoadBridgeSide(ctx, sx, ry, tw, th, s, mask, roadKind, night, isBlueprint, gx, gy, 'front');
+  }
+
+  // 分级跨河公路大桥精细构件绘制器（普通道路=经典石拱栏杆桥，林荫大道=白色钢桁系杆拱桥，城市高速=现代橘白双塔斜拉大桥！）
+  _drawRoadBridgeSide(ctx, sx, ry, tw, th, s, mask, roadKind, night, isBlueprint, gx, gy, sideMode) {
+    const isAvenue = roadKind === 'avenue' || roadKind === true;
+    const isHighway = roadKind === 'highway';
+    const edges =
+      sideMode === 'back'
+        ? [
+            [1, sx, ry - th * 1.0, sx + tw * 1.0, ry], // N (back-right)
+            [8, sx - tw * 1.0, ry, sx, ry - th * 1.0], // W (back-left)
+          ]
+        : [
+            [2, sx + tw * 1.0, ry, sx, ry + th * 1.0], // E (front-right)
+            [4, sx, ry + th * 1.0, sx - tw * 1.0, ry], // S (front-left)
+          ];
+
+    const parapetBase = isBlueprint ? '#93C5FD' : lerpColor('#E2E8F0', '#475569', night * 0.6);
+    const parapetTop = isBlueprint ? '#EFF6FF' : lerpColor('#F8FAFC', '#94A3B8', night * 0.55);
+    const railDark = isBlueprint ? '#3B82F6' : lerpColor('#475569', '#1E293B', night * 0.6);
+    const hwOrange = isBlueprint ? '#60A5FA' : lerpColor('#F97316', '#C2410C', night * 0.32);
+    const lampGlow = night > 0.25 ? '#FEF08A' : '#FFFBEB';
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const [bit, x0, y0, x1, y1] of edges) {
+      if (mask & bit) continue;
+      const mx = (x0 + x1) * 0.5;
+      const my = (y0 + y1) * 0.5;
+
+      if (isHighway) {
+        // 1) 高速跨河大桥：防撞混凝土护墙 + 醒目亮橘色高速护栏顶条
+        const wallH = 3.8 * s;
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
+        ctx.lineTo(x1, y1 - wallH);
+        ctx.lineTo(x0, y0 - wallH);
+        ctx.closePath();
+        ctx.fillStyle = parapetBase;
+        ctx.fill();
+        ctx.strokeStyle = railDark;
+        ctx.lineWidth = Math.max(0.6, 0.85 * s);
         ctx.stroke();
+
+        ctx.strokeStyle = hwOrange;
+        ctx.lineWidth = Math.max(1.3, 2.0 * s);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - wallH);
+        ctx.lineTo(x1, y1 - wallH);
+        ctx.stroke();
+
+        // 2) 标志性现代对称双塔斜拉索塔 + 扇形钢斜拉索（对称覆盖全河道跨度！）
+        const hasPylon = true;
+        if (hasPylon) {
+          const pylonH = 25 * s;
+          // 斜拉钢索（从塔顶扇形拉锚至桥侧护栏）
+          ctx.strokeStyle = isBlueprint ? '#93C5FD' : lerpColor('rgba(241, 245, 249, 0.92)', 'rgba(148, 163, 184, 0.72)', night * 0.45);
+          ctx.lineWidth = Math.max(0.65, 0.9 * s);
+          for (const f of [0.06, 0.24, 0.76, 0.94]) {
+            const ax = x0 + (x1 - x0) * f;
+            const ay = y0 + (y1 - y0) * f - wallH;
+            const topDrop = Math.abs(f - 0.5) > 0.35 ? 3.5 * s : 1.0 * s;
+            ctx.beginPath();
+            ctx.moveTo(mx, my - pylonH + topDrop);
+            ctx.lineTo(ax, ay);
+            ctx.stroke();
+          }
+          // 雕塑感纯白斜拉桥塔身 + 橘色塔冠警示带
+          ctx.fillStyle = parapetTop;
+          ctx.strokeStyle = railDark;
+          ctx.lineWidth = Math.max(0.6, 0.85 * s);
+          ctx.beginPath();
+          ctx.moveTo(mx - 2.2 * s, my - 1 * s);
+          ctx.lineTo(mx - 1.3 * s, my - pylonH);
+          ctx.lineTo(mx + 1.3 * s, my - pylonH);
+          ctx.lineTo(mx + 2.2 * s, my - 1 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = hwOrange;
+          ctx.fillRect(mx - 1.45 * s, my - pylonH + 1.2 * s, 2.9 * s, 3.2 * s);
+          if (night > 0.22) {
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.arc(mx, my - pylonH - 0.8 * s, Math.max(1.0, 1.5 * s), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // 中间跨高杆高速路灯
+          ctx.strokeStyle = railDark;
+          ctx.lineWidth = Math.max(0.8, 1.0 * s);
+          ctx.beginPath();
+          ctx.moveTo(mx, my - wallH);
+          ctx.lineTo(mx, my - wallH - 7.5 * s);
+          ctx.stroke();
+          ctx.fillStyle = lampGlow;
+          ctx.beginPath();
+          ctx.arc(mx, my - wallH - 7.8 * s, Math.max(0.9, 1.35 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (isAvenue) {
+        // 林荫大道跨河大桥：经典纯白钢结构系杆拱桥（优雅大弧拱肋 + 竖向拉索吊杆 + 欧式护栏与球形路灯！）
+        const railH = 4.4 * s;
+        const archH = 14.5 * s;
+
+        // 竖向钢吊杆
+        ctx.strokeStyle = isBlueprint ? '#93C5FD' : lerpColor('#CBD5E1', '#64748B', night * 0.5);
+        ctx.lineWidth = Math.max(0.65, 0.9 * s);
+        for (const f of [0.22, 0.36, 0.5, 0.64, 0.78]) {
+          const px = x0 + (x1 - x0) * f;
+          const py = y0 + (y1 - y0) * f;
+          const curveY = 4 * f * (1 - f) * archH;
+          ctx.beginPath();
+          ctx.moveTo(px, py - railH * 0.4);
+          ctx.lineTo(px, py - curveY);
+          ctx.stroke();
+        }
+        // 双层受光白色系杆拱肋
+        ctx.strokeStyle = railDark;
+        ctx.lineWidth = Math.max(1.8, 2.7 * s);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - 1.2 * s);
+        ctx.quadraticCurveTo(mx, my - archH * 1.95, x1, y1 - 1.2 * s);
+        ctx.stroke();
+
+        ctx.strokeStyle = parapetTop;
+        ctx.lineWidth = Math.max(1.1, 1.75 * s);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - 1.6 * s);
+        ctx.quadraticCurveTo(mx, my - archH * 1.95 - 0.5 * s, x1, y1 - 1.6 * s);
+        ctx.stroke();
+
+        // 欧式护栏扶手与立柱
+        ctx.strokeStyle = parapetTop;
+        ctx.lineWidth = Math.max(1.0, 1.45 * s);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - railH);
+        ctx.lineTo(x1, y1 - railH);
+        ctx.stroke();
+        // 复古暖光桥灯
+        ctx.strokeStyle = railDark;
+        ctx.lineWidth = Math.max(0.8, 1.05 * s);
+        ctx.beginPath();
+        ctx.moveTo(mx, my - railH);
+        ctx.lineTo(mx, my - railH - 6.2 * s);
+        ctx.stroke();
+        ctx.fillStyle = lampGlow;
+        ctx.beginPath();
+        ctx.arc(mx, my - railH - 6.8 * s, Math.max(1.0, 1.5 * s), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 普通双车道跨河桥：经典城市石拱栏杆桥（石砌护墙基座 + 等距白钢立柱 + 双横杆扶手 + 暖光桥头灯！）
+        const curbH = 2.0 * s;
+        const railH = 5.0 * s;
+        // 石砌桥缘低墙
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x1, y1 - curbH);
+        ctx.lineTo(x0, y0 - curbH);
+        ctx.closePath();
+        ctx.fillStyle = parapetBase;
+        ctx.fill();
+        ctx.strokeStyle = railDark;
+        ctx.lineWidth = Math.max(0.55, 0.75 * s);
+        ctx.stroke();
+
+        // 竖向栏杆立柱与端头桥墩石柱
+        for (const f of [0.04, 0.27, 0.5, 0.73, 0.96]) {
+          const px = x0 + (x1 - x0) * f;
+          const py = y0 + (y1 - y0) * f;
+          const isEndPost = f < 0.1 || f > 0.9;
+          ctx.strokeStyle = isEndPost ? parapetTop : railDark;
+          ctx.lineWidth = Math.max(0.8, (isEndPost ? 1.85 : 1.05) * s);
+          ctx.beginPath();
+          ctx.moveTo(px, py - curbH);
+          ctx.lineTo(px, py - railH - (isEndPost ? 0.8 * s : 0));
+          ctx.stroke();
+        }
+        // 中层横杆 + 亮白顶层扶手
+        ctx.strokeStyle = railDark;
+        ctx.lineWidth = Math.max(0.7, 1.0 * s);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - railH * 0.68);
+        ctx.lineTo(x1, y1 - railH * 0.68);
+        ctx.stroke();
+
+        ctx.strokeStyle = parapetTop;
+        ctx.lineWidth = Math.max(1.1, 1.55 * s);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - railH);
+        ctx.lineTo(x1, y1 - railH);
+        ctx.stroke();
+
+        // 中央典雅桥灯
+        ctx.strokeStyle = railDark;
+        ctx.lineWidth = Math.max(0.75, 1.0 * s);
+        ctx.beginPath();
+        ctx.moveTo(mx, my - railH);
+        ctx.lineTo(mx, my - railH - 5.2 * s);
+        ctx.stroke();
+        ctx.fillStyle = lampGlow;
+        ctx.beginPath();
+        ctx.arc(mx, my - railH - 5.7 * s, Math.max(0.9, 1.35 * s), 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   // 绘制清晰写实的双向电气化铁路与高架/地下地铁轻轨（碎石道砟 + 真实垂直枕木 + 平行双股亮钢轨 + 接触网门架 + 钢桁跨河铁路桥！）
@@ -4190,8 +4504,8 @@ export class Renderer {
 
   _getTileRoadLift(tile) {
     if (!tile || !tile.building) return 0;
-    if (tile.terrain === 'water' || tile.building.isBridge) return 4;
-    if ((tile.building.elevation || 0) > 0) return 8;
+    if ((tile.building.elevation || 0) > 0) return 10;
+    if (tile.terrain === 'water' || tile.building.isBridge) return 7;
     return 0;
   }
 
@@ -4216,7 +4530,7 @@ export class Renderer {
       const bucketS = Math.floor(car.x + car.y + 0.35);
       const l0 = this._getTileRoadLift(eng.tileAt(car.fromX, car.fromY));
       const l1 = this._getTileRoadLift(eng.tileAt(car.toX, car.toY));
-      const targetMap = l0 > 4 || l1 > 4 ? elevatedRoadBuckets : groundBuckets;
+      const targetMap = l0 > 7 || l1 > 7 ? elevatedRoadBuckets : groundBuckets;
       pushBucket(targetMap, bucketS, { type: 'car', ref: car, depth: rx + ry });
     }
 
@@ -4229,7 +4543,10 @@ export class Renderer {
         } else {
           const bx = wk.fromX + (wk.toX - wk.fromX) * wk.t;
           const by = wk.fromY + (wk.toY - wk.fromY) * wk.t;
-          bucketS = Math.floor(bx + by + 0.35);
+          const wTile = eng.tileAt(Math.round(bx), Math.round(by));
+          const onBridge = !!(wTile && (wTile.terrain === 'water' || wTile.building?.isBridge));
+          // On river bridges, bucket walkers strictly onto their bridge tile diagonal so foreground railings occlude them cleanly!
+          bucketS = onBridge ? Math.round(bx) + Math.round(by) : Math.floor(bx + by + 0.35);
         }
         pushBucket(groundBuckets, bucketS, { type: 'walker', ref: wk, depth: wk.x + wk.y });
       }
@@ -6445,7 +6762,7 @@ export class Renderer {
       this._drawMiniRoadIcon(ctx, cx, cy, true);
     } else if (facId === 'highway') {
       this._drawMiniTransitIcon(ctx, cx, cy, 'highway');
-    } else if (facId === 'metro_track' || facId === 'rail_track' || facId === 'metro_station') {
+    } else if (facId === 'metro_track' || facId === 'rail_track') {
       this._drawMiniTransitIcon(ctx, cx, cy, facId);
     } else {
       const spKey = facId === 'road' ? 'icon_road' : resolveBuildingSpriteKey({ id: facId, level: 1 });
@@ -6457,8 +6774,8 @@ export class Renderer {
         ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, cx - iw / 2, cy - ih / 2, iw, ih);
       } else if (facId === 'road') {
         this._drawMiniRoadIcon(ctx, cx, cy, false);
-      } else if (facId === 'rail_hub') {
-        this._drawMiniTransitIcon(ctx, cx, cy, 'rail_hub');
+      } else if (facId === 'rail_hub' || facId === 'metro_station') {
+        this._drawMiniTransitIcon(ctx, cx, cy, facId);
       }
     }
     ctx.restore();

@@ -41,11 +41,26 @@ function buildTex(w, h, drawFn, { repeat = true, repX = 1, repY = 1, srgb = true
 export class TextureKit {
   constructor() {
     this._cache = new Map();
+    this.maxAnisotropy = 4;
+  }
+
+  setMaxAnisotropy(maxAniso = 4) {
+    const clamped = Math.max(1, Math.min(16, Math.round(maxAniso || 1)));
+    this.maxAnisotropy = clamped;
+    for (const tex of this._cache.values()) {
+      if (tex) {
+        tex.anisotropy = clamped;
+        tex.needsUpdate = true;
+      }
+    }
   }
 
   get(name) {
     if (this._cache.has(name)) return this._cache.get(name);
     const tex = this._create(name);
+    if (tex) {
+      tex.anisotropy = this.maxAnisotropy;
+    }
     this._cache.set(name, tex);
     return tex;
   }
@@ -160,60 +175,71 @@ export class TextureKit {
           }
         });
 
-      // 3) Lv.3 Commercial Skyscraper: bright turquoise-cyan curtain glass + crisp white-silver architectural mullions
+      // 3) Lv.3 Commercial Skyscraper: deep gleaming emerald-turquoise curtain glass + crisp white-silver architectural mullions
       case 'comm3Glass':
-        return buildTex(256, 256, (ctx, w, h) => {
+        return buildTex(512, 512, (ctx, w, h) => {
           const g = ctx.createLinearGradient(0, 0, w, h);
-          g.addColorStop(0, '#2B9AC0');
-          g.addColorStop(0.45, '#59C7E0');
-          g.addColorStop(0.75, '#8CE3F2');
-          g.addColorStop(1, '#3CAFD1');
+          g.addColorStop(0, '#166D96');
+          g.addColorStop(0.38, '#2C9AC4');
+          g.addColorStop(0.68, '#5CC7E6');
+          g.addColorStop(1, '#1D7FA8');
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, w, h);
-          // Subtle sky reflection diagonal streak
-          ctx.fillStyle = 'rgba(255,255,255,0.18)';
+          // Crisp architectural glass reflection diagonal streaks
+          ctx.fillStyle = 'rgba(224, 247, 255, 0.24)';
           ctx.beginPath();
-          ctx.moveTo(0, h * 0.25);
-          ctx.lineTo(w * 0.55, 0);
-          ctx.lineTo(w * 0.85, 0);
-          ctx.lineTo(0, h * 0.62);
+          ctx.moveTo(0, h * 0.2);
+          ctx.lineTo(w * 0.54, 0);
+          ctx.lineTo(w * 0.78, 0);
+          ctx.lineTo(0, h * 0.54);
           ctx.closePath();
           ctx.fill();
-          // Floor spandrels
-          for (let y = 0; y < h; y += 32) {
-            ctx.fillStyle = '#E2F2F8';
-            ctx.fillRect(0, y, w, 4);
-            ctx.fillStyle = 'rgba(18, 66, 92, 0.26)';
-            ctx.fillRect(0, y + 4, w, 3);
+          // Recessed interior floor depth bands + bright white-silver floor spandrels
+          for (let y = 0; y < h; y += 64) {
+            ctx.fillStyle = 'rgba(10, 42, 66, 0.42)';
+            ctx.fillRect(0, y + 10, w, 12);
+            ctx.fillStyle = '#EDF7FC';
+            ctx.fillRect(0, y, w, 7);
+            ctx.fillStyle = 'rgba(14, 54, 82, 0.38)';
+            ctx.fillRect(0, y + 7, w, 4);
           }
-          // Vertical architectural ribs
-          for (let x = 0; x < w; x += 32) {
-            ctx.fillStyle = 'rgba(236, 248, 255, 0.85)';
-            ctx.fillRect(x, 0, 3, h);
+          // Crisp vertical structural mullions
+          for (let x = 0; x < w; x += 64) {
+            ctx.fillStyle = 'rgba(240, 250, 255, 0.92)';
+            ctx.fillRect(x, 0, 5, h);
+            ctx.fillStyle = 'rgba(12, 46, 72, 0.32)';
+            ctx.fillRect(x + 5, 0, 3, h);
           }
         });
 
-      // 4) Grand Hotel: gleaming bright-sky oval glass facade with champagne-gold floor bands
+      // 4) Grand Hotel: gleaming sapphire-sky oval glass facade with deep window contrast & champagne-gold floor bands
       case 'hotelGlass':
-        return buildTex(256, 256, (ctx, w, h) => {
+        return buildTex(512, 512, (ctx, w, h) => {
           const g = ctx.createLinearGradient(0, 0, w, 0);
-          g.addColorStop(0, '#2695CC');
-          g.addColorStop(0.35, '#5EC6F2');
-          g.addColorStop(0.6, '#9EE3FC');
-          g.addColorStop(1, '#2D9BD1');
+          g.addColorStop(0, '#186C9E');
+          g.addColorStop(0.32, '#349ED4');
+          g.addColorStop(0.55, '#7DD3F7');
+          g.addColorStop(0.76, '#2A8EC4');
+          g.addColorStop(1, '#186C9E');
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, w, h);
-          // Fine vertical mullions
-          for (let x = 0; x < w; x += 16) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-            ctx.fillRect(x, 0, 1.5, h);
+          // Interior shadowed suite bays + fine reflective vertical mullions
+          for (let y = 0; y < h; y += 64) {
+            for (let x = 0; x < w; x += 32) {
+              ctx.fillStyle = ((x + y) % 64 === 0) ? 'rgba(12, 45, 74, 0.28)' : 'rgba(224, 245, 255, 0.14)';
+              ctx.fillRect(x + 4, y + 14, 24, 42);
+            }
+            // Champagne-gold horizontal architectural bands with highlight & underside shadow
+            ctx.fillStyle = '#B8892E';
+            ctx.fillRect(0, y + 10, w, 4);
+            ctx.fillStyle = '#E6B956';
+            ctx.fillRect(0, y, w, 10);
+            ctx.fillStyle = '#FBE6A6';
+            ctx.fillRect(0, y, w, 3.5);
           }
-          // Champagne-gold horizontal bands
-          for (let y = 0; y < h; y += 32) {
-            ctx.fillStyle = '#E7BF68';
-            ctx.fillRect(0, y, w, 5);
-            ctx.fillStyle = '#F7DF9C';
-            ctx.fillRect(0, y, w, 1.8);
+          for (let x = 0; x < w; x += 32) {
+            ctx.fillStyle = 'rgba(235, 248, 255, 0.56)';
+            ctx.fillRect(x, 0, 3, h);
           }
         });
 
@@ -504,23 +530,33 @@ export class TextureKit {
           ctx.stroke();
         }, { repeat: false });
 
-      // 18) Solar Plant Deep Blue PV Array Grid
+      // 18) Solar Plant Deep Sapphire PV Array Grid (rich 256x256 cell grid matching 2.5D solar_plant)
       case 'solarGrid':
-        return buildTex(128, 128, (ctx, w, h) => {
+        return buildTex(256, 256, (ctx, w, h) => {
           const g = ctx.createLinearGradient(0, 0, w, h);
-          g.addColorStop(0, '#1D4ED8');
-          g.addColorStop(0.5, '#2563EB');
-          g.addColorStop(1, '#1E40AF');
+          g.addColorStop(0, '#103582');
+          g.addColorStop(0.42, '#1D54B8');
+          g.addColorStop(0.65, '#3B82F6');
+          g.addColorStop(1, '#123A8C');
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, w, h);
-          ctx.strokeStyle = 'rgba(191, 219, 254, 0.72)';
-          ctx.lineWidth = 2;
+          // Crisp silicon cell busbars & silver aluminum sub-frames
+          ctx.strokeStyle = 'rgba(219, 234, 254, 0.85)';
+          ctx.lineWidth = 3;
           for (let i = 0; i <= 4; i++) {
             ctx.beginPath();
             ctx.moveTo((i * w) / 4, 0);
             ctx.lineTo((i * w) / 4, h);
             ctx.moveTo(0, (i * h) / 4);
             ctx.lineTo(w, (i * h) / 4);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(147, 197, 253, 0.42)';
+          ctx.lineWidth = 1.2;
+          for (let i = 1; i < 16; i++) {
+            ctx.beginPath();
+            ctx.moveTo((i * w) / 16, 0);
+            ctx.lineTo((i * w) / 16, h);
             ctx.stroke();
           }
         }, { repeat: false });
@@ -725,17 +761,17 @@ export class TextureKit {
           }
         }, { repeat: false });
 
-      // 29) Sleek Curtain-Wall Glass Panel (fine mullions & diagonal sky reflection)
+      // 29) Sleek Curtain-Wall Glass Panel (crisp 512x512 mullions, interior shadow depth & diagonal sky reflection)
       case 'curtainGlass':
-        return buildTex(256, 256, (ctx, w, h) => {
+        return buildTex(512, 512, (ctx, w, h) => {
           const g = ctx.createLinearGradient(0, 0, w, h);
-          g.addColorStop(0, '#2B93C4');
-          g.addColorStop(0.42, '#5CC7E8');
-          g.addColorStop(0.7, '#99E6FA');
-          g.addColorStop(1, '#34A2D1');
+          g.addColorStop(0, '#196C9B');
+          g.addColorStop(0.4, '#36A3D1');
+          g.addColorStop(0.68, '#7ADAF5');
+          g.addColorStop(1, '#1F7FB0');
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.fillStyle = 'rgba(235, 250, 255, 0.25)';
           ctx.beginPath();
           ctx.moveTo(0, h * 0.22);
           ctx.lineTo(w * 0.52, 0);
@@ -743,15 +779,174 @@ export class TextureKit {
           ctx.lineTo(0, h * 0.54);
           ctx.closePath();
           ctx.fill();
-          for (let x = 0; x < w; x += 32) {
-            ctx.fillStyle = 'rgba(230, 246, 255, 0.55)';
-            ctx.fillRect(x, 0, 2, h);
+          for (let x = 0; x < w; x += 64) {
+            ctx.fillStyle = 'rgba(236, 248, 255, 0.74)';
+            ctx.fillRect(x, 0, 4, h);
           }
-          for (let y = 0; y < h; y += 32) {
-            ctx.fillStyle = 'rgba(15, 58, 86, 0.24)';
-            ctx.fillRect(0, y, w, 2.5);
+          for (let y = 0; y < h; y += 64) {
+            ctx.fillStyle = 'rgba(12, 46, 72, 0.36)';
+            ctx.fillRect(0, y, w, 6);
+            ctx.fillStyle = 'rgba(236, 248, 255, 0.55)';
+            ctx.fillRect(0, y + 6, w, 3);
           }
         }, { repeat: true });
+
+      // 30) High-Speed Express Bullet Train Side Livery (CRH/Fuxing: pearl-white + cobalt/crimson speed bands + dark panoramic windows & sliding doors!)
+      case 'trainExpressSide':
+        return buildTex(512, 128, (ctx, w, h) => {
+          // Pearl-white upper fuselage & brushed-silver lower skirt
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.fillRect(0, h * 0.84, w, h * 0.16);
+          ctx.fillStyle = '#94A3B8';
+          ctx.fillRect(0, h * 0.82, w, 3);
+          // Upper roofline shadow trim
+          ctx.fillStyle = '#E2E8F0';
+          ctx.fillRect(0, 0, w, 10);
+
+          // Bold high-contrast cobalt-blue & crimson-red aerodynamic speed ribbons
+          ctx.fillStyle = '#DC2626';
+          ctx.fillRect(0, h * 0.58, w, 10);
+          ctx.fillStyle = '#1D4ED8';
+          ctx.fillRect(0, h * 0.67, w, 15);
+          ctx.fillStyle = '#60A5FA';
+          ctx.fillRect(0, h * 0.67, w, 3);
+
+          // Continuous glossy dark-navy window surround band
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(14, h * 0.16, w - 28, h * 0.37);
+
+          // Individual recessed panoramic passenger windows with sky glint & subtle seat interior
+          const winXs = [78, 134, 190, 246, 302, 358, 414];
+          for (const wx of winXs) {
+            const wg = ctx.createLinearGradient(wx, h * 0.19, wx, h * 0.5);
+            wg.addColorStop(0, '#0C1E38');
+            wg.addColorStop(0.45, '#1D4D7A');
+            wg.addColorStop(1, '#38BDF8');
+            ctx.fillStyle = wg;
+            ctx.fillRect(wx, h * 0.19, 44, h * 0.31);
+            // Crisp diagonal sky reflection highlight
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.34)';
+            ctx.beginPath();
+            ctx.moveTo(wx + 4, h * 0.19);
+            ctx.lineTo(wx + 18, h * 0.19);
+            ctx.lineTo(wx + 8, h * 0.5);
+            ctx.lineTo(wx, h * 0.5);
+            ctx.closePath();
+            ctx.fill();
+            // Silver window mullion separator
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(wx + 45, h * 0.17, 10, h * 0.35);
+          }
+
+          // Sliding double passenger doors at both coach vestibules
+          for (const dx of [18, 466]) {
+            ctx.fillStyle = '#E2E8F0';
+            ctx.fillRect(dx, h * 0.14, 34, h * 0.72);
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(dx, h * 0.14, 34, h * 0.72);
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(dx + 6, h * 0.2, 22, h * 0.28);
+            ctx.fillStyle = '#38BDF8';
+            ctx.fillRect(dx + 8, h * 0.22, 18, h * 0.22);
+            // Door center seam & red warning trim
+            ctx.fillStyle = '#DC2626';
+            ctx.fillRect(dx, h * 0.58, 34, 10);
+            ctx.fillStyle = '#1D4ED8';
+            ctx.fillRect(dx, h * 0.67, 34, 15);
+          }
+        }, { repeat: false });
+
+      case 'trainExpressEmissive':
+        return buildTex(512, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const winXs = [78, 134, 190, 246, 302, 358, 414];
+          ctx.fillStyle = '#FDE68A';
+          for (const wx of winXs) {
+            ctx.fillRect(wx + 2, h * 0.21, 40, h * 0.27);
+          }
+          for (const dx of [18, 466]) {
+            ctx.fillRect(dx + 8, h * 0.22, 18, h * 0.22);
+          }
+        }, { repeat: false });
+
+      // 31) Urban Elevated Light-Rail / Skytrain Metro Side Livery (brushed titanium-white + electric cyan double band + wide commuter doors!)
+      case 'trainMetroSide':
+        return buildTex(512, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#F1F5F9';
+          ctx.fillRect(0, 0, w, h);
+          // Brushed silver roof fascia & lower skirt
+          ctx.fillStyle = '#CBD5E1';
+          ctx.fillRect(0, 0, w, 12);
+          ctx.fillRect(0, h * 0.84, w, h * 0.16);
+          // Vibrant electric-cyan & ocean-blue double urban transit stripe (zero washout!)
+          ctx.fillStyle = '#06B6D4';
+          ctx.fillRect(0, h * 0.57, w, 16);
+          ctx.fillStyle = '#0369A1';
+          ctx.fillRect(0, h * 0.72, w, 12);
+          ctx.fillStyle = '#22D3EE';
+          ctx.fillRect(0, h * 0.1, w, 7);
+
+          // Glossy dark commuter glass ribbon
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(10, h * 0.18, w - 20, h * 0.36);
+
+          // Wide panoramic commuter windows alternating with twin sliding metro double doors
+          const windows = [16, 134, 198, 262, 326, 444];
+          for (const wx of windows) {
+            const ww = wx === 16 || wx === 444 ? 46 : 54;
+            const wg = ctx.createLinearGradient(wx, h * 0.2, wx, h * 0.51);
+            wg.addColorStop(0, '#0B1E36');
+            wg.addColorStop(0.5, '#164E63');
+            wg.addColorStop(1, '#38BDF8');
+            ctx.fillStyle = wg;
+            ctx.fillRect(wx, h * 0.2, ww, h * 0.31);
+            ctx.fillStyle = 'rgba(207, 250, 254, 0.32)';
+            ctx.fillRect(wx + 4, h * 0.2, 12, h * 0.31);
+          }
+
+          // Twin wide metro sliding double doors (with subtle yellow safety trim & split glass panes)
+          for (const dx of [72, 388]) {
+            ctx.fillStyle = '#E2E8F0';
+            ctx.fillRect(dx, h * 0.15, 52, h * 0.74);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(dx, h * 0.15, 52, h * 0.74);
+            // Left & right sliding door windows
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(dx + 5, h * 0.2, 19, h * 0.34);
+            ctx.fillRect(dx + 28, h * 0.2, 19, h * 0.34);
+            ctx.fillStyle = '#22D3EE';
+            ctx.fillRect(dx + 7, h * 0.22, 15, h * 0.28);
+            ctx.fillRect(dx + 30, h * 0.22, 15, h * 0.28);
+            // Center rubber seal & yellow safety indicator stripe
+            ctx.fillStyle = '#1E293B';
+            ctx.fillRect(dx + 25, h * 0.15, 2.5, h * 0.74);
+            ctx.fillStyle = '#FACC15';
+            ctx.fillRect(dx + 2, h * 0.58, 48, 5);
+            ctx.fillStyle = '#06B6D4';
+            ctx.fillRect(dx + 2, h * 0.64, 48, 12);
+          }
+        }, { repeat: false });
+
+      case 'trainMetroEmissive':
+        return buildTex(512, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const windows = [16, 134, 198, 262, 326, 444];
+          ctx.fillStyle = '#FEF08A';
+          for (const wx of windows) {
+            const ww = wx === 16 || wx === 444 ? 46 : 54;
+            ctx.fillRect(wx + 2, h * 0.22, ww - 4, h * 0.27);
+          }
+          for (const dx of [72, 388]) {
+            ctx.fillRect(dx + 7, h * 0.22, 15, h * 0.28);
+            ctx.fillRect(dx + 30, h * 0.22, 15, h * 0.28);
+          }
+        }, { repeat: false });
 
       default:
         return null;

@@ -163,9 +163,20 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
           b.box(bayRed, bx, 0.145, 0.218, 0.132, 0.155, 0.012);
           b.box(warmWin, bx, 0.175, 0.226, 0.105, 0.032, 0.006);
         }
-        // Recessed upstairs windows with cream sills & lintels
+        // Recessed upstairs windows with cream sills & lintels (front +Z AND rear -Z for 360° fidelity!)
         b.box(limestone, bx, 0.34, 0.214, 0.11, 0.115, 0.016);
         b.box(warmWin, bx, 0.34, 0.22, 0.084, 0.09, 0.008);
+        b.box(limestone, bx, 0.34, -0.314, 0.11, 0.115, 0.016);
+        b.box(warmWin, bx, 0.34, -0.32, 0.084, 0.09, 0.008);
+        b.box(limestone, bx, 0.16, -0.314, 0.11, 0.105, 0.016);
+        b.box(warmWin, bx, 0.16, -0.32, 0.084, 0.082, 0.008);
+      }
+      // Side facade (+X) framed brick firehouse windows
+      for (const wz of [-0.18, 0.06]) {
+        for (const wy of [0.16, 0.34]) {
+          b.box(limestone, 0.394, wy, wz, 0.016, 0.105, 0.105);
+          b.box(warmWin, 0.4, wy, wz, 0.008, 0.082, 0.082);
+        }
       }
 
       // Red rooftop pennant flag & detailed miniature 3D fire engine parked on apron!
@@ -176,61 +187,87 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 14. POLICE STATION (Atlas Row 3 Col 5: Symmetrical White & Cobalt HQ + Portico + Patrol Cruisers)
+    // 14. POLICE STATION (Atlas Row 3 Col 5: Symmetrical White & Royal-Blue Precinct + Full 360° Multi-Pane Windows + Stepped Hipped Roof + Portico + Patrol Cruisers!)
     // =========================================================================
     case 'police_station': {
-      const cobalt = pal.std('#2563EB', 0.42, 0.22);
-      const deepBlue = pal.std('#1D4ED8', 0.45, 0.25);
-      const facadeW = pal.std('#F6F9FD', 0.54, 0.06);
+      const cobalt = pal.std('#2458C8', 0.42, 0.22);
+      const deepBlue = pal.std('#1A3FA0', 0.46, 0.24);
+      const facadeW = pal.std('#F5F7FA', 0.56, 0.05);
+      const trimStone = pal.std('#E2E8F0', 0.62, 0.06);
+      const winGlass = pal.glass('#24628F', '#BAE6FD', 0.62);
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Symmetrical civic wings + raised central headquarters block
-      b.box(facadeW, 0, 0.28, -0.07, 0.76, 0.43, 0.5);
-      b.box(facadeW, 0, 0.33, -0.07, 0.34, 0.52, 0.54);
-      // Bold cobalt roof fascia bands & mid-floor trim
-      b.box(cobalt, 0, 0.51, -0.07, 0.79, 0.045, 0.53);
-      b.box(cobalt, 0, 0.605, -0.07, 0.37, 0.055, 0.57);
-      b.box(cobalt, 0, 0.28, -0.07, 0.775, 0.026, 0.515);
+      // Symmetrical civic wings + raised central headquarters block + limestone base plinth
+      b.box(trimStone, 0, 0.088, -0.07, 0.79, 0.056, 0.53);
+      b.box(facadeW, 0, 0.285, -0.07, 0.76, 0.42, 0.5);
+      b.box(facadeW, 0, 0.34, -0.07, 0.35, 0.52, 0.54);
+      // Crisp white architectural corner pilasters & mid-floor cornice belt
+      for (const [px, pz] of [[-0.37, 0.18], [0.37, 0.18], [-0.37, -0.32], [0.37, -0.32], [-0.175, 0.2], [0.175, 0.2], [-0.175, -0.34], [0.175, -0.34]]) {
+        b.box(trimStone, px, 0.3, pz, 0.036, 0.44, 0.036);
+      }
+      b.box(cobalt, 0, 0.282, -0.07, 0.785, 0.026, 0.525);
+      // Crisp white eave cornices + stepped royal-blue sloped mansard/hipped roof caps (matching Atlas Row 3 Col 5!)
+      b.box(facadeW, 0, 0.502, -0.07, 0.8, 0.026, 0.54);
+      b.addGeo(mansardFrustumGeo(0.68, 0.42, 0.79, 0.53, 0.075), cobalt, 0, 0.515, -0.07);
+      b.box(facadeW, 0, 0.606, -0.07, 0.39, 0.026, 0.58);
+      b.addGeo(mansardFrustumGeo(0.28, 0.45, 0.38, 0.56, 0.085), deepBlue, 0, 0.618, -0.07);
 
-      // Deeply recessed cobalt-framed windows on flanking wings (front & sides)
-      for (const wx of [-0.28, -0.18, 0.18, 0.28]) {
-        for (const wy of [0.18, 0.38]) {
-          b.box(cobalt, wx, wy, 0.184, 0.074, 0.105, 0.016);
-          b.box(coolWin, wx, wy, 0.19, 0.054, 0.084, 0.008);
+      // Deeply recessed cobalt-framed multi-pane windows on ALL 4 facades (front +Z, rear -Z, left -X, right +X!)
+      const addPoliceWinZ = (wx, wy, wz, sign) => {
+        b.box(cobalt, wx, wy, wz + sign * 0.005, 0.076, 0.105, 0.014);
+        b.box(winGlass, wx, wy, wz + sign * 0.01, 0.056, 0.084, 0.008);
+        b.box(facadeW, wx, wy, wz + sign * 0.014, 0.058, 0.008, 0.004, 0, 0, 0, false, false);
+        b.box(facadeW, wx, wy, wz + sign * 0.014, 0.008, 0.086, 0.004, 0, 0, 0, false, false);
+      };
+      const addPoliceWinX = (wx, wy, wz, sign) => {
+        b.box(cobalt, wx + sign * 0.005, wy, wz, 0.014, 0.105, 0.092);
+        b.box(winGlass, wx + sign * 0.01, wy, wz, 0.008, 0.084, 0.072);
+        b.box(facadeW, wx + sign * 0.014, wy, wz, 0.004, 0.008, 0.074, 0, 0, 0, false, false);
+        b.box(facadeW, wx + sign * 0.014, wy, wz, 0.004, 0.086, 0.008, 0, 0, 0, false, false);
+      };
+      for (const wy of [0.185, 0.39]) {
+        for (const wx of [-0.28, -0.18, 0.18, 0.28]) {
+          addPoliceWinZ(wx, wy, 0.18, 1);
+          addPoliceWinZ(wx, wy, -0.32, -1);
+        }
+        // Central rear windows too!
+        for (const wx of [-0.07, 0.07]) {
+          addPoliceWinZ(wx, wy, -0.34, -1);
+        }
+        for (const wz of [-0.21, -0.07, 0.07]) {
+          addPoliceWinX(0.38, wy, wz, 1);
+          addPoliceWinX(-0.38, wy, wz, -1);
         }
       }
-      for (const wz of [-0.2, 0.05]) {
-        for (const wy of [0.18, 0.38]) {
-          b.box(cobalt, 0.384, wy, wz, 0.016, 0.105, 0.095);
-          b.box(coolWin, 0.39, wy, wz, 0.008, 0.084, 0.074);
-          b.box(cobalt, -0.384, wy, wz, 0.016, 0.105, 0.095);
-          b.box(coolWin, -0.39, wy, wz, 0.008, 0.084, 0.074);
-        }
-      }
 
-      // Grand front colonnaded entrance portico with golden police shield emblem
-      b.box(stoneMat, 0, 0.08, 0.23, 0.3, 0.04, 0.16);
-      b.box(facadeW, 0, 0.21, 0.19, 0.26, 0.23, 0.08);
-      for (const cx of [-0.11, -0.04, 0.04, 0.11]) {
-        b.cyl(facadeW, cx, 0.195, 0.28, 0.014, 0.2, 8);
+      // Grand front colonnaded entrance portico with royal-blue awning & golden police shield crest
+      b.box(stoneMat, 0, 0.08, 0.23, 0.32, 0.04, 0.17);
+      b.box(facadeW, 0, 0.21, 0.19, 0.27, 0.23, 0.08);
+      for (const cx of [-0.115, -0.04, 0.04, 0.115]) {
+        b.cyl(facadeW, cx, 0.195, 0.285, 0.015, 0.2, 8);
       }
-      b.box(cobalt, 0, 0.31, 0.24, 0.3, 0.045, 0.14);
-      b.box(goldMat, 0, 0.45, 0.208, 0.085, 0.1, 0.02);
-      b.box(coolWin, 0, 0.17, 0.234, 0.12, 0.13, 0.01);
+      b.box(cobalt, 0, 0.31, 0.245, 0.32, 0.044, 0.15);
+      b.box(deepBlue, 0, 0.312, 0.322, 0.24, 0.024, 0.01);
+      // Golden police badge shield & upper central pediment window
+      b.box(goldMat, 0, 0.455, 0.208, 0.095, 0.11, 0.022);
+      b.box(deepBlue, 0, 0.455, 0.22, 0.055, 0.065, 0.008);
+      b.box(winGlass, 0, 0.17, 0.234, 0.13, 0.13, 0.01);
 
-      // Rooftop comms antenna + animated pulsing sky-blue police beacon!
-      b.cyl(steelMat, 0, 0.71, -0.07, 0.012, 0.18, 8);
+      // Rooftop comms mast + dish + animated pulsing sky-blue police beacon!
+      b.cyl(steelMat, 0, 0.77, -0.07, 0.012, 0.18, 8);
+      b.box(steelMat, 0.05, 0.76, -0.07, 0.08, 0.008, 0.008);
       b.addAnimated((group, p, animated) => {
         const bMat = p.std('#38BDF8', 0.18, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.95, beacon: true });
-        const orb = makeMesh(UNIT_SPHERE_12, bMat, 0, 0.81, -0.07, 0.068, 0.068, 0.068, 0, 0, 0, false, false);
+        const orb = makeMesh(UNIT_SPHERE_12, bMat, 0, 0.87, -0.07, 0.068, 0.068, 0.068, 0, 0, 0, false, false);
         group.add(orb);
         animated.push({ type: 'beacon', mesh: orb });
       });
 
-      // Twin miniature 3D patrol cruisers parked on apron
+      // Twin miniature 3D patrol cruisers + corner manicured shrubs
       b.addVehicle(-0.24, 0.062, 0.34, Math.PI / 2, '#1D4ED8', 'police');
       b.addVehicle(0.24, 0.062, 0.34, Math.PI / 2, '#1D4ED8', 'police');
-      b.box(deepBlue, 0, 0.312, 0.312, 0.22, 0.026, 0.01);
+      b.box(hedge, -0.37, 0.082, 0.28, 0.07, 0.044, 0.12);
+      b.box(hedge, 0.37, 0.082, 0.28, 0.07, 0.044, 0.12);
       break;
     }
 
@@ -244,9 +281,15 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const courtMat = pal.textured('schoolCourt', { roughness: 0.76 });
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Central rear academic wing + true ExtrudeGeometry pitched terracotta gable roof
+      // Central rear academic wing + true ExtrudeGeometry pitched terracotta gable roof + rear windows
       b.box(yBrick, 0, 0.21, -0.18, 0.78, 0.29, 0.28);
       b.addGeo(gableRoofGeo(0.82, 0.14, 0.33), terra, 0, 0.352, -0.18);
+      for (const rwx of [-0.28, -0.1, 0.1, 0.28]) {
+        for (const wy of [0.15, 0.26]) {
+          b.box(creamMat, rwx, wy, -0.324, 0.105, 0.068, 0.012);
+          b.box(warmWin, rwx, wy, -0.33, 0.082, 0.05, 0.006);
+        }
+      }
 
       // Two symmetrical forward-projecting classroom wings + pitched gable roofs (ridge along Z!)
       for (const sx of [-0.27, 0.27]) {
@@ -289,26 +332,43 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     case 'hospital': {
       const clinWhite = pal.std('#F7FBFC', 0.46, 0.08);
       const mint = pal.std('#2FA8A2', 0.42, 0.16);
+      const crossRed = pal.std('#E11D48', 0.42, 0.1);
       const crossPad = pal.textured('redCrossPad', { roughness: 0.5 });
-      const hospWin = pal.glass('#5BBFD8', '#E0F7FF', 0.52);
+      const hospWin = pal.textured('curtainGlass', {
+        roughness: 0.18,
+        metalness: 0.24,
+        emissiveTex: 'glassEmissive',
+        emissiveColor: '#FFEFA8',
+        nightScale: 0.58,
+      });
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
 
       const buildWardBlock = (cx, cz, w, d, floors, floorH = 0.145) => {
         const y0 = 0.06;
         const totH = floors * floorH;
-        // Recessed continuous glazing core
+        // Recessed mullioned hospital ward glazing core (individual lit bays at night, never flat bars!)
         b.box(hospWin, cx, y0 + totH * 0.5, cz, w - 0.036, totH - 0.01, d - 0.036);
         // Protruding floor slab spandrels on every ward story
         for (let f = 0; f <= floors; f++) {
           const fy = y0 + f * floorH;
-          b.box(clinWhite, cx, fy + 0.026, cz, w + 0.014, 0.052, d + 0.014);
+          b.box(clinWhite, cx, fy + 0.026, cz, w + 0.014, 0.05, d + 0.014);
         }
-        // Crisp corner pilasters & mint vertical architectural accent fins
+        // Crisp corner pilasters & intermediate vertical window mullions on ALL 4 facades!
         for (const sx of [-1, 1]) {
           for (const sz of [-1, 1]) {
             b.box(clinWhite, cx + sx * (w * 0.5 - 0.018), y0 + totH * 0.5, cz + sz * (d * 0.5 - 0.018), 0.044, totH + 0.03, 0.044);
           }
+        }
+        const baysX = w > 0.5 ? 3 : 2;
+        for (let i = 1; i < baysX; i++) {
+          const mx = cx - w * 0.5 + (w * i) / baysX;
+          b.box(clinWhite, mx, y0 + totH * 0.5, cz + d * 0.5 - 0.012, 0.022, totH + 0.02, 0.022);
+          b.box(clinWhite, mx, y0 + totH * 0.5, cz - d * 0.5 + 0.012, 0.022, totH + 0.02, 0.022);
+        }
+        for (const mz of [cz - d * 0.16, cz + d * 0.16]) {
+          b.box(clinWhite, cx + w * 0.5 - 0.012, y0 + totH * 0.5, mz, 0.022, totH + 0.02, 0.022);
+          b.box(clinWhite, cx - w * 0.5 + 0.012, y0 + totH * 0.5, mz, 0.022, totH + 0.02, 0.022);
         }
         b.box(mint, cx, y0 + totH + 0.058, cz, w + 0.024, 0.03, d + 0.024);
         return y0 + totH + 0.072;
@@ -317,13 +377,24 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       // Stepped L-wing main hospital wards
       const yMain = buildWardBlock(-0.11, -0.15, 0.62, 0.42, 5, 0.145);
       const yWing = buildWardBlock(0.18, 0.11, 0.36, 0.42, 4, 0.145);
-      // Mint vertical stairwell core accent on main front facade
+      // Mint vertical stairwell core accent + Red Cross emblems on FRONT (+Z), REAR (-Z), AND LEFT (-X) so hospital reads instantly from 360°!
       b.box(mint, -0.22, 0.43, 0.07, 0.09, 0.72, 0.024);
-      b.box(pal.std('#E11D48', 0.45), -0.22, 0.72, 0.086, 0.06, 0.018, 0.008);
-      b.box(pal.std('#E11D48', 0.45), -0.22, 0.72, 0.086, 0.018, 0.06, 0.008);
+      b.box(crossRed, -0.22, 0.72, 0.086, 0.064, 0.02, 0.01);
+      b.box(crossRed, -0.22, 0.72, 0.086, 0.02, 0.064, 0.01);
 
-      // Rooftop mechanical penthouse on upper ward + raised Red-Cross helipad on east wing!
-      b.box(clinWhite, -0.2, yMain + 0.04, -0.18, 0.26, 0.08, 0.2);
+      b.box(mint, -0.11, 0.44, -0.368, 0.12, 0.72, 0.022);
+      b.box(clinWhite, -0.11, 0.69, -0.382, 0.105, 0.105, 0.012);
+      b.box(crossRed, -0.11, 0.69, -0.391, 0.07, 0.022, 0.008);
+      b.box(crossRed, -0.11, 0.69, -0.391, 0.022, 0.07, 0.008);
+
+      b.box(clinWhite, -0.43, 0.69, -0.15, 0.012, 0.105, 0.105);
+      b.box(crossRed, -0.438, 0.69, -0.15, 0.008, 0.022, 0.07);
+      b.box(crossRed, -0.438, 0.69, -0.15, 0.008, 0.07, 0.022);
+
+      // Rooftop mechanical penthouse + high-visibility Red-Cross helipad on main upper roof + east wing helipad!
+      b.box(clinWhite, -0.25, yMain + 0.04, -0.18, 0.2, 0.08, 0.18);
+      b.cyl(clinWhite, 0.04, yMain + 0.018, -0.15, 0.135, 0.026, 18);
+      b.cyl(crossPad, 0.04, yMain + 0.036, -0.15, 0.118, 0.012, 18);
       b.cyl(clinWhite, 0.18, yWing + 0.018, 0.11, 0.165, 0.03, 18);
       b.cyl(crossPad, 0.18, yWing + 0.038, 0.11, 0.145, 0.012, 18);
 
@@ -867,62 +938,131 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 29. METRO STATION (Elevated Skytrain Station: Straight Barrel Vault OR Open 4-Way Corner Pavilion with ZERO clipping!)
+    // 29. METRO STATION (Modern Elevated Skytrain Hub matching 2.5D Sprite 1-to-1: Granite Arrival Plaza + Glazed Escalator Hall + Y-Piers + PSD Platforms + Winged Ribbed Cyan Skylight Canopy + Illuminated 'M' Totem!)
     // =========================================================================
     case 'metro_station': {
-      const archGlass = pal.std('#68D3F0', 0.18, 0.22, {
+      const granite = pal.std('#E5E9F0', 0.72, 0.04);
+      const yPierMat = pal.std('#D6CFC2', 0.74, 0.05);
+      const curtainGlass = pal.textured('curtainGlass', {
+        roughness: 0.16,
+        metalness: 0.28,
+        emissiveTex: 'glassEmissive',
+        emissiveColor: '#DDF6FF',
+        nightScale: 0.58,
+      });
+      const archGlass = pal.std('#4CCBE8', 0.16, 0.26, {
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.68,
         emissive: '#0EA5E9',
-        emissiveIntensity: 0.08,
+        emissiveIntensity: 0.1,
         nightWindow: true,
-        nightScale: 0.26,
+        nightScale: 0.32,
         doubleSide: true,
       });
-      const cyan = pal.std('#06B6D4', 0.32, 0.32);
-      const tactile = pal.std('#FACC15', 0.65);
+      const psdGlass = pal.std('#7DD3FC', 0.18, 0.22, {
+        transparent: true,
+        opacity: 0.58,
+        doubleSide: true,
+      });
+      const cyan = pal.std('#06B6D4', 0.28, 0.32, {
+        emissive: '#06B6D4',
+        emissiveIntensity: 0.18,
+        nightWindow: true,
+        nightScale: 0.45,
+      });
+      const tactile = pal.std('#FACC15', 0.6);
+      const darkSteel = pal.std('#334155', 0.42, 0.55);
       const isCorner = !!extra.isCorner;
 
-      b.box(concrete, 0, 0.056, 0, 0.9, 0.032, 0.88, 0, 0, 0, false, true);
-      // Ground glazed concourse lobby
-      b.box(whiteMat, 0, 0.175, 0, 0.48, 0.21, 0.44);
-      b.box(warmWin, 0, 0.175, 0, 0.495, 0.13, 0.38);
-      // 4 corner concrete viaduct pier columns (kept at outer corners clear of both road & track axes)
-      for (const [px, pz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
-        b.cyl(concrete, px, 0.33, pz, 0.036, 0.54, 10);
+      // 1) Stepped light-granite arrival forecourt plaza + stairs + manicured hedge planters & corner trees
+      b.box(granite, 0, 0.056, 0, 0.92, 0.034, 0.9, 0, 0, 0, false, true);
+      for (let st = 0; st < 2; st++) {
+        b.box(whiteMat, -0.06, 0.074 + st * 0.01, 0.4 - st * 0.028, 0.36, 0.012, 0.032, 0, 0, 0, false, true);
+      }
+      b.box(hedge, -0.37, 0.088, 0.32, 0.07, 0.044, 0.2);
+      b.box(hedge, 0.36, 0.088, -0.32, 0.12, 0.044, 0.16);
+      b.addMiniTree(-0.35, 0.068, 0.36, 0.46, 'oak');
+      b.addMiniTree(0.22, 0.068, 0.38, 0.42, 'oak');
+
+      // 2) Ground glazed ticket atrium concourse with crisp white mullions
+      b.box(curtainGlass, -0.06, 0.195, -0.02, 0.46, 0.24, 0.42);
+      b.box(whiteMat, -0.06, 0.32, -0.02, 0.49, 0.022, 0.45);
+      for (const mx of [-0.28, -0.13, 0.02, 0.16]) {
+        b.box(whiteMat, mx, 0.195, 0.192, 0.018, 0.24, 0.016);
+        b.box(whiteMat, mx, 0.195, -0.232, 0.018, 0.24, 0.016);
+      }
+
+      // 3) Sculpted pale-concrete Y-shaped viaduct support piers (matching 2.5D sprite!)
+      for (const [px, pz] of [[-0.36, -0.34], [0.36, -0.34], [-0.36, 0.34], [0.36, 0.34]]) {
+        b.cyl(yPierMat, px, 0.23, pz, 0.036, 0.32, 10);
+        // Sculpted Y-branch capital cradling the elevated platform deck
+        b.strut(yPierMat, [px, 0.35, pz], [px * 0.86, 0.56, pz * 0.82], 0.026);
+        b.strut(yPierMat, [px, 0.35, pz], [px * 1.04, 0.56, pz * 1.04], 0.024);
       }
 
       if (isCorner) {
         // 4-way / 90°-turn open-sided elevated skytrain pavilion: all 4 cardinal track portals stay 100% open & unclipped!
         for (const [px, pz] of [[-0.34, -0.34], [0.34, -0.34], [-0.34, 0.34], [0.34, 0.34]]) {
-          b.box(whiteMat, px, 0.585, pz, 0.2, 0.068, 0.2);
-          b.cyl(whiteMat, px, 0.82, pz, 0.022, 0.46, 8);
+          b.box(granite, px, 0.585, pz, 0.22, 0.068, 0.22);
+          b.box(whiteMat, px, 0.625, pz, 0.23, 0.014, 0.23);
+          b.cyl(whiteMat, px, 0.83, pz, 0.024, 0.44, 8);
         }
-        // High overarching translucent cyan pavilion roof clearing all 4 elevated track directions (y = 0.98..1.14)
-        b.box(whiteMat, 0, 1.03, 0, 0.84, 0.028, 0.84);
-        b.box(archGlass, 0, 1.055, 0, 0.74, 0.024, 0.74);
-        b.addGeo(archVaultGeo(0.36, 0.16, 0.76, 0.018, 14), archGlass, 0, 1.03, 0);
-        b.addGeo(archVaultGeo(0.36, 0.16, 0.76, 0.018, 14), archGlass, 0, 1.03, 0, 1, 1, 1, Math.PI / 2);
-        b.box(cyan, 0, 1.2, 0, 0.82, 0.032, 0.075);
-        b.box(cyan, 0, 1.2, 0, 0.075, 0.032, 0.82);
+        // High overarching translucent cyan skylight pavilion + pure-white sculptural wing fascia clearing all 4 track axes
+        b.box(whiteMat, 0, 1.045, 0, 0.88, 0.03, 0.88);
+        b.box(archGlass, 0, 1.07, 0, 0.78, 0.024, 0.78);
+        b.addGeo(archVaultGeo(0.38, 0.19, 0.8, 0.018, 16), archGlass, 0, 1.045, 0);
+        b.addGeo(archVaultGeo(0.38, 0.19, 0.8, 0.018, 16), archGlass, 0, 1.045, 0, 1, 1, 1, Math.PI / 2);
+        for (const off of [-0.38, 0, 0.38]) {
+          b.addGeo(archVaultGeo(0.394, 0.204, 0.024, 0.024, 16), whiteMat, off, 1.045, 0);
+          b.addGeo(archVaultGeo(0.394, 0.204, 0.024, 0.024, 16), whiteMat, 0, 1.045, off, 1, 1, 1, Math.PI / 2);
+        }
+        b.box(cyan, 0, 1.24, 0, 0.84, 0.028, 0.075);
+        b.box(cyan, 0, 1.24, 0, 0.075, 0.028, 0.84);
       } else {
-        // Straight-track boarding platforms & classic overarching ribbed cyan barrel-vault canopy
+        // Inclined enclosed glass escalator hall rising cleanly from front-right plaza up to elevated south platform!
+        b.strut(whiteMat, [0.16, 0.08, 0.35], [0.22, 0.56, 0.31], 0.068);
+        b.strut(archGlass, [0.16, 0.13, 0.35], [0.22, 0.61, 0.31], 0.058);
+
+        // Straight-track twin boarding platforms + yellow tactile lines + half-height glass Platform Screen Doors (PSDs)!
         for (const side of [-1, 1]) {
-          b.box(whiteMat, 0, 0.585, side * 0.31, 0.92, 0.068, 0.17);
-          b.box(tactile, 0, 0.622, side * 0.235, 0.9, 0.008, 0.018);
+          b.box(granite, 0, 0.585, side * 0.315, 0.92, 0.068, 0.185);
+          b.box(whiteMat, 0, 0.548, side * 0.315, 0.94, 0.018, 0.195);
+          b.box(tactile, 0, 0.623, side * 0.236, 0.9, 0.008, 0.018, 0, 0, 0, false, false);
+          // Half-height glass platform screen doors & slim steel mullions along track edge
+          b.box(psdGlass, 0, 0.675, side * 0.225, 0.84, 0.095, 0.012, 0, 0, 0, false, false);
+          b.box(whiteMat, 0, 0.725, side * 0.225, 0.86, 0.012, 0.016, 0, 0, 0, false, false);
+          // Outer glazed platform balustrade
+          b.box(psdGlass, 0, 0.675, side * 0.402, 0.88, 0.095, 0.012, 0, 0, 0, false, false);
+          b.box(whiteMat, 0, 0.726, side * 0.402, 0.9, 0.014, 0.018, 0, 0, 0, false, false);
+          for (const mx of [-0.4, -0.2, 0, 0.2, 0.4]) {
+            b.box(darkSteel, mx, 0.675, side * 0.225, 0.012, 0.1, 0.016, 0, 0, 0, false, false);
+          }
         }
-        b.addGeo(archVaultGeo(0.41, 0.4, 0.84, 0.016, 18), archGlass, 0, 0.62, 0);
-        for (const rx of [-0.41, -0.2, 0, 0.2, 0.41]) {
-          b.addGeo(archVaultGeo(0.425, 0.415, 0.026, 0.026, 18), whiteMat, rx, 0.62, 0);
+
+        // Iconic aerodynamic pure-white sculpted wing ribs overarching curved cyan skylight vault!
+        b.addGeo(archVaultGeo(0.415, 0.4, 0.86, 0.018, 20, 0.12, Math.PI - 0.12), archGlass, 0, 0.64, 0);
+        // Sculpted white outer wing fairings sweeping along both eaves
+        for (const side of [-1, 1]) {
+          b.box(whiteMat, 0, 0.85, side * 0.375, 0.88, 0.032, 0.14, 0, side * 0.72, 0);
+          b.box(cyan, 0, 0.76, side * 0.422, 0.88, 0.018, 0.022, 0, 0, 0, false, false);
         }
-        b.box(cyan, 0, 1.045, 0, 0.88, 0.036, 0.085);
+        // 5 curved white structural steel arch ribs + longitudinal skylight purlins
+        for (const rx of [-0.42, -0.21, 0, 0.21, 0.42]) {
+          b.addGeo(archVaultGeo(0.432, 0.418, 0.03, 0.03, 20, 0.08, Math.PI - 0.08), whiteMat, rx, 0.64, 0);
+        }
+        b.box(whiteMat, 0, 1.055, 0, 0.88, 0.022, 0.044);
+        b.box(cyan, 0, 1.072, 0, 0.84, 0.014, 0.024, 0, 0, 0, false, false);
+        for (const side of [-1, 1]) {
+          b.box(whiteMat, 0, 0.99, side * 0.2, 0.86, 0.014, 0.018, 0, 0, 0, false, false);
+        }
       }
 
-      // Glowing 'M' station transit totem
-      b.cyl(steelMat, 0.4, 0.24, 0.39, 0.016, 0.36, 6);
+      // Iconic illuminated 'M' metro totem pylon on front plaza
+      b.cyl(darkSteel, 0.39, 0.22, 0.4, 0.016, 0.32, 8);
+      b.cyl(whiteMat, 0.39, 0.41, 0.4, 0.064, 0.024, 16, 0, Math.PI / 2);
       b.addAnimated((group, p, animated) => {
-        const bMat = p.std('#06B6D4', 0.22, 0.2, { emissive: '#22D3EE', emissiveIntensity: 0.78, beacon: true });
-        const m = makeMesh(UNIT_SPHERE_12, bMat, 0.4, 0.45, 0.39, 0.095, 0.095, 0.095, 0, 0, 0, false, false);
+        const bMat = p.std('#06B6D4', 0.2, 0.22, { emissive: '#22D3EE', emissiveIntensity: 0.85, beacon: true });
+        const m = makeMesh(UNIT_CYL_12, bMat, 0.39, 0.41, 0.4, 0.11, 0.032, 0.11, 0, Math.PI / 2, 0, false, false);
         group.add(m);
         animated.push({ type: 'beacon', mesh: m });
       });
