@@ -1,4 +1,4 @@
-// 《理想之城 · POCKET MAYOR》参考视频 1:1 移动端全场景视觉审查截图脚本（10 张核心场景）
+// 《理想之城 · POCKET MAYOR》宽屏横屏（1280×720）+ 移动竖屏（390×844）全场景视觉审查截图脚本
 import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,6 +9,7 @@ function findChrome() {
     '/usr/local/bin/google-chrome',
     '/usr/local/bin/chromium',
     '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ].filter(Boolean)) {
     if (existsSync(p)) return p;
@@ -23,259 +24,122 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--no-sandbox', '--allow-file-access-from-files'],
 });
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-const page = await ctx.newPage();
-await page.goto('file://' + resolve('dist/web/index.html'));
-await page.waitForFunction(() => window.__POCKET_MAYOR__ && window.__POCKET_MAYOR__.assets.isAllReady(), { timeout: 10000 });
-await page.waitForTimeout(200);
 
-// 1. 章节 01 开场画卷「01 · 章节 · 小镇初建」（对齐视频 00:01）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.guideline.introTimer = 0.9;
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/guideline-intro-mobile.png') });
+// ============ 1. 宽屏横屏天际线模式（1280×720）核心截图 ============
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  await page.goto('file://' + resolve('dist/web/index.html'));
+  await page.waitForFunction(() => window.__POCKET_MAYOR__ && window.__POCKET_MAYOR__.assets.isAllReady(), { timeout: 10000 });
+  await page.waitForTimeout(200);
 
-// 2. 道路拖拽走廊 + 双红旗 + 光泽 ✓ / ✕（对齐视频 00:08）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.guideline.dismissIntro();
-  g.openBuildPanel('road', 'road');
-  g.pendingRoad = {
-    start: { x: 0, y: 5 },
-    end: { x: 3, y: 5 },
-    cells: [
-      { x: 0, y: 5 },
-      { x: 1, y: 5 },
-      { x: 2, y: 5 },
-      { x: 3, y: 5 },
-    ],
-    facilityId: 'road',
-    dragging: false,
-  };
-});
-await page.waitForTimeout(140);
-await page.screenshot({ path: resolve('screenshots/guideline-road-mobile.png') });
+  // L1. 宽屏 Lv.36 天际湾大都会全景（市中心火车站 + 跨河双向铁路桥 + 地上高架轻轨 + 右上战术小地图）
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.guideline.stop(g.engine, true);
+    g.enterShowcase(true);
+    g.panToTile(26, 24, { targetZoom: 0.72 });
+  });
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: resolve('screenshots/landscape-metropolis.png') });
 
-// 3. 住宅冷蓝蓝图模式 + 工长立绘天蓝托盘 + 3D 绿盒 ✓ / ✕（对齐视频 00:20）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.confirmPendingRoad();
-  g.vfx.reset();
-  g.openBuildPanel('zones', 'residential');
-  g.selectFacility('residential');
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/guideline-res-blueprint-mobile.png') });
+  // L2. 宽屏轨交规划模式：左侧直线/曲线+标高工具栏 + 跨河曲线双向铁路蓝图遥测浮标 + 底部全宽管理栏
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.exitShowcase(true);
+    g.guideline.stop(g.engine, true);
+    g.engine.mayorTier = 3;
+    g.engine.cash = 50000;
+    g.engine.expandSector(4, 2);
+    g.engine.expandSector(4, 3);
+    for (let x = 21; x <= 32; x++) g.engine.build(x, 23, 'avenue');
+    g.engine.build(23, 21, 'residential');
+    g.engine.build(24, 21, 'commercial');
+    g.engine.build(25, 21, 'grand_hotel');
+    g.engine.build(26, 22, 'rail_hub');
+    for (let x = 27; x <= 31; x++) g.engine.build(x, 22, 'rail_track', { elevation: 0 });
+    g.engine.build(22, 24, 'metro_station');
+    for (let x = 23; x <= 28; x++) g.engine.build(x, 24, 'metro_track', { elevation: 10 });
+    g.engine.drainEvents();
+    g.vfx.reset();
+    g.openBuildPanel('transit', 'rail_track');
+    g.setNetworkToolMode('curve');
+    g.setNetworkElevation(0);
+    g.pendingRoad = {
+      start: { x: 31, y: 22 },
+      end: { x: 37, y: 25 },
+      cells: g._computeRoadCorridor({ x: 31, y: 22 }, { x: 37, y: 25 }, 'curve'),
+      facilityId: 'rail_track',
+      dragging: false,
+    };
+    g.panToTile(31, 23.5, { targetZoom: 0.78 });
+  });
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve('screenshots/landscape-transit-planner.png') });
 
-// 4. 电力蓝图模式 + 女电力专家立绘 + 顶部深蓝供需条 + 流动黄色电网线（对齐视频 00:53）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  const e = g.engine;
-  e.build(2, 6, 'residential');
-  e.build(3, 6, 'residential');
-  e.build(4, 6, 'residential');
-  g.guideline.syncProgress(e, { autoAdvance: true });
-  e.drainEvents();
-  g.vfx.banners = [];
-  g.openBuildPanel('power', 'wind_turbine');
-  g.pendingPlacement = { facilityId: 'wind_turbine', x: 1, y: 4, dragging: false };
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/guideline-power-mobile.png') });
+  // L3. 宽屏 48×48 全览 + 左侧信息视图面板（交通轨交视图）+ 战术小地图
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.pendingRoad = null;
+    g.closeBuildPanel(true);
+    g.infoPanelOpen = true;
+    g.setOverlayMode('transit');
+    g.fitCity(true);
+  });
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve('screenshots/landscape-macro-infoview.png') });
 
-// 5. 供水蓝图模式 + 水务工程师立绘 + 顶部供水条 + 流动青色水管（对齐视频 01:07）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.confirmPendingPlacement();
-  g.guideline.syncProgress(g.engine, { autoAdvance: true });
-  g.engine.drainEvents();
-  g.vfx.reset();
-  g.openBuildPanel('water', 'water_tower');
-  g.pendingPlacement = { facilityId: 'water_tower', x: 1, y: 6, dragging: false };
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/guideline-water-mobile.png') });
+  // L4. 宽屏 48×48 领土扩建规划视图（36 行政区四向扩张）
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.infoPanelOpen = false;
+    g.setOverlayMode('normal');
+    g.openExpandMode(2, 1);
+    g.panToTile(23.5, 18, { targetZoom: 0.56 });
+  });
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve('screenshots/landscape-land-expansion.png') });
 
-// 6. 实景阳光起步海滨小镇（全屏零黑底 Dock + 高清红顶洋房/风电/水塔 + 左下任务胶囊 + 右下 3D 按钮，对齐视频 01:12）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.confirmPendingPlacement();
-  g.guideline.syncProgress(g.engine, { autoAdvance: true });
-  g.closeBuildPanel(true);
-  g.engine.drainEvents();
-  g.vfx.reset();
-  g.displayCash = g.engine.cash;
-  g.displayPop = g.engine.stats.population;
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/city-early-mobile.png') });
+  await ctx.close();
+}
 
-// 7. 「城市观摩」确认弹窗（对齐视频 01:18）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.promptShowcaseVisit();
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/visit-modal-mobile.png') });
+// ============ 2. 移动竖屏（390×844）兼容验证截图 ============
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  await page.goto('file://' + resolve('dist/web/index.html'));
+  await page.waitForFunction(() => window.__POCKET_MAYOR__ && window.__POCKET_MAYOR__.assets.isAllReady(), { timeout: 10000 });
+  await page.waitForTimeout(200);
 
-// 8. Lv.36 示范大都会观摩模式（全景无裁切取景：金顶市政厅 + 生态科创谷 + 双子摩天楼 + 体育馆 + 樱花公园 + 帆船海湾）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.enterShowcase(true);
-  g.camera.zoom = 0.74;
-  g.camera.panX = 0;
-  g.camera.panY = 86;
-});
-await page.waitForTimeout(180);
-await page.screenshot({ path: resolve('screenshots/showcase-metropolis-mobile.png') });
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.guideline.dismissIntro();
+    g.guideline.stop(g.engine, true);
+    g.engine.mayorTier = 3;
+    g.engine.cash = 20000;
+    const [hx, hy] = g.engine.stats.cityHallPos;
+    g.engine.build(hx - 1, hy, 'residential');
+    g.engine.build(hx + 1, hy, 'commercial');
+    g.engine.build(hx - 2, hy + 1, 'avenue');
+    g.engine.build(hx - 2, hy + 1, 'metro_track', { elevation: 10 });
+    g.engine.build(hx + 2, hy + 2, 'rail_hub');
+    g.engine.drainEvents();
+    g.vfx.reset();
+    g.openBuildPanel('transit', 'rail_track');
+  });
+  await page.waitForTimeout(160);
+  await page.screenshot({ path: resolve('screenshots/portrait-transit-mobile.png') });
 
-// 9. 特化建筑检视工作室（住宅 15 分钟生活圈 + 产业园环保滤网）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.exitShowcase(true);
-  g.guideline.stop(g.engine, true);
-  g.engine.mayorTier = 3;
-  g.engine.cash = 8000;
-  g.engine.build(3, 4, 'park');
-  g.engine.build(4, 4, 'school');
-  g.engine.build(6, 6, 'fire_station');
-  g.engine.build(2, 4, 'industrial');
-  g.engine.drainEvents();
-  g.vfx.reset();
-  g.selectedTile = { x: 2, y: 6 };
-});
-await page.waitForTimeout(140);
-await page.screenshot({ path: resolve('screenshots/inspector-mobile.png') });
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.closeBuildPanel(true);
+    g.openAlmanac('rail_hub', 'cards');
+  });
+  await page.waitForTimeout(140);
+  await page.screenshot({ path: resolve('screenshots/almanac-mobile.png') });
 
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.selectedTile = { x: 2, y: 4 };
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/inspector-industrial-mobile.png') });
+  await ctx.close();
+}
 
-// 10. 市政财政、《市长法典》、《城市百科》知识卡与互动问答、暮光大都会、地价热力视图
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.openOverlay('policy');
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/policy-mobile.png') });
-
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.openRules('synergy');
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/rules-mobile.png') });
-
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.openAlmanac('residential', 'cards');
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/almanac-mobile.png') });
-
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.setAlmanacTab('quiz');
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/almanac-quiz-mobile.png') });
-
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.closeOverlay();
-  g.selectedTile = null;
-  g.overlayMode = 'landvalue';
-});
-await page.waitForTimeout(120);
-await page.screenshot({ path: resolve('screenshots/overlay-landvalue-mobile.png') });
-
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.overlayMode = 'normal';
-  g.enterShowcase(true);
-  g.activeEngine.lightingMode = 'dusk';
-  g.camera.zoom = 0.74;
-  g.camera.panX = 0;
-  g.camera.panY = 86;
-});
-await page.waitForTimeout(160);
-await page.screenshot({ path: resolve('screenshots/dusk-city-mobile.png') });
-
-// 11. 城市领土扩建规划视图（选中东城商贸平原 + 四角勘测旗 + 浮动扩地胶囊 + 底部扩建批复卡）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.exitShowcase(true);
-  g.guideline.stop(g.engine, true);
-  g.engine.mayorTier = 3;
-  g.engine.cash = 6000;
-  g.engine.drainEvents();
-  g.vfx.reset();
-  g.openExpandMode(3, 1);
-});
-await page.waitForTimeout(160);
-await page.screenshot({ path: resolve('screenshots/land-expansion-mobile.png') });
-
-// 12. 领土扩建完成后实景（解锁东城商贸平原 + 晴湾滨海走廊，动态 L 形边界与新领土建筑群！）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.confirmLandExpansion();
-  g.engine.expandSector(1, 3);
-  g.closeBuildPanel(true);
-  for (let x = 7; x <= 14; x++) g.engine.build(x, 5, 'avenue');
-  g.engine.build(12, 4, 'commercial');
-  g.engine.build(13, 4, 'residential');
-  g.engine.build(14, 4, 'plaza');
-  g.engine.build(13, 6, 'residential');
-  for (let y = 7; y <= 13; y++) g.engine.build(5, y, 'avenue');
-  g.engine.build(4, 12, 'residential');
-  g.engine.build(6, 12, 'park');
-  g.engine.build(6, 13, 'commercial');
-  g.engine.drainEvents();
-  g.vfx.reset();
-  g.panToTile(8.5, 7.5, { targetZoom: 0.7 });
-});
-await page.waitForTimeout(160);
-await page.screenshot({ path: resolve('screenshots/land-expanded-mobile.png') });
-
-// 13. 新版「道路与公交」建造托盘（柏油路 + 林荫道 + 公交枢纽 3D 绿盒预览）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.engine.mayorTier = 3;
-  g.engine.cash = 15000;
-  g.resetCamera();
-  g.openBuildPanel('road', 'bus_stop');
-  g.selectFacility('bus_stop');
-  g.engine.drainEvents();
-  g.vfx.reset();
-});
-await page.waitForTimeout(150);
-await page.screenshot({ path: resolve('screenshots/tray-road-transit-mobile.png') });
-
-// 14. 新版可翻页建造托盘与 8 座视频新建筑一览（电力翻页托盘 + 海洋馆/水上乐园/天际大酒店/泳池别墅/聚变穹顶/净水中心/竞技场/变电站）
-await page.evaluate(() => {
-  const g = window.__POCKET_MAYOR__;
-  g.closeBuildPanel(true);
-  g.engine.build(6, 4, 'grand_hotel');
-  g.engine.build(7, 4, 'water_park');
-  g.engine.build(8, 4, 'fusion_dome');
-  g.engine.build(9, 4, 'substation');
-  g.engine.build(7, 6, 'sports_arena');
-  g.engine.build(8, 6, 'water_plant');
-  g.engine.build(9, 6, 'villa');
-  g.engine.build(10, 6, 'aquarium');
-  g.engine.drainEvents();
-  g.vfx.reset();
-  g.openBuildPanel('power', 'fusion_dome');
-  g.pendingPlacement = null;
-  g.panToTile(8.0, 5.2, { targetZoom: 0.84 });
-});
-await page.waitForTimeout(160);
-await page.screenshot({ path: resolve('screenshots/video-buildings-mobile.png') });
-
-console.log('理想之城 POCKET MAYOR 全套 19 张新版移动端 UX 截图已生成至 screenshots/');
+console.log('理想之城 POCKET MAYOR 宽屏横屏 + 移动竖屏视觉审查截图已生成至 screenshots/');
 await browser.close();

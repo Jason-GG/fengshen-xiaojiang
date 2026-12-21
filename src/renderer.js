@@ -152,84 +152,122 @@ function lerpColor(hexA, hexB, t) {
   return `rgb(${r},${g},${bl})`;
 }
 
-// 环绕 20×20 城市满版图外围的自然林木分布（松树林与金秋橡树丛，绝不侵占任何可扩建地块）
+// 环绕 48×48 宏观城市外围的自然林木分布（松树林与金秋橡树丛，绝不侵占任何可扩建地块）
 const SCENIC_TREES = [
-  [-3.8, -1.2, 'pine', 1.1],
-  [-3.0, -0.4, 'pine', 1.0],
-  [-4.4, 0.8, 'pine', 1.15],
-  [-3.3, 1.4, 'pine', 0.95],
-  [-4.6, 3.3, 'pine', 1.05],
-  [-3.4, 3.8, 'gold', 1.05],
-  [-0.8, -2.0, 'pine', 1.05],
-  [0.6, -2.2, 'pine', 1.12],
-  [1.9, -1.8, 'gold', 1.0],
-  [3.4, -2.3, 'pine', 1.1],
-  [5.0, -2.0, 'pine', 1.05],
-  [6.5, -1.8, 'gold', 1.0],
-  [8.2, -2.2, 'pine', 1.1],
-  [10.0, -1.8, 'pine', 1.0],
-  [12.4, -2.0, 'pine', 1.08],
-  [14.6, -1.9, 'gold', 1.04],
-  [17.0, -2.1, 'pine', 1.08],
-  [20.6, -0.4, 'pine', 1.08],
-  [21.0, 2.0, 'gold', 1.0],
-  [20.8, 5.2, 'pine', 1.05],
-  [21.0, 8.6, 'pine', 1.0],
-  [-3.4, 7.6, 'pine', 1.05],
-  [-2.6, 8.8, 'gold', 1.08],
-  [-3.2, 12.0, 'pine', 1.04],
-  [-2.8, 15.2, 'gold', 1.02],
-  [-2.4, 17.8, 'pine', 1.0],
+  [-3.8, -1.2, 'pine', 1.15],
+  [-3.2, 4.5, 'pine', 1.05],
+  [-3.6, 12.0, 'gold', 1.1],
+  [-3.4, 20.0, 'pine', 1.1],
+  [-3.2, 28.0, 'gold', 1.05],
+  [-3.4, 36.0, 'pine', 1.08],
+  [-3.0, 44.0, 'gold', 1.0],
+  [2.0, -2.4, 'pine', 1.1],
+  [8.5, -2.2, 'gold', 1.05],
+  [15.0, -2.3, 'pine', 1.12],
+  [22.5, -2.0, 'pine', 1.08],
+  [30.0, -2.2, 'gold', 1.06],
+  [37.5, -2.1, 'pine', 1.1],
+  [44.0, -2.0, 'pine', 1.05],
+  [49.2, 1.5, 'pine', 1.08],
+  [49.5, 8.0, 'gold', 1.05],
+  [49.2, 15.0, 'pine', 1.06],
 ];
 
 export class Renderer {
   constructor(assets = null) {
     this.assets = assets;
+    this.W = LOGICAL_W;
+    this.H = 844;
+    this.isLandscape = false;
     this.buttons = [];
     this._uiRects = {};
     this._confirmBtnRect = null;
+    this.minimapRect = null;
+    this._minimapCanvas = null;
+    this._minimapDirtyTs = -1;
+  }
+
+  setViewportSize(W, H, isLandscape) {
+    this.W = Math.max(480, W || LOGICAL_W);
+    this.H = Math.max(460, H || 844);
+    this.isLandscape = !!isLandscape;
   }
 
   _addBtn(x, y, w, h, label, onClick, disabled = false, extra = null) {
     this.buttons.push({ x, y, w, h, label, onClick, disabled, ...(extra || {}) });
   }
 
-  // ============ 等距坐标投影 ============
+  // ============ 等距坐标投影与视口菱形裁剪 ============
 
-  getViewport(H) {
+  getViewport(H, W = this.W) {
     return {
-      cx: LOGICAL_W * 0.5,
-      cy: H * 0.45,
+      cx: (W || LOGICAL_W) * 0.5,
+      cy: H * (this.isLandscape ? 0.46 : 0.45),
     };
   }
 
-  gridToScreen(gx, gy, cam, H) {
-    const vp = this.getViewport(H);
+  gridToScreen(gx, gy, cam, H, W = this.W) {
+    const vp = this.getViewport(H, W);
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
     const sx = vp.cx + (gx - gy) * tw + cam.panX;
-    const sy = vp.cy + (gx + gy - (BASE_GRID_SIZE - 1)) * th + cam.panY;
+    const sy = vp.cy + (gx + gy - (MAX_GRID_SIZE - 1)) * th + cam.panY;
     return [sx, sy];
   }
 
-  screenToGrid(px, py, cam, H) {
-    const vp = this.getViewport(H);
+  screenToGridFloat(px, py, cam, H, W = this.W) {
+    const vp = this.getViewport(H, W);
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
     const dx = (px - vp.cx - cam.panX) / tw;
-    const dy = (py - vp.cy - cam.panY) / th + (BASE_GRID_SIZE - 1);
-    const gx = Math.round((dx + dy) * 0.5);
-    const gy = Math.round((dy - dx) * 0.5);
+    const dy = (py - vp.cy - cam.panY) / th + (MAX_GRID_SIZE - 1);
+    return {
+      x: (dx + dy) * 0.5,
+      y: (dy - dx) * 0.5,
+    };
+  }
+
+  screenToGrid(px, py, cam, H, W = this.W) {
+    const f = this.screenToGridFloat(px, py, cam, H, W);
+    const gx = Math.round(f.x);
+    const gy = Math.round(f.y);
     if (gx < 0 || gy < 0 || gx >= MAX_GRID_SIZE || gy >= MAX_GRID_SIZE) return null;
     return { x: gx, y: gy };
   }
 
-  // ============ 主渲染入口 ============
+  _getVisibleGridRange(cam, H, W = this.W, margin = 3) {
+    const corners = [
+      this.screenToGridFloat(-60, -90, cam, H, W),
+      this.screenToGridFloat(W + 60, -90, cam, H, W),
+      this.screenToGridFloat(-60, H + 140, cam, H, W),
+      this.screenToGridFloat(W + 60, H + 140, cam, H, W),
+    ];
+    let minGx = MAX_GRID_SIZE - 1;
+    let maxGx = 0;
+    let minGy = MAX_GRID_SIZE - 1;
+    let maxGy = 0;
+    for (const c of corners) {
+      if (c.x < minGx) minGx = c.x;
+      if (c.x > maxGx) maxGx = c.x;
+      if (c.y < minGy) minGy = c.y;
+      if (c.y > maxGy) maxGy = c.y;
+    }
+    return {
+      minGx: Math.max(0, Math.floor(minGx) - margin),
+      maxGx: Math.min(MAX_GRID_SIZE - 1, Math.ceil(maxGx) + margin),
+      minGy: Math.max(0, Math.floor(minGy) - margin),
+      maxGy: Math.min(MAX_GRID_SIZE - 1, Math.ceil(maxGy) + margin),
+    };
+  }
 
-  render(ctx, game, H) {
+  // ============ 主渲染入口（自适应宽屏天际线 HUD 与移动端竖屏 HUD） ============
+
+  render(ctx, game, H, W = game.W || LOGICAL_W) {
+    this.setViewportSize(W, H, game.isLandscape);
     this.buttons = [];
     this._uiRects = {};
     this._confirmBtnRect = null;
+    this.minimapRect = null;
     ctx.textBaseline = 'middle';
 
     if (game.screen === 'home') {
@@ -240,41 +278,69 @@ export class Renderer {
     const bpMode = game.getActiveBlueprintMode();
     this._renderCityScene(ctx, game, H, bpMode);
 
-    // 飞向顶部 HUD 的奖章/绿钞光球绘制在 HUD 与顾问层下方，绝不遮挡人物脸部与等级数字！
     if (!game.overlay && !game.guideline.isIntro) {
       this._renderHudFlyers(ctx, game.vfx);
     }
 
-    if (!game.guideline.isIntro) {
-      this._renderTopHUD(ctx, game, bpMode);
-    }
-
-    if (game.visitingShowcase) {
-      this._renderShowcaseControls(ctx, game, H);
-    } else if (!game.guideline.isIntro) {
-      if (game.buildPanel === 'services_menu') {
-        this._renderBottomFloatingUI(ctx, game, H);
-        this._renderServicesPopover(ctx, game, H);
-      } else if (game.buildPanel === 'expand') {
-        this._renderLandExpansionUI(ctx, game, H);
-      } else if (game.selectedExpansion && !game.overlay) {
-        this._renderExpansionConfirmCard(ctx, game, H);
-      } else if (game.buildPanel === 'bulldoze') {
-        this._renderModeCloseBar(ctx, game, H);
-      } else if (game.buildPanel) {
-        this._renderBlueprintTray(ctx, game, H);
-      } else if (game.selectedTile && !game.overlay) {
-        this._renderFloatingInspector(ctx, game, H);
+    if (game.isLandscape) {
+      // ---- 宽屏天际线管理模式 ----
+      if (!game.guideline.isIntro) {
+        this._renderLandscapeTopAndMinimap(ctx, game, H, bpMode);
+        if (game.infoPanelOpen || game.overlayMode !== 'normal') {
+          this._renderInfoViewPanel(ctx, game, H);
+        }
+        if (game.visitingShowcase) {
+          this._renderShowcaseControls(ctx, game, H);
+        } else {
+          this._renderLandscapeBottomBar(ctx, game, H);
+          if (game.selectedExpansion && !game.overlay) {
+            this._renderExpansionConfirmCard(ctx, game, H);
+          } else if (game.buildPanel === 'expand') {
+            this._renderLandscapeExpansionDrawer(ctx, game, H);
+          } else if (game.buildPanel && game.buildPanel !== 'bulldoze' && game.buildPanel !== 'services_menu') {
+            this._renderLandscapeBuildDrawer(ctx, game, H);
+          } else if (game.selectedTile && !game.overlay) {
+            this._renderFloatingInspector(ctx, game, H);
+          }
+          if (game.guideline.active) {
+            this._renderGuideline(ctx, game, H);
+          }
+        }
       } else {
-        this._renderBottomFloatingUI(ctx, game, H);
-      }
-
-      if (game.guideline.active) {
-        this._renderGuideline(ctx, game, H);
+        this._renderChapterIntro(ctx, game, H);
       }
     } else {
-      // 章节 01 开场画卷覆盖在实景地图上方
-      this._renderChapterIntro(ctx, game, H);
+      // ---- 移动端竖屏兼容模式 ----
+      if (!game.guideline.isIntro) {
+        this._renderTopHUD(ctx, game, bpMode);
+      }
+
+      if (game.visitingShowcase) {
+        this._renderShowcaseControls(ctx, game, H);
+      } else if (!game.guideline.isIntro) {
+        if (game.buildPanel === 'services_menu') {
+          this._renderBottomFloatingUI(ctx, game, H);
+          this._renderServicesPopover(ctx, game, H);
+        } else if (game.buildPanel === 'expand') {
+          this._renderLandExpansionUI(ctx, game, H);
+        } else if (game.selectedExpansion && !game.overlay) {
+          this._renderExpansionConfirmCard(ctx, game, H);
+        } else if (game.buildPanel === 'bulldoze') {
+          this._renderModeCloseBar(ctx, game, H);
+        } else if (game.buildPanel) {
+          this._renderBlueprintTray(ctx, game, H);
+        } else if (game.selectedTile && !game.overlay) {
+          this._renderFloatingInspector(ctx, game, H);
+        } else {
+          this._renderBottomFloatingUI(ctx, game, H);
+        }
+
+        if (game.guideline.active) {
+          this._renderGuideline(ctx, game, H);
+        }
+      } else {
+        this._renderChapterIntro(ctx, game, H);
+      }
     }
 
     this._renderBanners(ctx, game);
@@ -295,21 +361,28 @@ export class Renderer {
   // ============ 1. 城市主地图（油画感无网格阳光草坪 + 高速立交 + 黄金海湾 + 2.5D 高清精灵） ============
 
   _renderCityScene(ctx, game, H, bpMode) {
+    const W = this.W;
     const eng = game.activeEngine;
     const t = game.vfx.time;
     const night = eng.getNightFactor();
     const cam = game.camera;
     const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
+    const isUnderground = bpMode === 'underground';
     const isOverlay = bpMode !== 'normal';
+    const isMacroLOD = cam.zoom < 0.46;
 
-    // 1) 无缝自然大地底色
+    // 1) 无缝自然大地底色（地下模式呈柔和剖面大地色调！）
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    if (isBlueprint) {
+    if (isUnderground) {
+      bg.addColorStop(0, '#3D352C');
+      bg.addColorStop(0.55, '#4A4035');
+      bg.addColorStop(1, '#2D2721');
+    } else if (isBlueprint) {
       bg.addColorStop(0, '#AFC8E8');
       bg.addColorStop(0.55, '#C4DAFA');
       bg.addColorStop(1, '#9EBCE0');
     } else if (isOverlay) {
-      bg.addColorStop(0, '#1E293B');
+      bg.addColorStop(0, '#1B2838');
       bg.addColorStop(1, '#0F172A');
     } else {
       bg.addColorStop(0, lerpColor('#5B9734', '#162830', night));
@@ -317,46 +390,53 @@ export class Renderer {
       bg.addColorStop(1, lerpColor('#528B32', '#10212C', night));
     }
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
 
-    // 2) 外围生态地貌：南部绵延黄金沙滩与碧波海湾、西北 4 车道区域高速立交与蓝色入城拱门、池塘与苍松林
-    this._drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay);
+    // 2) 外围生态地貌（宏观 48×48 海岸、外缘州际高速与苍松林）
+    this._drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay, isMacroLOD);
 
-    // 3) 画家算法：先绘地表 + 热力/蓝图 + 引导框，再按深度序绘高清 2.5D 建筑（防止高楼顶部被前排地表盖住！）
+    // 3) 视口菱形裁剪边界（仅遍历当前屏内可见地块，保障 48×48 = 2,304 格满帧 60FPS！）
+    const vis = this._getVisibleGridRange(cam, H, W, 3);
+    const minS = vis.minGx + vis.minGy;
+    const maxS = vis.maxGx + vis.maxGy;
+
     const guideTargets =
       !game.visitingShowcase && game.guideline.active && !game.guideline.isIntro
         ? game.guideline.getTargetTiles(eng)
         : [];
     const guideSet = new Set(guideTargets.map((p) => `${p.x},${p.y}`));
 
-    // Pass A: 全图地表（20×20，带视口裁剪）、未解锁前哨迷雾、蓝图底格、道路引导黄虚线
-    for (let s = 0; s <= (MAX_GRID_SIZE - 1) * 2; s++) {
-      for (let gx = 0; gx < MAX_GRID_SIZE; gx++) {
+    // Pass A: 可见地表、未解锁区雾层、热力/蓝图/轨交覆盖、道路引导黄虚线
+    for (let s = minS; s <= maxS; s++) {
+      const gxStart = Math.max(vis.minGx, s - vis.maxGy);
+      const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
-        if (gy < 0 || gy >= MAX_GRID_SIZE) continue;
-        const [sx, sy] = this.gridToScreen(gx, gy, cam, H);
-        if (sx < -tw * 2.5 || sx > LOGICAL_W + tw * 2.5 || sy < -th * 4 || sy > H + th * 5) continue;
+        const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
+        if (sx < -tw * 2.4 || sx > W + tw * 2.4 || sy < -th * 4 || sy > H + th * 5) continue;
         const tile = eng.tileAt(gx, gy);
 
-        this._drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode);
+        this._drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode, isMacroLOD);
 
-        // 未解锁扩建领土叠加柔和自然前哨薄雾，清晰区分已解锁城区与待拓荒土地
+        // 未解锁行政区叠加柔和边界雾层（保持自然地貌可见同时清晰区分已解锁版图）
         if (!tile.unlocked && tile.terrain !== 'water') {
           isoDiamond(ctx, sx, sy, tw + 0.5, th + 0.5);
-          ctx.fillStyle = isBlueprint
-            ? 'rgba(148, 179, 214, 0.34)'
-            : isOverlay
-              ? 'rgba(15, 23, 42, 0.5)'
-              : night > 0.4
-                ? 'rgba(15, 23, 42, 0.32)'
-                : 'rgba(226, 245, 255, 0.22)';
+          ctx.fillStyle = isUnderground
+            ? 'rgba(20, 18, 16, 0.36)'
+            : isBlueprint
+              ? 'rgba(148, 179, 214, 0.34)'
+              : isOverlay
+                ? 'rgba(15, 23, 42, 0.52)'
+                : night > 0.4
+                  ? 'rgba(15, 23, 42, 0.34)'
+                  : 'rgba(226, 245, 255, 0.22)';
           ctx.fill();
         }
 
-        if (tile.unlocked && bpMode !== 'normal' && tile.terrain !== 'water') {
+        if (tile.unlocked && bpMode !== 'normal' && (tile.terrain !== 'water' || bpMode === 'transit' || bpMode === 'underground')) {
           this._drawOverlayTint(ctx, sx, sy, tw, th, tile, eng, bpMode);
         }
 
@@ -378,7 +458,6 @@ export class Renderer {
           ctx.stroke();
         }
 
-        // 道路引导模式：高亮金色虚线走廊（对应视频 00:05）
         if (tile.unlocked && guideSet.has(`${gx},${gy}`) && !tile.building && (game.buildPanel === 'road' || game.guideline.currentStep?.id !== 'road')) {
           const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
           isoDiamond(ctx, sx, sy, tw * 0.96, th * 0.96);
@@ -394,94 +473,147 @@ export class Renderer {
       }
     }
 
-    // 4) 先绘可解锁新区交互底色与虚线，再绘动态城市白虚线外缘（确保已解锁边界永不被绿色虚线压灰！）
+    // 4) 先绘可解锁行政区底色，再绘动态城市白虚线外缘
     if (!game.visitingShowcase) {
       this._drawExpansionParcels(ctx, game, eng, cam, H, t, false);
     }
-    this._drawMunicipalBorder(ctx, eng, cam, H, isBlueprint);
+    this._drawMunicipalBorder(ctx, eng, cam, H, isBlueprint, vis);
 
-    // 5) 先绘制全部道路与水电管网流光线（确保建筑永远立在道路与管线之上！）
-    for (let s = 0; s <= (MAX_GRID_SIZE - 1) * 2; s++) {
-      for (let gx = 0; gx < MAX_GRID_SIZE; gx++) {
+    // 4.5) 地下隧道轨交层（elevation < 0：地下视图/轨交视图高亮电青透视，常规视图绘虚线标识）
+    for (let s = minS; s <= maxS; s++) {
+      const gxStart = Math.max(vis.minGx, s - vis.maxGy);
+      const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
-        if (gy < 0 || gy >= MAX_GRID_SIZE) continue;
         const tile = eng.tileAt(gx, gy);
-        if (!tile.building) continue;
-        const def = FACILITY_MAP[tile.building.id];
-        if (!def || !def.isRoad) continue;
-        const [sx, sy] = this.gridToScreen(gx, gy, cam, H);
-        if (sx < -tw * 2.5 || sx > LOGICAL_W + tw * 2.5 || sy < -th * 4 || sy > H + th * 5) continue;
-        this._drawRoad(ctx, sx, sy, tw, th, tile.building.roadMask || 0, tile.building.id === 'avenue', night, isBlueprint);
-      }
-    }
-
-    // 蓝图水电实时管网流光线（支持拖放预览或点击检视电厂/水塔时同步点亮整条路网！）
-    const selTile = !game.visitingShowcase && game.selectedTile ? eng.tileAt(game.selectedTile.x, game.selectedTile.y) : null;
-    const selDef = selTile && selTile.building ? FACILITY_MAP[selTile.building.id] : null;
-    const inspectUtility = selDef ? (selDef.powerGen ? 'power' : selDef.waterGen ? 'water' : null) : null;
-    if (bpMode === 'power' || bpMode === 'water' || inspectUtility || game.vfx.networkPulses.length > 0) {
-      this._drawUtilityRoadLines(ctx, game, eng, cam, H, inspectUtility || bpMode, t);
-    }
-
-    // Pass B: 严格按等距画家深度序绘制所有立体建筑、山丘树丛与未解锁拓荒林木
-    for (let s = 0; s <= (MAX_GRID_SIZE - 1) * 2; s++) {
-      for (let gx = 0; gx < MAX_GRID_SIZE; gx++) {
-        const gy = s - gx;
-        if (gy < 0 || gy >= MAX_GRID_SIZE) continue;
-        const tile = eng.tileAt(gx, gy);
-        const [sx, sy] = this.gridToScreen(gx, gy, cam, H);
-        if (sx < -tw * 3 || sx > LOGICAL_W + tw * 3 || sy < -th * 6 || sy > H + th * 6) continue;
-
-        if (tile.building) {
-          const def = FACILITY_MAP[tile.building.id];
-          if (def && def.isRoad) continue;
-          const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
-          ctx.save();
-          if (bScale !== 1) {
-            ctx.translate(sx, sy);
-            ctx.scale(1, bScale);
-            ctx.translate(-sx, -sy);
+        const candidates = [tile.building, tile.trackOverlay];
+        for (const obj of candidates) {
+          if (!obj) continue;
+          const def = FACILITY_MAP[obj.id];
+          if (def?.isTrack && (obj.elevation || 0) < 0) {
+            const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
+            this._drawTrack(ctx, sx, sy, tw, th, obj, def, tile.terrain === 'water', night, isBlueprint || isUnderground, bpMode);
           }
-          this._drawFacility(ctx, sx, sy, tw, th, tile.building, night, t, isBlueprint);
-          ctx.restore();
-        } else if (!tile.unlocked && tile.terrain !== 'water' && !isOverlay) {
-          // 未解锁拓荒区自然林木（解锁瞬间自动清场释放建城绿地！）
-          const treeHash = (gx * 37 + gy * 17) % 5;
-          if (tile.terrain === 'hill' || (tile.terrain === 'grass' && treeHash === 0)) {
-            const kind = (gx + gy) % 3 === 0 ? 'gold' : 'pine';
-            ctx.save();
-            ctx.globalAlpha = 0.82;
-            this._drawScenicTree(ctx, sx, sy + 2 * cam.zoom, 0.9 * cam.zoom, kind, isBlueprint, isOverlay, night);
-            ctx.restore();
-          }
-        } else if (tile.terrain === 'hill' && !isOverlay) {
-          this._drawScenicTree(ctx, sx, sy + 2 * cam.zoom, 1.0 * cam.zoom, 'pine', isBlueprint, isOverlay, night);
         }
       }
     }
 
-    // 6) 活跃车流（市内 + 区域高速）与公园市民
-    this._drawTrafficAndWalkers(ctx, eng, cam, H, night);
-
-    // 7) 缺水/缺电/无路状态浮标
-    if (!game.visitingShowcase) {
-      this._drawStatusWarnings(ctx, eng, cam, H, t);
+    // 5) 地面道路、城市高速、跨河大桥与地面轨道层（elevation === 0）
+    for (let s = minS; s <= maxS; s++) {
+      const gxStart = Math.max(vis.minGx, s - vis.maxGy);
+      const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      for (let gx = gxStart; gx <= gxEnd; gx++) {
+        const gy = s - gx;
+        const tile = eng.tileAt(gx, gy);
+        if (!tile.building) continue;
+        const def = FACILITY_MAP[tile.building.id];
+        if (!def || (!def.isRoad && !(def.isTrack && (tile.building.elevation || 0) === 0))) continue;
+        const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
+        if (sx < -tw * 2.5 || sx > W + tw * 2.5 || sy < -th * 4 || sy > H + th * 5) continue;
+        if (def.isRoad) {
+          this._drawRoad(
+            ctx,
+            sx,
+            sy,
+            tw,
+            th,
+            tile.building.roadMask || 0,
+            tile.building.id,
+            night,
+            isBlueprint,
+            tile.terrain === 'water' || !!tile.building.isBridge,
+            tile.building.elevation || 0,
+            isMacroLOD
+          );
+        } else {
+          this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === 'water', night, isBlueprint, bpMode);
+        }
+      }
     }
 
-    // 8) 蓝色建造全息、金色光柱、扩散冲击环、烟花星火与浮动文字（置于放置确认盒下方，绝不遮挡 ✓/✕ 与价格胶囊！）
+    // 蓝图水电实时管网流光线
+    const selTile = !game.visitingShowcase && game.selectedTile ? eng.tileAt(game.selectedTile.x, game.selectedTile.y) : null;
+    const selDef = selTile && selTile.building ? FACILITY_MAP[selTile.building.id] : null;
+    const inspectUtility = selDef ? (selDef.powerGen ? 'power' : selDef.waterGen ? 'water' : null) : null;
+    if (bpMode === 'power' || bpMode === 'water' || inspectUtility || game.vfx.networkPulses.length > 0) {
+      this._drawUtilityRoadLines(ctx, game, eng, cam, H, inspectUtility || bpMode, t, vis);
+    }
+
+    // Pass B: 严格按等距画家深度序绘制所有立体建筑、山丘树木、未解锁拓荒森林与高架轨道 (+10m)！
+    for (let s = minS; s <= maxS; s++) {
+      const gxStart = Math.max(vis.minGx, s - vis.maxGy);
+      const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      for (let gx = gxStart; gx <= gxEnd; gx++) {
+        const gy = s - gx;
+        const tile = eng.tileAt(gx, gy);
+        const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
+        if (sx < -tw * 3 || sx > W + tw * 3 || sy < -th * 6 || sy > H + th * 6) continue;
+
+        if (tile.building) {
+          const def = FACILITY_MAP[tile.building.id];
+          if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
+            this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === 'water', night, isBlueprint, bpMode);
+          } else if (def && !def.isRoad && !def.isTrack) {
+            const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
+            ctx.save();
+            if (isUnderground) ctx.globalAlpha = 0.28;
+            if (bScale !== 1) {
+              ctx.translate(sx, sy);
+              ctx.scale(1, bScale);
+              ctx.translate(-sx, -sy);
+            }
+            this._drawFacility(ctx, sx, sy, tw, th, tile.building, night, t, isBlueprint, isMacroLOD);
+            ctx.restore();
+          }
+        } else if (!tile.unlocked && tile.terrain !== 'water' && !isOverlay) {
+          // 未解锁行政区自然森林（伪随机有机分布 + 轻微偏移，消除行列僵硬感！）
+          const hashMod = isMacroLOD ? 10 : 6;
+          const orgHash = Math.abs(((gx * 73 + gy * 131) ^ (gx * 19 + gy * 37 + gx * gy)) % hashMod);
+          if ((tile.terrain === 'hill' && orgHash <= 1) || (tile.terrain === 'grass' && orgHash === 0)) {
+            const kind = (gx * 7 + gy * 13) % 3 === 0 ? 'gold' : 'pine';
+            const jx = (((gx * 29 + gy * 53) % 7) - 3) * 1.5 * cam.zoom;
+            const jy = (((gx * 41 + gy * 17) % 5) - 2) * 1.2 * cam.zoom;
+            ctx.save();
+            ctx.globalAlpha = 0.82;
+            this._drawScenicTree(ctx, sx + jx, sy + 2 * cam.zoom + jy, 0.9 * cam.zoom, kind, isBlueprint, isOverlay, night);
+            ctx.restore();
+          }
+        } else if (tile.terrain === 'hill' && !isOverlay && (!isMacroLOD || (gx + gy) % 2 === 0)) {
+          this._drawScenicTree(ctx, sx, sy + 2 * cam.zoom, 1.0 * cam.zoom, 'pine', isBlueprint, isOverlay, night);
+        }
+
+        // 高架轻轨/铁路立体跨越道路层（tile.trackOverlay, elevation > 0）
+        if (tile.trackOverlay && (tile.trackOverlay.elevation || 0) > 0) {
+          const oDef = FACILITY_MAP[tile.trackOverlay.id];
+          if (oDef) {
+            this._drawTrack(ctx, sx, sy, tw, th, tile.trackOverlay, oDef, tile.terrain === 'water', night, isBlueprint, bpMode);
+          }
+        }
+      }
+    }
+
+    // 6) 活跃车流（市内 + 区域高速）、城际列车、高架轻轨列车与公园市民
+    this._drawTrafficAndWalkers(ctx, eng, cam, H, night, isMacroLOD, bpMode);
+
+    // 7) 缺水/缺电/无路状态浮标
+    if (!game.visitingShowcase && !isMacroLOD) {
+      this._drawStatusWarnings(ctx, eng, cam, H, t, vis);
+    }
+
+    // 8) 特效层
     this._drawVFX(ctx, game.vfx, cam, H, !!game.pendingPlacement || !!game.pendingRoad);
 
-    // 8.5) 扩建地块浮动锁章与选中地块四角勘测红旗（置于树木与地表之上，清晰易点！）
+    // 8.5) 扩建行政区浮动锁章与四角勘测红旗
     if (!game.visitingShowcase && !game.overlay) {
       this._drawExpansionParcels(ctx, game, eng, cam, H, t, true);
     }
 
-    // 9) 道路走廊拖拽预览（红旗起止标 + 浮动 ✓ / ✕）
+    // 9) 道路/高速/轨交拖拽预览（天际线蓝图网格 + 直线/曲线 + 实时长度/倾角/标高/跨河/预算浮标 + ✓/✕）
     if (!game.visitingShowcase && game.pendingRoad) {
       this._drawPendingRoad(ctx, game, cam, H, t);
     }
 
-    // 10) 蓝图建筑 3D 绿/红半透明体积盒 + 浮动 ✓ / ✕ 确认按钮 / 选中建筑楼顶浮动指针与服务覆盖圈（绝不画在屋顶上方造成遮切误判！）
+    // 10) 蓝图建筑 3D 绿/红盒预览 / 选中建筑楼顶指针与服务覆盖圈
     if (!game.visitingShowcase) {
       if (game.pendingPlacement) {
         this._drawPendingPlacement(ctx, game, cam, H, t);
@@ -492,7 +624,7 @@ export class Renderer {
           if (sDef.radius) {
             this._drawCoverageRing(ctx, st.x, st.y, sDef.radius, sDef.color, cam, H);
           }
-          const [ssx, ssy] = this.gridToScreen(st.x, st.y, cam, H);
+          const [ssx, ssy] = this.gridToScreen(st.x, st.y, cam, H, W);
           const spKey = resolveBuildingSpriteKey(st.building);
           const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
           const roofLift = sp
@@ -524,7 +656,7 @@ export class Renderer {
       }
     }
 
-    // 11) 海湾滑翔海鸥（严格投影在碧海深水区上空）与柔和阳光云影
+    // 11) 海湾滑翔海鸥与柔和阳光云影
     if (night < 0.5 && !isOverlay) {
       this._drawCoastalBirdsAndClouds(ctx, game.vfx, night, cam, H);
     }
@@ -551,7 +683,7 @@ export class Renderer {
     ctx.fill();
   }
 
-  _drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay) {
+  _drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay, isMacroLOD = false) {
     const pt = (gx, gy) => this.gridToScreen(gx, gy, cam, H);
     const s = cam.zoom;
     const drawPoly = (pts, col) => {
@@ -563,13 +695,12 @@ export class Renderer {
       ctx.fill();
     };
 
-    // 油画感阳光草坪柔和光斑（彻底打破单调纯色）
     if (!isOverlay) {
       const patches = [
-        [2, 3, 145, 'rgba(148, 206, 78, 0.18)'],
-        [7, 2, 130, 'rgba(116, 178, 60, 0.16)'],
-        [5, 7, 160, 'rgba(144, 198, 72, 0.16)'],
-        [-2, 5, 135, 'rgba(72, 136, 44, 0.16)'],
+        [20, 20, 220, 'rgba(148, 206, 78, 0.16)'],
+        [30, 18, 210, 'rgba(116, 178, 60, 0.15)'],
+        [24, 30, 240, 'rgba(144, 198, 72, 0.15)'],
+        [10, 24, 210, 'rgba(72, 136, 44, 0.14)'],
       ];
       for (const [px, py, rad, col] of patches) {
         const [sx, sy] = pt(px, py);
@@ -583,74 +714,50 @@ export class Renderer {
       }
     }
 
-    // ---- A. 温暖黄金沙滩 + 湿沙线 + 碧波浅海 + 深蓝大洋（环绕完整 20×20 大都会外缘，永不遮压扩建新区！）----
-    const sandCol = isBlueprint ? '#C4D9EE' : isOverlay ? '#263345' : lerpColor('#EAD397', '#3B424D', night * 0.72);
-    const wetSandCol = isBlueprint ? '#AEC8E4' : isOverlay ? '#1E293B' : lerpColor('#CFAF6D', '#2B3442', night * 0.75);
+    // ---- A. 宏观 48×48 外海大洋与海岸浪花 ----
     const shallowCol = isBlueprint ? '#94B8DF' : isOverlay ? '#13263D' : lerpColor('#2EB2C8', '#0D334D', night * 0.8);
     const deepCol = isBlueprint ? '#7EA5D3' : isOverlay ? '#0D1B2A' : lerpColor('#1776A9', '#071E36', night * 0.82);
 
-    const edge = MAX_GRID_SIZE - 0.45; // 19.55：海湾岸线严格位于 20×20 满版图外缘（19.5）之外，绝不切穿外环地块边框
-    drawPoly([pt(-26, edge - 1.05), pt(8.2, edge - 1.05), pt(8.2, edge + 0.1), pt(-26, edge + 0.1)], sandCol);
-    drawPoly([pt(-26, edge - 0.2), pt(8.2, edge - 0.2), pt(8.2, edge + 0.25), pt(-26, edge + 0.25)], wetSandCol);
-    drawPoly([pt(edge, 13.0), pt(46, 13.0), pt(46, 14.0), pt(edge, 14.0)], sandCol);
-
-    drawPoly([pt(-32, edge), pt(edge, edge), pt(edge, 13.8), pt(46, 13.8), pt(46, 62), pt(-32, 62)], deepCol);
+    const edge = MAX_GRID_SIZE - 0.45;
+    drawPoly([pt(-34, edge), pt(edge, edge), pt(edge, 18.0), pt(74, 18.0), pt(74, 88), pt(-34, 88)], deepCol);
     drawPoly(
       [
-        pt(-30, edge),
+        pt(-32, edge),
         pt(edge, edge),
-        pt(edge, 13.8),
-        pt(46, 13.8),
-        pt(46, 15.8),
-        pt(edge + 2.0, 15.8),
-        pt(edge + 2.0, edge + 2.0),
-        pt(-30, edge + 2.0),
+        pt(edge, 18.0),
+        pt(74, 18.0),
+        pt(74, 21.0),
+        pt(edge + 2.8, 21.0),
+        pt(edge + 2.8, edge + 2.8),
+        pt(-32, edge + 2.8),
       ],
       shallowCol
     );
 
-    if (!isOverlay) {
+    if (!isOverlay && !isMacroLOD) {
       ctx.save();
-      ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.32)' : 'rgba(255,255,255,0.72)';
-      ctx.lineWidth = Math.max(2, 2.6 * s);
+      ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.32)' : 'rgba(255,255,255,0.68)';
+      ctx.lineWidth = Math.max(1.8, 2.5 * s);
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      for (let i = 0; i <= 32; i++) {
-        const gx = -16 + (i / 32) * (edge + 16.2);
-        const gy = edge + 0.2 + Math.sin(t * 2.2 + i * 0.65) * 0.08;
+      for (let i = 0; i <= 28; i++) {
+        const gx = -12 + (i / 28) * (edge + 12.2);
+        const gy = edge + 0.25 + Math.sin(t * 2.1 + i * 0.7) * 0.1;
         const [wx, wy] = pt(gx, gy);
         if (i === 0) ctx.moveTo(wx, wy);
         else ctx.lineTo(wx, wy);
       }
-      for (let i = 1; i <= 10; i++) {
-        const gy = edge + 0.2 - (i / 10) * (edge - 13.8);
-        const gx = edge + 0.2 + Math.sin(t * 2.2 + i * 0.7) * 0.08;
-        const [wx, wy] = pt(gx, gy);
-        ctx.lineTo(wx, wy);
-      }
-      // 补齐东南外海滩第三段浪花，彻底消除岸线中段突兀截断
-      for (let i = 1; i <= 18; i++) {
-        const gx = edge + 0.2 + (i / 18) * (46 - edge);
-        const gy = 14.0 + Math.sin(t * 2.2 + i * 0.6) * 0.08;
-        const [wx, wy] = pt(gx, gy);
-        ctx.lineTo(wx, wy);
-      }
       ctx.stroke();
 
-      // 碧海游弋小帆船（外海 + 晴湾内湾游艇点缀）
+      // 外海与核心内湾游弋帆船
       const boats = [
-        [6.2 + Math.sin(t * 0.25) * 1.4, edge + 2.2 + Math.cos(t * 0.22) * 0.3],
-        [15.4 + Math.cos(t * 0.2) * 1.2, edge + 1.4 + Math.sin(t * 0.26) * 0.35],
+        [24 + Math.sin(t * 0.22) * 2.5, edge + 2.6 + Math.cos(t * 0.2) * 0.4],
+        [40 + Math.cos(t * 0.18) * 2.0, edge + 2.2 + Math.sin(t * 0.24) * 0.4],
+        [29.5 + Math.sin(t * 0.35) * 0.25, 29.5 + Math.cos(t * 0.32) * 0.2],
       ];
-      if (eng.mapId === 'sunny_bay') {
-        boats.push([11.0 + Math.sin(t * 0.35) * 0.28, 10.9 + Math.cos(t * 0.32) * 0.18]);
-      }
       for (const [bx, by] of boats) {
         const [sx, sy] = pt(bx, by);
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 2 * s, 9 * s, 3 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
+        if (sx < -30 || sx > this.W + 30 || sy < -30 || sy > H + 30) continue;
         ctx.fillStyle = '#E2E8F0';
         ctx.beginPath();
         ctx.moveTo(sx - 6 * s, sy);
@@ -666,33 +773,14 @@ export class Renderer {
         ctx.lineTo(sx, sy - 1 * s);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#38BDF8';
-        ctx.beginPath();
-        ctx.moveTo(sx - 0.8 * s, sy - 9 * s);
-        ctx.lineTo(sx - 4.5 * s, sy - 1.2 * s);
-        ctx.lineTo(sx - 0.8 * s, sy - 1.2 * s);
-        ctx.closePath();
-        ctx.fill();
       }
       ctx.restore();
     }
 
-    // ---- B. 北部镜面自然池塘 ----
-    const [pondX, pondY] = pt(-3.5, 1.8);
-    ctx.fillStyle = isBlueprint ? '#91B4DC' : isOverlay ? '#162840' : lerpColor('#259DC6', '#10314C', night * 0.78);
-    ctx.beginPath();
-    ctx.ellipse(pondX, pondY, 27 * s, 14 * s, -0.18, 0, Math.PI * 2);
-    ctx.fill();
-    if (!isOverlay) {
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.52)';
-      ctx.lineWidth = 1.4 * s;
-      ctx.stroke();
-    }
-
-    // ---- C. 西北 4 车道区域高速 + 互通立交匝道 + 蓝色迎宾收费拱门 ----
-    const hwRow = eng.mapDef.highwayRow ?? 5;
-    const hwStart = pt(-1.75, -26);
-    const hwEnd = pt(-1.75, 36);
+    // ---- B. 西缘洲际四车道高速公路干线与互通立交 ----
+    const hwRow = eng.mapDef.highwayRow ?? 23;
+    const hwStart = pt(-1.85, -18);
+    const hwEnd = pt(-1.85, MAX_GRID_SIZE + 16);
 
     const drawRoadRibbon = (a, b, width, col) => {
       ctx.strokeStyle = col;
@@ -708,81 +796,53 @@ export class Renderer {
     const shoulderCol = isBlueprint ? '#9DB9DC' : isOverlay ? '#3B4A62' : lerpColor('#CBD5E1', '#334155', night * 0.65);
     const medianCol = isBlueprint ? '#FFFFFF' : isOverlay ? '#64748B' : '#F59E0B';
 
-    drawRoadRibbon(hwStart, hwEnd, 26 * s, shoulderCol);
-    drawRoadRibbon(hwStart, hwEnd, 21 * s, asphaltCol);
+    drawRoadRibbon(hwStart, hwEnd, Math.max(4, 24 * s), shoulderCol);
+    drawRoadRibbon(hwStart, hwEnd, Math.max(3, 19 * s), asphaltCol);
+    if (!isMacroLOD) {
+      drawRoadRibbon(hwStart, hwEnd, Math.max(1, 1.8 * s), medianCol);
+      const icCenter = pt(-1.85, hwRow);
+      const rampEntry = pt(-0.35, hwRow);
+      drawRoadRibbon(pt(-16, hwRow), rampEntry, 15 * s, shoulderCol);
+      drawRoadRibbon(pt(-16, hwRow), rampEntry, 11.5 * s, asphaltCol);
+      ctx.save();
+      ctx.strokeStyle = shoulderCol;
+      ctx.lineWidth = 8.5 * s;
+      ctx.beginPath();
+      ctx.ellipse(icCenter[0] - 11 * s, icCenter[1] - 11 * s, 14 * s, 7.5 * s, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = asphaltCol;
+      ctx.lineWidth = 6 * s;
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    ctx.save();
-    drawRoadRibbon(hwStart, hwEnd, 1.8 * s, medianCol);
-    ctx.setLineDash([6 * s, 6 * s]);
-    drawRoadRibbon(pt(-1.5, -26), pt(-1.5, 36), 1.1 * s, isBlueprint ? '#93B4DA' : 'rgba(255,255,255,0.72)');
-    drawRoadRibbon(pt(-2.0, -26), pt(-2.0, 36), 1.1 * s, isBlueprint ? '#93B4DA' : 'rgba(255,255,255,0.72)');
-    ctx.restore();
-
-    const icCenter = pt(-1.75, hwRow);
-    const rampEntry = pt(-0.32, hwRow);
-    const rampLeft = pt(-20, hwRow);
-
-    ctx.save();
-    ctx.strokeStyle = shoulderCol;
-    ctx.lineWidth = 10 * s;
-    ctx.beginPath();
-    ctx.ellipse(icCenter[0] - 12 * s, icCenter[1] - 12 * s, 15 * s, 8 * s, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(icCenter[0] + 12 * s, icCenter[1] + 12 * s, 15 * s, 8 * s, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = asphaltCol;
-    ctx.lineWidth = 7.2 * s;
-    ctx.beginPath();
-    ctx.ellipse(icCenter[0] - 12 * s, icCenter[1] - 12 * s, 15 * s, 8 * s, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(icCenter[0] + 12 * s, icCenter[1] + 12 * s, 15 * s, 8 * s, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    drawRoadRibbon(rampLeft, rampEntry, 16 * s, shoulderCol);
-    drawRoadRibbon(rampLeft, rampEntry, 12.5 * s, asphaltCol);
-    ctx.save();
-    ctx.setLineDash([4 * s, 4 * s]);
-    drawRoadRibbon(rampLeft, rampEntry, 1.2 * s, isBlueprint ? '#93B4DA' : '#FDE68A');
-    ctx.restore();
-
-    // 蓝白现代收费站迎宾拱门（对齐视频 00:02）
-    const gate = pt(-0.52, hwRow);
-    ctx.save();
-    ctx.strokeStyle = isBlueprint ? '#93C5FD' : '#38BDF8';
-    ctx.lineWidth = 5 * s;
-    ctx.beginPath();
-    ctx.ellipse(gate[0], gate[1] - 9 * s, 15 * s, 7.5 * s, 0.45, Math.PI, 0);
-    ctx.stroke();
-    ctx.fillStyle = isBlueprint ? '#60A5FA' : '#0284C7';
-    ctx.fillRect(gate[0] - 14 * s, gate[1] - 10 * s, 3.8 * s, 12 * s);
-    ctx.fillRect(gate[0] + 10.5 * s, gate[1] - 3 * s, 3.8 * s, 12 * s);
-    ctx.restore();
-
-    // ---- D. 外围郁郁葱葱的自然树丛（使用高清 3D 松树/金橡树精灵）----
-    for (const [tx, ty, kind, scaleMul] of SCENIC_TREES) {
-      const [sx, sy] = pt(tx, ty);
-      this._drawScenicTree(ctx, sx, sy, s * scaleMul, kind, isBlueprint, isOverlay, night);
+    // ---- C. 外围自然林木（视口裁剪避免多余绘制）----
+    if (!isMacroLOD) {
+      for (const [tx, ty, kind, scaleMul] of SCENIC_TREES) {
+        const [sx, sy] = pt(tx, ty);
+        if (sx < -60 || sx > this.W + 60 || sy < -60 || sy > H + 60) continue;
+        this._drawScenicTree(ctx, sx, sy, s * scaleMul, kind, isBlueprint, isOverlay, night);
+      }
     }
   }
 
-  _drawMunicipalBorder(ctx, eng, cam, H, isBlueprint) {
+  _drawMunicipalBorder(ctx, eng, cam, H, isBlueprint, vis = null) {
     const isUnlocked = (gx, gy) => {
       const t = eng.tileAt(gx, gy);
       return !!(t && t.unlocked);
     };
+    const minGx = vis ? vis.minGx : 0;
+    const maxGx = vis ? vis.maxGx : MAX_GRID_SIZE - 1;
+    const minGy = vis ? vis.minGy : 0;
+    const maxGy = vis ? vis.maxGy : MAX_GRID_SIZE - 1;
     ctx.save();
     ctx.setLineDash([7, 6]);
-    ctx.strokeStyle = isBlueprint ? 'rgba(59, 130, 246, 0.65)' : 'rgba(255, 255, 255, 0.78)';
+    ctx.strokeStyle = isBlueprint ? 'rgba(59, 130, 246, 0.7)' : 'rgba(255, 255, 255, 0.82)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    for (let gy = 0; gy < MAX_GRID_SIZE; gy++) {
-      for (let gx = 0; gx < MAX_GRID_SIZE; gx++) {
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
         if (!isUnlocked(gx, gy)) continue;
-        // 仅绘制与未解锁区域/世界边界相接的精确外缘线段，扩地后自动动态包络任意形状！
         if (!isUnlocked(gx, gy - 1)) {
           const a = this.gridToScreen(gx - 0.5, gy - 0.5, cam, H);
           const b = this.gridToScreen(gx + 0.5, gy - 0.5, cam, H);
@@ -878,8 +938,9 @@ export class Renderer {
 
       if (hideBadges || !info.adjacent) continue;
       const [cx, cy] = this.gridToScreen(sec.x0 + (SECTOR_SIZE - 1) * 0.5, sec.y0 + (SECTOR_SIZE - 1) * 0.5, cam, H);
-      const bottomSafe = game.selectedExpansion ? H - 186 : inExpandMode ? H - 160 : H - 105;
-      if (cx < 44 || cx > LOGICAL_W - 44 || cy < 104 || cy > bottomSafe) continue;
+      const bottomSafe = game.selectedExpansion ? H - 186 : inExpandMode ? H - 166 : H - (this.isLandscape ? 88 : 105);
+      const rightSafe = this.isLandscape ? this.W - 185 : this.W - 44;
+      if (cx < 44 || cx > rightSafe || cy < 72 || cy > bottomSafe) continue;
 
       const bob = info.ok ? Math.sin(t * 4 + sec.sx * 1.1 + sec.sy) * 2.5 : 0;
       const py = cy - 4 + bob;
@@ -914,42 +975,59 @@ export class Renderer {
     }
   }
 
-  _drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode) {
+  _drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode, isMacroLOD = false) {
     isoDiamond(ctx, sx, sy, tw + 0.6, th + 0.6);
     const checker = (tile.x + tile.y) % 2 === 0;
     const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
+    const isUnderground = bpMode === 'underground';
     const isOverlay = bpMode !== 'normal';
 
     if (tile.terrain === 'water') {
-      const wave = Math.sin(t * 2.2 + tile.x * 0.7 + tile.y * 0.5) * 0.5 + 0.5;
-      ctx.fillStyle = isBlueprint
-        ? '#9ABBE1'
-        : isOverlay
-          ? '#0F2942'
-          : lerpColor(wave > 0.5 ? '#2EB2C8' : '#1E9BC0', '#0D2F4A', night * 0.8);
+      const wave = isMacroLOD ? 0.5 : Math.sin(t * 2.2 + tile.x * 0.7 + tile.y * 0.5) * 0.5 + 0.5;
+      ctx.fillStyle = isUnderground
+        ? '#1C354D'
+        : isBlueprint
+          ? '#9ABBE1'
+          : isOverlay
+            ? '#0F2942'
+            : lerpColor(wave > 0.5 ? '#2EB2C8' : '#1E9BC0', '#0D2F4A', night * 0.8);
       ctx.fill();
+      return;
+    }
+
+    if (isUnderground) {
+      ctx.fillStyle = checker ? '#52473B' : '#4A4035';
+      ctx.fill();
+      if (!isMacroLOD) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 0.65;
+        ctx.stroke();
+      }
       return;
     }
 
     if (isBlueprint) {
       ctx.fillStyle = checker ? '#D5E5F8' : '#CEE0F5';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
-      ctx.lineWidth = 0.75;
-      ctx.stroke();
+      if (!isMacroLOD) {
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
+        ctx.lineWidth = 0.75;
+        ctx.stroke();
+      }
       return;
     }
 
     if (isOverlay) {
       ctx.fillStyle = checker ? '#334155' : '#293548';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
-      ctx.lineWidth = 0.7;
-      ctx.stroke();
+      if (!isMacroLOD) {
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
       return;
     }
 
-    // 正常实景：平滑自然阳光草坪（绝无生硬网格线！）
     if (tile.terrain === 'sand') {
       ctx.fillStyle = lerpColor(checker ? '#EED79B' : '#E9D193', '#3B424D', night * 0.68);
       ctx.fill();
@@ -968,7 +1046,27 @@ export class Renderer {
     const b = tile.building;
     const idx = tile.idx;
 
-    if (mode === 'zone') {
+    if (mode === 'underground') {
+      if ((b && FACILITY_MAP[b.id]?.isTransitStation) || (tile.trackOverlay && tile.trackOverlay.elevation < 0)) {
+        col = 'rgba(56, 189, 248, 0.38)';
+        stroke = '#38BDF8';
+      }
+    } else if (mode === 'transit') {
+      const def = b ? FACILITY_MAP[b.id] : null;
+      if (def?.isTransitStation || b?.id === 'bus_stop') {
+        col = 'rgba(14, 165, 233, 0.65)';
+        stroke = '#7DD3FC';
+      } else if (def?.isTrack || tile.trackOverlay) {
+        col = 'rgba(6, 182, 212, 0.5)';
+        stroke = '#67E8F9';
+      } else if (def?.isHighway) {
+        col = 'rgba(249, 115, 22, 0.55)';
+        stroke = '#FDBA74';
+      } else if (eng.fields.transit[idx] > 0.18) {
+        col = 'rgba(34, 197, 94, 0.32)';
+        stroke = '#86EFAC';
+      }
+    } else if (mode === 'zone') {
       if (!b && eng.isAdjacentToRoad(tile.x, tile.y)) {
         isoDiamond(ctx, sx, sy, tw * 0.92, th * 0.92);
         ctx.fillStyle = 'rgba(253, 224, 71, 0.14)';
@@ -1064,7 +1162,7 @@ export class Renderer {
   }
 
   // 沿道路绘制实时流动的黄色电网线 / 青色供水管（拖放预览电厂/水塔时同步亮起！对应视频 00:52 & 01:07）
-  _drawUtilityRoadLines(ctx, game, eng, cam, H, bpMode, t) {
+  _drawUtilityRoadLines(ctx, game, eng, cam, H, bpMode, t, vis = null) {
     const activeKinds = [];
     if (bpMode === 'power') activeKinds.push({ kind: 'power', alpha: 0.95, col: '#FACC15', glow: '#FEF9C3' });
     if (bpMode === 'water') activeKinds.push({ kind: 'water', alpha: 0.95, col: '#0284C7', glow: '#BAE6FD' });
@@ -1084,6 +1182,10 @@ export class Renderer {
     const pp = game.pendingPlacement;
     const ppDef = pp ? FACILITY_MAP[pp.facilityId] : null;
     const ppValid = pp && ppDef && game.checkBlueprintPlacement(pp.x, pp.y, pp.facilityId).ok;
+    const minGx = vis ? vis.minGx : 0;
+    const maxGx = vis ? vis.maxGx : MAX_GRID_SIZE - 1;
+    const minGy = vis ? vis.minGy : 0;
+    const maxGy = vis ? vis.maxGy : MAX_GRID_SIZE - 1;
 
     for (const item of activeKinds) {
       const previewSupplies =
@@ -1092,52 +1194,55 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = item.alpha;
 
-      for (const tile of eng.grid) {
-        if (!tile.building) continue;
-        const def = FACILITY_MAP[tile.building.id];
-        const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
+      for (let gy = minGy; gy <= maxGy; gy++) {
+        for (let gx = minGx; gx <= maxGx; gx++) {
+          const tile = eng.tileAt(gx, gy);
+          if (!tile || !tile.building) continue;
+          const def = FACILITY_MAP[tile.building.id];
+          const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
 
-        if (def.isRoad) {
-          const mask = tile.building.roadMask || 0;
-          const dirs = [
-            [1, 0, -1],
-            [2, 1, 0],
-            [4, 0, 1],
-            [8, -1, 0],
-          ];
-          for (const [bit, dx, dy] of dirs) {
-            if (!(mask & bit)) continue;
-            const [nx, ny] = this.gridToScreen(tile.x + dx * 0.5, tile.y + dy * 0.5, cam, H);
-            ctx.strokeStyle = hasSupply ? item.col : '#94A3B8';
-            ctx.lineWidth = Math.max(3, 4.2 * s);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(sx, sy);
-            ctx.lineTo(nx, ny);
-            ctx.stroke();
-
-            if (hasSupply) {
-              const flow = (t * 2.1 + tile.x * 0.35 + tile.y * 0.25) % 1;
-              const fx = sx + (nx - sx) * flow;
-              const fy = sy + (ny - sy) * flow;
-              ctx.fillStyle = item.glow;
+          if (def.isRoad) {
+            const mask = tile.building.roadMask || 0;
+            const dirs = [
+              [1, 0, -1],
+              [2, 1, 0],
+              [4, 0, 1],
+              [8, -1, 0],
+            ];
+            for (const [bit, dx, dy] of dirs) {
+              if (!(mask & bit)) continue;
+              const [nx, ny] = this.gridToScreen(tile.x + dx * 0.5, tile.y + dy * 0.5, cam, H);
+              ctx.strokeStyle = hasSupply ? item.col : '#94A3B8';
+              ctx.lineWidth = Math.max(2.5, 4.2 * s);
+              ctx.lineCap = 'round';
               ctx.beginPath();
-              ctx.arc(fx, fy, Math.max(2, 2.5 * s), 0, Math.PI * 2);
-              ctx.fill();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(nx, ny);
+              ctx.stroke();
+
+              if (hasSupply) {
+                const flow = (t * 2.1 + tile.x * 0.35 + tile.y * 0.25) % 1;
+                const fx = sx + (nx - sx) * flow;
+                const fy = sy + (ny - sy) * flow;
+                ctx.fillStyle = item.glow;
+                ctx.beginPath();
+                ctx.arc(fx, fy, Math.max(1.8, 2.5 * s), 0, Math.PI * 2);
+                ctx.fill();
+              }
             }
+          } else if (
+            hasSupply ||
+            (item.kind === 'power' && (def.powerGen || tile.building.powered)) ||
+            (item.kind === 'water' && (def.waterGen || tile.building.watered))
+          ) {
+            ctx.fillStyle = item.col;
+            ctx.beginPath();
+            ctx.ellipse(sx, sy + 2 * s, 6.2 * s, 3.2 * s, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = item.glow;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
           }
-        } else if (
-          hasSupply ||
-          (item.kind === 'power' && (def.powerGen || tile.building.powered)) ||
-          (item.kind === 'water' && (def.waterGen || tile.building.watered))
-        ) {
-          ctx.fillStyle = item.col;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy + 2 * s, 6.2 * s, 3.2 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = item.glow;
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
         }
       }
       ctx.restore();
@@ -1174,44 +1279,115 @@ export class Renderer {
     ctx.restore();
   }
 
-  // 道路走廊拖拽预览 + 两面小红旗 + 浮动光泽绿 ✓ / 红 ✕（复刻视频 00:08~00:13）
+  // 道路/高速/轨交拖拽预览（天际线电青 3D 蓝图走廊 + 直线/曲线 + 高架/桥墩预览 + 实时长度/倾角/标高/跨河/预算浮标 + 光泽 ✓/✕）
   _drawPendingRoad(ctx, game, cam, H, t) {
     const pr = game.pendingRoad;
     if (!pr || !pr.cells.length) return;
+    const W = this.W;
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
+    const facId = pr.facilityId || 'road';
+    const def = FACILITY_MAP[facId] || {};
+    const elev = def.supportsElevation ? game.networkElevation || 0 : 0;
+    const liftY = elev > 0 ? 12 * cam.zoom : 0;
 
     let validCount = 0;
     let totalCost = 0;
-    for (const c of pr.cells) {
-      const chk = game.engine.canBuild(c.x, c.y, pr.facilityId || 'road');
+    let bridgeCount = 0;
+    for (let ci = 0; ci < pr.cells.length; ci++) {
+      const c = pr.cells[ci];
+      const chk = game.engine.canBuild(c.x, c.y, facId, { elevation: elev });
+      const tileHere = game.engine.tileAt(c.x, c.y);
+      const isConnectAnchor =
+        !chk.ok &&
+        pr.cells.length > 1 &&
+        (ci === 0 || ci === pr.cells.length - 1) &&
+        tileHere &&
+        ((tileHere.building && tileHere.building.id === facId) || (tileHere.trackOverlay && tileHere.trackOverlay.id === facId));
       const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
       if (chk.ok) {
         validCount += 1;
         totalCost += chk.cost || 0;
+        if (chk.isBridge) bridgeCount += 1;
       }
-      isoDiamond(ctx, sx, sy, tw * 0.96, th * 0.96);
-      ctx.fillStyle = chk.ok ? 'rgba(74, 222, 128, 0.32)' : 'rgba(248, 113, 113, 0.42)';
+      if (chk.ok && (liftY > 0 || chk.isBridge)) {
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+        ctx.lineWidth = Math.max(2, 3 * cam.zoom);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - liftY);
+        ctx.lineTo(sx, sy + (chk.isBridge ? 6 * cam.zoom : 0));
+        ctx.stroke();
+      }
+      isoDiamond(ctx, sx, sy - liftY, tw * 0.96, th * 0.96);
+      ctx.fillStyle = chk.ok
+        ? elev < 0
+          ? 'rgba(99, 102, 241, 0.42)'
+          : def.isTrack || def.isHighway
+            ? 'rgba(56, 189, 248, 0.38)'
+            : 'rgba(74, 222, 128, 0.34)'
+        : isConnectAnchor
+          ? 'rgba(56, 189, 248, 0.28)'
+          : 'rgba(248, 113, 113, 0.46)';
       ctx.fill();
       ctx.save();
       ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = chk.ok ? '#FEF08A' : '#EF4444';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = chk.ok || isConnectAnchor ? (def.isTrack ? '#7DD3FC' : '#FEF08A') : '#EF4444';
+      ctx.lineWidth = 2.1;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 起止红旗
-    this._drawSurveyFlag(ctx, pr.start.x, pr.start.y, cam, H, '#EF4444');
-    if (pr.end.x !== pr.start.x || pr.end.y !== pr.start.y) {
-      this._drawSurveyFlag(ctx, pr.end.x, pr.end.y, cam, H, '#EF4444');
+    // 蓝图方向中轴虚线
+    if (pr.cells.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      pr.cells.forEach((c, idx) => {
+        const [px, py] = this.gridToScreen(c.x, c.y, cam, H);
+        if (idx === 0) ctx.moveTo(px, py - liftY);
+        else ctx.lineTo(px, py - liftY);
+      });
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // 松手后弹出大号光泽绿 ✓ 与红 ✕ 确认按钮
+    // 起止红旗 / 青色锚点
+    this._drawSurveyFlag(ctx, pr.start.x, pr.start.y, cam, H, def.isTrack ? '#0EA5E9' : '#EF4444');
+    if (pr.end.x !== pr.start.x || pr.end.y !== pr.start.y) {
+      this._drawSurveyFlag(ctx, pr.end.x, pr.end.y, cam, H, def.isTrack ? '#38BDF8' : '#EF4444');
+    }
+
+    // 实时天际线工程遥测浮标：长度(m) · 几何模式 · 角度 · 标高 · 跨河桥 · 总造价
+    const [ex, ey] = this.gridToScreen(pr.end.x, pr.end.y, cam, H);
+    const lenM = pr.cells.length * 16;
+    const dx = pr.end.x - pr.start.x;
+    const dy = pr.end.y - pr.start.y;
+    const angleDeg = dx === 0 && dy === 0 ? 0 : Math.round((Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI);
+    const elevLbl = elev > 0 ? `+${elev}m高架` : elev < 0 ? `${elev}m隧道` : '0m地面';
+    const modeLbl = game.networkToolMode === 'curve' && dx !== 0 && dy !== 0 ? '曲线' : '直线';
+    const teleText = `${def.short || '道路'} · ${lenM}m · ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}°` : ''} · ${elevLbl}${bridgeCount > 0 ? ` · 🌉×${bridgeCount}` : ''} · $${totalCost}`;
+    ctx.save();
+    ctx.font = `800 11px ${FONT}`;
+    const tipW = Math.min(W - 40, ctx.measureText(teleText).width + 24);
+    const tipX = Math.max(16, Math.min(W - tipW - 16, ex - tipW / 2));
+    const tipY = Math.max(60, Math.min(H - (this.isLandscape ? 236 : 196), ey - liftY - 68));
+    roundRect(ctx, tipX, tipY, tipW, 24, 12);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = validCount > 0 ? '#38BDF8' : '#EF4444';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText(teleText, tipX + tipW / 2, tipY + 12.5, tipW - 14);
+    ctx.restore();
+
+    // 松手后弹出大号光泽绿 ✓ 与红 ✕ 确认按钮（与顶部遥测胶囊及终点红旗保持清晰间距！）
     if (!pr.dragging) {
-      const [ex, ey] = this.gridToScreen(pr.end.x, pr.end.y, cam, H);
-      const bx = Math.max(54, Math.min(LOGICAL_W - 64, ex + 48));
-      const by = Math.max(120, Math.min(H - 130, ey - 10));
+      const bx = Math.max(54, Math.min(W - 52, ex + 64));
+      const by = Math.max(tipY + 52, Math.min(H - (this.isLandscape ? 214 : 146), ey - liftY + 2));
       if (validCount > 0) {
         this._drawGlossyConfirmBtn(ctx, bx, by, '#22C55E', '✓', '确认铺路', () => game.confirmPendingRoad());
         this._confirmBtnRect = { x: bx, y: by };
@@ -1377,10 +1553,10 @@ export class Renderer {
       });
     }
 
-    // 松手后右侧竖排大号光泽绿 ✓ / 红 ✕（完全对应视频 00:20 / 00:31 / 00:53 / 01:07）
+    // 松手后右侧竖排大号光泽绿 ✓ / 红 ✕
     if (!pp.dragging) {
-      const bx = Math.max(48, Math.min(LOGICAL_W - 44, sx + tw + 26));
-      const by = Math.max(130, Math.min(H - 220, sy - 6));
+      const bx = Math.max(48, Math.min(this.W - 44, sx + tw + 26));
+      const by = Math.max(96, Math.min(H - 220, sy - 6));
       if (check.ok) {
         this._drawGlossyConfirmBtn(ctx, bx, by, '#22C55E', '✓', '确认建造', () => game.confirmPendingPlacement());
         this._confirmBtnRect = { x: bx, y: by };
@@ -1389,13 +1565,21 @@ export class Renderer {
     }
   }
 
-  // ============ 2. 2.5D 高清精灵建筑绘制 + 道路绘制 ============
+  // ============ 2. 2.5D 高清精灵建筑绘制 + 天际线专属轨交站点/桥梁/高架轨道绘制 ============
 
-  _drawFacility(ctx, sx, sy, tw, th, b, night, t, isBlueprint = false) {
+  _drawFacility(ctx, sx, sy, tw, th, b, night, t, isBlueprint = false, isMacroLOD = false) {
     const id = b.id;
     const s = tw / ISO_TW;
-    if (id === 'road' || id === 'avenue') {
-      this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id === 'avenue', night, isBlueprint);
+    if (id === 'road' || id === 'avenue' || id === 'highway') {
+      this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id, night, isBlueprint, !!b.isBridge, b.elevation || 0, isMacroLOD);
+      return;
+    }
+    if (id === 'rail_hub') {
+      this._drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
+      return;
+    }
+    if (id === 'metro_station') {
+      this._drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
       return;
     }
 
@@ -1403,14 +1587,14 @@ export class Renderer {
     const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
 
     if (sp) {
-      // 轻柔落地接触阴影
       ctx.save();
-      ctx.fillStyle = isBlueprint ? 'rgba(30, 64, 120, 0.12)' : 'rgba(12, 24, 38, 0.24)';
-      ctx.beginPath();
-      ctx.ellipse(sx, sy + 2 * s, tw * 0.88, th * 0.82, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (!isMacroLOD) {
+        ctx.fillStyle = isBlueprint ? 'rgba(30, 64, 120, 0.12)' : 'rgba(12, 24, 38, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2 * s, tw * 0.88, th * 0.82, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      // 高清 2.5D 精灵精准等距贴地绘制
       const drawW = tw * 2.0 * (sp.tileSpan || 1.22);
       const drawH = drawW * (sp.h / sp.w);
       const dx = sx - drawW * sp.anchorX;
@@ -1419,8 +1603,7 @@ export class Renderer {
       if (isBlueprint) ctx.globalAlpha = 0.82;
       ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
 
-      // 暮光/夜景：使用预生成精灵轮廓离屏着色图集精准压暗，彻底消除矩形暗块伪影！
-      if (night > 0.25 && !isBlueprint && this.assets) {
+      if (night > 0.25 && !isBlueprint && !isMacroLOD && this.assets) {
         const tinted = this.assets.getTintedSheet(sp.sheet, '#0C1A38');
         if (tinted) {
           ctx.save();
@@ -1429,15 +1612,100 @@ export class Renderer {
           ctx.restore();
         }
       }
-      if (!isBlueprint) {
+      if (!isBlueprint && !isMacroLOD) {
         this._drawBuildingAnimations(ctx, sx, sy, s, drawW, drawH, dy, b, night, t);
       }
       ctx.restore();
       return;
     }
 
-    // 轻量矢量降级绘制（仅用于无图集加载完成的瞬间或 Node 无头模拟环境）
     this._drawFacilityFallback(ctx, sx, sy, tw, th, b, s);
+  }
+
+  // 天际线标志性菱形玻璃穹顶「市中心火车站」2.5D 矢量建筑
+  _drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint) {
+    ctx.save();
+    if (isBlueprint) ctx.globalAlpha = 0.85;
+    // 广场石材台基
+    isoBox(ctx, sx, sy + 2 * s, tw * 0.98, th * 0.98, 5 * s, '#E2E8F0', '#94A3B8', '#64748B');
+    // 主体钢构玻璃大厅
+    const hallH = 17 * s;
+    isoBox(
+      ctx,
+      sx,
+      sy - 3 * s,
+      tw * 0.82,
+      th * 0.78,
+      hallH,
+      night > 0.35 ? '#0EA5E9' : '#BAE6FD',
+      night > 0.35 ? '#0369A1' : '#38BDF8',
+      night > 0.35 ? '#075985' : '#0284C7',
+      '#E0F2FE'
+    );
+    // 标志性菱形采光拱顶天窗与钢肋
+    ctx.fillStyle = night > 0.35 ? '#38BDF8' : '#F0F9FF';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - hallH - th * 0.9 - 6 * s);
+    ctx.lineTo(sx + tw * 0.76, sy - hallH - 2 * s);
+    ctx.lineTo(sx, sy - hallH + th * 0.65 - 2 * s);
+    ctx.lineTo(sx - tw * 0.76, sy - hallH - 2 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0369A1';
+    ctx.lineWidth = Math.max(1, 1.5 * s);
+    ctx.stroke();
+
+    // 穹顶中脊发光灯带
+    const glow = 0.6 + 0.4 * Math.sin(t * 3.5);
+    ctx.strokeStyle = `rgba(254, 240, 138, ${night > 0.25 ? 0.95 : 0.45 + glow * 0.3})`;
+    ctx.lineWidth = Math.max(1.2, 2.2 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx - tw * 0.45, sy - hallH - 2 * s);
+    ctx.lineTo(sx + tw * 0.45, sy - hallH - 2 * s);
+    ctx.stroke();
+
+    // 站前蓝色枢纽徽标
+    ctx.fillStyle = '#0284C7';
+    ctx.beginPath();
+    ctx.arc(sx, sy - hallH - th * 0.35, Math.max(3, 5 * s), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(0.8, 1.3 * s);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 现代高架「轻轨地铁站」2.5D 矢量建筑
+  _drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint) {
+    ctx.save();
+    if (isBlueprint) ctx.globalAlpha = 0.85;
+    // 地面出入口广场
+    isoBox(ctx, sx, sy + 2 * s, tw * 0.84, th * 0.84, 3 * s, '#CBD5E1', '#64748B', '#475569');
+    // 高架支撑柱
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(sx - tw * 0.36, sy - 12 * s, 4 * s, 12 * s);
+    ctx.fillRect(sx + tw * 0.24, sy - 12 * s, 4 * s, 12 * s);
+    // 抬升高架站台层
+    isoBox(ctx, sx, sy - 10 * s, tw * 0.78, th * 0.62, 5 * s, '#F8FAFC', '#0284C7', '#0369A1');
+    // 流线弧形青色玻璃雨棚
+    const pulse = 0.55 + 0.45 * Math.sin(t * 4);
+    isoBox(
+      ctx,
+      sx,
+      sy - 16 * s,
+      tw * 0.72,
+      th * 0.52,
+      6 * s,
+      night > 0.35 ? '#22D3EE' : '#67E8F9',
+      '#06B6D4',
+      '#0891B2',
+      '#ECFEFF'
+    );
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.5 + pulse * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy - 23 * s, Math.max(2, 3.2 * s), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // 一建筑一风格：每栋建筑专属轻量微动效与暮光暖灯（零外部帧图，60fps 丝滑！）
@@ -1608,130 +1876,299 @@ export class Renderer {
     isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, h, def.accent || '#F8FAFC', def.color || '#64748B', '#334155');
   }
 
-  _drawRoad(ctx, sx, sy, tw, th, mask, isAvenue, night, isBlueprint = false) {
+  _drawRoad(ctx, sx, sy, tw, th, mask, roadKind, night, isBlueprint = false, isBridge = false, elevation = 0, isMacroLOD = false) {
     const s = tw / ISO_TW;
-    // 人行道石材垫层
-    isoDiamond(ctx, sx, sy, tw * 0.98, th * 0.98);
-    ctx.fillStyle = isBlueprint ? '#EFF6FF' : lerpColor('#D1D8E0', '#334155', night * 0.68);
-    ctx.fill();
+    const isAvenue = roadKind === 'avenue' || roadKind === true;
+    const isHighway = roadKind === 'highway';
+    const lift = isBridge ? 4 * s : elevation > 0 ? 8 * s : 0;
+    const ry = sy - lift;
 
-    // 柏油路面与连接方向
-    const roadCol = isBlueprint ? '#FFFFFF' : lerpColor(isAvenue ? '#374151' : '#3F4A59', '#192230', night * 0.65);
-    const rw = (isAvenue ? 14 : 11.5) * s;
+    // 跨河桥墩或高架桥墩
+    if (isBridge || elevation > 0) {
+      ctx.fillStyle = isBlueprint ? '#93C5FD' : '#64748B';
+      ctx.fillRect(sx - 3 * s, ry + 2 * s, 6 * s, lift + (isBridge ? 6 * s : 2 * s));
+    }
+
+    // 路面基底（跨河桥带混凝土护栏，高速带橘色快速路肩）
+    isoDiamond(ctx, sx, ry, tw * 0.98, th * 0.98);
+    ctx.fillStyle = isBlueprint
+      ? '#EFF6FF'
+      : isBridge
+        ? lerpColor('#E2E8F0', '#475569', night * 0.65)
+        : isHighway
+          ? lerpColor('#94A3B8', '#334155', night * 0.68)
+          : lerpColor('#D1D8E0', '#334155', night * 0.68);
+    ctx.fill();
+    if (isBridge && !isMacroLOD) {
+      ctx.strokeStyle = isHighway ? '#F97316' : '#CBD5E1';
+      ctx.lineWidth = Math.max(1, 1.5 * s);
+      ctx.stroke();
+    }
+
+    const roadCol = isBlueprint
+      ? '#FFFFFF'
+      : lerpColor(isHighway ? '#1F2937' : isAvenue ? '#374151' : '#3F4A59', '#141B26', night * 0.65);
+    const rw = (isHighway ? 16.5 : isAvenue ? 14 : 11.5) * s;
     ctx.strokeStyle = roadCol;
     ctx.lineWidth = rw;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
     const dirs = [
-      [1, 0.5, -0.5], // N (gy - 1)
-      [2, 0.5, 0.5],  // E (gx + 1)
-      [4, -0.5, 0.5], // S (gy + 1)
-      [8, -0.5, -0.5], // W (gx - 1)
+      [1, 0.5, -0.5],
+      [2, 0.5, 0.5],
+      [4, -0.5, 0.5],
+      [8, -0.5, -0.5],
     ];
 
     const segs = [];
     for (const [bit, dx, dy] of dirs) {
-      if (mask & bit) segs.push([sx + dx * tw, sy + dy * th]);
+      if (mask & bit) segs.push([sx + dx * tw, ry + dy * th]);
     }
     if (!segs.length) {
       ctx.beginPath();
-      ctx.moveTo(sx - tw * 0.35, sy + th * 0.35);
-      ctx.lineTo(sx + tw * 0.35, sy - th * 0.35);
+      ctx.moveTo(sx - tw * 0.35, ry + th * 0.35);
+      ctx.lineTo(sx + tw * 0.35, ry - th * 0.35);
       ctx.stroke();
     } else {
       for (const [ex, ey] of segs) {
         ctx.beginPath();
-        ctx.moveTo(sx, sy);
+        ctx.moveTo(sx, ry);
         ctx.lineTo(ex, ey);
         ctx.stroke();
       }
     }
 
-    // 中央标线（林荫道为翠绿中分带，柏油路为白色虚线）
+    if (!isMacroLOD) {
+      ctx.save();
+      ctx.strokeStyle = isBlueprint
+        ? '#93C5FD'
+        : isHighway
+          ? '#F59E0B'
+          : isAvenue
+            ? '#34D399'
+            : 'rgba(255,255,255,0.78)';
+      ctx.lineWidth = (isHighway ? 2.6 : isAvenue ? 2.4 : 1.3) * s;
+      if (!isAvenue && !isHighway) ctx.setLineDash([3.5 * s, 3.5 * s]);
+      for (const [ex, ey] of segs) {
+        ctx.beginPath();
+        ctx.moveTo(sx, ry);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 绘制双向电气化铁路与高架/地下轻轨（自动生成跨河铁路拱桥、+10m 混凝土高架桥墩、-10m 地下隧道透视！）
+  _drawTrack(ctx, sx, sy, tw, th, obj, def, overWater, night, isBlueprint, bpMode) {
+    const s = tw / ISO_TW;
+    const isMetro = def.trackType === 'metro';
+    const elev = obj.elevation || 0;
+    const isTunnel = elev < 0;
+    const isElevated = elev > 0;
+    const lift = isElevated ? 12 * s : overWater ? 5 * s : 0;
+    const ry = sy - lift;
+    const mask = obj.trackMask || 0;
+
     ctx.save();
-    ctx.strokeStyle = isBlueprint ? '#93C5FD' : isAvenue ? '#34D399' : 'rgba(255,255,255,0.78)';
-    ctx.lineWidth = (isAvenue ? 2.4 : 1.3) * s;
-    if (!isAvenue) ctx.setLineDash([3.5 * s, 3.5 * s]);
+    if (isTunnel) {
+      const showVivid = bpMode === 'underground' || bpMode === 'transit';
+      ctx.globalAlpha = showVivid ? 0.92 : 0.28;
+    }
+
+    // 高架混凝土箱梁支柱或跨河铁路桥墩
+    if (isElevated || overWater) {
+      ctx.fillStyle = isBlueprint ? '#93C5FD' : '#94A3B8';
+      ctx.fillRect(sx - 2.6 * s, ry + 2 * s, 5.2 * s, lift + (overWater ? 6 * s : 1 * s));
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(sx - 4 * s, sy + 1 * s, 8 * s, 2.5 * s);
+    }
+
+    const dirs = [
+      [1, 0.5, -0.5],
+      [2, 0.5, 0.5],
+      [4, -0.5, 0.5],
+      [8, -0.5, -0.5],
+    ];
+    const segs = [];
+    for (const [bit, dx, dy] of dirs) {
+      if (mask & bit) segs.push([sx + dx * tw, ry + dy * th]);
+    }
+    if (!segs.length) {
+      segs.push([sx - tw * 0.4, ry + th * 0.4], [sx + tw * 0.4, ry - th * 0.4]);
+    }
+
+    // 1) 高架混凝土桥面 / 铁路道砟底床 / 隧道管廊
+    ctx.strokeStyle = isTunnel
+      ? '#38BDF8'
+      : isElevated
+        ? '#CBD5E1'
+        : overWater
+          ? '#94A3B8'
+          : lerpColor('#78716C', '#334155', night * 0.6);
+    ctx.lineWidth = Math.max(3, (isMetro ? 11.5 : 13) * s);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const [ex, ey] of segs) {
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
+      ctx.moveTo(sx, ry);
       ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+
+    // 2) 轨道梁心与双轨电青/银钢轨
+    ctx.strokeStyle = isTunnel ? '#0F172A' : isMetro ? '#0E7490' : '#334155';
+    ctx.lineWidth = Math.max(2, (isMetro ? 7.5 : 8.5) * s);
+    for (const [ex, ey] of segs) {
+      ctx.beginPath();
+      ctx.moveTo(sx, ry);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+
+    // 3) 轨道枕木 / 轻轨青色发光导轨
+    ctx.strokeStyle = isMetro ? '#67E8F9' : '#E2E8F0';
+    ctx.lineWidth = Math.max(1.2, 2.2 * s);
+    ctx.setLineDash(isTunnel ? [5 * s, 4 * s] : [3 * s, 3 * s]);
+    for (const [ex, ey] of segs) {
+      ctx.beginPath();
+      ctx.moveTo(sx, ry);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // 4) 跨河铁路钢拱桥桁架（还原视频跨越宽河的壮观铁路大桥！）
+    if (overWater && !isTunnel) {
+      ctx.strokeStyle = isMetro ? '#38BDF8' : '#E2E8F0';
+      ctx.lineWidth = Math.max(1.2, 1.8 * s);
+      ctx.beginPath();
+      ctx.arc(sx, ry - 1 * s, 10 * s, Math.PI, 0);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  _drawTrafficAndWalkers(ctx, eng, cam, H, night) {
+  _drawTrafficAndWalkers(ctx, eng, cam, H, night, isMacroLOD = false, bpMode = 'normal') {
     const s = cam.zoom;
+    const W = this.W;
     for (const hw of eng.highwayCars || []) {
-      const gx = hw.lane > 0 ? -1.52 : -1.98;
-      const [sx, sy] = this.gridToScreen(gx, hw.pos, cam, H);
-      if (sx < -20 || sx > LOGICAL_W + 20 || sy < -20 || sy > H + 20) continue;
+      const gx = hw.lane > 0 ? -1.52 : -2.18;
+      const [sx, sy] = this.gridToScreen(gx, hw.pos, cam, H, W);
+      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
       ctx.fillStyle = hw.color;
       ctx.beginPath();
-      ctx.ellipse(sx, sy, 3.8 * s, 2.1 * s, -0.45, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, Math.max(2, 3.8 * s), Math.max(1.2, 2.1 * s), -0.45, 0, Math.PI * 2);
       ctx.fill();
     }
     for (const car of eng.cars || []) {
-      const gx = car.x + (car.nx - car.x) * car.t;
-      const gy = car.y + (car.ny - car.y) * car.t;
-      const [sx, sy] = this.gridToScreen(gx, gy, cam, H);
-      ctx.fillStyle = car.color;
+      const [sx, sy] = this.gridToScreen(car.x, car.y, cam, H, W);
+      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      ctx.fillStyle = car.isBus ? '#0EA5E9' : car.color;
       ctx.beginPath();
-      ctx.ellipse(sx, sy, 3.3 * s, 1.9 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, Math.max(1.8, (car.isBus ? 4.4 : 3.2) * s), Math.max(1.2, 1.9 * s), 0, 0, Math.PI * 2);
       ctx.fill();
-      if (night > 0.3) {
+      if (night > 0.3 && !isMacroLOD) {
         ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
         ctx.beginPath();
         ctx.arc(sx + 1.5 * s, sy, 1.5 * s, 0, Math.PI * 2);
         ctx.fill();
       }
     }
-    for (const wk of eng.walkers || []) {
-      const [sx, sy] = this.gridToScreen(wk.x, wk.y, cam, H);
-      ctx.fillStyle = wk.color;
-      ctx.beginPath();
-      ctx.arc(sx, sy - 2 * s, 1.8 * s, 0, Math.PI * 2);
-      ctx.fill();
+
+    // 城际铁路列车 & 地上高架轻轨列车（3 节编组流线车厢！）
+    const drawTrainList = (list, isMetro) => {
+      for (const tr of list || []) {
+        const elev = eng._getTrackElevation ? eng._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType) : isMetro ? 10 : 0;
+        if (elev < 0 && bpMode !== 'underground' && bpMode !== 'transit') continue;
+        const lift = elev > 0 ? 12 * s : 0;
+        const dx = tr.toX - tr.fromX;
+        const dy = tr.toY - tr.fromY;
+        const [hx, hy] = this.gridToScreen(tr.x, tr.y, cam, H, W);
+        if (hx < -30 || hx > W + 30 || hy < -30 || hy > H + 30) continue;
+        const [tx, ty] = this.gridToScreen(tr.x - dx * 0.42, tr.y - dy * 0.42, cam, H, W);
+        ctx.save();
+        ctx.strokeStyle = tr.color;
+        ctx.lineWidth = Math.max(3, (isMetro ? 5.2 : 6.0) * s);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - lift - 2 * s);
+        ctx.lineTo(hx, hy - lift - 2 * s);
+        ctx.stroke();
+
+        ctx.strokeStyle = tr.stripe;
+        ctx.lineWidth = Math.max(1.4, 2.2 * s);
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - lift - 2 * s);
+        ctx.lineTo(hx, hy - lift - 2 * s);
+        ctx.stroke();
+
+        // 车头大灯
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(hx, hy - lift - 2 * s, Math.max(1.4, 2 * s), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+    drawTrainList(eng.trains, false);
+    drawTrainList(eng.metros, true);
+
+    if (!isMacroLOD) {
+      for (const wk of eng.walkers || []) {
+        const [sx, sy] = this.gridToScreen(wk.x, wk.y, cam, H, W);
+        if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue;
+        ctx.fillStyle = wk.color;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 2 * s, 1.8 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
-  _drawStatusWarnings(ctx, eng, cam, H, t) {
+  _drawStatusWarnings(ctx, eng, cam, H, t, vis = null) {
     const bob = Math.sin(t * 5) * 3;
-    for (const tile of eng.grid) {
-      const b = tile.building;
-      if (!b) continue;
-      const def = FACILITY_MAP[b.id];
-      if (!def || def.isRoad || b.id === 'city_hall') continue;
-      let icon = null;
-      let bg = '#DC2626';
-      if (!b.hasRoad && def.needsRoad) {
-        icon = '🛣';
-        bg = '#D97706';
-      } else if (!b.powered && def.powerUse > 0) {
-        icon = '⚡';
-        bg = '#DC2626';
-      } else if (!b.watered && def.waterUse > 0) {
-        icon = '💧';
-        bg = '#0284C7';
+    const minGx = vis ? vis.minGx : 0;
+    const maxGx = vis ? vis.maxGx : MAX_GRID_SIZE - 1;
+    const minGy = vis ? vis.minGy : 0;
+    const maxGy = vis ? vis.maxGy : MAX_GRID_SIZE - 1;
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const tile = eng.tileAt(gx, gy);
+        const b = tile && tile.building;
+        if (!b) continue;
+        const def = FACILITY_MAP[b.id];
+        if (!def || def.isRoad || def.isTrack || b.id === 'city_hall') continue;
+        let icon = null;
+        let bg = '#DC2626';
+        if (!b.hasRoad && def.needsRoad) {
+          icon = '🛣';
+          bg = '#D97706';
+        } else if (!b.powered && def.powerUse > 0) {
+          icon = '⚡';
+          bg = '#DC2626';
+        } else if (!b.watered && def.waterUse > 0) {
+          icon = '💧';
+          bg = '#0284C7';
+        }
+        if (!icon) continue;
+        const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
+        const wy = sy - 38 * cam.zoom + bob;
+        ctx.save();
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(sx, wy, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 10px ${FONT}`;
+        ctx.fillText(icon, sx, wy + 0.5);
+        ctx.restore();
       }
-      if (!icon) continue;
-      const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
-      const wy = sy - 38 * cam.zoom + bob;
-      ctx.save();
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.arc(sx, wy, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 10px ${FONT}`;
-      ctx.fillText(icon, sx, wy + 0.5);
-      ctx.restore();
     }
   }
 
@@ -1821,7 +2258,7 @@ export class Renderer {
         const gx = 3 + (((bd.x + idx * 95) * 0.042) % 21);
         const gy = MAX_GRID_SIZE + 1.4 + (idx % 3) * 1.15 + Math.sin(bd.phase * 0.3) * 0.35;
         const [bx, by] = this.gridToScreen(gx, gy, cam, H);
-        if (bx < -16 || bx > LOGICAL_W + 16 || by < 80 || by > H - 20) return;
+        if (bx < -16 || bx > this.W + 16 || by < 80 || by > H - 20) return;
         const flap = Math.sin(bd.phase) * 2.4;
         ctx.beginPath();
         ctx.moveTo(bx - bd.size, by + flap);
@@ -2137,10 +2574,782 @@ export class Renderer {
       }
     }
 
-    // 4) 电力/供水蓝图模式：中央悬浮深蓝供需条（完全复刻视频 00:50「电力 | 需求 0/3 -> 6/3」& 01:03「供水」）
+    // 4) 电力/供水蓝图模式：中央悬浮深蓝供需条
     if ((bpMode === 'power' || bpMode === 'water') && !game.visitingShowcase) {
       this._renderUtilitySupplyBar(ctx, game, eng, bpMode, 164);
     }
+  }
+
+  // ============ 3.5 宽屏天际线式管理 HUD（左上信息视图+工具条、右上可交互战术小地图、底部全宽管理栏+模块化工具抽屉） ============
+
+  _renderLandscapeTopAndMinimap(ctx, game, H, bpMode) {
+    const W = this.W;
+    const eng = game.activeEngine;
+
+    // 1) 左上角：圆形 i 信息视图按钮 + 紧凑顶部快捷管理栏
+    const ix = 14;
+    const iy = 12;
+    const infoActive = game.infoPanelOpen || game.overlayMode !== 'normal';
+    ctx.save();
+    ctx.fillStyle = infoActive ? '#0EA5E9' : 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath();
+    ctx.arc(ix + 18, iy + 18, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = infoActive ? '#E0F2FE' : 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = infoActive ? 2.2 : 1.4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 17px Georgia, serif`;
+    ctx.fillText('i', ix + 18, iy + 19);
+    ctx.restore();
+    this._addBtn(ix, iy, 36, 36, '信息视图', () => game.toggleInfoPanel());
+
+    if (!game.visitingShowcase) {
+      const quickBar = [
+        { label: '🗺 全览', id: '全览', col: '#0E7490', fn: () => game.fitCity() },
+        { label: '🏛 市政', id: '市政', col: '#1E293B', fn: () => game.openOverlay('policy') },
+        { label: '📋 任务', id: '任务', col: '#1E293B', fn: () => game.openOverlay('quests') },
+        { label: '📖 法典', id: '法典', col: '#1E293B', fn: () => game.openRules('core') },
+        { label: '📚 百科', id: '百科', col: '#1E293B', fn: () => game.openAlmanac(null, 'cards') },
+        { label: '🌆 示范城', id: '示范城', col: '#1E293B', fn: () => game.promptShowcaseVisit() },
+        { label: '📱 竖屏', id: '切换横竖屏', col: '#334155', fn: () => game.toggleViewMode() },
+        { label: '☰ 菜单', id: '菜单', col: '#1E293B', fn: () => game.openOverlay('menu') },
+      ];
+      let qx = 58;
+      const maxQx = W - 188;
+      for (const qb of quickBar) {
+        ctx.font = `700 11px ${FONT}`;
+        const qw = Math.max(58, Math.ceil(ctx.measureText(qb.label).width + 16));
+        if (qx + qw > maxQx) break;
+        roundRect(ctx, qx, 15, qw, 30, 9);
+        ctx.fillStyle = qb.col === '#1E293B' ? 'rgba(15, 23, 42, 0.86)' : 'rgba(14, 116, 144, 0.9)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(qb.label, qx + qw / 2, 30.5);
+        this._addBtn(qx, 15, qw, 30, qb.id, qb.fn);
+        qx += qw + 6;
+      }
+    }
+
+    // 2) 右上角：可点击/拖拽 48×48 交互式战术小地图
+    if (game.minimapVisible) {
+      this._renderMinimap(ctx, game, W - 170, 12, 156, 134);
+    }
+
+    // 3) 电力/供水蓝图模式：顶部居中供需条
+    if ((bpMode === 'power' || bpMode === 'water') && !game.visitingShowcase) {
+      this._renderUtilitySupplyBar(ctx, game, eng, bpMode, 76);
+    }
+  }
+
+  _renderInfoViewPanel(ctx, game, H) {
+    const eng = game.activeEngine;
+    const st = eng.stats;
+    const px = 14;
+    const py = 56;
+    const pw = 210;
+    const ph = Math.min(350, H - 140);
+
+    ctx.save();
+    roundRect(ctx, px, py, pw, ph, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = `800 12px ${FONT}`;
+    ctx.fillText('🗺 信息视图 · INFO', px + 12, py + 19, pw - 54);
+    this._drawCloseBtn(ctx, px + pw - 36, py + 5, () => {
+      game.infoPanelOpen = false;
+      game.overlayMode = 'normal';
+      game.sound.playClick();
+    });
+
+    // 8 大视图按钮（2列 × 4行）
+    const bw = Math.floor((pw - 30) / 2);
+    OVERLAY_MODES.forEach((ov, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const bx = px + 10 + col * (bw + 8);
+      const by = py + 36 + row * 30;
+      const active = game.overlayMode === ov.id;
+      roundRect(ctx, bx, by, bw, 24, 7);
+      ctx.fillStyle = active ? '#0284C7' : 'rgba(30, 41, 59, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = active ? '#E0F2FE' : `${ov.color}66`;
+      ctx.lineWidth = active ? 1.5 : 1;
+      ctx.stroke();
+      ctx.fillStyle = ov.color;
+      ctx.beginPath();
+      ctx.arc(bx + 10, by + 12, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 10.5px ${FONT}`;
+      ctx.fillText(ov.name, bx + 18, by + 12.5, bw - 22);
+      this._addBtn(bx, by, bw, 24, `视图:${ov.short}`, () => game.setOverlayMode(ov.id));
+    });
+
+    // 实时宏观基建与轨交遥测条
+    const statY = py + 166;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+    ctx.beginPath();
+    ctx.moveTo(px + 10, statY - 8);
+    ctx.lineTo(px + pw - 10, statY - 8);
+    ctx.stroke();
+
+    const rows = [
+      { lbl: '⚡ 供电', val: `${st.powerSupply}/${st.powerDemand}`, ratio: st.powerDemand > 0 ? Math.min(1, st.powerSupply / Math.max(1, st.powerDemand)) : 1, col: '#FACC15' },
+      { lbl: '💧 供水', val: `${st.waterSupply}/${st.waterDemand}`, ratio: st.waterDemand > 0 ? Math.min(1, st.waterSupply / Math.max(1, st.waterDemand)) : 1, col: '#38BDF8' },
+      { lbl: '🚦 通行', val: `${st.trafficScore}%`, ratio: (st.trafficScore || 80) / 100, col: '#34D399' },
+      { lbl: '🚆 客流', val: `${st.transitRidership || 0}人 · 轨${(st.railTiles || 0) + (st.metroTiles || 0)}`, ratio: Math.min(1, ((st.railTiles || 0) + (st.metroTiles || 0)) / 24), col: '#06B6D4' },
+      { lbl: '🗺 版图', val: `${st.unlockedSectors}/${st.totalSectors}区 (${st.unlockedTiles}格)`, ratio: st.unlockedSectors / st.totalSectors, col: '#A78BFA' },
+    ];
+    rows.forEach((r, i) => {
+      const ry = statY + i * 32;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = `700 10px ${FONT}`;
+      ctx.fillText(r.lbl, px + 12, ry + 5);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = r.col;
+      ctx.font = `800 10px ${FONT}`;
+      ctx.fillText(r.val, px + pw - 12, ry + 5);
+      roundRect(ctx, px + 12, ry + 14, pw - 24, 7, 3.5);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+      ctx.fill();
+      roundRect(ctx, px + 12, ry + 14, Math.max(8, Math.round((pw - 24) * Math.max(0.06, r.ratio))), 7, 3.5);
+      ctx.fillStyle = r.col;
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  // 右上角交互式 48×48 菱形战术小地图（点击/拖拽秒飞全图 + 相机视口框 + 缩放/全览钮）
+  _renderMinimap(ctx, game, x, y, w, h) {
+    const eng = game.activeEngine;
+    const st = eng.stats;
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // 标题行
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = `800 10px ${FONT}`;
+    ctx.fillText('🗺 战术地图 48×48', x + 10, y + 13);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = `700 9.5px ${FONT}`;
+    ctx.fillText(`${st.unlockedSectors}/${st.totalSectors}区`, x + w - 10, y + 13);
+
+    // 菱形小地图绘图区
+    const mapX = x + 6;
+    const mapY = y + 23;
+    const mapW = w - 12;
+    const mapH = h - 50;
+    const cx = mapX + mapW * 0.5;
+    const cy = mapY + mapH * 0.5;
+    const tw = (mapW * 0.46) / MAX_GRID_SIZE;
+    const th = (mapH * 0.46) / MAX_GRID_SIZE;
+    const toMini = (gx, gy) => [cx + (gx - gy) * tw, cy + (gx + gy - (MAX_GRID_SIZE - 1)) * th];
+
+    // 菱形外框底色
+    const pTop = toMini(0, 0);
+    const pRight = toMini(MAX_GRID_SIZE - 1, 0);
+    const pBot = toMini(MAX_GRID_SIZE - 1, MAX_GRID_SIZE - 1);
+    const pLeft = toMini(0, MAX_GRID_SIZE - 1);
+    ctx.beginPath();
+    ctx.moveTo(pTop[0], pTop[1]);
+    ctx.lineTo(pRight[0], pRight[1]);
+    ctx.lineTo(pBot[0], pBot[1]);
+    ctx.lineTo(pLeft[0], pLeft[1]);
+    ctx.closePath();
+    ctx.fillStyle = '#1E3A2F';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 48×48 地形、行政区与核心设施微缩采样点阵
+    const dotW = Math.max(1.8, tw * 2.1);
+    const dotH = Math.max(1.3, th * 2.1);
+    for (let gy = 0; gy < MAX_GRID_SIZE; gy += 1) {
+      for (let gx = 0; gx < MAX_GRID_SIZE; gx += 1) {
+        const tile = eng.tileAt(gx, gy);
+        let col = null;
+        if (tile.trackOverlay) {
+          col = '#22D3EE';
+        } else if (tile.building) {
+          const def = FACILITY_MAP[tile.building.id];
+          if (def?.isTrack) col = def.trackType === 'metro' ? '#22D3EE' : '#93C5FD';
+          else if (def?.isHighway) col = '#F97316';
+          else if (def?.isRoad) col = '#CBD5E1';
+          else if (def?.zone === 'R') col = '#22C55E';
+          else if (def?.zone === 'C') col = '#3B82F6';
+          else if (def?.zone === 'I') col = '#F59E0B';
+          else col = '#E879F9';
+        } else if (tile.terrain === 'water') {
+          col = tile.unlocked ? '#0EA5E9' : '#0C4A6E';
+        } else if (tile.unlocked) {
+          col = tile.terrain === 'sand' ? '#D6B97A' : '#4D8B3A';
+        } else if (tile.terrain === 'hill') {
+          col = '#1F4231';
+        }
+        if (!col) continue;
+        const [mx, my] = toMini(gx, gy);
+        ctx.fillStyle = col;
+        ctx.fillRect(mx - dotW * 0.5, my - dotH * 0.5, dotW, dotH);
+      }
+    }
+
+    // 6×6 行政区格线
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 0.6;
+    for (let k = 1; k < 6; k++) {
+      const g = k * SECTOR_SIZE - 0.5;
+      const a1 = toMini(g, 0);
+      const b1 = toMini(g, MAX_GRID_SIZE - 1);
+      ctx.beginPath();
+      ctx.moveTo(a1[0], a1[1]);
+      ctx.lineTo(b1[0], b1[1]);
+      ctx.stroke();
+      const a2 = toMini(0, g);
+      const b2 = toMini(MAX_GRID_SIZE - 1, g);
+      ctx.beginPath();
+      ctx.moveTo(a2[0], a2[1]);
+      ctx.lineTo(b2[0], b2[1]);
+      ctx.stroke();
+    }
+
+    // 当前主镜头视野框投影到小地图
+    const camCenter = this.screenToGridFloat(this.W * 0.5, this.H * 0.46, game.camera, this.H, this.W);
+    const tl = this.screenToGridFloat(0, 0, game.camera, this.H, this.W);
+    const br = this.screenToGridFloat(this.W, this.H, game.camera, this.H, this.W);
+    const [vcx, vcy] = toMini(
+      Math.max(0, Math.min(MAX_GRID_SIZE - 1, camCenter.x)),
+      Math.max(0, Math.min(MAX_GRID_SIZE - 1, camCenter.y))
+    );
+    const [p1x, p1y] = toMini(tl.x, tl.y);
+    const [p2x, p2y] = toMini(br.x, br.y);
+    const vw = Math.max(12, Math.min(mapW - 8, Math.abs(p2x - p1x) * 0.72));
+    const vh = Math.max(8, Math.min(mapH - 8, Math.abs(p2y - p1y) * 0.72));
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(vcx - vw * 0.5, vcy - vh * 0.5, vw, vh);
+
+    // 记录小地图交互点击区
+    this.minimapRect = { x: mapX, y: mapY, w: mapW, h: mapH, cx, cy, tw, th };
+
+    // 底部 3 枚微缩导航按钮：－ | 全览 | ＋
+    const bY = y + h - 24;
+    const bW = Math.floor((w - 22) / 3);
+    const navs = [
+      { txt: '－', id: '缩小', fn: () => game.zoomBy(-0.18) },
+      { txt: '全览', id: '小地图全览', fn: () => game.fitCity() },
+      { txt: '＋', id: '放大', fn: () => game.zoomBy(0.18) },
+    ];
+    navs.forEach((nv, i) => {
+      const bx = x + 7 + i * (bW + 4);
+      roundRect(ctx, bx, bY, bW, 19, 6);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#E0F2FE';
+      ctx.font = `800 10px ${FONT}`;
+      ctx.fillText(nv.txt, bx + bW / 2, bY + 10);
+      this._addBtn(bx, bY, bW, 19, nv.id, nv.fn);
+    });
+    ctx.restore();
+  }
+
+  // 天际线2风格全宽底部深色玻璃管理栏（左侧人口/幸福/财政/RCI竖条 + 中央10类横向建造坞 + 右侧速度与昼夜控制）
+  _renderLandscapeBottomBar(ctx, game, H) {
+    const W = this.W;
+    const eng = game.engine;
+    const st = eng.stats;
+    const barH = 54;
+    const barY = H - barH - 8;
+    const barX = 10;
+    const barW = W - 20;
+
+    ctx.save();
+    roundRect(ctx, barX, barY, barW, barH, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.93)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // ---- 1) 左侧城市遥测区（等级 + 人口 + 幸福 + 资金/净收 + 竖向 R/C/I 需求条）----
+    const lvNum = eng.displayLevel || eng.mayorTier || 1;
+    const lx = barX + 24;
+    const ly = barY + barH / 2;
+    const grad = ctx.createRadialGradient(lx - 4, ly - 4, 2, lx, ly, 18);
+    grad.addColorStop(0, '#F472B6');
+    grad.addColorStop(1, '#7E22CE');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FCE7F3';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 13px ${FONT}`;
+    ctx.fillText(`L${lvNum}`, lx, ly + 0.5);
+    this._addBtn(lx - 18, ly - 18, 36, 36, '任务', () => game.openOverlay('quests'));
+
+    // 人口 & 幸福
+    const tx1 = barX + 48;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 12.5px ${FONT}`;
+    ctx.fillText(`👥 ${Math.round(game.displayPop).toLocaleString()}`, tx1, barY + 17);
+    const hVal = st.happiness;
+    const emoji = hVal >= 75 ? '😊' : hVal >= 55 ? '😐' : '😡';
+    ctx.fillStyle = hVal >= 75 ? '#4ADE80' : hVal >= 55 ? '#FACC15' : '#FB923C';
+    ctx.font = `700 11px ${FONT}`;
+    ctx.fillText(`${emoji} ${hVal}%`, tx1, barY + 37);
+
+    // 资金 & 日净收支
+    const tx2 = tx1 + 78;
+    const cashTxt = `$${Math.round(game.displayCash).toLocaleString()}`;
+    ctx.fillStyle = eng.cash < 0 ? '#F87171' : '#FDE047';
+    ctx.font = `800 12.5px ${FONT}`;
+    ctx.fillText(`🪙 ${cashTxt}`, tx2, barY + 17, 94);
+    const net = st.netIncome || 0;
+    ctx.fillStyle = net >= 0 ? '#4ADE80' : '#F87171';
+    ctx.font = `700 10.5px ${FONT}`;
+    ctx.fillText(`${net >= 0 ? '+' : '-'}$${Math.abs(net)}/日`, tx2, barY + 37);
+    this._addBtn(tx2 - 4, barY + 4, 96, barH - 8, '财政状态', () => game.openOverlay('policy'));
+
+    // 标志性竖向 R / C / I 需求条
+    const rciX = tx2 + 94;
+    const rciBars = [
+      { lbl: 'R', val: st.demand?.R ?? 50, col: '#10B981' },
+      { lbl: 'C', val: st.demand?.C ?? 45, col: '#3B82F6' },
+      { lbl: 'I', val: st.demand?.I ?? 50, col: '#F59E0B' },
+    ];
+    rciBars.forEach((rb, idx) => {
+      const bx = rciX + idx * 14;
+      const pct = Math.max(0.14, Math.min(1, (rb.val + 60) / 160));
+      roundRect(ctx, bx, barY + 9, 10, 26, 3);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+      ctx.fill();
+      const bh = Math.max(4, Math.round(26 * pct));
+      roundRect(ctx, bx, barY + 9 + (26 - bh), 10, bh, 3);
+      ctx.fillStyle = rb.col;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `800 8.5px ${FONT}`;
+      ctx.fillText(rb.lbl, bx + 5, barY + 44);
+    });
+    this._addBtn(rciX - 2, barY + 4, 44, barH - 8, 'RCI需求', () => game.openRules('rci'));
+
+    // ---- 2) 中央 10 大类建造与管理坞（道路/轨交/分区/电力/水源/服务/文娱/地标/扩地/拆除）----
+    const dockItems = [
+      { id: 'road', icon: '🛣', name: '道路', btnLabel: '道路按钮', fn: () => (game.buildPanel === 'road' ? game.closeBuildPanel() : game.openBuildPanel('road', 'road')) },
+      { id: 'transit', icon: '🚆', name: '轨交', btnLabel: '轨交按钮', fn: () => (game.buildPanel === 'transit' ? game.closeBuildPanel() : game.openBuildPanel('transit', 'rail_track')) },
+      { id: 'zones', icon: '🏘', name: '分区', btnLabel: '住宅按钮', fn: () => (game.buildPanel === 'zones' ? game.closeBuildPanel() : game.openBuildPanel('zones', 'residential')) },
+      { id: 'power', icon: '⚡', name: '电力', btnLabel: '资源:电力', fn: () => (game.buildPanel === 'power' ? game.closeBuildPanel() : game.openBuildPanel('power', 'wind_turbine')) },
+      { id: 'water', icon: '💧', name: '水源', btnLabel: '资源:水源', fn: () => (game.buildPanel === 'water' ? game.closeBuildPanel() : game.openBuildPanel('water', 'water_tower')) },
+      { id: 'services', icon: '🏥', name: '服务', btnLabel: '分类:公共服务', fn: () => (game.buildPanel === 'services' ? game.closeBuildPanel() : game.openBuildPanel('services')) },
+      { id: 'leisure', icon: '🌳', name: '文娱', btnLabel: '分类:公园文娱', fn: () => (game.buildPanel === 'leisure' ? game.closeBuildPanel() : game.openBuildPanel('leisure')) },
+      { id: 'landmarks', icon: '🗼', name: '地标', btnLabel: '分类:城市地标', fn: () => (game.buildPanel === 'landmarks' ? game.closeBuildPanel() : game.openBuildPanel('landmarks')) },
+      { id: 'expand', icon: '🗺', name: '扩地', btnLabel: '分类:扩建领土', fn: () => (game.buildPanel === 'expand' ? game.closeBuildPanel() : game.openExpandMode()) },
+      { id: 'bulldoze', icon: '🚜', name: '拆除', btnLabel: '分类:拆除模式', fn: () => (game.buildPanel === 'bulldoze' ? game.closeBuildPanel() : game.openBuildPanel('bulldoze')) },
+    ];
+
+    const leftEnd = rciX + 50;
+    const rightStart = barX + barW - 186;
+    const dockAvail = Math.max(260, rightStart - leftEnd - 12);
+    const gap = dockAvail > 500 ? 6 : 4;
+    const btnW = Math.min(52, Math.floor((dockAvail - gap * (dockItems.length - 1)) / dockItems.length));
+    const totalDockW = dockItems.length * btnW + (dockItems.length - 1) * gap;
+    const dockStartX = leftEnd + Math.floor((dockAvail - totalDockW) / 2);
+
+    dockItems.forEach((it, idx) => {
+      const bx = dockStartX + idx * (btnW + gap);
+      const by = barY + 6;
+      const bh = barH - 12;
+      const active = game.buildPanel === it.id;
+      roundRect(ctx, bx, by, btnW, bh, 9);
+      ctx.fillStyle = active
+        ? it.id === 'bulldoze'
+          ? '#DC2626'
+          : '#0EA5E9'
+        : 'rgba(30, 41, 59, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = active ? '#E0F2FE' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = active ? 1.8 : 1;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.font = `700 ${btnW >= 44 ? 17 : 15}px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(it.icon, bx + btnW / 2, by + 15);
+      ctx.font = `700 9.5px ${FONT}`;
+      ctx.fillStyle = active ? '#FFFFFF' : '#CBD5E1';
+      ctx.fillText(it.name, bx + btnW / 2, by + bh - 8);
+
+      this._uiRects[`btn:${it.id}`] = { x: bx, y: by, w: btnW, h: bh };
+      this._addBtn(bx, by, btnW, bh, it.btnLabel, it.fn);
+    });
+
+    // ---- 3) 右侧模拟速度控制（⏸ / 1× / 2× / 3×）与昼夜光影切换 ----
+    const spdBtns = [
+      { s: 0, txt: '⏸', id: '速度:暂停' },
+      { s: 1, txt: '1×', id: '速度:1x' },
+      { s: 2, txt: '2×', id: '速度:2x' },
+      { s: 3, txt: '3×', id: '速度:3x' },
+    ];
+    const sx0 = barX + barW - 180;
+    spdBtns.forEach((sb, i) => {
+      const bx = sx0 + i * 28;
+      const by = barY + 12;
+      const active = eng.speed === sb.s;
+      roundRect(ctx, bx, by, 25, 30, 7);
+      ctx.fillStyle = active ? '#0EA5E9' : 'rgba(30, 41, 59, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = active ? '#E0F2FE' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = active ? 1.5 : 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 10.5px ${FONT}`;
+      ctx.fillText(sb.txt, bx + 12.5, by + 15.5);
+      this._addBtn(bx, by, 25, 30, sb.id, () => game.setSpeed(sb.s));
+    });
+
+    // 昼夜/天数按钮
+    const dayX = sx0 + 116;
+    roundRect(ctx, dayX, barY + 12, 58, 30, 8);
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const lIcon = eng.lightingMode === 'dusk' ? '🌙' : eng.lightingMode === 'auto' ? '🔄' : '☀';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `800 10.5px ${FONT}`;
+    ctx.fillText(`${lIcon} D${eng.day}`, dayX + 29, barY + 27.5);
+    this._addBtn(dayX, barY + 12, 58, 30, '昼夜', () => game.cycleLighting());
+    ctx.restore();
+  }
+
+  // 宽屏模块化建造抽屉（左侧直线/曲线+标高工具选项面板 + 右侧全横向建筑资产货架！）
+  _renderLandscapeBuildDrawer(ctx, game, H) {
+    const W = this.W;
+    const panel = game.buildPanel;
+    const listIds = PANEL_FACILITIES[panel] || [];
+    const eng = game.engine;
+
+    const drawerH = 82;
+    const drawerY = H - 62 - drawerH - 8;
+    const drawerX = 14;
+    const drawerW = W - 28;
+    const showToolOpts = panel === 'road' || panel === 'transit';
+
+    ctx.save();
+    roundRect(ctx, drawerX, drawerY, drawerW, drawerH, 14);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.91)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    let shelfX = drawerX + 12;
+
+    if (showToolOpts) {
+      // 天际线2风格左侧网络工具选项面板：直线/曲线切换 + 标高控制 (-10m / 0m / +10m)
+      const optW = 196;
+      roundRect(ctx, drawerX + 8, drawerY + 7, optW, drawerH - 14, 10);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 第一行：直线 / 曲线
+      const modes = [
+        { id: 'straight', txt: '━ 直线', lbl: '工具:直线' },
+        { id: 'curve', txt: '╭ 曲线', lbl: '工具:曲线' },
+      ];
+      modes.forEach((m, i) => {
+        const mx = drawerX + 14 + i * 94;
+        const my = drawerY + 13;
+        const active = game.networkToolMode === m.id;
+        roundRect(ctx, mx, my, 88, 25, 7);
+        ctx.fillStyle = active ? '#0EA5E9' : 'rgba(15, 23, 42, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = active ? '#E0F2FE' : 'rgba(148, 163, 184, 0.3)';
+        ctx.lineWidth = active ? 1.4 : 1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 10.5px ${FONT}`;
+        ctx.fillText(m.txt, mx + 44, my + 13);
+        this._addBtn(mx, my, 88, 25, m.lbl, () => game.setNetworkToolMode(m.id));
+      });
+
+      // 第二行：标高控制（↓ | -10m地下 / 0m地面 / +10m高架 | ↑）
+      const ey = drawerY + 44;
+      const elev = game.networkElevation || 0;
+      const elevTxt = elev > 0 ? `+${elev}m 高架` : elev < 0 ? `${elev}m 地下` : '0m 地面';
+      const elevCol = elev > 0 ? '#06B6D4' : elev < 0 ? '#818CF8' : '#94A3B8';
+
+      roundRect(ctx, drawerX + 14, ey, 34, 24, 7);
+      ctx.fillStyle = elev > -10 ? '#334155' : 'rgba(15,23,42,0.5)';
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 12px ${FONT}`;
+      ctx.fillText('↓', drawerX + 31, ey + 12.5);
+      this._addBtn(drawerX + 14, ey, 34, 24, '标高降低', () => game.adjustElevation(-1), elev <= -10);
+
+      roundRect(ctx, drawerX + 52, ey, 108, 24, 7);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = elevCol;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = elevCol;
+      ctx.font = `800 10.5px ${FONT}`;
+      ctx.fillText(elevTxt, drawerX + 106, ey + 12.5);
+
+      roundRect(ctx, drawerX + 164, ey, 34, 24, 7);
+      ctx.fillStyle = elev < 10 ? '#334155' : 'rgba(15,23,42,0.5)';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 12px ${FONT}`;
+      ctx.fillText('↑', drawerX + 181, ey + 12.5);
+      this._addBtn(drawerX + 164, ey, 34, 24, '标高升高', () => game.adjustElevation(1), elev >= 10);
+
+      shelfX = drawerX + optW + 18;
+    }
+
+    // 右侧全横向建筑资产货架（宽屏下完整展示本分类全部建筑卡片，零拥挤！）
+    const shelfW = drawerX + drawerW - shelfX - 46;
+    const gap = 8;
+    const cardW = Math.min(126, Math.floor((shelfW - gap * Math.max(0, listIds.length - 1)) / Math.max(1, listIds.length)));
+
+    listIds.forEach((facId, idx) => {
+      const fac = FACILITY_MAP[facId];
+      if (!fac) return;
+      const x = shelfX + idx * (cardW + gap);
+      const locked = fac.tier > eng.mayorTier;
+      const selected = game.selectedFacility === facId;
+
+      roundRect(ctx, x, drawerY + 7, cardW, drawerH - 14, 10);
+      ctx.fillStyle = selected ? 'rgba(14, 165, 233, 0.28)' : 'rgba(30, 41, 59, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = selected ? '#38BDF8' : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = selected ? 2.2 : 1;
+      ctx.stroke();
+
+      this._drawFacilityCardThumb(ctx, facId, x + cardW / 2, drawerY + 30, cardW - 14, 40, locked);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = locked ? '#94A3B8' : '#F8FAFC';
+      ctx.font = `800 10.5px ${FONT}`;
+      ctx.fillText(
+        locked ? `🔒Lv.${fac.tier} ${fac.short}` : `${fac.short} $${fac.cost}`,
+        x + cardW / 2,
+        drawerY + drawerH - 15,
+        cardW - 8
+      );
+
+      this._uiRects[`fac:${facId}`] = { x, y: drawerY + 7, w: cardW, h: drawerH - 14 };
+      this._addBtn(
+        x,
+        drawerY + 7,
+        cardW,
+        drawerH - 14,
+        `设施:${fac.short}`,
+        () => game.selectFacility(facId),
+        false,
+        !locked && !fac.isRoad && !fac.isTrack ? { dragFacilityId: facId } : null
+      );
+    });
+
+    // 右侧关闭按钮 ✕
+    this._drawCloseBtn(ctx, drawerX + drawerW - 38, drawerY + 26, () => game.closeBuildPanel());
+    ctx.restore();
+  }
+
+  _renderLandscapeExpansionDrawer(ctx, game, H) {
+    const W = this.W;
+    const eng = game.engine;
+    const st = eng.stats;
+    const drawerH = 84;
+    const drawerY = H - 62 - drawerH - 8;
+    const drawerX = 14;
+    const drawerW = W - 28;
+    const adjacent = eng.getExpandableSectors({ adjacentOnly: true }).slice(0, 6);
+
+    ctx.save();
+    roundRect(ctx, drawerX, drawerY, drawerW, drawerH, 14);
+    ctx.fillStyle = 'rgba(6, 78, 59, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ECFDF5';
+    ctx.font = `800 12px ${FONT}`;
+    ctx.fillText(`🗺 48×48 领土扩建`, drawerX + 14, drawerY + 24);
+    ctx.fillStyle = '#A7F3D0';
+    ctx.font = `700 10.5px ${FONT}`;
+    ctx.fillText(`已解锁 ${st.unlockedSectors}/${st.totalSectors} 区`, drawerX + 14, drawerY + 46);
+    ctx.fillText(`${st.unlockedTiles} / 2,304 格`, drawerX + 14, drawerY + 64);
+
+    if (!adjacent.length) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FEF08A';
+      ctx.font = `800 15px ${FONT}`;
+      ctx.fillText('🏆 恭喜市长！48×48 全城 36 个行政区已全部解锁！', drawerX + drawerW / 2 + 40, drawerY + drawerH / 2);
+    } else {
+      const startX = drawerX + 142;
+      const availW = drawerW - 190;
+      const gap = 8;
+      const cw = Math.min(132, Math.floor((availW - gap * (adjacent.length - 1)) / adjacent.length));
+      adjacent.forEach((item, idx) => {
+        const sec = item.def;
+        const x = startX + idx * (cw + gap);
+        roundRect(ctx, x, drawerY + 8, cw, drawerH - 16, 10);
+        ctx.fillStyle = item.ok ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 23, 42, 0.56)';
+        ctx.fill();
+        ctx.strokeStyle = item.ok ? '#4ADE80' : '#64748B';
+        ctx.lineWidth = item.ok ? 1.8 : 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = `700 18px ${FONT}`;
+        ctx.fillText(sec.badge, x + cw / 2, drawerY + 24);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = `800 10.5px ${FONT}`;
+        ctx.fillText(sec.name, x + cw / 2, drawerY + 44, cw - 8);
+        ctx.fillStyle = item.ok ? '#4ADE80' : '#FBBF24';
+        ctx.font = `800 10px ${FONT}`;
+        ctx.fillText(item.ok ? `🔓 $${sec.cost}` : eng.mayorTier < sec.reqTier ? `🔒 Lv.${sec.reqTier}` : `🔒 $${sec.cost}`, x + cw / 2, drawerY + 61);
+        this._addBtn(x, drawerY + 8, cw, drawerH - 16, `托盘扩地:${sec.id}`, () =>
+          game.selectExpansionSector(sec.sx, sec.sy, { focus: true })
+        );
+      });
+    }
+    this._drawCloseBtn(ctx, drawerX + drawerW - 38, drawerY + 27, () => game.closeBuildPanel());
+    ctx.restore();
+  }
+
+  _drawFacilityCardThumb(ctx, facId, cx, cy, maxW, maxH, locked) {
+    ctx.save();
+    if (locked) ctx.globalAlpha = 0.45;
+    if (facId === 'avenue') {
+      this._drawMiniRoadIcon(ctx, cx, cy, true);
+    } else if (facId === 'highway') {
+      this._drawMiniTransitIcon(ctx, cx, cy, 'highway');
+    } else if (facId === 'metro_track' || facId === 'rail_track' || facId === 'metro_station' || facId === 'rail_hub') {
+      this._drawMiniTransitIcon(ctx, cx, cy, facId);
+    } else {
+      const spKey = facId === 'road' ? 'icon_road' : resolveBuildingSpriteKey({ id: facId, level: 1 });
+      const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
+      if (sp) {
+        const sc = Math.min(maxW / sp.w, maxH / sp.h);
+        const iw = sp.w * sc;
+        const ih = sp.h * sc;
+        ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, cx - iw / 2, cy - ih / 2, iw, ih);
+      } else if (facId === 'road') {
+        this._drawMiniRoadIcon(ctx, cx, cy, false);
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawMiniTransitIcon(ctx, cx, cy, kind) {
+    ctx.save();
+    if (kind === 'highway') {
+      ctx.beginPath();
+      ctx.moveTo(cx - 24, cy + 4);
+      ctx.lineTo(cx, cy - 10);
+      ctx.lineTo(cx + 24, cy + 4);
+      ctx.lineTo(cx, cy + 16);
+      ctx.closePath();
+      ctx.fillStyle = '#475569';
+      ctx.fill();
+      ctx.strokeStyle = '#F97316';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy + 8);
+      ctx.lineTo(cx + 12, cy - 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx - 16, cy + 4);
+      ctx.lineTo(cx + 8, cy - 8);
+      ctx.moveTo(cx - 8, cy + 12);
+      ctx.lineTo(cx + 16, cy);
+      ctx.stroke();
+    } else if (kind === 'metro_track' || kind === 'rail_track') {
+      const isMetro = kind === 'metro_track';
+      // 桥墩
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillRect(cx - 12, cy + 2, 4, 12);
+      ctx.fillRect(cx + 8, cy - 6, 4, 12);
+      // 轨梁
+      ctx.strokeStyle = isMetro ? '#06B6D4' : '#3B82F6';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - 20, cy + 6);
+      ctx.lineTo(cx + 20, cy - 10);
+      ctx.stroke();
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx - 18, cy + 5);
+      ctx.lineTo(cx + 18, cy - 9);
+      ctx.stroke();
+    } else if (kind === 'metro_station') {
+      isoBox(ctx, cx, cy + 10, 18, 9, 6, '#E2E8F0', '#0284C7', '#0369A1');
+      isoBox(ctx, cx, cy + 3, 16, 8, 7, '#67E8F9', '#06B6D4', '#0891B2');
+    } else if (kind === 'rail_hub') {
+      isoBox(ctx, cx, cy + 12, 22, 11, 8, '#BAE6FD', '#38BDF8', '#0284C7', '#F0F9FF');
+      ctx.fillStyle = '#F0F9FF';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx + 18, cy - 1);
+      ctx.lineTo(cx, cy + 8);
+      ctx.lineTo(cx - 18, cy - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#0369A1';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _renderUtilitySupplyBar(ctx, game, eng, kind, y) {
@@ -2162,16 +3371,16 @@ export class Renderer {
     const effSupply = supply + previewDelta;
     const ok = effSupply >= demand && effSupply > 0;
     const bw = 286;
-    const bx = (LOGICAL_W - bw) / 2;
+    const bx = (this.W - bw) / 2;
 
     // 上方小标题帽
-    roundRect(ctx, LOGICAL_W / 2 - 58, y - 18, 116, 22, 8);
+    roundRect(ctx, this.W / 2 - 58, y - 18, 116, 22, 8);
     ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 12px ${FONT}`;
-    ctx.fillText(isPow ? '电 力' : '供 水', LOGICAL_W / 2, y - 7);
+    ctx.fillText(isPow ? '电 力' : '供 水', this.W / 2, y - 7);
 
     // 主体圆角卡片
     roundRect(ctx, bx, y + 6, bw, 46, 12);
@@ -2373,9 +3582,10 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#334155';
       ctx.font = `800 14px ${FONT}`;
-      ctx.fillText('城市建设与工具', px + 18, py + 158);
+      ctx.fillText('城市建设与轨交工具', px + 18, py + 150);
 
       const more = [
+        { id: 'transit', name: '轨道交通', icon: '🚆', fn: () => game.openBuildPanel('transit', 'rail_track') },
         { id: 'services', name: '公共服务', icon: '🚒', fn: () => game.openBuildPanel('services') },
         { id: 'leisure', name: '公园文娱', icon: '🌸', fn: () => game.openBuildPanel('leisure') },
         { id: 'landmarks', name: '城市地标', icon: '🏟', fn: () => game.openBuildPanel('landmarks') },
@@ -2383,24 +3593,26 @@ export class Renderer {
         { id: 'bulldoze', name: '拆除模式', icon: '🚜', fn: () => game.openBuildPanel('bulldoze') },
       ];
       more.forEach((it, idx) => {
-        const cx = px + 44 + idx * 72;
-        const cy = py + 216;
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const cx = px + 62 + col * 116;
+        const cy = py + 194 + row * 72;
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(cx, cy, 23, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
         ctx.fill();
-        if (it.id === 'expand') {
-          ctx.strokeStyle = '#10B981';
+        if (it.id === 'expand' || it.id === 'transit') {
+          ctx.strokeStyle = it.id === 'transit' ? '#0EA5E9' : '#10B981';
           ctx.lineWidth = 2;
           ctx.stroke();
         }
         ctx.textAlign = 'center';
-        ctx.font = `700 21px ${FONT}`;
+        ctx.font = `700 20px ${FONT}`;
         ctx.fillText(it.icon, cx, cy + 1);
         ctx.fillStyle = '#1E293B';
         ctx.font = `700 10.5px ${FONT}`;
-        ctx.fillText(it.name, cx, cy + 36);
-        this._addBtn(cx - 28, cy - 28, 56, 74, `分类:${it.name}`, it.fn);
+        ctx.fillText(it.name, cx, cy + 33);
+        this._addBtn(cx - 32, cy - 24, 64, 68, `分类:${it.name}`, it.fn);
       });
     }
     ctx.restore();
@@ -2467,18 +3679,72 @@ export class Renderer {
     const trayH = 84;
     const trayY = H - trayH - 58;
 
-    // 道路模式下额外在托盘上方轻浮一行极简提示条（不影响草地视野）
-    if (panel === 'road' && !game.pendingRoad && !game.pendingPlacement) {
-      const tip = game.isRoadDrawingTool()
-        ? `🛣 ${FACILITY_MAP[game.selectedFacility]?.name || '道路'}：在草地拖动拉出红旗走廊，点 ✓ 筑路`
-        : '🚌 公交枢纽：拖放或轻点道路旁空地，点 ✓ 落成 TOD 枢纽';
-      roundRect(ctx, 22, trayY - 32, LOGICAL_W - 44, 24, 12);
-      ctx.fillStyle = 'rgba(15, 29, 52, 0.82)';
+    // 道路/轨交模式下在托盘上方浮出紧凑「直线/曲线 + 标高」工具条（严格避开左侧顾问立绘 x=0..102 及右侧分页角标！）
+    const usePager = listIds.length > 4;
+    if ((panel === 'road' || panel === 'transit') && !game.pendingRoad && !game.pendingPlacement) {
+      const barX = 106;
+      const barW = LOGICAL_W - barX - 10;
+      const barY = trayY - 34;
+      roundRect(ctx, barX, barY, barW, 28, 12);
+      ctx.fillStyle = 'rgba(15, 29, 52, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const sAct = game.networkToolMode === 'straight';
+      roundRect(ctx, barX + 5, barY + 3, 60, 22, 8);
+      ctx.fillStyle = sAct ? '#0EA5E9' : '#334155';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 10.5px ${FONT}`;
-      ctx.fillText(tip, LOGICAL_W / 2, trayY - 19.5, LOGICAL_W - 60);
+      ctx.font = `800 10px ${FONT}`;
+      ctx.fillText('━ 直线', barX + 35, barY + 14.5);
+      this._addBtn(barX + 5, barY + 3, 60, 22, '工具:直线', () => game.setNetworkToolMode('straight'));
+
+      roundRect(ctx, barX + 69, barY + 3, 60, 22, 8);
+      ctx.fillStyle = !sAct ? '#0EA5E9' : '#334155';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('╭ 曲线', barX + 99, barY + 14.5);
+      this._addBtn(barX + 69, barY + 3, 60, 22, '工具:曲线', () => game.setNetworkToolMode('curve'));
+
+      const elev = game.networkElevation || 0;
+      const eTxt = elev > 0 ? `+${elev}m高架` : elev < 0 ? `${elev}m地下` : '0m地面';
+      roundRect(ctx, barX + 136, barY + 3, 28, 22, 7);
+      ctx.fillStyle = elev > -10 ? '#334155' : 'rgba(51, 65, 85, 0.45)';
+      ctx.fill();
+      ctx.fillStyle = elev > -10 ? '#FFFFFF' : '#94A3B8';
+      ctx.font = `900 12px ${FONT}`;
+      ctx.fillText('↓', barX + 150, barY + 14.5);
+      this._addBtn(barX + 136, barY + 3, 28, 22, '标高降低', () => game.adjustElevation(-1), elev <= -10);
+
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = `800 10px ${FONT}`;
+      ctx.fillText(eTxt, barX + 196, barY + 14.5);
+
+      roundRect(ctx, barX + 228, barY + 3, 28, 22, 7);
+      ctx.fillStyle = elev < 10 ? '#334155' : 'rgba(51, 65, 85, 0.45)';
+      ctx.fill();
+      ctx.fillStyle = elev < 10 ? '#FFFFFF' : '#94A3B8';
+      ctx.font = `900 12px ${FONT}`;
+      ctx.fillText('↑', barX + 242, barY + 14.5);
+      this._addBtn(barX + 228, barY + 3, 28, 22, '标高升高', () => game.adjustElevation(1), elev >= 10);
+
+      if (usePager) {
+        const visibleCount = 3;
+        const maxOffset = Math.max(0, listIds.length - visibleCount);
+        const offset = Math.max(0, Math.min(maxOffset, game.trayOffset || 0));
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#E0F2FE';
+        ctx.font = `800 10px ${FONT}`;
+        ctx.fillText(`${offset + 1}-${Math.min(listIds.length, offset + visibleCount)} / ${listIds.length}`, barX + barW - 10, barY + 14.5);
+      } else {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `700 9.5px ${FONT}`;
+        ctx.fillText('可跨河架桥', barX + barW - 10, barY + 14.5);
+      }
     }
 
     // 淡蓝玻璃感横向托盘带
@@ -2507,22 +3773,23 @@ export class Renderer {
     }
 
     // 多于 4 项设施时启用平滑分页/左右翻页箭头（3 张大卡每页，绝不挤压变形！）
-    const usePager = listIds.length > 4;
     const visibleCount = usePager ? 3 : listIds.length;
     const maxOffset = usePager ? Math.max(0, listIds.length - visibleCount) : 0;
     const offset = usePager ? Math.max(0, Math.min(maxOffset, game.trayOffset || 0)) : 0;
     const shownIds = usePager ? listIds.slice(offset, offset + visibleCount) : listIds;
 
     if (usePager) {
-      // 页码胶囊（右上角贴边悬浮）
-      const pTxt = `${offset + 1}-${offset + shownIds.length} / ${listIds.length}`;
-      roundRect(ctx, LOGICAL_W - 64, trayY - 22, 54, 18, 9);
-      ctx.fillStyle = 'rgba(15, 29, 52, 0.8)';
-      ctx.fill();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#E0F2FE';
-      ctx.font = `800 9.5px ${FONT}`;
-      ctx.fillText(pTxt, LOGICAL_W - 37, trayY - 12.5);
+      // 非道路/轨交面板在右上角独立显示页码胶囊（道路/轨交已内嵌在工具条右端，彻底零重叠！）
+      if (panel !== 'road' && panel !== 'transit') {
+        const pTxt = `${offset + 1}-${offset + shownIds.length} / ${listIds.length}`;
+        roundRect(ctx, LOGICAL_W - 64, trayY - 22, 54, 18, 9);
+        ctx.fillStyle = 'rgba(15, 29, 52, 0.8)';
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#E0F2FE';
+        ctx.font = `800 9.5px ${FONT}`;
+        ctx.fillText(pTxt, LOGICAL_W - 37, trayY - 12.5);
+      }
 
       const drawArrow = (ax, sym, canClick, label, delta) => {
         roundRect(ctx, ax, trayY + 20, 22, 44, 10);
@@ -2562,22 +3829,8 @@ export class Renderer {
       ctx.lineWidth = selected ? 2.4 : 1.2;
       ctx.stroke();
 
-      // 3D 精灵缩略图（道路/林荫道采用专属精致微缩道路图）
-      const spKey = facId === 'road' ? 'icon_road' : resolveBuildingSpriteKey({ id: facId, level: 1 });
-      const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
-      ctx.save();
-      if (locked) ctx.globalAlpha = 0.45;
-      if (facId === 'avenue') {
-        this._drawMiniRoadIcon(ctx, x + cardW / 2, trayY + 31, true);
-      } else if (sp) {
-        const sc = Math.min((cardW - 12) / sp.w, 44 / sp.h);
-        const iw = sp.w * sc;
-        const ih = sp.h * sc;
-        ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, x + (cardW - iw) / 2, trayY + 9 + (42 - ih) / 2, iw, ih);
-      } else if (facId === 'road') {
-        this._drawMiniRoadIcon(ctx, x + cardW / 2, trayY + 31, false);
-      }
-      ctx.restore();
+      // 3D 精灵缩略图（道路/高速/轨交采用专属微缩工程图）
+      this._drawFacilityCardThumb(ctx, facId, x + cardW / 2, trayY + 31, cardW - 12, 42, locked);
 
       ctx.textAlign = 'center';
       ctx.fillStyle = locked ? '#64748B' : '#0F172A';
@@ -2598,7 +3851,7 @@ export class Renderer {
         `设施:${fac.short}`,
         () => game.selectFacility(facId),
         false,
-        !locked && !fac.isRoad ? { dragFacilityId: facId } : null
+        !locked && !fac.isRoad && !fac.isTrack ? { dragFacilityId: facId } : null
       );
     });
 
@@ -2666,7 +3919,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#065F46';
       ctx.font = `800 14px ${FONT}`;
-      ctx.fillText('🏆 恭喜市长！全城 20×20（25 块领土）已全部解锁！', LOGICAL_W / 2, trayY + trayH / 2);
+      ctx.fillText('🏆 恭喜市长！全城 48×48（36 个行政区）已全部解锁！', LOGICAL_W / 2, trayY + trayH / 2);
     } else {
       const pad = 12;
       const gap = 8;
@@ -2715,11 +3968,11 @@ export class Renderer {
     if (!info || !info.def || info.alreadyUnlocked) return;
 
     const sec = info.def;
-    const ts = info.terrainSummary || { grass: 16, sand: 0, hill: 0, water: 0, buildable: 16, waterfront: 0 };
-    const cardW = LOGICAL_W - 24;
+    const ts = info.terrainSummary || { grass: 64, sand: 0, hill: 0, water: 0, buildable: 64, waterfront: 0 };
+    const cardW = this.isLandscape ? Math.min(460, this.W - 28) : this.W - 24;
     const cardH = 156;
-    const cx = 12;
-    const cy = H - cardH - 16;
+    const cx = this.isLandscape ? Math.floor((this.W - cardW) / 2) : 12;
+    const cy = this.isLandscape ? H - cardH - 72 : H - cardH - 16;
 
     ctx.save();
     ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
@@ -2750,7 +4003,7 @@ export class Renderer {
     ctx.fillText(sec.badge, cx + 45, cy + 40);
     ctx.fillStyle = '#A7F3D0';
     ctx.font = `800 9.5px ${FONT}`;
-    ctx.fillText('4×4 +16格', cx + 45, cy + 72, 56);
+    ctx.fillText('8×8 +64格', cx + 45, cy + 72, 56);
 
     // 关闭钮（若在扩建模式则返回托盘，否则关闭卡片）
     this._drawCloseBtn(ctx, cx + cardW - 38, cy + 10, () => {
@@ -2857,10 +4110,10 @@ export class Renderer {
 
     const { tile, b, def, style, archName, services, synergyBadges, quote, specialAction, upgradeInfo, waterfrontBonus } = info;
     const role = style.uxRole || 'service';
-    const cardW = LOGICAL_W - 24;
+    const cardW = this.isLandscape ? Math.min(456, this.W - 28) : this.W - 24;
     const cardH = 162;
     const cx = 12;
-    const cy = H - cardH - 16;
+    const cy = this.isLandscape ? H - cardH - 72 : H - cardH - 16;
 
     ctx.save();
     // 柔和阴影 + 建筑流派专属渐变玻璃底座
@@ -3180,53 +4433,51 @@ export class Renderer {
   // ============ 8. 章节 01 开场画卷 & 交互式引导层（顾问气泡 + 任务胶囊 + 动效小手） ============
 
   _renderChapterIntro(ctx, game, H) {
+    const W = this.W;
     const g = game.guideline;
     const st = g.currentStep;
     const alpha = g.introTimer < 0.25 ? g.introTimer / 0.25 : g.introTimer > 1.85 ? Math.max(0, (2.2 - g.introTimer) / 0.35) : 1;
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    // 全屏柔和暗化幕布，底层阳光草坪与高速立交隐约透出（与视频 00:01 完全一致！）
     ctx.fillStyle = 'rgba(10, 18, 12, 0.52)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
     const cy = H * 0.48;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 30px ${FONT}`;
-    ctx.fillText(st.chapter, LOGICAL_W / 2, cy - 160);
+    ctx.fillText(st.chapter, W / 2, cy - 160);
 
-    const lg = ctx.createLinearGradient(60, 0, LOGICAL_W - 60, 0);
+    const lg = ctx.createLinearGradient(W * 0.15, 0, W * 0.85, 0);
     lg.addColorStop(0, 'rgba(255,255,255,0)');
     lg.addColorStop(0.5, 'rgba(255,255,255,0.88)');
     lg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.strokeStyle = lg;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(60, cy - 134);
-    ctx.lineTo(LOGICAL_W - 60, cy - 134);
+    ctx.moveTo(W * 0.15, cy - 134);
+    ctx.lineTo(W * 0.85, cy - 134);
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
     ctx.font = `600 13px ${FONT}`;
-    ctx.fillText('章节', LOGICAL_W / 2, cy - 114);
+    ctx.fillText('章节', W / 2, cy - 114);
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 24px ${FONT}`;
-    ctx.fillText(`-  ${st.chapterTitle}  -`, LOGICAL_W / 2, cy - 82);
+    ctx.fillText(`-  ${st.chapterTitle}  -`, W / 2, cy - 82);
 
-    // 油画感羽化建城插画（assets/intro-diorama.jpg，完全对应视频 00:01）
     const introImg = this.assets ? this.assets.getSheet('intro') : null;
-    const iw = 360;
-    const ih = 236;
-    const ix = (LOGICAL_W - iw) / 2;
+    const iw = Math.min(360, W - 48);
+    const ih = Math.min(236, Math.round(H * 0.38));
+    const ix = (W - iw) / 2;
     const iy = cy - 46;
     if (introImg) {
       ctx.save();
       roundRect(ctx, ix, iy, iw, ih, 26);
       ctx.clip();
       ctx.drawImage(introImg, ix, iy, iw, ih);
-      // 柔和边缘暗角羽化融入背景
-      const fg = ctx.createRadialGradient(LOGICAL_W / 2, iy + ih / 2, iw * 0.25, LOGICAL_W / 2, iy + ih / 2, iw * 0.62);
+      const fg = ctx.createRadialGradient(W / 2, iy + ih / 2, iw * 0.25, W / 2, iy + ih / 2, iw * 0.62);
       fg.addColorStop(0, 'rgba(0,0,0,0)');
       fg.addColorStop(1, 'rgba(10,18,12,0.72)');
       ctx.fillStyle = fg;
@@ -3234,12 +4485,12 @@ export class Renderer {
       ctx.restore();
     }
 
-    roundRect(ctx, LOGICAL_W / 2 - 96, iy + ih + 14, 192, 26, 13);
+    roundRect(ctx, W / 2 - 96, iy + ih + 14, 192, 26, 13);
     ctx.fillStyle = 'rgba(10, 18, 28, 0.62)';
     ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = `600 12px ${FONT}`;
-    ctx.fillText('轻触屏幕立即开始建城', LOGICAL_W / 2, iy + ih + 27);
+    ctx.fillText('轻触屏幕立即开始建城', W / 2, iy + ih + 27);
     ctx.restore();
   }
 
@@ -3250,10 +4501,10 @@ export class Renderer {
     const t = game.vfx.time;
     const eng = game.engine;
 
-    // 1) 上方左侧顾问立绘对话卡片（下移至 y=108，发丝与左上等级星章留足清爽间距！）
+    // 1) 上方顾问立绘对话卡片（横屏避开信息面板与顶部栏，竖屏保留经典左上布局）
     if (!game.buildPanel) {
-      const cardX = 12;
-      const cardY = 108;
+      const cardX = this.isLandscape ? (game.infoPanelOpen || game.overlayMode !== 'normal' ? 236 : 16) : 12;
+      const cardY = this.isLandscape ? 58 : 108;
       const cardW = 326;
       const cardH = 66;
 
@@ -3264,7 +4515,6 @@ export class Renderer {
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // 真实立绘女秘书顾问站在气泡左侧（对应视频 00:03 / 00:13 / 00:42 / 00:59 / 01:11）
       const advSp = this.assets ? this.assets.getSprite('adv_secretary') : null;
       if (advSp) {
         const aw = 78;
@@ -3281,7 +4531,6 @@ export class Renderer {
         ctx.fillText(ln, cardX + 78, cardY + 18 + idx * 17, cardW - 88);
       });
 
-      // 卡片右下「跳过 >>」深色胶囊
       const skipX = cardX + cardW - 62;
       const skipY = cardY + cardH + 6;
       roundRect(ctx, skipX, skipY, 62, 22, 11);
@@ -3294,11 +4543,11 @@ export class Renderer {
       this._addBtn(skipX, skipY, 62, 22, '跳过引导', () => game.skipGuideline());
     }
 
-    // 2) 左下角实时引导任务胶囊（道路步之后的任务条，完成后亮起大号绿色 ✓ 领奖！对应视频 00:13~01:17）
+    // 2) 左下角实时引导任务胶囊（横屏置于底部管理栏正上方）
     if (!game.buildPanel && st.id !== 'road') {
       const prog = g.getProgress(eng);
       const ready = g.readyToClaim || st.id === 'finale';
-      const pillY = H - 150;
+      const pillY = this.isLandscape ? H - 118 : H - 150;
       const text =
         st.id === 'finale'
           ? `🎁 领取 $${GUIDELINE_REWARD} 建城启动金`
@@ -3313,7 +4562,6 @@ export class Renderer {
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // 左侧绿钞圆形徽章
       ctx.fillStyle = '#0EA5E9';
       ctx.beginPath();
       ctx.arc(38, pillY + 22, 18, 0, Math.PI * 2);
@@ -3331,7 +4579,6 @@ export class Renderer {
       ctx.fillText(text, 64, pillY + 22.5, pw - 74);
 
       if (ready) {
-        // 右侧亮眼绿色打钩 ✓
         ctx.fillStyle = '#22C55E';
         ctx.beginPath();
         ctx.arc(16 + pw - 6, pillY + 22, 15, 0, Math.PI * 2);
@@ -3356,7 +4603,16 @@ export class Renderer {
       const mp = this._uiRects.missionPill;
       if (mp) this._drawPointerHand(ctx, mp.x + mp.w - 10, mp.y + mp.h + 4, t);
     } else if (!game.buildPanel) {
-      const btnKey = st.id === 'road' ? 'btn:road' : st.id === 'residential' ? 'btn:zones' : 'btn:services_menu';
+      const btnKey =
+        st.id === 'road'
+          ? 'btn:road'
+          : st.id === 'residential'
+            ? 'btn:zones'
+            : this.isLandscape
+              ? st.id === 'power'
+                ? 'btn:power'
+                : 'btn:water'
+              : 'btn:services_menu';
       const rect = this._uiRects[btnKey];
       if (rect) this._drawPointerHand(ctx, rect.x + rect.w * 0.55, rect.y + rect.h * 0.6, t);
     } else if (game.buildPanel === 'services_menu') {
@@ -3407,10 +4663,11 @@ export class Renderer {
   // ============ 9. 示范大都会观摩模式控件（对应视频 01:21~01:44：顾问寄语 + 右下单枚蓝色圆形返回钮 ↩） ============
 
   _renderShowcaseControls(ctx, game, H) {
+    const W = this.W;
     const t = game.vfx.time;
     const night = game.activeEngine ? game.activeEngine.getNightFactor() : 0;
-    const cardX = 12;
-    const cardY = 108;
+    const cardX = 14;
+    const cardY = this.isLandscape ? 58 : 108;
     const cardW = 342;
     const cardH = 60;
 
@@ -3431,12 +4688,12 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#1E293B';
     ctx.font = `600 12px ${FONT}`;
-    ctx.fillText('带着新的思路与信心，相信您一定能', cardX + 76, cardY + 21);
-    ctx.fillText('把自己的模拟城市建设得更加精彩！', cardX + 76, cardY + 41);
+    ctx.fillText('48×48 天际湾示范大都会：跨河铁路与', cardX + 76, cardY + 21);
+    ctx.fillText('地上高架轻轨贯通全城，可自由漫游！', cardX + 76, cardY + 41);
 
-    // 右下角单枚光泽蓝色圆形返回钮 ↩（1:1 复刻视频 01:21~01:43）
-    const bx = LOGICAL_W - 50;
-    const by = H - 64;
+    // 右下角单枚光泽蓝色圆形返回钮 ↩
+    const bx = W - 50;
+    const by = H - 56;
     const r = 28;
     const pulse = 1 + Math.sin(t * 5) * 0.08;
     ctx.save();
@@ -3465,15 +4722,16 @@ export class Renderer {
     this._addBtn(bx - r, by - r, r * 2, r * 2, '返回城市', () => game.exitShowcase());
   }
 
-  // ============ 10. 「城市观摩」确认弹窗（视频 01:18）& 圆形天际线传送门（视频 01:19） ============
+  // ============ 10. 「城市观摩」确认弹窗 & 圆形天际线传送门 ============
 
   _renderVisitConfirmModal(ctx, game, H) {
+    const W = this.W;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
     const mw = 356;
     const mh = 188;
-    const mx = (LOGICAL_W - mw) / 2;
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
 
     roundRect(ctx, mx, my, mw, mh, 18);
@@ -3483,7 +4741,6 @@ export class Renderer {
     ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // 蓝色顶部标题栏
     roundRect(ctx, mx, my, mw, 46, 18);
     const hg = ctx.createLinearGradient(mx, my, mx, my + 46);
     hg.addColorStop(0, '#38BDF8');
@@ -3495,17 +4752,16 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 17px ${FONT}`;
-    ctx.fillText('城市观摩', LOGICAL_W / 2, my + 24);
+    ctx.fillText('城市观摩', W / 2, my + 24);
     this._drawCloseBtn(ctx, mx + mw - 40, my + 8, () => game.closeOverlay());
 
     ctx.fillStyle = '#334155';
     ctx.font = `600 14px ${FONT}`;
-    ctx.fillText('即将前往其他市长的模拟城市观摩', LOGICAL_W / 2, my + 88);
+    ctx.fillText('即将前往其他市长的模拟城市观摩', W / 2, my + 88);
 
-    // 绿色大号「确认」按钮
     const bw = 148;
     const bh = 44;
-    const bx = LOGICAL_W / 2 - bw / 2;
+    const bx = W / 2 - bw / 2;
     const by = my + mh - 62;
     roundRect(ctx, bx, by, bw, bh, 12);
     const bg = ctx.createLinearGradient(bx, by, bx, by + bh);
@@ -3518,11 +4774,12 @@ export class Renderer {
     ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 16px ${FONT}`;
-    ctx.fillText('确认', LOGICAL_W / 2, by + bh / 2);
+    ctx.fillText('确认', W / 2, by + bh / 2);
     this._addBtn(bx, by, bw, bh, '确认观摩', () => game.enterShowcase());
   }
 
   _renderPortalWipe(ctx, portal, H, t) {
+    const W = this.W;
     const p = Math.min(1, portal.t / portal.dur);
     const alpha = portal.phase === 'in' ? p : 1 - p;
     ctx.save();
@@ -3532,9 +4789,9 @@ export class Renderer {
     bg.addColorStop(0.5, '#2587B0');
     bg.addColorStop(1, '#68DFCE');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
-    const cx = LOGICAL_W / 2;
+    const cx = W / 2;
     const cy = H * 0.46;
     const r = 118 + Math.sin(alpha * Math.PI * 0.5) * 14;
 
@@ -3610,13 +4867,16 @@ export class Renderer {
   }
 
   _renderBanners(ctx, game) {
-    const baseTop = 186;
+    const W = this.W;
+    const baseTop = this.isLandscape ? 58 : 186;
+    const bw = Math.min(360, W - 96);
+    const bx = (W - bw) / 2;
     game.vfx.banners.forEach((b, i) => {
       const a = b.t < 0.2 ? b.t / 0.2 : b.t > b.dur - 0.35 ? Math.max(0, (b.dur - b.t) / 0.35) : 1;
       const y = baseTop + i * 50;
       ctx.save();
       ctx.globalAlpha = a;
-      roundRect(ctx, 74, y, LOGICAL_W - 148, 42, 14);
+      roundRect(ctx, bx, y, bw, 42, 14);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
       ctx.fill();
       ctx.strokeStyle = b.color;
@@ -3625,27 +4885,28 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = b.color;
       ctx.font = `800 13px ${FONT}`;
-      ctx.fillText(b.text, LOGICAL_W / 2, y + (b.sub ? 15 : 21));
+      ctx.fillText(b.text, W / 2, y + (b.sub ? 15 : 21), bw - 18);
       if (b.sub) {
         ctx.fillStyle = '#E2E8F0';
         ctx.font = `600 10.5px ${FONT}`;
-        ctx.fillText(b.sub, LOGICAL_W / 2, y + 31);
+        ctx.fillText(b.sub, W / 2, y + 31, bw - 18);
       }
       ctx.restore();
     });
   }
 
-  // ============ 12. 完整市政弹窗（财政法令 / 晋升任务 / 请愿 / 菜单 / 地图首页） ============
+  // ============ 12. 完整市政弹窗（财政法令 / 晋升任务 / 请愿 / 菜单 / 地图首页，全宽屏居中自适应） ============
 
   _renderPolicyModal(ctx, game, H) {
+    const W = this.W;
     const eng = game.engine;
     const st = eng.stats;
     ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
-    const mw = 446;
-    const mh = Math.min(610, H - 70);
-    const mx = (LOGICAL_W - mw) / 2;
+    const mw = Math.min(480, W - 32);
+    const mh = Math.min(568, H - 30);
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
 
     roundRect(ctx, mx, my, mw, mh, 18);
@@ -3703,75 +4964,77 @@ export class Renderer {
     ctx.fillText('市政法令（实时生效）', mx + 18, polY);
 
     POLICIES.forEach((p, idx) => {
-      const py = polY + 14 + idx * 52;
+      const stepY = mh < 550 ? 44 : 49;
+      const py = polY + 12 + idx * stepY;
       const locked = p.tier > eng.mayorTier;
       const on = !!eng.policies[p.id];
-      roundRect(ctx, mx + 16, py, mw - 32, 44, 10);
+      roundRect(ctx, mx + 16, py, mw - 32, stepY - 6, 10);
       ctx.fillStyle = on ? 'rgba(6, 78, 59, 0.78)' : 'rgba(30, 41, 59, 0.85)';
       ctx.fill();
       ctx.textAlign = 'left';
       ctx.fillStyle = locked ? '#64748B' : '#F8FAFC';
-      ctx.font = `700 12.5px ${FONT}`;
-      ctx.fillText(`${p.name}（$${p.upkeep}/日）`, mx + 28, py + 16);
+      ctx.font = `700 12px ${FONT}`;
+      ctx.fillText(`${p.name}（$${p.upkeep}/日）`, mx + 28, py + 14);
       ctx.fillStyle = '#94A3B8';
-      ctx.font = `500 10.5px ${FONT}`;
-      ctx.fillText(p.desc, mx + 28, py + 32);
+      ctx.font = `500 10px ${FONT}`;
+      ctx.fillText(p.desc, mx + 28, py + 28);
 
       const swX = mx + mw - 86;
-      roundRect(ctx, swX, py + 8, 60, 28, 14);
+      roundRect(ctx, swX, py + 6, 60, 26, 13);
       ctx.fillStyle = locked ? '#334155' : on ? '#10B981' : '#475569';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `700 11px ${FONT}`;
-      ctx.fillText(locked ? `Lv.${p.tier}` : on ? '已启用' : '启用', swX + 30, py + 22);
-      this._addBtn(mx + 16, py, mw - 32, 44, `法令:${p.name}`, () => game.togglePolicy(p.id), locked);
+      ctx.fillText(locked ? `Lv.${p.tier}` : on ? '已启用' : '启用', swX + 30, py + 19);
+      this._addBtn(mx + 16, py, mw - 32, stepY - 6, `法令:${p.name}`, () => game.togglePolicy(p.id), locked);
     });
 
-    const bondY = my + mh - 54;
+    const bondY = my + mh - 50;
     const canBond = eng.bonds.length < 2;
     const needBailout = eng.cash < 0;
     if (needBailout) {
       const halfW = (mw - 40) / 2;
-      roundRect(ctx, mx + 16, bondY, halfW, 40, 11);
+      roundRect(ctx, mx + 16, bondY, halfW, 38, 11);
       ctx.fillStyle = canBond ? '#B45309' : '#334155';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF3C7';
       ctx.font = `800 12px ${FONT}`;
-      ctx.fillText(canBond ? `💰 市政债 +$1500 (${eng.bonds.length}/2)` : '债券上限 (2/2)', mx + 16 + halfW / 2, bondY + 20);
-      this._addBtn(mx + 16, bondY, halfW, 40, '发行市政债', () => game.issueBond(), !canBond);
+      ctx.fillText(canBond ? `💰 市政债 +$1500 (${eng.bonds.length}/2)` : '债券上限 (2/2)', mx + 16 + halfW / 2, bondY + 19);
+      this._addBtn(mx + 16, bondY, halfW, 38, '发行市政债', () => game.issueBond(), !canBond);
 
       const bx2 = mx + 24 + halfW;
-      roundRect(ctx, bx2, bondY, halfW, 40, 11);
+      roundRect(ctx, bx2, bondY, halfW, 38, 11);
       ctx.fillStyle = '#DC2626';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `800 12px ${FONT}`;
-      ctx.fillText('🆘 市议会纾困 +$1200', bx2 + halfW / 2, bondY + 20);
-      this._addBtn(bx2, bondY, halfW, 40, '应急纾困', () => game.applyBailout());
+      ctx.fillText('🆘 市议会纾困 +$1200', bx2 + halfW / 2, bondY + 19);
+      this._addBtn(bx2, bondY, halfW, 38, '应急纾困', () => game.applyBailout());
     } else {
-      roundRect(ctx, mx + 16, bondY, mw - 32, 40, 11);
+      roundRect(ctx, mx + 16, bondY, mw - 32, 38, 11);
       ctx.fillStyle = canBond ? '#B45309' : '#334155';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF3C7';
       ctx.font = `800 13px ${FONT}`;
-      ctx.fillText(canBond ? `💰 发行市政建设债券 +$1,500（在贷 ${eng.bonds.length}/2）` : '市政债券已达上限（2/2）', LOGICAL_W / 2, bondY + 20);
-      this._addBtn(mx + 16, bondY, mw - 32, 40, '发行市政债', () => game.issueBond(), !canBond);
+      ctx.fillText(canBond ? `💰 发行市政建设债券 +$1,500（在贷 ${eng.bonds.length}/2）` : '市政债券已达上限（2/2）', W / 2, bondY + 19);
+      this._addBtn(mx + 16, bondY, mw - 32, 38, '发行市政债', () => game.issueBond(), !canBond);
     }
   }
 
   _renderQuestsModal(ctx, game, H) {
+    const W = this.W;
     const eng = game.engine;
     const curTier = MAYOR_TIERS[Math.max(0, eng.mayorTier - 1)];
     const nextTier = MAYOR_TIERS[eng.mayorTier] || null;
     ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
-    const mw = 446;
-    const mh = Math.min(600, H - 64);
-    const mx = (LOGICAL_W - mw) / 2;
+    const mw = Math.min(480, W - 32);
+    const mh = Math.min(572, H - 30);
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
 
     roundRect(ctx, mx, my, mw, mh, 18);
@@ -3828,12 +5091,13 @@ export class Renderer {
   }
 
   _renderEventModal(ctx, game, H) {
+    const W = this.W;
     const ev = game.engine.pendingEvent;
     ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
     const mw = 424;
     const mh = ev.isHearing ? 336 : 292;
-    const mx = (LOGICAL_W - mw) / 2;
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
     roundRect(ctx, mx, my, mw, mh, 18);
     ctx.fillStyle = '#0F172A';
@@ -3877,7 +5141,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 13.5px ${FONT}`;
-    ctx.fillText(ev.choiceA.label, LOGICAL_W / 2, btnTop + 24);
+    ctx.fillText(ev.choiceA.label, W / 2, btnTop + 24);
     this._addBtn(mx + 20, btnTop, mw - 40, 48, '批示A', () => game.resolveEvent('A'));
 
     roundRect(ctx, mx + 20, btnTop + 58, mw - 40, 48, 12);
@@ -3885,21 +5149,22 @@ export class Renderer {
     ctx.fill();
     ctx.fillStyle = '#E2E8F0';
     ctx.font = `700 13.5px ${FONT}`;
-    ctx.fillText(ev.choiceB.label, LOGICAL_W / 2, btnTop + 82);
+    ctx.fillText(ev.choiceB.label, W / 2, btnTop + 82);
     this._addBtn(mx + 20, btnTop + 58, mw - 40, 48, '批示B', () => game.resolveEvent('B'));
   }
 
   // ============ 12.5 《市长法典》完整规则手册 & 五维城市体检弹窗 ============
 
   _renderRulesModal(ctx, game, H) {
+    const W = this.W;
     const eng = game.engine;
     const st = eng.stats;
     ctx.fillStyle = 'rgba(2, 6, 23, 0.8)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
-    const mw = 448;
-    const mh = Math.min(646, H - 52);
-    const mx = (LOGICAL_W - mw) / 2;
+    const mw = Math.min(520, W - 32);
+    const mh = Math.min(600, H - 28);
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
 
     roundRect(ctx, mx, my, mw, mh, 18);
@@ -4033,21 +5298,22 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 12.5px ${FONT}`;
-    ctx.fillText('📚 前往《城市百科》学习 22 座建筑背后的真实城规科学 →', LOGICAL_W / 2, footY + 17.5);
+    ctx.fillText('📚 前往《城市百科》学习 35 座建筑与轨交背后的真实城规科学 →', W / 2, footY + 17.5);
     this._addBtn(mx + 14, footY, mw - 28, 34, '前往百科', () => game.openAlmanac(null, 'cards'));
   }
 
-  // ============ 12.6 《城市百科 · City Almanac》22 张真实城规知识卡 & 10 题互动问答 ============
+  // ============ 12.6 《城市百科 · City Almanac》35 张真实城规知识卡 & 10 题互动问答 ============
 
   _renderAlmanacModal(ctx, game, H) {
+    const W = this.W;
     const eng = game.engine;
     const scholar = eng.getScholarInfo();
     ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
-    const mw = 448;
-    const mh = Math.min(690, H - 44);
-    const mx = (LOGICAL_W - mw) / 2;
+    const mw = Math.min(540, W - 32);
+    const mh = Math.min(660, H - 24);
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
 
     roundRect(ctx, mx, my, mw, mh, 18);
@@ -4081,11 +5347,11 @@ export class Renderer {
       rankY + 17.5
     );
 
-    // 两大模式切换：30 建筑知识卡 | 互动规划知识小考
+    // 两大模式切换：35 建筑知识卡 | 互动规划知识小考
     const modeY = rankY + 42;
     const halfW = (mw - 36) / 2;
     const modes = [
-      { id: 'cards', label: '📖 30 建筑城规知识卡' },
+      { id: 'cards', label: '📖 35 建筑与轨交知识卡' },
       { id: 'quiz', label: '🧠 规划知识小考 (+$200)' },
     ];
     modes.forEach((md, idx) => {
@@ -4131,12 +5397,12 @@ export class Renderer {
       game.almanacCardId = filtered[0];
     }
 
-    // 紧凑建筑选择矩阵（自适应全部 30 项清晰展示，绝不挤压底部详情卡）
-    const gridY = catY + 32;
-    const cols = filtered.length <= 6 ? Math.max(3, filtered.length) : 6;
+    // 紧凑建筑选择矩阵（自适应全部 35 项清晰展示，宽屏 7 列/竖屏 7 列）
+    const gridY = catY + 30;
+    const cols = filtered.length <= 7 ? Math.max(3, filtered.length) : 7;
     const tileGap = filtered.length > 24 ? 4 : 5;
     const tileW = Math.floor((mw - 28 - (cols - 1) * tileGap) / cols);
-    const tileH = filtered.length > 24 ? 34 : filtered.length > 12 ? 42 : 52;
+    const tileH = filtered.length > 24 ? (mh < 590 ? 28 : 32) : filtered.length > 12 ? 40 : 48;
     const rows = Math.ceil(filtered.length / cols);
 
     filtered.forEach((facId, idx) => {
@@ -4188,6 +5454,14 @@ export class Renderer {
     if (sp) {
       const sc = Math.min(62 / sp.w, 66 / sp.h);
       ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, mx + 24 + (62 - sp.w * sc) / 2, detY + 12 + (66 - sp.h * sc) / 2, sp.w * sc, sp.h * sc);
+    } else {
+      roundRect(ctx, mx + 24, detY + 14, 62, 62, 12);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = `${st.theme || '#38BDF8'}55`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      this._drawFacilityCardThumb(ctx, card.id, mx + 55, detY + 45, 52, 52, false);
     }
 
     const tx = mx + 98;
@@ -4244,8 +5518,8 @@ export class Renderer {
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.fillStyle = hit ? '#FFFFFF' : '#94A3B8';
-        ctx.font = `700 9px ${FONT}`;
-        ctx.fillText(hit ? `✓ ${d.short}` : d.short, dx + dw / 2, dy + 12, dw - 10);
+        ctx.font = `700 8.5px ${FONT}`;
+        ctx.fillText(hit ? `✓ ${d.short}` : d.short, dx + dw / 2, dy + 12, dw - 8);
       });
     }
   }
@@ -4337,12 +5611,11 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `800 13.5px ${FONT}`;
-      ctx.fillText('挑战下一题 →', LOGICAL_W / 2, ny + 19.5);
+      ctx.fillText('挑战下一题 →', this.W / 2, ny + 19.5);
       this._addBtn(mx + 24, ny, mw - 48, 38, '下一题', () => game.nextQuiz());
     } else {
-      // 未作答时展示题库进度点阵、累计奖学金与「换一题」按钮，消除底部留白
-      const footBoxY = Math.min(topY + availH - 110, optStart + 190);
-      roundRect(ctx, mx + 24, footBoxY, mw - 48, 96, 12);
+      const footBoxY = Math.min(topY + availH - 102, optStart + 186);
+      roundRect(ctx, mx + 24, footBoxY, mw - 48, 92, 12);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
@@ -4353,12 +5626,11 @@ export class Renderer {
       ctx.fillStyle = '#94A3B8';
       ctx.font = `700 11px ${FONT}`;
       const earned = eng.solvedQuizzes.length * 200;
-      ctx.fillText(`🏆 累计城规奖学金：$${earned.toLocaleString()} / $${(KNOWLEDGE_QUIZZES.length * 200).toLocaleString()}`, mx + 36, footBoxY + 20);
+      ctx.fillText(`🏆 累计城规奖学金：$${earned.toLocaleString()} / $${(KNOWLEDGE_QUIZZES.length * 200).toLocaleString()}`, mx + 36, footBoxY + 19);
 
-      // 10 题进度圆点阵
       KNOWLEDGE_QUIZZES.forEach((qItem, qi) => {
-        const dx = mx + 44 + qi * 36;
-        const dy = footBoxY + 46;
+        const dx = mx + 44 + qi * Math.min(36, Math.floor((mw - 96) / KNOWLEDGE_QUIZZES.length));
+        const dy = footBoxY + 43;
         const isDone = eng.solvedQuizzes.includes(qItem.id);
         const isCur = qi === game.quizIndex % KNOWLEDGE_QUIZZES.length;
         ctx.fillStyle = isDone ? '#22C55E' : isCur ? '#A78BFA' : 'rgba(71, 85, 105, 0.6)';
@@ -4372,24 +5644,25 @@ export class Renderer {
         }
       });
 
-      const skipY = footBoxY + 62;
+      const skipY = footBoxY + 59;
       roundRect(ctx, mx + 36, skipY, mw - 72, 26, 8);
       ctx.fillStyle = 'rgba(51, 65, 85, 0.9)';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#E2E8F0';
       ctx.font = `700 11.5px ${FONT}`;
-      ctx.fillText('先看下一题 →', LOGICAL_W / 2, skipY + 13.5);
+      ctx.fillText('先看下一题 →', this.W / 2, skipY + 13.5);
       this._addBtn(mx + 36, skipY, mw - 72, 26, '下一题', () => game.nextQuiz());
     }
   }
 
   _renderMenuModal(ctx, game, H) {
+    const W = this.W;
     ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-    ctx.fillRect(0, 0, LOGICAL_W, H);
-    const mw = 392;
-    const mh = 576;
-    const mx = (LOGICAL_W - mw) / 2;
+    ctx.fillRect(0, 0, W, H);
+    const mw = Math.min(420, W - 32);
+    const mh = Math.min(568, H - 24);
+    const mx = (W - mw) / 2;
     const my = (H - mh) / 2;
 
     roundRect(ctx, mx, my, mw, mh, 18);
@@ -4402,73 +5675,140 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `800 18px ${FONT}`;
-    ctx.fillText('市长办公室菜单', LOGICAL_W / 2, my + 30);
+    ctx.fillText('市长办公室菜单', W / 2, my + 26);
     this._drawCloseBtn(ctx, mx + mw - 44, my + 10, () => game.closeOverlay());
 
     const eng = game.engine;
     const curOv = OVERLAY_MODES.find((o) => o.id === game.overlayMode) || OVERLAY_MODES[0];
 
-    // 顶部双列快捷开关网格（视图 / 昼夜 / 速度 / 音效全部独立一键操作！）
+    // 顶部双列快捷开关网格（含横竖屏切换 + 全览 + 视图 + 昼夜 + 速度 + 音效！）
     const halfW = (mw - 52) / 2;
     const toggles = [
-      { x: mx + 20, y: my + 58, label: `🗺 视图：${curOv.name}`, col: '#334155', fn: () => game.cycleOverlay() },
-      { x: mx + 32 + halfW, y: my + 58, label: `☀ 昼夜：${eng.lightingMode === 'day' ? '晴日' : eng.lightingMode === 'dusk' ? '暮光' : '自动'}`, col: '#334155', fn: () => game.cycleLighting() },
-      { x: mx + 20, y: my + 108, label: `⏩ 速度：${eng.speed === 0 ? '暂停' : eng.speed + '×'}`, col: '#334155', fn: () => game.cycleSpeed() },
-      { x: mx + 32 + halfW, y: my + 108, label: game.save.soundOn ? '🔊 音效：开' : '🔇 音效：关', col: '#334155', fn: () => game.toggleSound() },
+      { x: mx + 20, y: my + 50, label: game.isLandscape ? '📱 切换竖屏模式' : '🖥 切换横屏宽屏', id: '切换横竖屏', col: '#0E7490', fn: () => { game.closeOverlay(); game.toggleViewMode(); } },
+      { x: mx + 32 + halfW, y: my + 50, label: '🗺 一键全览城市', id: '全览', col: '#0284C7', fn: () => { game.closeOverlay(); game.fitCity(); } },
+      { x: mx + 20, y: my + 94, label: `🗺 视图：${curOv.name}`, id: '切换视图', col: '#334155', fn: () => game.cycleOverlay() },
+      { x: mx + 32 + halfW, y: my + 94, label: `☀ 昼夜：${eng.lightingMode === 'day' ? '晴日' : eng.lightingMode === 'dusk' ? '暮光' : '自动'}`, id: '切换昼夜', col: '#334155', fn: () => game.cycleLighting() },
+      { x: mx + 20, y: my + 138, label: `⏩ 速度：${eng.speed === 0 ? '暂停' : eng.speed + '×'}`, id: '切换速度', col: '#334155', fn: () => game.cycleSpeed() },
+      { x: mx + 32 + halfW, y: my + 138, label: game.save.soundOn ? '🔊 音效：开' : '🔇 音效：关', id: '切换音效', col: '#334155', fn: () => game.toggleSound() },
     ];
     for (const tg of toggles) {
-      roundRect(ctx, tg.x, tg.y, halfW, 40, 10);
+      roundRect(ctx, tg.x, tg.y, halfW, 36, 9);
       ctx.fillStyle = tg.col;
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 12.5px ${FONT}`;
-      ctx.fillText(tg.label, tg.x + halfW / 2, tg.y + 20.5);
-      this._addBtn(tg.x, tg.y, halfW, 40, tg.label, tg.fn);
+      ctx.font = `800 12px ${FONT}`;
+      ctx.fillText(tg.label, tg.x + halfW / 2, tg.y + 18.5);
+      this._addBtn(tg.x, tg.y, halfW, 36, tg.id, tg.fn);
     }
 
     const st = eng.stats;
     const items = [
-      { label: `🗺 领土扩建 · 版图 ${st.unlockedSectors}/${st.totalSectors} 区`, btnLabel: '领土扩建', col: '#059669', fn: () => game.openExpandMode() },
+      { label: `🗺 领土扩建 · 版图 ${st.unlockedSectors}/${st.totalSectors} 区 (48×48)`, btnLabel: '领土扩建', col: '#059669', fn: () => game.openExpandMode() },
       { label: '📖 市长法典 · 完整规则与五维体检', btnLabel: '📖 市长法典 · 完整规则与五维体检', col: '#0284C7', fn: () => game.openRules('core') },
-      { label: '🎓 城市规划百科 · 22 知识卡与问答', btnLabel: '🎓 城市规划百科 · 22 知识卡与问答', col: '#7C3AED', fn: () => game.openAlmanac(null, 'cards') },
+      { label: '🎓 城市规划百科 · 35 知识卡与问答', btnLabel: '🎓 城市规划百科 · 35 知识卡与问答', col: '#7C3AED', fn: () => game.openAlmanac(null, 'cards') },
       { label: '🏛 市政财政、税率与法令', btnLabel: '🏛 市政财政、税率与法令', col: '#0F766E', fn: () => game.openOverlay('policy') },
       { label: '📋 市长晋升与建设目标', btnLabel: '📋 市长晋升与建设目标', col: '#10B981', fn: () => game.openOverlay('quests') },
       { label: '🌆 观摩 Lv.36 示范大都市', btnLabel: '🌆 观摩 Lv.36 示范大都市', col: '#0EA5E9', fn: () => game.promptShowcaseVisit() },
       { label: '🧭 重温新手引导（第 01 章）', btnLabel: '🧭 重温新手引导（第 01 章）', col: '#6366F1', fn: () => game.restartGuideline() },
       { label: '🗺 切换地形 / 新建城市', btnLabel: '🗺 切换地形 / 新建城市', col: '#D97706', fn: () => game.goHome() },
     ];
+    const listTop = my + 184;
+    const rowH = Math.min(46, Math.floor((my + mh - listTop - 12) / items.length));
     items.forEach((it, idx) => {
-      const y = my + 160 + idx * 50;
-      roundRect(ctx, mx + 20, y, mw - 40, 42, 12);
+      const y = listTop + idx * rowH;
+      roundRect(ctx, mx + 20, y, mw - 40, rowH - 6, 10);
       ctx.fillStyle = it.col;
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 13px ${FONT}`;
-      ctx.fillText(it.label, LOGICAL_W / 2, y + 21.5);
-      this._addBtn(mx + 20, y, mw - 40, 42, it.btnLabel, it.fn);
+      ctx.font = `800 12.5px ${FONT}`;
+      ctx.fillText(it.label, W / 2, y + (rowH - 6) / 2);
+      this._addBtn(mx + 20, y, mw - 40, rowH - 6, it.btnLabel, it.fn);
     });
   }
 
   _renderHome(ctx, game, H) {
+    const W = this.W;
     const bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, '#0B2F52');
     bg.addColorStop(0.5, '#17628C');
     bg.addColorStop(1, '#0A2540');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, LOGICAL_W, H);
+    ctx.fillRect(0, 0, W, H);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `900 32px ${FONT}`;
-    ctx.fillText('理想之城 · POCKET MAYOR', LOGICAL_W / 2, 86);
+    ctx.font = `900 ${this.isLandscape ? 30 : 28}px ${FONT}`;
+    ctx.fillText('理想之城 · POCKET MAYOR', W / 2, this.isLandscape ? 58 : 86);
     ctx.fillStyle = '#BAE6FD';
     ctx.font = `600 13px ${FONT}`;
-    ctx.fillText('选择海滨或河谷地形，开启你的梦想大都会', LOGICAL_W / 2, 122);
+    ctx.fillText('48×48 宏大地形 · 跨河铁路与地上地铁 · 选择海滨或河谷开启大都会', W / 2, this.isLandscape ? 92 : 122);
+
+    if (this.isLandscape) {
+      // 横屏 3 卡并排展示！
+      const gap = 16;
+      const cw = Math.min(280, Math.floor((W - 80 - gap * 2) / 3));
+      const totalW = cw * 3 + gap * 2;
+      const startX = (W - totalW) / 2;
+      const cardY = 132;
+      const cardH = Math.min(290, H - 260);
+      MAPS.forEach((m, idx) => {
+        const x = startX + idx * (cw + gap);
+        const sel = game.save.selectedMap === m.id;
+        roundRect(ctx, x, cardY, cw, cardH, 16);
+        ctx.fillStyle = sel ? 'rgba(14, 165, 233, 0.34)' : 'rgba(15, 23, 42, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = sel ? '#7DD3FC' : 'rgba(148,163,184,0.34)';
+        ctx.lineWidth = sel ? 2.4 : 1.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = m.color;
+        ctx.font = `800 11px ${FONT}`;
+        ctx.fillText(m.en, x + 18, cardY + 26);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 20px ${FONT}`;
+        ctx.fillText(m.name, x + 18, cardY + 54);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `500 12px ${FONT}`;
+        const lines = wrapLines(ctx, m.desc, cw - 36, 5);
+        lines.forEach((ln, li) => ctx.fillText(ln, x + 18, cardY + 92 + li * 20));
+
+        ctx.fillStyle = '#4ADE80';
+        ctx.font = `800 12px ${FONT}`;
+        ctx.fillText(`启动资金 $${m.startCash.toLocaleString()} · 48×48 (36区)`, x + 18, cardY + cardH - 26);
+        this._addBtn(x, cardY, cw, cardH, `地图:${m.name}`, () => game.selectMap(m.id));
+      });
+
+      const btnY = H - 96;
+      const bw = 220;
+      const hasSave = !!game.save.activeCity;
+      const bx1 = hasSave ? W / 2 - bw - 12 : W / 2 - bw / 2;
+      roundRect(ctx, bx1, btnY, bw, 48, 24);
+      ctx.fillStyle = '#10B981';
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 16px ${FONT}`;
+      ctx.fillText('开始建城', bx1 + bw / 2, btnY + 24);
+      this._addBtn(bx1, btnY, bw, 48, '开始建城', () => game.startNewCity(game.save.selectedMap));
+
+      if (hasSave) {
+        const bx2 = W / 2 + 12;
+        roundRect(ctx, bx2, btnY, bw, 48, 24);
+        ctx.fillStyle = '#0284C7';
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 15px ${FONT}`;
+        ctx.fillText('继续建设', bx2 + bw / 2, btnY + 24);
+        this._addBtn(bx2, btnY, bw, 48, '继续建设', () => game.continueSavedCity());
+      }
+      return;
+    }
 
     MAPS.forEach((m, idx) => {
       const y = 176 + idx * 124;
       const sel = game.save.selectedMap === m.id;
-      roundRect(ctx, 28, y, LOGICAL_W - 56, 108, 16);
+      roundRect(ctx, 28, y, W - 56, 108, 16);
       ctx.fillStyle = sel ? 'rgba(14, 165, 233, 0.32)' : 'rgba(15, 23, 42, 0.72)';
       ctx.fill();
       ctx.strokeStyle = sel ? '#7DD3FC' : 'rgba(148,163,184,0.32)';
@@ -4481,29 +5821,29 @@ export class Renderer {
       ctx.fillText(m.name, 48, y + 32);
       ctx.fillStyle = '#CBD5E1';
       ctx.font = `600 12px ${FONT}`;
-      ctx.fillText(m.desc.slice(0, 26), 48, y + 64);
-      ctx.fillText(m.desc.slice(26), 48, y + 84);
-      this._addBtn(28, y, LOGICAL_W - 56, 108, `地图:${m.name}`, () => game.selectMap(m.id));
+      const lines = wrapLines(ctx, m.desc, W - 96, 2);
+      lines.forEach((ln, li) => ctx.fillText(ln, 48, y + 64 + li * 20));
+      this._addBtn(28, y, W - 56, 108, `地图:${m.name}`, () => game.selectMap(m.id));
     });
 
     const btnY = H - 150;
-    roundRect(ctx, 44, btnY, LOGICAL_W - 88, 52, 26);
+    roundRect(ctx, 44, btnY, W - 88, 52, 26);
     ctx.fillStyle = '#10B981';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 17px ${FONT}`;
-    ctx.fillText('开始建城', LOGICAL_W / 2, btnY + 26);
-    this._addBtn(44, btnY, LOGICAL_W - 88, 52, '开始建城', () => game.startNewCity(game.save.selectedMap));
+    ctx.fillText('开始建城', W / 2, btnY + 26);
+    this._addBtn(44, btnY, W - 88, 52, '开始建城', () => game.startNewCity(game.save.selectedMap));
 
     if (game.save.activeCity) {
-      roundRect(ctx, 44, btnY + 66, LOGICAL_W - 88, 48, 24);
+      roundRect(ctx, 44, btnY + 66, W - 88, 48, 24);
       ctx.fillStyle = '#0284C7';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `800 15px ${FONT}`;
-      ctx.fillText('继续建设', LOGICAL_W / 2, btnY + 90);
-      this._addBtn(44, btnY + 66, LOGICAL_W - 88, 48, '继续建设', () => game.continueSavedCity());
+      ctx.fillText('继续建设', W / 2, btnY + 90);
+      this._addBtn(44, btnY + 66, W - 88, 48, '继续建设', () => game.continueSavedCity());
     }
   }
 

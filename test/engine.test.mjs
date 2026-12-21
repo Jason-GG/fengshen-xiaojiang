@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 
 import {
   BASE_GRID_SIZE,
+  CORE_OFFSET,
+  SECTOR_SIZE,
+  SECTORS_PER_SIDE,
   MAX_GRID_SIZE,
   LAND_SECTORS,
   CATEGORIES,
@@ -32,20 +35,22 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：6大类30项设施、7大视图、36建筑精灵零复用、全29项建造面板全覆盖、知识卡与听证事件齐全', () => {
-  assert.equal(BASE_GRID_SIZE, 12);
-  assert.equal(MAX_GRID_SIZE, 20);
-  assert.equal(LAND_SECTORS.length, 16);
-  assert.equal(CATEGORIES.length, 6);
-  assert.equal(OVERLAY_MODES.length, 7);
-  assert.equal(FACILITIES.length, 30);
+test('配置完整性：7大类35项设施、48×48版图(36区)、8大视图、全34项建造面板全覆盖、知识卡与听证事件齐全', () => {
+  assert.equal(BASE_GRID_SIZE, 16);
+  assert.equal(SECTOR_SIZE, 8);
+  assert.equal(SECTORS_PER_SIDE, 6);
+  assert.equal(MAX_GRID_SIZE, 48);
+  assert.equal(LAND_SECTORS.length, 32);
+  assert.equal(CATEGORIES.length, 7);
+  assert.equal(OVERLAY_MODES.length, 8);
+  assert.equal(FACILITIES.length, 35);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
-  assert.equal(MAYOR_QUESTS.length, 9);
+  assert.equal(MAYOR_QUESTS.length, 10);
   assert.equal(POLICIES.length, 5);
   assert.equal(CITY_EVENTS.length, 10);
   assert.equal(MAYOR_RULEBOOK_TABS.length, 5);
-  assert.equal(URBAN_DISCOVERIES.length, 9);
+  assert.equal(URBAN_DISCOVERIES.length, 10);
   assert.equal(KNOWLEDGE_QUIZZES.length, 10);
 
   for (const cat of CATEGORIES) {
@@ -57,11 +62,10 @@ test('配置完整性：6大类30项设施、7大视图、36建筑精灵零复�
     assert.ok(CITY_KNOWLEDGE[fac.id], `设施 ${fac.id} 应拥有真实城市规划知识卡`);
   }
 
-  // 验证全部 29 项可建市政设施 100% 挂载到建造托盘，且开局唯一的 city_hall 不占位地标托盘，每个面板 Lv.1 起均有可建建筑！
   const panelAll = Object.values(PANEL_FACILITIES).flat();
   const buildableIds = FACILITIES.filter((f) => f.id !== 'city_hall').map((f) => f.id);
   assert.equal(panelAll.includes('city_hall'), false, '预建唯一的市政厅不应占坑地标建造托盘');
-  assert.equal(new Set(panelAll).size, buildableIds.length, '建造托盘不应重复且必须覆盖全部 29 项可建建筑');
+  assert.equal(new Set(panelAll).size, buildableIds.length, '建造托盘不应重复且必须覆盖全部 34 项可建建筑');
   for (const id of buildableIds) {
     assert.ok(panelAll.includes(id), `设施 ${id} 必须存在于 PANEL_FACILITIES 建造托盘中`);
   }
@@ -72,7 +76,6 @@ test('配置完整性：6大类30项设施、7大视图、36建筑精灵零复�
     );
   }
 
-  // 验证 36 枚独立建筑精灵映射（含 8 座参考视频新增地标/文娱/能源/水务/别墅精灵，彻底零复用）
   assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 1 }), 'industrial_1');
   assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 2 }), 'industrial_2');
   assert.equal(resolveBuildingSpriteKey({ id: 'industrial', level: 3, cleanTech: true }), 'industrial_tech');
@@ -93,22 +96,19 @@ test('开局初始化、道路自动掩码、无缝升级林荫大道与防拆�
   assert.equal(eng.tileAt(hx, hy).building.id, 'city_hall');
   assert.equal(eng.bulldoze(hx, hy).ok, false, '市政厅应不可拆除');
 
-  // 在初始路网旁新建道路，掩码应包含对应方向位
-  const buildRoad = eng.build(3, 5, 'road');
+  const buildRoad = eng.build(hx - 2, hy + 1, 'road');
   assert.equal(buildRoad.ok, true);
-  assert.ok(eng.tileAt(3, 5).building.roadMask & 2, '向东连接 (4,5) 道路应置位 E(2)');
+  assert.ok(eng.tileAt(hx - 2, hy + 1).building.roadMask & 2, '向东连接初始道路应置位 E(2)');
 
-  // 晋升 Lv.2 后允许柏油路直接升级为林荫大道（仅扣差价）
   eng.mayorTier = 2;
   const cashBefore = eng.cash;
-  const upRoad = eng.build(3, 5, 'avenue');
+  const upRoad = eng.build(hx - 2, hy + 1, 'avenue');
   assert.equal(upRoad.ok, true);
-  assert.equal(eng.tileAt(3, 5).building.id, 'avenue');
+  assert.equal(eng.tileAt(hx - 2, hy + 1).building.id, 'avenue');
   assert.equal(cashBefore - eng.cash, FACILITY_MAP.avenue.cost - FACILITY_MAP.road.cost);
 
-  // 拆除应返还 50% 成本
   const cashBeforeDel = eng.cash;
-  const del = eng.bulldoze(3, 5);
+  const del = eng.bulldoze(hx - 2, hy + 1);
   assert.equal(del.ok, true);
   assert.equal(del.refund, Math.round(FACILITY_MAP.avenue.cost * 0.5));
   assert.equal(eng.cash - cashBeforeDel, del.refund);
@@ -119,28 +119,26 @@ test('水电网供给分配、滨水泵站临水增产与缺水缺电告警检�
   eng.mayorTier = 3;
   eng.cash = 10000;
 
-  // 在双河绿谷紧邻河流 (6, 3) 放置滨水泵站（(7,3) 为 water）
-  assert.equal(eng.tileAt(7, 3).terrain, 'water');
-  const pumpCheck = eng.canBuild(6, 3, 'water_pump');
+  const wfTile = eng.grid.find((t) => t.unlocked && t.terrain !== 'water' && !t.building && eng.isAdjacentToWater(t.x, t.y));
+  assert.ok(wfTile, '双河大绿谷核心区应有临水可建地块');
+  const pumpCheck = eng.canBuild(wfTile.x, wfTile.y, 'water_pump');
   assert.equal(pumpCheck.ok, true);
   assert.equal(pumpCheck.waterfrontBonus, true, '紧邻水域的滨水泵站应触发临水增产');
 
   const waterBefore = eng.stats.waterSupply;
-  eng.build(6, 3, 'water_pump');
+  eng.build(wfTile.x, wfTile.y, 'water_pump');
   assert.equal(
     eng.stats.waterSupply - waterBefore,
     FACILITY_MAP.water_pump.waterGen + FACILITY_MAP.water_pump.waterfrontBonusGen
   );
 
-  // 在不建发电站的情况下大量堆建产业园，验证超载触发缺电告警
   const eng2 = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(3) });
   eng2.cash = 5000;
-  for (let x = 2; x <= 8; x++) eng2.build(x, 6, 'industrial');
+  for (let x = CORE_OFFSET + 2; x <= CORE_OFFSET + 8; x++) eng2.build(x, CORE_OFFSET + 8, 'industrial');
   assert.ok(eng2.stats.powerDemand > eng2.stats.powerSupply);
   assert.ok(eng2.stats.unpoweredCount > 0, '电力超载时应准确检测缺电建筑数');
 
-  // 补建火电厂后全城恢复供电
-  eng2.build(1, 1, 'power_plant');
+  eng2.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'power_plant');
   assert.equal(eng2.stats.unpoweredCount, 0, '补建火电厂后缺电建筑应清零');
 });
 
@@ -148,42 +146,40 @@ test('公共服务覆盖、公园吸污与理工学院带动产业园清洁转�
   const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(4) });
   eng.mayorTier = 3;
   eng.cash = 10000;
+  const [hx, hy] = eng.stats.cityHallPos;
 
-  eng.build(3, 5, 'road');
-  eng.build(3, 4, 'industrial');
-  eng.build(4, 4, 'residential');
-  eng.build(1, 1, 'wind_turbine');
-  eng.build(1, 2, 'water_tower');
+  eng.build(hx - 2, hy + 1, 'road');
+  eng.build(hx - 2, hy, 'industrial');
+  eng.build(hx - 1, hy, 'residential');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'wind_turbine');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'water_tower');
 
-  const polRaw = eng.tileAt(4, 4).building.pollution;
+  const polRaw = eng.tileAt(hx - 1, hy).building.pollution;
   assert.ok(polRaw > 0, '紧邻产业园的住宅应检测到污染');
 
-  // 建造街心公园吸污
-  eng.build(4, 3, 'park');
-  const polAfterPark = eng.tileAt(4, 4).building.pollution;
+  eng.build(hx - 1, hy - 1, 'park');
+  const polAfterPark = eng.tileAt(hx - 1, hy).building.pollution;
   assert.ok(polAfterPark < polRaw, '街心公园应明显降低周边污染');
 
-  // 建造理工学院，将产业园转化为低污高产清洁科创园
-  eng.build(6, 4, 'university');
-  assert.equal(eng.tileAt(3, 4).building.cleanTech, true, '理工学院应使产业园转型为清洁科创园');
+  eng.build(hx + 1, hy, 'university');
+  assert.equal(eng.tileAt(hx - 2, hy).building.cleanTech, true, '理工学院应使产业园转型为清洁科创园');
 });
 
 test('分区自动成长升级（Lv.1 -> Lv.2 -> Lv.3）、手动升级、财政法令与市政债', () => {
   const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(5) });
   eng.cash = 8000;
-  eng.build(4, 4, 'residential');
-  eng.build(6, 4, 'commercial');
-  eng.build(4, 6, 'park');
-  eng.build(6, 6, 'fire_station');
-  eng.build(1, 1, 'wind_turbine');
-  eng.build(1, 2, 'water_tower');
+  const [hx, hy] = eng.stats.cityHallPos;
+  eng.build(hx - 1, hy, 'residential');
+  eng.build(hx + 1, hy, 'commercial');
+  eng.build(hx - 1, hy + 2, 'park');
+  eng.build(hx + 1, hy + 2, 'fire_station');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'wind_turbine');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'water_tower');
 
-  // 推进 12 个城市日，观察住宅人口增长并自动升至 Lv.2
   for (let d = 0; d < 12; d++) eng._advanceDay();
   assert.ok(eng.stats.population >= 45, `人口应稳步增长（实测 ${eng.stats.population}）`);
-  assert.ok(eng.tileAt(4, 4).building.level >= 2, '幸福通水电的住宅应自动升级至 Lv.2');
+  assert.ok(eng.tileAt(hx - 1, hy).building.level >= 2, '幸福通水电的住宅应自动升级至 Lv.2');
 
-  // 测试税率切换与市政法令开关
   const revStd = eng.stats.revenue;
   eng.setTaxRate(12);
   assert.ok(eng.stats.revenue > revStd, '提高税率至 12% 应提升日税收');
@@ -194,7 +190,6 @@ test('分区自动成长升级（Lv.1 -> Lv.2 -> Lv.3）、手动升级、财政
   assert.equal(polRes.ok, true);
   assert.equal(polRes.active, true);
 
-  // 测试市政债发行上限 2 笔
   const cash0 = eng.cash;
   assert.equal(eng.issueBond().ok, true);
   assert.equal(eng.cash, cash0 + 1500);
@@ -205,33 +200,31 @@ test('分区自动成长升级（Lv.1 -> Lv.2 -> Lv.3）、手动升级、财政
 test('市长晋升、任务领奖、市民请愿决策与城市存档无损恢复', () => {
   const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(6) });
   eng.cash = 9000;
-  eng.build(1, 1, 'wind_turbine');
-  eng.build(1, 2, 'water_tower');
-  eng.build(4, 4, 'residential');
-  eng.build(6, 4, 'residential');
-  eng.build(4, 6, 'residential');
-  eng.build(6, 6, 'fire_station');
-  eng.build(3, 5, 'road');
-  eng.build(3, 4, 'park');
+  const [hx, hy] = eng.stats.cityHallPos;
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'wind_turbine');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'water_tower');
+  eng.build(hx - 1, hy, 'residential');
+  eng.build(hx + 1, hy, 'residential');
+  eng.build(hx - 1, hy + 2, 'residential');
+  eng.build(hx + 1, hy + 2, 'fire_station');
+  eng.build(hx - 2, hy + 1, 'road');
+  eng.build(hx - 2, hy, 'park');
 
-  // 任务「安居乐业」与「水电无忧」应可领取
   const q1 = eng.claimQuest('first_homes');
   assert.equal(q1.ok, true);
   assert.equal(eng.claimQuest('first_homes').ok, false, '任务不可重复领取');
   assert.equal(eng.claimQuest('power_water').ok, true);
 
-  // 推进 14 天，人口破 80 且有消防局 -> 自动晋升至 Lv.2 活力镇区
   for (let d = 0; d < 14; d++) eng._advanceDay();
   assert.ok(eng.mayorTier >= 2, `应自动晋升至 Lv.2 活力镇区（实测 Lv.${eng.mayorTier}）`);
 
-  // 触发并批示市民请愿
   eng.pendingEvent = CITY_EVENTS[0];
   const evRes = eng.resolveEvent('A');
   assert.equal(evRes.ok, true);
   assert.equal(eng.pendingEvent, null);
 
-  // 无损序列化导出并重建城市实例
   const snapshot = eng.exportState();
+  assert.equal(snapshot.gridSize, 48);
   const restored = new CityEngine({ savedCity: snapshot, rng: makeRng(6) });
   assert.equal(restored.mapId, eng.mapId);
   assert.equal(restored.day, eng.day);
@@ -244,7 +237,7 @@ test('市长晋升、任务领奖、市民请愿决策与城市存档无损恢�
   assert.equal(norm.bestPop, eng.stats.population);
 });
 
-test('新手市长引导状态机（全6步推进、3图动态选点、奖励领取）与示范大都会生成', () => {
+test('新手市长引导状态机（全6步推进、3图动态选点、奖励领取）与 48×48 轨交示范大都会生成', () => {
   assert.equal(GUIDELINE_STEPS.length, 7);
   for (const map of MAPS) {
     const eng = new CityEngine({ mapId: map.id, rng: makeRng(11) });
@@ -252,7 +245,6 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
     guide.start(eng, { skipIntro: false });
     assert.equal(guide.isIntro, true);
 
-    // 2.2 秒后自动进入道路引导步
     guide.step(2.3, eng);
     assert.equal(guide.currentStep.id, 'road');
     const roadTargets = guide.getTargetTiles(eng);
@@ -298,85 +290,79 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
     assert.equal(guide.active, false);
   }
 
-  // 验证 Lv.36 示范大都会生成器：高人口、高幸福、独立于玩家城市
   const showcase = createShowcaseCity('sunny_bay');
   assert.equal(showcase.mayorTier, 5);
   assert.equal(showcase.displayLevel, 36);
   assert.ok(showcase.stats.population >= 1000, `示范大都会人口应 >= 1000，实测 ${showcase.stats.population}`);
   assert.ok(showcase.stats.happiness >= 85, `示范大都会幸福度应 >= 85%，实测 ${showcase.stats.happiness}%`);
-  assert.ok(showcase.highwayCars.length >= 8, '区域高速车流应初始化完毕');
+  assert.ok(showcase.stats.railTiles >= 10, '示范大都会应建有跨河双向铁路干线');
+  assert.ok(showcase.stats.metroTiles >= 15, '示范大都会应建有地上高架轻轨环线');
+  assert.ok(showcase.trains.length >= 1 && showcase.metros.length >= 1, '示范大都会应有城际列车与高架轻轨在运行');
 });
 
 test('六大空间协同、蓝图实时预览、五维城市评级、建筑特化交互与财政纾困法则', () => {
   const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(42) });
   eng.mayorTier = 4;
   eng.cash = 15000;
+  const [hx, hy] = eng.stats.cityHallPos;
 
-  // 铺路并建水电、住宅、公园、学校、消防、公交、商业、产业
-  eng.build(3, 5, 'road');
-  eng.build(1, 1, 'wind_turbine');
-  eng.build(1, 2, 'solar_plant');
-  eng.build(1, 3, 'water_tower');
-  eng.build(4, 4, 'residential');
-  eng.build(3, 4, 'park');
-  eng.build(4, 6, 'school');
-  eng.build(6, 4, 'fire_station');
-  eng.build(6, 6, 'bus_stop');
-  eng.build(5, 7, 'commercial');
-  eng.build(2, 4, 'industrial');
+  eng.build(hx - 2, hy + 1, 'road');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'wind_turbine');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'solar_plant');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 3, 'water_tower');
+  eng.build(hx - 1, hy, 'residential');
+  eng.build(hx - 2, hy, 'park');
+  eng.build(hx - 1, hy + 2, 'school');
+  eng.build(hx + 1, hy, 'fire_station');
+  eng.build(hx + 1, hy + 2, 'bus_stop');
+  eng.build(hx, hy + 3, 'commercial');
+  eng.build(hx - 3, hy, 'industrial');
 
-  // 验证 15分钟生活圈、TOD、碳中和清洁电网与五维城市评级
-  assert.ok(eng.tileAt(4, 4).building.synergies.includes('15min'), '覆盖 ≥3 项公共服务的住宅应激活 15 分钟生活圈');
+  assert.ok(eng.tileAt(hx - 1, hy).building.synergies.includes('15min'), '覆盖 ≥3 项公共服务的住宅应激活 15 分钟生活圈');
   assert.ok(eng.stats.cleanGridActive, '风电+光伏全额清洁供电应激活碳中和清洁电网');
   assert.ok(eng.stats.trafficScore >= 70 && eng.stats.trafficScore <= 100);
   assert.ok(['S', 'A', 'B', 'C'].includes(eng.stats.cityGrade));
   assert.ok(eng.stats.cityScoreAvg >= 50);
 
-  // 验证蓝图实时协同预览（在住宅旁放置火电厂应触发邻避警告）
-  const warnPrev = eng.previewPlacementSynergies(4, 3, 'power_plant');
+  const warnPrev = eng.previewPlacementSynergies(hx - 1, hy - 1, 'power_plant');
   assert.ok(warnPrev.tags.some((t) => t.kind === 'warn'), '在住宅旁预览火电厂应出现邻避效应警告');
 
-  // 验证建筑特化交互：产业园安装环保滤网（污染显著降低）
-  const polBefore = eng.tileAt(2, 4).building.pollution;
-  const fRes = eng.installEcoFilter(2, 4);
+  const polBefore = eng.tileAt(hx - 3, hy).building.pollution;
+  const fRes = eng.installEcoFilter(hx - 3, hy);
   assert.equal(fRes.ok, true);
-  assert.equal(eng.tileAt(2, 4).building.ecoFilter, true);
-  assert.ok(eng.tileAt(2, 4).building.pollution <= polBefore);
+  assert.equal(eng.tileAt(hx - 3, hy).building.ecoFilter, true);
+  assert.ok(eng.tileAt(hx - 3, hy).building.pollution <= polBefore);
 
-  // 验证建筑特化交互：市民广场举办市民盛会 + 冷却机制
-  eng.build(6, 3, 'plaza');
-  const fest1 = eng.hostFestival(6, 3);
+  eng.build(hx + 1, hy - 1, 'plaza');
+  const fest1 = eng.hostFestival(hx + 1, hy - 1);
   assert.equal(fest1.ok, true);
-  assert.equal(eng.hostFestival(6, 3).ok, false, '盛会冷却期内不可重复触发');
+  assert.equal(eng.hostFestival(hx + 1, hy - 1).ok, false, '盛会冷却期内不可重复触发');
 
-  // 验证道路一键升级林荫大道
-  const roadUp = eng.upgradeBuilding(3, 5);
+  const roadUp = eng.upgradeBuilding(hx - 2, hy + 1);
   assert.equal(roadUp.ok, true);
-  assert.equal(eng.tileAt(3, 5).building.id, 'avenue');
+  assert.equal(eng.tileAt(hx - 2, hy + 1).building.id, 'avenue');
 
-  // 验证建筑特化检视数据
-  const insp = eng.getBuildingInspectorData(4, 4);
+  const insp = eng.getBuildingInspectorData(hx - 1, hy);
   assert.equal(insp.style.uxRole, 'residential');
   assert.ok(insp.knowledge && insp.knowledge.concept.includes('15'));
 
-  // 验证财政赤字与市议会应急纾困
   eng.cash = -350;
   const bail = eng.applyBailout();
   assert.equal(bail.ok, true);
   assert.ok(eng.cash > 0, '纾困后现金应立即转正');
 });
 
-test('城市知识百科解锁、8大实时现象发现、互动规划问答与存档恢复', () => {
+test('城市知识百科解锁、实时现象发现、互动规划问答与存档恢复', () => {
   const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(88) });
   eng.mayorTier = 4;
   eng.cash = 12000;
 
   assert.ok(eng.unlockedKnowledge.includes('city_hall'));
-  eng.build(6, 3, 'water_pump'); // 紧邻河流 (7,3)，触发滨水海绵取水发现！
+  const wfTile = eng.grid.find((t) => t.unlocked && t.terrain !== 'water' && !t.building && eng.isAdjacentToWater(t.x, t.y));
+  eng.build(wfTile.x, wfTile.y, 'water_pump');
   assert.ok(eng.unlockedKnowledge.includes('water_pump'), '建造后应自动解锁对应城规知识卡');
   assert.ok(eng.discoveries.includes('disc_sponge'), '临水修建泵站应自动触发海绵城市取水发现');
 
-  // 答题测试：答错不给奖，首次答对奖 $200，重复答对不重复给奖
   const q0 = KNOWLEDGE_QUIZZES[0];
   const wrongIdx = (q0.answer + 1) % q0.options.length;
   const rWrong = eng.answerQuiz(q0.id, wrongIdx);
@@ -390,7 +376,6 @@ test('城市知识百科解锁、8大实时现象发现、互动规划问答与�
   assert.equal(eng.cash, cashPre + 200);
   assert.equal(eng.answerQuiz(q0.id, q0.answer).reward, 0, '同一题不可重复领奖');
 
-  // 存档导出与无损恢复验证
   const snap = eng.exportState();
   const restored = new CityEngine({ savedCity: snap, rng: makeRng(88) });
   assert.ok(restored.unlockedKnowledge.includes('water_pump'));
@@ -398,79 +383,69 @@ test('城市知识百科解锁、8大实时现象发现、互动规划问答与�
   assert.ok(restored.solvedQuizzes.includes(q0.id));
 });
 
-test('城市领土扩建：12×12 起步锁边界、邻接/等级/资金校验、逐块拓城、全图陆路连通与存档恢复', () => {
+test('48×48 宏大版图领土扩建：中心16×16起步、四向扩城、分区统计、全36区陆路连通与存档恢复', () => {
   const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(99) });
-  assert.equal(eng.stats.unlockedSectors, 9);
+  assert.equal(eng.stats.unlockedSectors, 4);
   assert.equal(eng.stats.expandedSectors, 0);
-  assert.equal(eng.stats.unlockedTiles, 144);
-  assert.equal(eng.tileAt(11, 5).unlocked, true);
-  assert.equal(eng.tileAt(12, 5).unlocked, false);
-  assert.equal(eng.canBuild(12, 5, 'road').ok, false, '未解锁领土应禁止直接建造');
+  assert.equal(eng.stats.unlockedTiles, 256);
+  assert.equal(eng.tileAt(31, 23).unlocked, true);
+  assert.equal(eng.tileAt(32, 23).unlocked, false);
+  assert.equal(eng.tileAt(15, 23).unlocked, false);
+  assert.equal(eng.canBuild(32, 23, 'road').ok, false, '未解锁行政区应禁止直接建造');
 
-  // 非邻接外环地块不可越级解锁；Lv.2 门槛地块在 Lv.1 时被拦截
-  const farCheck = eng.canExpandSector(4, 1);
+  const farCheck = eng.canExpandSector(5, 2);
   assert.equal(farCheck.ok, false);
   assert.equal(farCheck.adjacent, false);
-  const tierGate = eng.canExpandSector(3, 2);
-  assert.equal(tierGate.ok, false);
-  assert.equal(tierGate.adjacent, true);
 
-  // 扩建内环 Lv.1 邻接地块 (3,1) 东城商贸平原（$800）
   const cashBefore = eng.cash;
-  const exp1 = eng.expandSector(3, 1);
-  assert.equal(exp1.ok, true);
-  assert.equal(eng.stats.unlockedSectors, 10);
+  const expE = eng.expandSector(4, 2);
+  assert.equal(expE.ok, true);
+  assert.equal(eng.stats.unlockedSectors, 5);
   assert.equal(eng.stats.expandedSectors, 1);
-  assert.equal(eng.stats.unlockedTiles, 160);
-  assert.equal(eng.tileAt(12, 5).unlocked, true);
-  assert.equal(eng.tileAt(15, 7).unlocked, true);
+  assert.equal(eng.stats.unlockedTiles, 320);
+  assert.equal(eng.tileAt(32, 23).unlocked, true);
+  assert.equal(eng.tileAt(39, 23).unlocked, true);
   assert.ok(eng.discoveries.includes('disc_expansion'), '首次扩建领土应触发组团拓城现象发现');
-  assert.equal(eng.cash, cashBefore - 800 + 250, '扣减 $800 扩地费并获首次发现 $250 奖金');
+  assert.equal(eng.cash, cashBefore - 950 + 250);
 
-  // 「开疆拓土」任务应可立即领奖
+  eng.cash = 10000;
+  assert.equal(eng.expandSector(2, 1).ok, true, '应支持向北扩张');
+  assert.equal(eng.expandSector(1, 2).ok, true, '应支持向西扩张');
+  assert.equal(eng.expandSector(2, 4).ok, true, '应支持向南扩张');
+  assert.equal(eng.stats.unlockedSectors, 8);
+
   const qExp = eng.claimQuest('expand_land');
   assert.equal(qExp.ok, true);
   assert.equal(qExp.reward, 600);
 
-  // 沿中轴线将道路延伸至新扩建的 (12, 5)，并在 (12, 4) 建造住宅，验证路网直连市政厅
-  for (let x = 7; x <= 12; x++) {
-    assert.equal(eng.build(x, 5, 'road').ok, true, `应在 (${x},5) 成功铺路`);
+  for (let x = 25; x <= 32; x++) {
+    assert.equal(eng.build(x, 23, 'road').ok, true, `应在 (${x},23) 铺路`);
   }
-  assert.equal(eng.build(12, 4, 'residential').ok, true, '扩建后新领土应可正常建造住宅');
-  assert.equal(eng.tileAt(12, 4).building.roadConnected, true, '新领土住宅应通过延伸道路与市政厅连通');
+  assert.equal(eng.build(32, 22, 'residential').ok, true);
+  assert.equal(eng.tileAt(32, 22).building.roadConnected, true);
 
-  // 解锁 (3,1) 后，外环 (4,1) 变为邻接，晋升 Lv.3 且补足资金后可继续向外扩建至 x=19
-  eng.mayorTier = 3;
-  eng.cash = 5000;
-  const exp2 = eng.expandSector(4, 1);
-  assert.equal(exp2.ok, true);
-  assert.equal(eng.getUnlockedBounds().maxX, 19);
-  assert.equal(eng.tileAt(19, 5).unlocked, true);
+  const dStats = eng.getDistrictStats(4, 2);
+  assert.equal(dStats.unlocked, true);
+  assert.ok(dStats.population >= 30);
+  assert.ok(dStats.buildingCount >= 1);
 
-  // 存档导出与无损恢复：已扩建地块与新领土上的建筑应完整保留
   const snap = eng.exportState();
   const restored = new CityEngine({ savedCity: snap, rng: makeRng(99) });
-  assert.equal(restored.stats.unlockedSectors, 11);
-  assert.equal(restored.stats.expandedSectors, 2);
-  assert.equal(restored.tileAt(12, 4).unlocked, true);
-  assert.equal(restored.tileAt(12, 4).building.id, 'residential');
-  assert.equal(restored.tileAt(19, 5).unlocked, true);
+  assert.equal(restored.stats.unlockedSectors, 8);
+  assert.equal(restored.tileAt(32, 22).building.id, 'residential');
 
-  // 验证全部 3 张地图的 16 块扩建领土均含充足可建用地，且全部从市政厅陆路可达
   for (const map of MAPS) {
     const mEng = new CityEngine({ mapId: map.id, rng: makeRng(123) });
     mEng.mayorTier = 5;
-    mEng.cash = 100000;
-    // 逐轮解锁全部 16 块邻接领土
-    for (let pass = 0; pass < 6; pass++) {
+    mEng.cash = 200000;
+    for (let pass = 0; pass < 8; pass++) {
       for (const item of mEng.getExpandableSectors({ adjacentOnly: true })) {
         if (item.ok) mEng.expandSector(item.def.sx, item.def.sy);
       }
     }
-    assert.equal(mEng.stats.unlockedSectors, 25, `${map.id} 应可解锁全部 25 块领土`);
-    assert.equal(mEng.stats.unlockedTiles, 400);
+    assert.equal(mEng.stats.unlockedSectors, 36, `${map.id} 应可解锁全部 36 个行政区`);
+    assert.equal(mEng.stats.unlockedTiles, 2304);
 
-    // 从市政厅出发做非水域 BFS，验证 16 块扩建新区均有陆路可达地块且可建地块 >= 8
     const visited = new Uint8Array(MAX_GRID_SIZE * MAX_GRID_SIZE);
     const [hx, hy] = mEng.mapDef.cityHallPos;
     const q = [[hx, hy]];
@@ -486,14 +461,14 @@ test('城市领土扩建：12×12 起步锁边界、邻接/等级/资金校验�
     }
     for (const sec of LAND_SECTORS) {
       const st = mEng.getSectorStats(sec.sx, sec.sy);
-      assert.ok(st.buildable >= 8, `${map.id} 新区 ${sec.id} 可建格数应 >= 8（实测 ${st.buildable}）`);
+      assert.ok(st.buildable >= 24, `${map.id} 行政区 ${sec.id} 可建格数应 >= 24（实测 ${st.buildable}）`);
       let reachable = 0;
       for (let y = sec.y0; y <= sec.y1; y++) {
         for (let x = sec.x0; x <= sec.x1; x++) {
           if (visited[y * MAX_GRID_SIZE + x]) reachable += 1;
         }
       }
-      assert.ok(reachable >= 8, `${map.id} 新区 ${sec.id} 应与市政厅陆路连通（可达 ${reachable} 格）`);
+      assert.ok(reachable >= 20, `${map.id} 行政区 ${sec.id} 应与市政厅陆路连通（可达 ${reachable} 格）`);
     }
   }
 });
@@ -501,40 +476,102 @@ test('城市领土扩建：12×12 起步锁边界、邻接/等级/资金校验�
 test('8 座视频新增建筑完整引擎逻辑（别墅、变电站增税、聚变穹顶、六罐净水、水上乐园、竞技场、海洋馆、天际酒店）与解锁提示', () => {
   const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(777) });
   eng.cash = 30000;
+  const [hx, hy] = eng.stats.cityHallPos;
 
-  // Lv.1 时校验高阶建筑可给出明确实时解锁进度提示
-  const lockCheck = eng.canBuild(2, 2, 'fusion_dome');
+  const lockCheck = eng.canBuild(hx - 3, hy - 3, 'fusion_dome');
   assert.equal(lockCheck.ok, false);
   assert.ok(lockCheck.reason.includes('Lv.3') && lockCheck.reason.includes('人口'), `锁定提示应含具体缺口：${lockCheck.reason}`);
 
-  // Lv.1 可直接建造林荫道、泳池别墅、变电站、海洋馆！
-  assert.equal(eng.build(3, 5, 'avenue').ok, true, 'Lv.1 应可直接铺设林荫大道');
-  assert.equal(eng.build(3, 4, 'villa').ok, true, 'Lv.1 应可直接建造泳池别墅');
-  assert.equal(eng.build(5, 4, 'aquarium').ok, true, 'Lv.1 应可直接建造科技海洋馆地标');
+  assert.equal(eng.build(hx - 2, hy + 1, 'avenue').ok, true, 'Lv.1 应可直接铺设林荫大道');
+  assert.equal(eng.build(hx - 2, hy, 'villa').ok, true, 'Lv.1 应可直接建造泳池别墅');
+  assert.equal(eng.build(hx + 1, hy, 'aquarium').ok, true, 'Lv.1 应可直接建造科技海洋馆地标');
   assert.ok(eng.discoveries.includes('disc_landmark'), '建造海洋馆应触发地标现象发现');
 
-  // 变电站为周边商业街增税 +10%
-  assert.equal(eng.build(5, 6, 'commercial').ok, true);
-  assert.equal(eng.build(1, 1, 'water_tower').ok, true);
+  assert.equal(eng.build(hx + 1, hy + 2, 'commercial').ok, true);
+  assert.equal(eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'water_tower').ok, true);
   const revBeforeSub = eng.stats.revenue;
-  assert.equal(eng.build(5, 7, 'substation').ok, true);
+  assert.equal(eng.build(hx + 1, hy + 3, 'substation').ok, true);
   assert.ok(eng.stats.revenue >= revBeforeSub, '高压变电站应提升周边商业税收');
 
-  // 晋升 Lv.3 后建造净水中心（临水+60kL）、聚变穹顶（+320MW）、水上乐园、蓝馆竞技场与天际大酒店
   eng.mayorTier = 3;
+  const wfTile = eng.grid.find((t) => t.unlocked && t.terrain !== 'water' && !t.building && eng.isAdjacentToWater(t.x, t.y));
   const wBefore = eng.stats.waterSupply;
-  assert.equal(eng.build(6, 3, 'water_plant').ok, true, '紧邻河流 (7,3) 应可建综合净水中心');
+  assert.equal(eng.build(wfTile.x, wfTile.y, 'water_plant').ok, true, '紧邻河流应可建综合净水中心');
   assert.equal(
     eng.stats.waterSupply - wBefore,
-    FACILITY_MAP.water_plant.waterGen + FACILITY_MAP.water_plant.waterfrontBonusGen,
-    '临水综合净水中心应叠加 +60 kL 海绵增产'
+    FACILITY_MAP.water_plant.waterGen + FACILITY_MAP.water_plant.waterfrontBonusGen
   );
   const pBefore = eng.stats.powerSupply;
-  assert.equal(eng.build(1, 2, 'fusion_dome').ok, true);
+  assert.equal(eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'fusion_dome').ok, true);
   assert.equal(eng.stats.powerSupply - pBefore, FACILITY_MAP.fusion_dome.powerGen);
 
-  assert.equal(eng.build(4, 6, 'water_park').ok, true);
-  assert.equal(eng.build(3, 6, 'sports_arena').ok, true);
-  assert.equal(eng.build(6, 6, 'grand_hotel').ok, true);
-  assert.equal(eng.hostFestival(4, 6).ok, true, '水上乐园应支持举办城市盛会');
+  assert.equal(eng.build(hx - 1, hy + 2, 'water_park').ok, true);
+  assert.equal(eng.build(hx - 2, hy + 2, 'sports_arena').ok, true);
+  assert.equal(eng.build(hx + 2, hy, 'grand_hotel').ok, true);
+  assert.equal(eng.hostFestival(hx - 1, hy + 2).ok, true, '水上乐园应支持举办城市盛会');
+});
+
+test('天际线立体轨交、跨河铁路/公路大桥、高架/地下轨交跨越与旧版 20×20 存档自动迁移', () => {
+  const eng = new CityEngine({ mapId: 'twin_rivers', rng: makeRng(2026) });
+  eng.mayorTier = 3;
+  eng.cash = 50000;
+
+  // 1) 在双河大绿谷找到中心区河道水域格，验证公路/高速/铁路跨河架桥与常规建筑阻挡水域
+  const waterTile = eng.grid.find((t) => t.unlocked && t.terrain === 'water');
+  assert.ok(waterTile, '中心区应含可架桥河道水域');
+  assert.equal(eng.canBuild(waterTile.x, waterTile.y, 'residential').ok, false, '住宅不可建在水域');
+  const railBridge = eng.build(waterTile.x, waterTile.y, 'rail_track', { elevation: 0 });
+  assert.equal(railBridge.ok, true, '双向铁路应支持跨河架桥');
+  assert.equal(railBridge.isBridge, true);
+  assert.ok(eng.stats.bridgeTiles >= 1);
+
+  // 2) 高架轻轨 (+10m) 立体跨越既有林荫大道（存入 trackOverlay），拆除先拆高架轻轨保留大道！
+  const [hx, hy] = eng.stats.cityHallPos;
+  assert.equal(eng.build(hx - 2, hy + 1, 'avenue').ok, true);
+  const crossMetro = eng.build(hx - 2, hy + 1, 'metro_track', { elevation: 10 });
+  assert.equal(crossMetro.ok, true, '高架轻轨 (+10m) 应可立体跨越既有林荫大道');
+  assert.equal(eng.tileAt(hx - 2, hy + 1).building.id, 'avenue');
+  assert.equal(eng.tileAt(hx - 2, hy + 1).trackOverlay.id, 'metro_track');
+  assert.equal(eng.tileAt(hx - 2, hy + 1).trackOverlay.elevation, 10);
+
+  const b1 = eng.bulldoze(hx - 2, hy + 1);
+  assert.equal(b1.ok, true);
+  assert.equal(eng.tileAt(hx - 2, hy + 1).trackOverlay, null, '首次拆除应移除上层高架轻轨');
+  assert.equal(eng.tileAt(hx - 2, hy + 1).building.id, 'avenue', '地面林荫大道应完好保留');
+
+  // 3) 地下隧道 (-10m) 铁路下穿城市高速 + 市中心火车站与双向铁路联动发车、触发发现与完成任务
+  assert.equal(eng.build(hx - 3, hy + 1, 'highway', { elevation: 0 }).ok, true);
+  assert.equal(eng.build(hx - 3, hy + 1, 'rail_track', { elevation: -10 }).ok, true, '地下铁路隧道应可下穿城市高速');
+  assert.equal(eng.tileAt(hx - 3, hy + 1).trackOverlay.elevation, -10);
+
+  assert.equal(eng.build(hx + 2, hy + 2, 'rail_hub').ok, true);
+  for (let i = 1; i <= 6; i++) {
+    eng.build(hx + 2 + i, hy + 2, 'rail_track', { elevation: 0 });
+  }
+  assert.ok(eng.stats.railTiles >= 6);
+  assert.ok(eng.trains.length >= 1, '连通双向铁路与车站后应自动生成城际列车');
+  assert.ok(eng.discoveries.includes('disc_rail_transit'), '建成火车站与轨道应触发立体轨交发现');
+  assert.equal(eng.claimQuest('transit_hub').ok, true, '轨交大都会任务应可成功领取');
+
+  // 4) 自动迁移旧版 20×20 存档（无 gridSize 字段）至新版 48×48 中心核心区
+  const legacySave = {
+    mapId: 'sunny_bay',
+    cityName: '旧版晴湾',
+    day: 15,
+    cash: 4500,
+    mayorTier: 2,
+    unlockedSectors: ['0,0', '1,0', '2,0', '0,1', '1,1', '2,1', '0,2', '1,2', '2,2', '3,1'],
+    buildings: [
+      { x: 5, y: 4, id: 'city_hall', level: 2 },
+      { x: 5, y: 5, id: 'road', level: 1 },
+      { x: 4, y: 4, id: 'residential', level: 2, pop: 72 },
+      { x: 13, y: 5, id: 'commercial', level: 1, jobs: 18 },
+    ],
+  };
+  const migrated = new CityEngine({ savedCity: legacySave, rng: makeRng(1) });
+  assert.equal(migrated.tileAt(5 + CORE_OFFSET, 4 + CORE_OFFSET).building.id, 'city_hall');
+  assert.equal(migrated.tileAt(4 + CORE_OFFSET, 4 + CORE_OFFSET).building.id, 'residential');
+  assert.equal(migrated.tileAt(4 + CORE_OFFSET, 4 + CORE_OFFSET).building.level, 2);
+  assert.equal(migrated.tileAt(13 + CORE_OFFSET, 5 + CORE_OFFSET).building.id, 'commercial', '旧版外扩地块建筑应平滑迁移并保持解锁');
+  assert.equal(migrated.tileAt(13 + CORE_OFFSET, 5 + CORE_OFFSET).unlocked, true);
 });

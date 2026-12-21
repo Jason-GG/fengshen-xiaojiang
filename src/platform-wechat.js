@@ -1,5 +1,19 @@
-// 微信小游戏平台适配层（wx Canvas、触控、窗口缩放、Storage 存档、WebAudio 与分享菜单）
+// 微信小游戏平台适配层（支持横屏宽屏/竖屏自适应逻辑画布、wx Canvas、触控、窗口缩放、Storage 存档、WebAudio 与分享菜单）
 import { LOGICAL_W, SAVE_KEY } from './config.js';
+
+function computeWxLogicalSize(cssW, cssH, forceMode = 'auto') {
+  const safeW = Math.max(1, cssW);
+  const safeH = Math.max(1, cssH);
+  const aspect = safeW / safeH;
+  const isLandscape = forceMode === 'landscape' ? true : forceMode === 'portrait' ? false : aspect > 1.05;
+  if (isLandscape) {
+    const rawW = 600 * aspect;
+    if (rawW > 1280) return { W: 1280, H: Math.max(460, 1280 / aspect), isLandscape: true };
+    if (rawW < 820) return { W: 820, H: Math.max(480, 820 / aspect), isLandscape: true };
+    return { W: rawW, H: 600, isLandscape: true };
+  }
+  return { W: LOGICAL_W, H: Math.max(640, (LOGICAL_W * safeH) / safeW), isLandscape: false };
+}
 
 export function createPlatform() {
   const win = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync();
@@ -7,12 +21,27 @@ export function createPlatform() {
   let cssH = win.windowHeight;
   const dpr = Math.min(win.pixelRatio || 2, 3);
   const canvas = wx.createCanvas();
+  let viewMode = 'auto';
+  let logicalW = LOGICAL_W;
+  let logicalH = 844;
+  let isLandscape = false;
   let pointerCb = null;
   let pinchCb = null;
   let lastPinchDist = 0;
   const resizeCbs = [];
 
-  const toLogical = (touch) => [(touch.clientX * LOGICAL_W) / cssW, (touch.clientY * LOGICAL_W) / cssW];
+  const syncMetrics = () => {
+    const sz = computeWxLogicalSize(cssW, cssH, viewMode);
+    logicalW = sz.W;
+    logicalH = sz.H;
+    isLandscape = sz.isLandscape;
+  };
+  syncMetrics();
+
+  const toLogical = (touch) => [
+    (touch.clientX * logicalW) / Math.max(1, cssW),
+    (touch.clientY * logicalH) / Math.max(1, cssH),
+  ];
 
   wx.onTouchStart((e) => {
     if (e.touches && e.touches.length >= 2) {
@@ -54,6 +83,7 @@ export function createPlatform() {
     wx.onWindowResize((res) => {
       if (res && res.windowWidth) cssW = res.windowWidth;
       if (res && res.windowHeight) cssH = res.windowHeight;
+      syncMetrics();
       for (const cb of resizeCbs) cb();
     });
   }
@@ -76,6 +106,7 @@ export function createPlatform() {
     env: 'wechat',
     canvas,
     prepare() {
+      syncMetrics();
       const bw = Math.round(cssW * dpr);
       const bh = Math.round(cssH * dpr);
       if (canvas.width !== bw || canvas.height !== bh) {
@@ -84,10 +115,20 @@ export function createPlatform() {
       }
       return {
         ctx: canvas.getContext('2d'),
-        H: (LOGICAL_W * cssH) / cssW,
+        W: logicalW,
+        H: logicalH,
+        isLandscape,
         bw,
         bh,
       };
+    },
+    setViewMode(mode) {
+      viewMode = mode === 'landscape' || mode === 'portrait' ? mode : 'auto';
+      syncMetrics();
+      for (const cb of resizeCbs) cb();
+    },
+    getViewMode() {
+      return viewMode;
     },
     onPointer(cb) {
       pointerCb = cb;

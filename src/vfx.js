@@ -255,11 +255,12 @@ export class VFXSystem {
             if ((pt.x + pt.y) % 3 === 0) this.spawnBurst(pt.x, pt.y, '#A7F3D0', 4, 'dust');
           }
         }
-        this.addPopup(ev.centerX, ev.centerY, `🗺 +16格「${ev.name}」`, '#4ADE80', 15);
+        const tileCount = Array.isArray(ev.tiles) && ev.tiles.length ? ev.tiles.length : 64;
+        this.addPopup(ev.centerX, ev.centerY, `🗺 +${tileCount}格「${ev.name}」`, '#4ADE80', 15);
         this.addBanner(
           `🗺 领土扩建成功：解锁「${ev.name}」`,
           '#34D399',
-          `新增 16 格可建规划用地（版图 ${ev.unlockedSectors}/${ev.totalSectors} 区）`
+          `新增 ${tileCount} 格可建规划用地（版图 ${ev.unlockedSectors}/${ev.totalSectors} 区）`
         );
       } else if (ev.type === 'synergy') {
         this.addPopup(ev.x, ev.y, ev.label, ev.color || '#34D399', 13);

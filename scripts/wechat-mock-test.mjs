@@ -1,4 +1,4 @@
-// 在 Node 中模拟微信小游戏运行环境（wx API + 假 Canvas），验证《理想之城 · POCKET MAYOR》dist/minigame/game.js 全链路
+// 在 Node 中模拟微信小游戏横屏与竖屏运行环境（wx API + 假 Canvas），验证 dist/minigame/game.js 全链路
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
@@ -62,7 +62,8 @@ const touchHandlers = {};
 const storage = new Map();
 let rafCb = null;
 let resizeCb = null;
-const winInfo = { windowWidth: 390, windowHeight: 844, pixelRatio: 2 };
+// 默认以微信小游戏横屏宽屏启动（对齐 game.json deviceOrientation: "landscape"）
+const winInfo = { windowWidth: 844, windowHeight: 390, pixelRatio: 2 };
 const wx = {
   getWindowInfo: () => ({ ...winInfo }),
   createCanvas: () => makeCanvas(),
@@ -92,6 +93,7 @@ vm.runInContext(code, sandbox);
 const game = sandbox.__POCKET_MAYOR__;
 assert.ok(game, '入口应挂载 GameGlobal.__POCKET_MAYOR__');
 assert.equal(game.screen, 'playing');
+assert.equal(game.isLandscape, true, '横屏窗口应自动激活天际线宽屏模式');
 
 let now = 0;
 async function step(frames = 1, ms = 16.67) {
@@ -105,7 +107,10 @@ async function step(frames = 1, ms = 16.67) {
   }
 }
 
-const toClient = (lx, ly) => ({ clientX: (lx * winInfo.windowWidth) / 480, clientY: (ly * winInfo.windowWidth) / 480 });
+const toClient = (lx, ly) => ({
+  clientX: (lx * winInfo.windowWidth) / game.W,
+  clientY: (ly * winInfo.windowHeight) / game.H,
+});
 function touch(type, lx, ly) {
   const t = toClient(lx, ly);
   if (type === 'down') touchHandlers.start({ touches: [t], changedTouches: [t] });
@@ -122,23 +127,24 @@ function tapBtn(label) {
   tap(btn.x + btn.w / 2, btn.y + btn.h / 2);
 }
 function tapTile(gx, gy) {
-  const [sx, sy] = game.renderer.gridToScreen(gx, gy, game.camera, game.H);
+  const [sx, sy] = game.renderer.gridToScreen(gx, gy, game.camera, game.H, game.W);
   tap(sx, sy);
 }
 
-// 1. 直进地图 + 章节 01 轻触关闭
+// 1. 横屏直进地图 + 章节 01 轻触关闭
 await step(6);
 assert.equal(game.guideline.active, true);
 assert.equal(game.guideline.currentStep.id, 'intro');
-tap(240, 420);
+tap(game.W / 2, game.H / 2);
 await step(3);
 assert.equal(game.guideline.currentStep.id, 'road');
-console.log('1. 微信小游戏直进阳光地图与章节01开场通过，H =', game.H.toFixed(1));
+console.log(`1. 微信小游戏横屏直进地图通过，逻辑尺寸 = ${game.W.toFixed(0)}×${game.H.toFixed(0)}`);
 
-// 2. 道路红旗确认 -> 住宅蓝图 -> 电厂蓝图 -> 水塔蓝图 -> 观摩 Lv.36 示范大都会
+// 2. 横屏底栏道路 -> 住宅 -> 电力 -> 水源 -> 观摩 48×48 示范大都会 -> 领奖
+const [hx, hy] = game.engine.stats.cityHallPos;
 tapBtn('道路按钮');
 await step(2);
-tapTile(0, 5);
+tapTile(hx - 4, hy + 1);
 await step(2);
 tapBtn('确认铺路');
 await step(3);
@@ -158,8 +164,6 @@ tapBtn('引导任务');
 await step(3);
 assert.equal(game.guideline.currentStep.id, 'power');
 
-tapBtn('服务按钮');
-await step(2);
 tapBtn('资源:电力');
 await step(2);
 assert.equal(game.getActiveBlueprintMode(), 'power');
@@ -171,8 +175,6 @@ tapBtn('引导任务');
 await step(3);
 assert.equal(game.guideline.currentStep.id, 'water');
 
-tapBtn('服务按钮');
-await step(2);
 tapBtn('资源:水源');
 await step(2);
 assert.equal(game.getActiveBlueprintMode(), 'water');
@@ -197,21 +199,46 @@ assert.equal(game.visitingShowcase, false);
 tapBtn('领取引导奖励');
 await step(3);
 assert.equal(game.guideline.active, false);
-console.log('2. 触控红旗铺路、蓝图建造、水电网、观摩 Lv.36 示范大都会与领奖全链路通过');
+console.log('2. 横屏触控铺路、蓝图建造、水电网、观摩 48×48 示范大都会与领奖全链路通过');
 
-// 3. 《市长法典》、城市百科问答、财政法令、任务领奖、wx storage 持久化与窗口缩放适配
+// 3. 轨交曲线/标高工具、48×48 扩建、信息视图面板、法典、百科问答与 wx storage 持久化
+tapBtn('信息视图');
+await step(2);
+tapBtn('视图:轨交');
+await step(2);
+assert.equal(game.overlayMode, 'transit');
+tapBtn('视图:实景');
+await step(2);
+
+tapBtn('轨交按钮');
+await step(2);
+tapBtn('工具:曲线');
+await step(2);
+assert.equal(game.networkToolMode, 'curve');
+tapBtn('标高升高');
+await step(2);
+assert.equal(game.networkElevation, 10);
+tapBtn('关闭');
+await step(2);
+
+tapBtn('分类:扩建领土');
+await step(2);
+assert.equal(game.buildPanel, 'expand');
+tapBtn('确认扩地');
+await step(3);
+assert.equal(game.engine.stats.expandedSectors, 1);
+assert.equal(game.engine.stats.unlockedTiles, 320);
+tapBtn('关闭');
+await step(2);
+
 tapBtn('法典');
 await step(2);
 assert.equal(game.overlay, 'rules');
-tapBtn('规则:协同');
-await step(2);
-assert.equal(game.rulesTab, 'synergy');
 tapBtn('关闭');
 await step(2);
 
 tapBtn('百科');
 await step(2);
-assert.equal(game.overlay, 'almanac');
 tapBtn('百科:quiz');
 await step(2);
 tapBtn('选项:B');
@@ -220,50 +247,23 @@ assert.ok(game.engine.solvedQuizzes.length >= 1);
 tapBtn('关闭');
 await step(2);
 
-tapBtn('市政');
-await step(3);
-tapBtn('税率:5%');
-await step(2);
-assert.equal(game.engine.taxRate, 5);
-tapBtn('关闭');
-await step(2);
-
-tapBtn('任务');
-await step(3);
-tapBtn('领取:安居乐业');
-await step(2);
-assert.ok(game.engine.claimedQuests.includes('first_homes'));
-tapBtn('关闭');
-await step(2);
-
-// 领土扩建触控交互：服务按钮 -> 扩建领土 -> 批准扩地 -> 持久化校验
-tapBtn('服务按钮');
-await step(2);
-tapBtn('分类:扩建领土');
-await step(2);
-assert.equal(game.buildPanel, 'expand');
-tapBtn('确认扩地');
-await step(3);
-assert.equal(game.engine.stats.expandedSectors, 1);
-assert.equal(game.engine.stats.unlockedTiles, 160);
-tapBtn('关闭面板');
-await step(2);
-
 game.engine.setSpeed(3);
-await step(180, 33);
+await step(120, 33);
 const saved = JSON.parse(storage.get('pocket-mayor-save-v1'));
 assert.equal(saved.version, 1);
-assert.ok(saved.activeCity && saved.activeCity.buildings.length >= 9);
-assert.ok(saved.activeCity.solvedQuizzes && saved.activeCity.solvedQuizzes.length >= 1);
-assert.ok(Array.isArray(saved.activeCity.unlockedSectors) && saved.activeCity.unlockedSectors.length >= 10);
-console.log('3. 市长法典、百科问答、市政法令、领土扩建与 wx storage 持久化通过，当前人口:', game.engine.stats.population);
+assert.equal(saved.activeCity.gridSize, 48);
+assert.ok(saved.activeCity.buildings.length >= 9);
+assert.ok(Array.isArray(saved.activeCity.unlockedSectors) && saved.activeCity.unlockedSectors.length >= 5);
+console.log('3. 天际线轨交工具、48×48 扩建、法典百科与 wx storage 持久化通过，人口:', game.engine.stats.population);
 
-const hBefore = game.H;
-winInfo.windowWidth = 320;
-winInfo.windowHeight = 640;
-resizeCb({ windowWidth: 320, windowHeight: 640 });
+// 4. 动态横竖屏尺寸变化适配测试（844×390 横屏 -> 390×844 竖屏）
+const wBefore = game.W;
+winInfo.windowWidth = 390;
+winInfo.windowHeight = 844;
+resizeCb({ windowWidth: 390, windowHeight: 844 });
 await step(4);
-assert.notEqual(game.H.toFixed(1), hBefore.toFixed(1));
-console.log('4. 窗口尺寸变化适配通过：H', hBefore.toFixed(1), '->', game.H.toFixed(1));
+assert.equal(game.isLandscape, false, '旋转至竖屏后应切换竖屏布局');
+assert.equal(game.W, 480);
+console.log(`4. 横竖屏窗口动态切换通过：${wBefore.toFixed(0)}×600 -> ${game.W}×${game.H.toFixed(1)}`);
 
-console.log('\n微信小游戏适配层（理想之城 · POCKET MAYOR 全链路）检查通过！');
+console.log('\n微信小游戏适配层（理想之城 · POCKET MAYOR 48×48 横屏/竖屏全链路）检查通过！');

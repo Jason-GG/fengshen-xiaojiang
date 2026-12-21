@@ -16,7 +16,7 @@
     />
     <style>
       :root {
-        --stage-h: min(100dvh, 920px);
+        --stage-h: 100dvh;
       }
       * {
         box-sizing: border-box;
@@ -24,6 +24,7 @@
       html,
       body {
         height: 100%;
+        width: 100%;
         margin: 0;
         overflow: hidden;
         overscroll-behavior: none;
@@ -40,8 +41,8 @@
       }
       #stage {
         position: relative;
+        width: 100vw;
         height: var(--stage-h);
-        width: min(100vw, 480px, calc(var(--stage-h) * 0.54));
         overflow: hidden;
         background: #0f172a;
         box-shadow:
@@ -50,9 +51,24 @@
           0 0 54px rgba(14, 165, 233, 0.18);
         border-radius: 0;
       }
-      @media (min-width: 560px) and (min-height: 620px) {
-        #stage {
-          border-radius: 22px;
+      /* 主动切换竖屏模式（方便桌面端预览移动端竖屏体验） */
+      body.view-portrait #stage {
+        height: min(100dvh, 920px);
+        width: min(100vw, 480px, calc(min(100dvh, 920px) * 0.54));
+        border-radius: 22px;
+      }
+      /* 主动切换横屏宽屏大都会模式 */
+      body.view-landscape #stage {
+        width: 100vw;
+        height: var(--stage-h);
+        max-width: none;
+        border-radius: 0;
+      }
+      @media (max-width: 719px) and (orientation: portrait) {
+        body:not(.view-landscape) #stage {
+          width: 100vw;
+          height: var(--stage-h);
+          border-radius: 0;
         }
       }
       #game {
@@ -68,7 +84,7 @@
       }
       @supports not (height: 100dvh) {
         :root {
-          --stage-h: min(100vh, 920px);
+          --stage-h: 100vh;
         }
       }
     </style>

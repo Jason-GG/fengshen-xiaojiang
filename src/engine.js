@@ -1,6 +1,7 @@
-// 《理想之城 · POCKET MAYOR》纯逻辑城市模拟引擎（12x12 起步可扩建至 20x20 等距网格、水电网、服务覆盖、RCI 成长、预算税收、市长晋升与车辆行人模拟）
+// 《理想之城 · POCKET MAYOR》纯逻辑城市模拟引擎（中心 16×16 起步可四向扩建至 48×48 = 2,304 格 / 36 行政区、跨河桥、高架/地下轨交、列车车流与存档自动迁移）
 import {
   BASE_GRID_SIZE,
+  CORE_OFFSET,
   SECTOR_SIZE,
   SECTORS_PER_SIDE,
   MAX_GRID_SIZE,
@@ -112,8 +113,12 @@ export class CityEngine {
     this.events = [];
     this.cars = [];
     this.highwayCars = [];
+    this.trains = [];
+    this.metros = [];
     this.walkers = [];
     this._roadIndices = [];
+    this._railIndices = [];
+    this._metroIndices = [];
     this._parkIndices = [];
 
     this.stats = {
@@ -132,6 +137,11 @@ export class CityEngine {
       demand: { R: 70, C: 45, I: 55 },
       counts: {},
       roadCount: 0,
+      highwayTiles: 0,
+      railTiles: 0,
+      metroTiles: 0,
+      bridgeTiles: 0,
+      transitRidership: 0,
       powerFacilities: 0,
       waterFacilities: 0,
       lv2PlusZones: 0,
@@ -161,8 +171,10 @@ export class CityEngine {
       unlockedTiles: BASE_GRID_SIZE * BASE_GRID_SIZE,
       buildableTiles: 0,
       usedBuildableTiles: 0,
-      maxUnlockedX: BASE_GRID_SIZE - 1,
-      maxUnlockedY: BASE_GRID_SIZE - 1,
+      minUnlockedX: CORE_OFFSET,
+      minUnlockedY: CORE_OFFSET,
+      maxUnlockedX: CORE_OFFSET + BASE_GRID_SIZE - 1,
+      maxUnlockedY: CORE_OFFSET + BASE_GRID_SIZE - 1,
     };
 
     if (opts.savedCity) {
@@ -213,6 +225,7 @@ export class CityEngine {
           terrain,
           unlocked: this.unlockedSectors.has(sectorId),
           building: null,
+          trackOverlay: null,
         });
       }
     }
@@ -227,7 +240,9 @@ export class CityEngine {
     }
   }
 
-  _makeBuilding(id, level = 1) {
+  _makeBuilding(id, level = 1, elevation = null) {
+    const def = FACILITY_MAP[id];
+    const elev = elevation !== null && elevation !== undefined ? elevation : def?.defaultElevation || 0;
     return {
       id,
       level,
@@ -244,6 +259,9 @@ export class CityEngine {
       cleanTech: false,
       ecoFilter: false,
       roadMask: 0,
+      trackMask: 0,
+      elevation: elev,
+      isBridge: false,
       synergies: [],
       coveredBuildings: 0,
       coveredPop: 0,
@@ -298,11 +316,44 @@ export class CityEngine {
     this.deficitDays = Math.max(0, Math.floor(s.deficitDays || 0));
     this.bailoutCount = Math.max(0, Math.floor(s.bailoutCount || 0));
 
+    // 自动识别并无损迁移旧版 20×20 存档至新版 48×48 中心 16×16 核心区！
+    const isLegacy20 = !s.gridSize || s.gridSize <= 20;
+    const shift = isLegacy20 ? CORE_OFFSET : 0;
+
     this.unlockedSectors = new Set(CORE_SECTOR_IDS);
-    if (Array.isArray(s.unlockedSectors)) {
+    if (!isLegacy20 && Array.isArray(s.unlockedSectors)) {
       for (const sid of s.unlockedSectors) {
         if (LAND_SECTOR_BY_ID[sid] || CORE_SECTOR_IDS.includes(sid)) {
           this.unlockedSectors.add(sid);
+        }
+      }
+    } else if (isLegacy20 && Array.isArray(s.unlockedSectors)) {
+      // 将旧版已扩建的 4×4 外环地块自动映射到新版 48×48 对应的邻接 8×8 行政区
+      for (const sid of s.unlockedSectors) {
+        const [osx, osy] = String(sid).split(',').map(Number);
+        if (!Number.isFinite(osx) || !Number.isFinite(osy)) continue;
+        if (osx >= 3 || osy >= 3) {
+          const mx = clamp(osx * 4 + 2 + shift, 0, MAX_GRID_SIZE - 1);
+          const my = clamp(osy * 4 + 2 + shift, 0, MAX_GRID_SIZE - 1);
+          const nsid = `${Math.floor(mx / SECTOR_SIZE)},${Math.floor(my / SECTOR_SIZE)}`;
+          if (LAND_SECTOR_BY_ID[nsid] || CORE_SECTOR_IDS.includes(nsid)) {
+            this.unlockedSectors.add(nsid);
+          }
+        }
+      }
+    }
+
+    // 预扫描迁移建筑坐标，确保任何落入核心区外的旧建筑所属 8×8 行政区均自动解锁不丢建筑
+    if (isLegacy20 && Array.isArray(s.buildings)) {
+      for (const item of s.buildings) {
+        if (!item || !FACILITY_MAP[item.id]) continue;
+        const nx = Math.floor(item.x) + shift;
+        const ny = Math.floor(item.y) + shift;
+        if (nx >= 0 && ny >= 0 && nx < MAX_GRID_SIZE && ny < MAX_GRID_SIZE) {
+          const nsid = `${Math.floor(nx / SECTOR_SIZE)},${Math.floor(ny / SECTOR_SIZE)}`;
+          if (LAND_SECTOR_BY_ID[nsid] || CORE_SECTOR_IDS.includes(nsid)) {
+            this.unlockedSectors.add(nsid);
+          }
         }
       }
     }
@@ -325,6 +376,7 @@ export class CityEngine {
           terrain,
           unlocked: this.unlockedSectors.has(sectorId),
           building: null,
+          trackOverlay: null,
         });
       }
     }
@@ -332,18 +384,38 @@ export class CityEngine {
     if (Array.isArray(s.buildings)) {
       for (const item of s.buildings) {
         if (!item || !FACILITY_MAP[item.id]) continue;
-        const t = this.tileAt(item.x, item.y);
-        if (!t || !t.unlocked || t.terrain === 'water') continue;
-        const b = this._makeBuilding(item.id, clamp(Math.floor(item.level || 1), 1, 3));
+        const def = FACILITY_MAP[item.id];
+        const nx = Math.floor(item.x) + shift;
+        const ny = Math.floor(item.y) + shift;
+        const t = this.tileAt(nx, ny);
+        if (!t || !t.unlocked) continue;
+        if (t.terrain === 'water' && !def.canBridgeWater) continue;
+        const elev = Number.isFinite(item.elevation) ? item.elevation : def.defaultElevation || 0;
+        const b = this._makeBuilding(item.id, clamp(Math.floor(item.level || 1), 1, 3), elev);
         b.pop = Math.max(0, Number(item.pop) || 0);
         b.jobs = Math.max(0, Number(item.jobs) || 0);
         b.growth = clamp(Number(item.growth) || 0, 0, 100);
         b.ecoFilter = !!item.ecoFilter;
+        b.isBridge = t.terrain === 'water' || !!item.isBridge;
         t.building = b;
         if (!this.unlockedKnowledge.includes(item.id) && CITY_KNOWLEDGE[item.id]) {
           this.unlockedKnowledge.push(item.id);
         }
         if (item.id === 'city_hall') hasHall = true;
+      }
+    }
+    if (Array.isArray(s.trackOverlays)) {
+      for (const ov of s.trackOverlays) {
+        if (!ov || !FACILITY_MAP[ov.id]) continue;
+        const nx = Math.floor(ov.x) + shift;
+        const ny = Math.floor(ov.y) + shift;
+        const t = this.tileAt(nx, ny);
+        if (!t || !t.unlocked) continue;
+        const def = FACILITY_MAP[ov.id];
+        const elev = Number.isFinite(ov.elevation) ? ov.elevation : def.defaultElevation || 10;
+        const tb = this._makeBuilding(ov.id, 1, elev);
+        tb.isBridge = t.terrain === 'water' || !!ov.isBridge;
+        t.trackOverlay = tb;
       }
     }
     if (!hasHall) {
@@ -354,20 +426,34 @@ export class CityEngine {
 
   exportState() {
     const buildings = [];
+    const trackOverlays = [];
     for (const t of this.grid) {
-      if (!t.building) continue;
-      buildings.push({
-        x: t.x,
-        y: t.y,
-        id: t.building.id,
-        level: t.building.level,
-        pop: Math.round(t.building.pop),
-        jobs: Math.round(t.building.jobs),
-        growth: Math.round(t.building.growth),
-        ecoFilter: !!t.building.ecoFilter,
-      });
+      if (t.building) {
+        buildings.push({
+          x: t.x,
+          y: t.y,
+          id: t.building.id,
+          level: t.building.level,
+          pop: Math.round(t.building.pop),
+          jobs: Math.round(t.building.jobs),
+          growth: Math.round(t.building.growth),
+          ecoFilter: !!t.building.ecoFilter,
+          elevation: t.building.elevation || 0,
+          isBridge: !!t.building.isBridge,
+        });
+      }
+      if (t.trackOverlay) {
+        trackOverlays.push({
+          x: t.x,
+          y: t.y,
+          id: t.trackOverlay.id,
+          elevation: t.trackOverlay.elevation || 10,
+          isBridge: !!t.trackOverlay.isBridge,
+        });
+      }
     }
     return {
+      gridSize: MAX_GRID_SIZE,
       mapId: this.mapId,
       cityName: this.cityName,
       day: this.day,
@@ -396,6 +482,7 @@ export class CityEngine {
       bailoutCount: this.bailoutCount,
       unlockedSectors: Array.from(this.unlockedSectors).sort(),
       buildings,
+      trackOverlays,
     };
   }
 
@@ -462,17 +549,81 @@ export class CityEngine {
     return { total: SECTOR_SIZE * SECTOR_SIZE, grass, sand, hill, water, buildable, waterfront };
   }
 
+  getDistrictStats(sx, sy) {
+    const def = this.getSectorDef(sx, sy);
+    if (!def) return null;
+    const terrainSummary = this.getSectorStats(sx, sy);
+    let population = 0;
+    let jobs = 0;
+    let buildingCount = 0;
+    let roadCount = 0;
+    let trackCount = 0;
+    let happySum = 0;
+    let valSum = 0;
+    let polSum = 0;
+    let tileCount = 0;
+    for (let y = def.y0; y <= def.y1; y++) {
+      for (let x = def.x0; x <= def.x1; x++) {
+        const t = this.tileAt(x, y);
+        if (!t) continue;
+        tileCount += 1;
+        happySum += this.fields.happiness[t.idx] || 64;
+        valSum += this.fields.landValue[t.idx] || 55;
+        polSum += this.fields.pollution[t.idx] || 0;
+        if (t.building) {
+          const d = FACILITY_MAP[t.building.id];
+          if (d?.isRoad) roadCount += 1;
+          else if (d?.isTrack) trackCount += 1;
+          else buildingCount += 1;
+          population += Math.round(t.building.pop || 0);
+          jobs += Math.round(t.building.jobs || 0);
+        }
+        if (t.trackOverlay) trackCount += 1;
+      }
+    }
+    return {
+      def,
+      unlocked: this.isSectorUnlocked(sx, sy),
+      adjacent: this.isSectorAdjacentToUnlocked(sx, sy),
+      terrainSummary,
+      population,
+      jobs,
+      buildingCount,
+      roadCount,
+      trackCount,
+      avgHappiness: tileCount ? Math.round(happySum / tileCount) : 70,
+      avgLandValue: tileCount ? Math.round(valSum / tileCount) : 55,
+      avgPollution: tileCount ? Number((polSum / tileCount).toFixed(1)) : 0,
+    };
+  }
+
   getUnlockedBounds() {
-    let maxX = BASE_GRID_SIZE - 1;
-    let maxY = BASE_GRID_SIZE - 1;
+    let minX = MAX_GRID_SIZE - 1;
+    let minY = MAX_GRID_SIZE - 1;
+    let maxX = 0;
+    let maxY = 0;
     for (const sid of this.unlockedSectors) {
       const [sxStr, syStr] = sid.split(',');
       const sx = Number(sxStr);
       const sy = Number(syStr);
-      if (Number.isFinite(sx)) maxX = Math.max(maxX, (sx + 1) * SECTOR_SIZE - 1);
-      if (Number.isFinite(sy)) maxY = Math.max(maxY, (sy + 1) * SECTOR_SIZE - 1);
+      if (Number.isFinite(sx)) {
+        minX = Math.min(minX, sx * SECTOR_SIZE);
+        maxX = Math.max(maxX, (sx + 1) * SECTOR_SIZE - 1);
+      }
+      if (Number.isFinite(sy)) {
+        minY = Math.min(minY, sy * SECTOR_SIZE);
+        maxY = Math.max(maxY, (sy + 1) * SECTOR_SIZE - 1);
+      }
     }
-    return { minX: 0, minY: 0, maxX, maxY };
+    if (minX > maxX || minY > maxY) {
+      return {
+        minX: CORE_OFFSET,
+        minY: CORE_OFFSET,
+        maxX: CORE_OFFSET + BASE_GRID_SIZE - 1,
+        maxY: CORE_OFFSET + BASE_GRID_SIZE - 1,
+      };
+    }
+    return { minX, minY, maxX, maxY };
   }
 
   canExpandSector(sx, sy) {
@@ -626,13 +777,21 @@ export class CityEngine {
     return gaps.length ? `需升至 Lv.${reqTier}（${gaps.join(' · ')}）` : `需晋升至 Lv.${reqTier} 市长解锁`;
   }
 
-  canBuild(x, y, facilityId) {
+  canBuild(x, y, facilityId, opts = {}) {
     const def = FACILITY_MAP[facilityId];
     if (!def) return { ok: false, reason: '未知设施' };
     const tile = this.tileAt(x, y);
     if (!tile) return { ok: false, reason: '超出城市范围' };
     if (!tile.unlocked) return { ok: false, reason: '该地块尚未扩建解锁，请先扩建领土' };
-    if (tile.terrain === 'water') return { ok: false, reason: '水域不可直接建造' };
+
+    const elevation =
+      opts && Number.isFinite(opts.elevation)
+        ? clamp(Math.round(opts.elevation), -10, 10)
+        : def.defaultElevation || 0;
+    const isBridge = tile.terrain === 'water';
+    if (isBridge && !def.canBridgeWater) {
+      return { ok: false, reason: '水域不可直接建造（道路/高速/轨交可架桥跨越）' };
+    }
     if (def.tier > this.mayorTier) {
       return { ok: false, reason: this.getTierUnlockHint(def.tier) };
     }
@@ -641,13 +800,35 @@ export class CityEngine {
       if (exists) return { ok: false, reason: `${def.name} 全城仅可建 1 座` };
     }
 
-    let cost = def.cost;
+    let cost = def.cost + (isBridge ? def.bridgeSurcharge || 35 : 0);
+    if (def.supportsElevation && elevation !== 0 && !isBridge) {
+      cost += elevation > 0 ? 15 : 25; // 高架桥墩 +$15 / 地下隧道 +$25
+    }
+
+    let useTrackOverlay = false;
+    let promoteTrackToOverlay = false;
+
     if (tile.building) {
-      // 允许柏油大道无缝升级为林荫大道
-      if (tile.building.id === 'road' && facilityId === 'avenue') {
-        cost = Math.max(10, def.cost - FACILITY_MAP.road.cost);
-      } else if (tile.building.id === facilityId) {
+      const curDef = FACILITY_MAP[tile.building.id];
+      // 1) 道路无缝升级：柏油路 -> 林荫道 / 城市高速；林荫道 -> 城市高速
+      if (tile.building.id === 'road' && (facilityId === 'avenue' || facilityId === 'highway')) {
+        cost = Math.max(10, def.cost - FACILITY_MAP.road.cost) + (isBridge ? 10 : 0);
+      } else if (tile.building.id === 'avenue' && facilityId === 'highway') {
+        cost = Math.max(15, def.cost - FACILITY_MAP.avenue.cost);
+      } else if (def.isTrack && curDef?.isRoad && elevation !== 0) {
+        // 2) 高架 (+10m) 或地下 (-10m) 轻轨/铁路立体跨越既有道路与高速！
+        if (tile.trackOverlay) {
+          return { ok: false, reason: '该路段已有立体轨交穿越' };
+        }
+        useTrackOverlay = true;
+      } else if (def.isRoad && curDef?.isTrack && (tile.building.elevation || 0) !== 0 && !tile.trackOverlay) {
+        // 3) 允许在已建好的高架轻轨下方或地下隧道上方铺设地面道路！
+        promoteTrackToOverlay = true;
+      } else if (tile.building.id === facilityId && (!def.supportsElevation || (tile.building.elevation || 0) === elevation)) {
         return { ok: false, reason: '该地块已是相同设施' };
+      } else if (tile.building.id === facilityId && def.supportsElevation && (tile.building.elevation || 0) !== elevation) {
+        // 允许对同类型轨道/高速原地调整标高（如地面变高架/隧道）
+        cost = 20;
       } else {
         return { ok: false, reason: '地块已有建筑，请先拆除' };
       }
@@ -658,11 +839,19 @@ export class CityEngine {
     }
 
     const waterfrontBonus = !!(def.waterfrontBonusGen && this.isAdjacentToWater(x, y));
-    return { ok: true, cost, waterfrontBonus };
+    return {
+      ok: true,
+      cost,
+      waterfrontBonus,
+      isBridge,
+      elevation: isBridge && elevation < 0 ? 0 : elevation,
+      useTrackOverlay,
+      promoteTrackToOverlay,
+    };
   }
 
-  build(x, y, facilityId) {
-    const check = this.canBuild(x, y, facilityId);
+  build(x, y, facilityId, opts = {}) {
+    const check = this.canBuild(x, y, facilityId, opts);
     if (!check.ok) return { ok: false, reason: check.reason };
 
     const def = FACILITY_MAP[facilityId];
@@ -671,9 +860,19 @@ export class CityEngine {
     this.totalBuilt += 1;
 
     const popBefore = this.stats.population;
-    tile.building = this._makeBuilding(facilityId, 1);
-    if (def.zone === 'R') tile.building.pop = def.popCap ? def.popCap[0] : 30;
-    if (def.zone === 'C' || def.zone === 'I') tile.building.jobs = 12;
+    const builtObj = this._makeBuilding(facilityId, 1, check.elevation);
+    builtObj.isBridge = !!check.isBridge;
+    if (def.zone === 'R') builtObj.pop = def.popCap ? def.popCap[0] : 30;
+    if (def.zone === 'C' || def.zone === 'I') builtObj.jobs = 12;
+
+    if (check.useTrackOverlay) {
+      tile.trackOverlay = builtObj;
+    } else {
+      if (check.promoteTrackToOverlay && tile.building) {
+        tile.trackOverlay = tile.building;
+      }
+      tile.building = builtObj;
+    }
 
     const firstKnowledgeUnlock = this.unlockKnowledge(facilityId);
     this.recompute();
@@ -688,7 +887,10 @@ export class CityEngine {
       facilityId,
       cost: check.cost,
       color: def.color,
-      isRoad: !!def.isRoad,
+      isRoad: !!(def.isRoad || def.isTrack),
+      isTrack: !!def.isTrack,
+      isBridge: !!check.isBridge,
+      elevation: check.elevation || 0,
       popDelta,
       powerGen: def.powerGen || 0,
       waterGen: (def.waterGen || 0) + (check.waterfrontBonus ? def.waterfrontBonusGen || 0 : 0),
@@ -696,22 +898,30 @@ export class CityEngine {
       soundKind: style ? style.sound : null,
       firstKnowledgeUnlock,
     });
-    if (tile.building.synergies && tile.building.synergies.length) {
+    if (builtObj.synergies && builtObj.synergies.length) {
       const synLabels = {
         '15min': '✨ 15分钟生活圈！',
-        tod: '🚌 TOD 公交赋能！',
+        tod: '🚌 TOD 轨交赋能！',
         greenbelt: '🌳 绿肺隔离生效！',
         waterfront: '🌊 滨水景观溢价！',
         innovation: '🔬 科创零碳转型！',
       };
-      const topSyn = tile.building.synergies[0];
+      const topSyn = builtObj.synergies[0];
       if (synLabels[topSyn]) {
         this.events.push({ type: 'synergy', x, y, label: synLabels[topSyn], color: def.accent || '#34D399' });
       }
     }
     this._checkUrbanDiscoveries();
     this._checkTierUps();
-    return { ok: true, tile, cost: check.cost, waterfrontBonus: check.waterfrontBonus, firstKnowledgeUnlock };
+    return {
+      ok: true,
+      tile,
+      cost: check.cost,
+      waterfrontBonus: check.waterfrontBonus,
+      isBridge: !!check.isBridge,
+      elevation: check.elevation || 0,
+      firstKnowledgeUnlock,
+    };
   }
 
   grantBonus(amount, title = '市政专项奖励', bills = 0) {
@@ -726,13 +936,13 @@ export class CityEngine {
     return { ok: true, reward: val, bills: bVal };
   }
 
-  // 批量确认拖拽道路走廊（复刻参考视频：拉出红旗虚线走廊 -> 点击绿色 ✓ 一次性筑路）
-  buildRoadLine(cells, facilityId = 'road') {
+  // 批量确认拖拽道路/高速/轨交走廊（支持直线/曲线 + 跨河架桥 + 高架/地下标高！）
+  buildRoadLine(cells, facilityId = 'road', opts = {}) {
     if (!Array.isArray(cells) || !cells.length) return { ok: false, built: 0, cost: 0 };
     let built = 0;
     let totalCost = 0;
     for (const c of cells) {
-      const res = this.build(c.x, c.y, facilityId);
+      const res = this.build(c.x, c.y, facilityId, opts);
       if (res.ok) {
         built += 1;
         totalCost += res.cost || 0;
@@ -743,7 +953,18 @@ export class CityEngine {
 
   bulldoze(x, y) {
     const tile = this.tileAt(x, y);
-    if (!tile || !tile.building) return { ok: false, reason: '该地块没有建筑' };
+    if (!tile || (!tile.building && !tile.trackOverlay)) return { ok: false, reason: '该地块没有建筑' };
+    // 若存在立体跨越轨交层，先拆除上/下层轨交，保留地面道路
+    if (tile.trackOverlay) {
+      const tDef = FACILITY_MAP[tile.trackOverlay.id];
+      const refund = Math.round((tDef?.cost || 60) * 0.5);
+      tile.trackOverlay = null;
+      this.cash += refund;
+      this.recompute();
+      this._syncAmbientEntities();
+      this.events.push({ type: 'bulldoze', x, y, idx: tile.idx, refund, facilityId: tDef?.id || 'metro_track' });
+      return { ok: true, refund };
+    }
     const def = FACILITY_MAP[tile.building.id];
     if (def.indestructible) return { ok: false, reason: `${def.name} 不可拆除` };
 
@@ -951,11 +1172,15 @@ export class CityEngine {
     if (def.pollution && def.radius) {
       let hitRes = 0;
       let hitTarget = null;
-      for (const t of this.grid) {
-        if (!t.building || (t.building.id !== 'residential' && t.building.id !== 'villa')) continue;
-        if (Math.hypot(t.x - x, t.y - y) <= def.radius) {
-          hitRes += 1;
-          if (!hitTarget) hitTarget = t;
+      const rCeil = Math.ceil(def.radius);
+      for (let yy = Math.max(0, y - rCeil); yy <= Math.min(MAX_GRID_SIZE - 1, y + rCeil); yy++) {
+        for (let xx = Math.max(0, x - rCeil); xx <= Math.min(MAX_GRID_SIZE - 1, x + rCeil); xx++) {
+          const t = this.tileAt(xx, yy);
+          if (!t || !t.building || (t.building.id !== 'residential' && t.building.id !== 'villa')) continue;
+          if (Math.hypot(xx - x, yy - y) <= def.radius) {
+            hitRes += 1;
+            if (!hitTarget) hitTarget = t;
+          }
         }
       }
       if (hitRes > 0) {
@@ -971,12 +1196,16 @@ export class CityEngine {
 
     if (def.scrub && def.radius) {
       let scrubbed = null;
-      for (const t of this.grid) {
-        if (!t.building) continue;
-        const td = FACILITY_MAP[t.building.id];
-        if (td.pollution && Math.hypot(t.x - x, t.y - y) <= def.radius + 1.2) {
-          scrubbed = t;
-          break;
+      const rCeil = Math.ceil(def.radius + 1.2);
+      for (let yy = Math.max(0, y - rCeil); yy <= Math.min(MAX_GRID_SIZE - 1, y + rCeil) && !scrubbed; yy++) {
+        for (let xx = Math.max(0, x - rCeil); xx <= Math.min(MAX_GRID_SIZE - 1, x + rCeil); xx++) {
+          const t = this.tileAt(xx, yy);
+          if (!t || !t.building) continue;
+          const td = FACILITY_MAP[t.building.id];
+          if (td.pollution && Math.hypot(xx - x, yy - y) <= def.radius + 1.2) {
+            scrubbed = t;
+            break;
+          }
         }
       }
       if (scrubbed) {
@@ -1005,12 +1234,16 @@ export class CityEngine {
     } else if (def.serviceType && def.radius) {
       let cov = 0;
       let firstCov = null;
-      for (const t of this.grid) {
-        if (!t.building) continue;
-        const td = FACILITY_MAP[t.building.id];
-        if (td.zone && Math.hypot(t.x - x, t.y - y) <= def.radius) {
-          cov += 1;
-          if (!firstCov) firstCov = t;
+      const rCeil = Math.ceil(def.radius);
+      for (let yy = Math.max(0, y - rCeil); yy <= Math.min(MAX_GRID_SIZE - 1, y + rCeil); yy++) {
+        for (let xx = Math.max(0, x - rCeil); xx <= Math.min(MAX_GRID_SIZE - 1, x + rCeil); xx++) {
+          const t = this.tileAt(xx, yy);
+          if (!t || !t.building) continue;
+          const td = FACILITY_MAP[t.building.id];
+          if (td.zone && Math.hypot(xx - x, yy - y) <= def.radius) {
+            cov += 1;
+            if (!firstCov) firstCov = t;
+          }
         }
       }
       if (cov > 0) {
@@ -1094,6 +1327,15 @@ export class CityEngine {
         : `「若移至河流或海湾岸边，还可额外激活 +${wfAdd} kL 滨水增产！」`;
     } else if (b.id === 'substation') {
       quote = '「高压变电稳压运行中，周边 3.8 格商业与产业税收额外 +10%！」';
+    } else if (b.id === 'rail_hub') {
+      quote = `「市中心火车站日均客流 ${this.stats.transitRidership} 人次！连接跨河双向铁路可大幅拉动全城商旅！」`;
+    } else if (b.id === 'metro_station') {
+      quote = '「高架轻轨换乘站高效运转中！辐射 5.5 格高密商圈与住区，彻底缓解地面拥堵。」';
+    } else if (b.id === 'metro_track' || b.id === 'rail_track') {
+      const eTxt = (b.elevation || 0) > 0 ? `+${b.elevation}m 高架桥` : (b.elevation || 0) < 0 ? `${b.elevation}m 地下隧道` : '0m 地面线';
+      quote = `「${def.name}（${eTxt}${b.isBridge ? ' · 跨河大桥' : ''}）：联动车站自动发车，构建立体轨交网络！」`;
+    } else if (b.id === 'highway') {
+      quote = `「城市高速（${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '地面快速路'}）：承担 48×48 跨区物流与通勤干线！」`;
     }
 
     // 建筑专属互动动作
@@ -1170,6 +1412,9 @@ export class CityEngine {
     }
     if ((s.expandedSectors || 0) >= 1) {
       unlock('disc_expansion');
+    }
+    if (((s.counts.rail_hub || 0) + (s.counts.metro_station || 0) >= 1) && ((s.railTiles || 0) + (s.metroTiles || 0) >= 4)) {
+      unlock('disc_rail_transit');
     }
   }
 
@@ -1315,57 +1560,121 @@ export class CityEngine {
     let globalScrub = 0;
     let hasUniversity = false;
     let roadCount = 0;
+    let highwayTiles = 0;
+    let railTiles = 0;
+    let metroTiles = 0;
+    let bridgeTiles = 0;
     let powerFacilities = 0;
     let waterFacilities = 0;
     this._roadIndices = [];
+    this._railIndices = [];
+    this._metroIndices = [];
     this._parkIndices = [];
 
-    // 1) 遍历建筑：统计数量、发电/供水、道路掩码与全局效果
+    const hasTrackOfType = (gx, gy, trackType) => {
+      const nb = this.tileAt(gx, gy);
+      if (!nb) return false;
+      const b1 = nb.building;
+      if (b1) {
+        const d1 = FACILITY_MAP[b1.id];
+        if (d1?.trackType === trackType || d1?.isTransitStation === trackType) return true;
+      }
+      const b2 = nb.trackOverlay;
+      if (b2) {
+        const d2 = FACILITY_MAP[b2.id];
+        if (d2?.trackType === trackType) return true;
+      }
+      return false;
+    };
+
+    // 1) 遍历建筑与立体轨交层：统计数量、发电/供水、道路/轨道掩码与全局效果
     for (const tile of this.grid) {
       const b = tile.building;
-      if (!b) continue;
-      b.synergies = [];
-      b.coveredBuildings = 0;
-      b.coveredPop = 0;
-      const def = FACILITY_MAP[b.id];
-      counts[b.id] = (counts[b.id] || 0) + 1;
+      if (b) {
+        b.synergies = [];
+        b.coveredBuildings = 0;
+        b.coveredPop = 0;
+        const def = FACILITY_MAP[b.id];
+        counts[b.id] = (counts[b.id] || 0) + 1;
+        if (b.isBridge || tile.terrain === 'water') bridgeTiles += 1;
 
-      if (b.id === 'city_hall') {
-        cityHallPos = [tile.x, tile.y];
-        cityHallLevel = b.level;
-        const chPow = def.powerGen + (b.level - 1) * 16;
-        powerSupply += chPow;
-        cleanPowerGen += chPow;
-        waterSupply += def.waterGen + (b.level - 1) * 16;
-      } else {
-        if (def.powerGen) {
-          powerSupply += def.powerGen;
-          if (!def.pollution) cleanPowerGen += def.powerGen;
-          powerFacilities += 1;
-        }
-        if (def.waterGen) {
-          waterSupply += def.waterGen + (def.waterfrontBonusGen && this.isAdjacentToWater(tile.x, tile.y) ? def.waterfrontBonusGen : 0);
-          waterFacilities += 1;
-        }
-      }
-
-      if (def.isRoad) {
-        roadCount += 1;
-        this._roadIndices.push(tile.idx);
-        let mask = 0;
-        for (const [dx, dy, bit] of DIRS) {
-          const nb = this.tileAt(tile.x + dx, tile.y + dy);
-          if (nb && nb.building && (FACILITY_MAP[nb.building.id].isRoad || nb.building.id === 'city_hall')) {
-            mask |= bit;
+        if (b.id === 'city_hall') {
+          cityHallPos = [tile.x, tile.y];
+          cityHallLevel = b.level;
+          const chPow = def.powerGen + (b.level - 1) * 16;
+          powerSupply += chPow;
+          cleanPowerGen += chPow;
+          waterSupply += def.waterGen + (b.level - 1) * 16;
+        } else {
+          if (def.powerGen) {
+            powerSupply += def.powerGen;
+            if (!def.pollution) cleanPowerGen += def.powerGen;
+            powerFacilities += 1;
+          }
+          if (def.waterGen) {
+            waterSupply += def.waterGen + (def.waterfrontBonusGen && this.isAdjacentToWater(tile.x, tile.y) ? def.waterfrontBonusGen : 0);
+            waterFacilities += 1;
           }
         }
-        b.roadMask = mask;
+
+        if (def.isRoad) {
+          roadCount += 1;
+          if (def.isHighway) highwayTiles += 1;
+          this._roadIndices.push(tile.idx);
+          let mask = 0;
+          for (const [dx, dy, bit] of DIRS) {
+            const nb = this.tileAt(tile.x + dx, tile.y + dy);
+            if (nb && nb.building && (FACILITY_MAP[nb.building.id].isRoad || nb.building.id === 'city_hall')) {
+              mask |= bit;
+            }
+          }
+          b.roadMask = mask;
+        }
+
+        if (def.isTrack || def.isTransitStation) {
+          const tType = def.trackType || def.isTransitStation;
+          if (def.trackType === 'rail') {
+            railTiles += 1;
+            this._railIndices.push(tile.idx);
+          } else if (def.trackType === 'metro') {
+            metroTiles += 1;
+            this._metroIndices.push(tile.idx);
+          } else if (def.isTransitStation === 'rail') {
+            this._railIndices.push(tile.idx);
+          } else if (def.isTransitStation === 'metro') {
+            this._metroIndices.push(tile.idx);
+          }
+          let tMask = 0;
+          for (const [dx, dy, bit] of DIRS) {
+            if (hasTrackOfType(tile.x + dx, tile.y + dy, tType)) tMask |= bit;
+          }
+          b.trackMask = tMask;
+        }
+
+        if (def.serviceType === 'park') this._parkIndices.push(tile.idx);
+        if (def.globalHappy) globalHappy += def.globalHappy;
+        if (def.globalScrub) globalScrub += def.globalScrub;
+        if (def.isUniversity) hasUniversity = true;
       }
 
-      if (def.serviceType === 'park') this._parkIndices.push(tile.idx);
-      if (def.globalHappy) globalHappy += def.globalHappy;
-      if (def.globalScrub) globalScrub += def.globalScrub;
-      if (def.isUniversity) hasUniversity = true;
+      if (tile.trackOverlay) {
+        const ov = tile.trackOverlay;
+        const oDef = FACILITY_MAP[ov.id];
+        counts[ov.id] = (counts[ov.id] || 0) + 1;
+        if (ov.isBridge || tile.terrain === 'water') bridgeTiles += 1;
+        if (oDef?.trackType === 'rail') {
+          railTiles += 1;
+          this._railIndices.push(tile.idx);
+        } else if (oDef?.trackType === 'metro') {
+          metroTiles += 1;
+          this._metroIndices.push(tile.idx);
+        }
+        let tMask = 0;
+        for (const [dx, dy, bit] of DIRS) {
+          if (hasTrackOfType(tile.x + dx, tile.y + dy, oDef?.trackType)) tMask |= bit;
+        }
+        ov.trackMask = tMask;
+      }
     }
 
     // 2) 道路连通性 BFS（从市政厅出发，记录与市政厅连通的所有路网地块）
@@ -1621,7 +1930,7 @@ export class CityEngine {
       }
     }
 
-    // 统计每座公共服务/绿地/公交设施实际守护的分区建筑数与惠及市民数（驱动特化建筑检视面板）
+    // 统计每座公共服务/绿地/公交/轨交设施实际守护的分区建筑数与惠及市民数（局部边界盒扫描，48×48 下极速零卡顿！）
     for (const tile of this.grid) {
       const b = tile.building;
       if (!b) continue;
@@ -1629,13 +1938,22 @@ export class CityEngine {
       if (!def.radius || (!def.serviceType && !def.isUniversity && b.id !== 'city_hall')) continue;
       let covB = 0;
       let covP = 0;
-      for (const other of this.grid) {
-        if (!other.building || other === tile) continue;
-        const od = FACILITY_MAP[other.building.id];
-        if (!od.zone) continue;
-        if (Math.hypot(other.x - tile.x, other.y - tile.y) <= def.radius) {
-          covB += 1;
-          covP += Math.round(other.building.pop || other.building.jobs || 0);
+      const rCeil = Math.ceil(def.radius);
+      const y0 = Math.max(0, tile.y - rCeil);
+      const y1 = Math.min(MAX_GRID_SIZE - 1, tile.y + rCeil);
+      const x0 = Math.max(0, tile.x - rCeil);
+      const x1 = Math.min(MAX_GRID_SIZE - 1, tile.x + rCeil);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (x === tile.x && y === tile.y) continue;
+          const other = this.tileAt(x, y);
+          if (!other || !other.building) continue;
+          const od = FACILITY_MAP[other.building.id];
+          if (!od.zone) continue;
+          if (Math.hypot(x - tile.x, y - tile.y) <= def.radius) {
+            covB += 1;
+            covP += Math.round(other.building.pop || other.building.jobs || 0);
+          }
         }
       }
       b.coveredBuildings = covB;
@@ -1665,11 +1983,12 @@ export class CityEngine {
         totalZonePollution += b.pollution || 0;
       }
     }
-    const avenueRatio = roadCount > 0 ? (counts.avenue || 0) / roadCount : 0;
+    const avenueRatio = roadCount > 0 ? ((counts.avenue || 0) + highwayTiles * 1.4) / roadCount : 0;
     const transitRatio = zoneCount > 0 ? transitCoveredZones / zoneCount : 0;
+    const railMetroBonus = Math.min(12, (counts.rail_hub || 0) * 4 + (counts.metro_station || 0) * 3 + Math.floor((railTiles + metroTiles) / 6));
     const congestionPenalty = zoneCount > roadCount * 2.2 ? (zoneCount - roadCount * 2.2) * 3.5 : 0;
     const trafficScore = clamp(
-      Math.round(84 + avenueRatio * 14 + transitRatio * 14 - noRoadCount * 14 - disconnectedZones * 5 - congestionPenalty),
+      Math.round(84 + avenueRatio * 12 + transitRatio * 14 + railMetroBonus - noRoadCount * 14 - disconnectedZones * 5 - congestionPenalty),
       25,
       100
     );
@@ -1690,10 +2009,14 @@ export class CityEngine {
 
     let buildingScore = 0;
     for (const tile of this.grid) {
+      if (tile.trackOverlay) {
+        const oDef = FACILITY_MAP[tile.trackOverlay.id];
+        facilityUpkeep += oDef?.upkeep || 0;
+      }
       const b = tile.building;
       if (!b) continue;
       const def = FACILITY_MAP[b.id];
-      if (!def.isRoad && b.id !== 'city_hall') {
+      if (!def.isRoad && !def.isTrack && b.id !== 'city_hall') {
         buildingScore += b.level || 1;
       }
       facilityUpkeep += def.upkeep || 0;
@@ -1835,6 +2158,19 @@ export class CityEngine {
     }
     const unlockedBounds = this.getUnlockedBounds();
 
+    const transitRidership = Math.round(
+      totalPop *
+        clamp(
+          (counts.bus_stop || 0) * 0.08 +
+            (counts.metro_station || 0) * (0.14 + Math.min(0.18, metroTiles * 0.015)) +
+            (counts.rail_hub || 0) * (0.2 + Math.min(0.24, railTiles * 0.015)),
+          0,
+          0.95
+        ) +
+        (counts.rail_hub || 0) * 45 +
+        (counts.metro_station || 0) * 24
+    );
+
     this.stats = {
       population: Math.round(totalPop),
       jobs: Math.round(totalJobs),
@@ -1861,6 +2197,11 @@ export class CityEngine {
       demand: { R: rDemand, C: cDemand, I: iDemand },
       counts,
       roadCount,
+      highwayTiles,
+      railTiles,
+      metroTiles,
+      bridgeTiles,
+      transitRidership,
       powerFacilities,
       waterFacilities,
       lv2PlusZones,
@@ -1890,6 +2231,8 @@ export class CityEngine {
       unlockedTiles,
       buildableTiles,
       usedBuildableTiles,
+      minUnlockedX: unlockedBounds.minX,
+      minUnlockedY: unlockedBounds.minY,
       maxUnlockedX: unlockedBounds.maxX,
       maxUnlockedY: unlockedBounds.maxY,
     };
@@ -2045,10 +2388,10 @@ export class CityEngine {
     }
   }
 
-  // ============ 道路车流与公园市民动画 ============
+  // ============ 道路车流、城际列车、高架轻轨列车与公园市民动画 ============
 
   _syncAmbientEntities() {
-    const wantCars = Math.min(22, Math.max(0, Math.floor(this._roadIndices.length * 0.7)));
+    const wantCars = Math.min(36, Math.max(0, Math.floor(this._roadIndices.length * 0.55)));
     while (this.cars.length > wantCars) this.cars.pop();
     while (this.cars.length < wantCars && this._roadIndices.length >= 2) {
       const idx = this._roadIndices[Math.floor(this.rng() * this._roadIndices.length)];
@@ -2063,6 +2406,8 @@ export class CityEngine {
         toY: next[1],
         x: gx,
         y: gy,
+        nx: next[0],
+        ny: next[1],
         t: this.rng(),
         speed: 0.75 + this.rng() * 0.55,
         color: CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)],
@@ -2070,20 +2415,68 @@ export class CityEngine {
       });
     }
 
-    // 区域高速路来往车流（始终流动，赋予画面持久城市生机）
-    const wantHwCars = 10;
+    // 城际铁路客运列车（在双向铁路与中心车站间运行）
+    const wantTrains = Math.min(8, this._railIndices.length >= 3 ? Math.max(1, Math.floor(this._railIndices.length / 8)) : 0);
+    while (this.trains.length > wantTrains) this.trains.pop();
+    while (this.trains.length < wantTrains && this._railIndices.length >= 3) {
+      const idx = this._railIndices[Math.floor(this.rng() * this._railIndices.length)];
+      const gx = idx % GRID_SIZE;
+      const gy = (idx - gx) / GRID_SIZE;
+      const next = this._pickNextTrack(gx, gy, -1, -1, 'rail');
+      if (!next) break;
+      this.trains.push({
+        fromX: gx,
+        fromY: gy,
+        toX: next[0],
+        toY: next[1],
+        x: gx,
+        y: gy,
+        t: this.rng(),
+        speed: 1.85 + this.rng() * 0.45,
+        color: '#F8FAFC',
+        stripe: '#2563EB',
+        trackType: 'rail',
+      });
+    }
+
+    // 地上地铁 / 高架轻轨列车（在轻轨线与轻轨站间穿梭！）
+    const wantMetros = Math.min(10, this._metroIndices.length >= 3 ? Math.max(1, Math.floor(this._metroIndices.length / 7)) : 0);
+    while (this.metros.length > wantMetros) this.metros.pop();
+    while (this.metros.length < wantMetros && this._metroIndices.length >= 3) {
+      const idx = this._metroIndices[Math.floor(this.rng() * this._metroIndices.length)];
+      const gx = idx % GRID_SIZE;
+      const gy = (idx - gx) / GRID_SIZE;
+      const next = this._pickNextTrack(gx, gy, -1, -1, 'metro');
+      if (!next) break;
+      this.metros.push({
+        fromX: gx,
+        fromY: gy,
+        toX: next[0],
+        toY: next[1],
+        x: gx,
+        y: gy,
+        t: this.rng(),
+        speed: 2.1 + this.rng() * 0.5,
+        color: '#ECFEFF',
+        stripe: '#06B6D4',
+        trackType: 'metro',
+      });
+    }
+
+    // 区域洲际高速车流（沿 48×48 外缘高速干线川流不息）
+    const wantHwCars = 14;
     while (this.highwayCars.length < wantHwCars) {
       const dir = this.highwayCars.length % 2 === 0 ? 1 : -1;
       this.highwayCars.push({
-        lane: dir > 0 ? -1.48 : -2.02,
-        pos: -3 + this.rng() * 18,
+        lane: dir > 0 ? 1 : -1,
+        pos: -2 + this.rng() * (MAX_GRID_SIZE + 4),
         dir,
-        speed: 1.55 + this.rng() * 0.9,
+        speed: 2.2 + this.rng() * 1.1,
         color: CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)],
       });
     }
 
-    const wantWalkers = Math.min(16, Math.max(0, this._parkIndices.length * 3 + Math.floor(this.stats.population / 90)));
+    const wantWalkers = Math.min(22, Math.max(0, this._parkIndices.length * 3 + Math.floor(this.stats.population / 110)));
     while (this.walkers.length > wantWalkers) this.walkers.pop();
     const anchors = this._parkIndices.length ? this._parkIndices : this._roadIndices;
     while (this.walkers.length < wantWalkers && anchors.length > 0) {
@@ -2102,6 +2495,48 @@ export class CityEngine {
     }
   }
 
+  _tileHasTrack(gx, gy, trackType) {
+    const nb = this.tileAt(gx, gy);
+    if (!nb) return false;
+    if (nb.building) {
+      const d = FACILITY_MAP[nb.building.id];
+      if (d?.trackType === trackType || d?.isTransitStation === trackType) return true;
+    }
+    if (nb.trackOverlay) {
+      const d = FACILITY_MAP[nb.trackOverlay.id];
+      if (d?.trackType === trackType) return true;
+    }
+    return false;
+  }
+
+  _getTrackElevation(gx, gy, trackType) {
+    const t = this.tileAt(gx, gy);
+    if (!t) return 0;
+    if (t.trackOverlay && FACILITY_MAP[t.trackOverlay.id]?.trackType === trackType) {
+      return t.trackOverlay.elevation || 10;
+    }
+    if (t.building) {
+      const d = FACILITY_MAP[t.building.id];
+      if (d?.trackType === trackType || d?.isTransitStation === trackType) {
+        return t.building.elevation || (trackType === 'metro' ? 10 : 0);
+      }
+    }
+    return 0;
+  }
+
+  _pickNextTrack(gx, gy, prevX, prevY, trackType) {
+    const opts = [];
+    for (const [dx, dy] of DIRS) {
+      if (this._tileHasTrack(gx + dx, gy + dy, trackType)) {
+        opts.push([gx + dx, gy + dy]);
+      }
+    }
+    if (!opts.length) return null;
+    const forward = opts.filter(([nx, ny]) => nx !== prevX || ny !== prevY);
+    const pool = forward.length ? forward : opts;
+    return pool[Math.floor(this.rng() * pool.length)];
+  }
+
   _pickNextRoad(gx, gy, prevX, prevY) {
     const opts = [];
     for (const [dx, dy] of DIRS) {
@@ -2114,6 +2549,33 @@ export class CityEngine {
     const forward = opts.filter(([nx, ny]) => nx !== prevX || ny !== prevY);
     const pool = forward.length ? forward : opts;
     return pool[Math.floor(this.rng() * pool.length)];
+  }
+
+  _stepRailList(list, dt) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const tr = list[i];
+      tr.t += tr.speed * dt;
+      if (tr.t >= 1) {
+        tr.t -= 1;
+        const prevX = tr.fromX;
+        const prevY = tr.fromY;
+        tr.fromX = tr.toX;
+        tr.fromY = tr.toY;
+        if (!this._tileHasTrack(tr.fromX, tr.fromY, tr.trackType)) {
+          list.splice(i, 1);
+          continue;
+        }
+        const next = this._pickNextTrack(tr.fromX, tr.fromY, prevX, prevY, tr.trackType);
+        if (!next) {
+          list.splice(i, 1);
+          continue;
+        }
+        tr.toX = next[0];
+        tr.toY = next[1];
+      }
+      tr.x = tr.fromX + (tr.toX - tr.fromX) * tr.t;
+      tr.y = tr.fromY + (tr.toY - tr.fromY) * tr.t;
+    }
   }
 
   _stepEntities(dt) {
@@ -2141,12 +2603,17 @@ export class CityEngine {
       }
       c.x = c.fromX + (c.toX - c.fromX) * c.t;
       c.y = c.fromY + (c.toY - c.fromY) * c.t;
+      c.nx = c.toX;
+      c.ny = c.toY;
     }
+
+    this._stepRailList(this.trains, dt);
+    this._stepRailList(this.metros, dt);
 
     for (const hw of this.highwayCars) {
       hw.pos += hw.dir * hw.speed * dt;
-      if (hw.dir > 0 && hw.pos > 15.5) hw.pos = -3.5;
-      else if (hw.dir < 0 && hw.pos < -3.5) hw.pos = 15.5;
+      if (hw.dir > 0 && hw.pos > MAX_GRID_SIZE + 2) hw.pos = -2;
+      else if (hw.dir < 0 && hw.pos < -2) hw.pos = MAX_GRID_SIZE + 2;
     }
 
     for (const w of this.walkers) {
@@ -2232,8 +2699,10 @@ export class CityEngine {
       ['school', 1, 1],
       ['plaza', 1, 1],
       ['aquarium', 1, 1],
-      ['bus_stop', 2, 1],
+      ['bus_stop', 1, 1],
       ['hospital', 2, 1],
+      ['metro_station', 2, 1],
+      ['rail_hub', 2, 1],
       ['water_park', 2, 1],
       ['sports_arena', 2, 1],
       ['grand_hotel', 2, 1],

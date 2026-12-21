@@ -1,44 +1,61 @@
-// 《理想之城 · POCKET MAYOR》核心配置：30项市政设施、3大地图、5级市长头衔、法令、任务与事件
+// 《理想之城 · POCKET MAYOR》核心配置：35项市政与轨交设施、48×48宏大版图(36区)、3大地图、5级市长头衔、法令、任务与事件
 export const LOGICAL_W = 480;
+export const LANDSCAPE_H = 600;
 export const TOP_HUD_H = 92;
 export const DOCK_H = 152;
-export const BASE_GRID_SIZE = 12; // 初始核心城区 12×12（3×3 = 9 个核心地块）
-export const SECTOR_SIZE = 4; // 每个可扩建领土地块 4×4（16 格）
-export const SECTORS_PER_SIDE = 5; // 满版图 5×5 = 25 个地块（9 核心 + 16 扩建区）
-export const MAX_GRID_SIZE = SECTOR_SIZE * SECTORS_PER_SIDE; // 20×20 = 400 格
+export const SECTOR_SIZE = 8; // 每个行政领土地块 8×8（64 格）
+export const SECTORS_PER_SIDE = 6; // 满版图 6×6 = 36 个行政区（4 核心 + 32 扩建区）
+export const MAX_GRID_SIZE = SECTOR_SIZE * SECTORS_PER_SIDE; // 48×48 = 2,304 格（5.76× 原版图！）
 export const GRID_SIZE = MAX_GRID_SIZE;
+export const BASE_GRID_SIZE = SECTOR_SIZE * 2; // 初始中心主城区 16×16（2×2 = 4 个核心区，256 格）
+export const CORE_OFFSET = SECTOR_SIZE * 2; // 中心城区起始坐标偏移（x=16..31, y=16..31）
 export const ISO_TW = 32; // 等距菱形半宽
 export const ISO_TH = 16; // 等距菱形半高
-export const DEFAULT_ZOOM = 1.02; // 移动端满屏沉浸默认缩放
+export const DEFAULT_ZOOM = 0.88; // 宽广都市默认缩放
+export const MIN_ZOOM = 0.24; // 48×48 全景宏观缩放下限
+export const MAX_ZOOM = 1.85; // 街景特写缩放上限
 export const GUIDELINE_REWARD = 500; // 新手引导完成建城嘉奖
 
-// 初始已解锁的 3×3 核心城区（0..11 × 0..11）
-export const CORE_SECTOR_IDS = [
-  '0,0', '1,0', '2,0',
-  '0,1', '1,1', '2,1',
-  '0,2', '1,2', '2,2',
-];
+// 初始已解锁的中央 2×2 核心城区（x=16..31, y=16..31，共 256 格，可向东南西北四面八方自由扩张！）
+export const CORE_SECTOR_IDS = ['2,2', '3,2', '2,3', '3,3'];
 
-// 16 块可逐步扩建的 4×4 城市新领土（内环 7 块 + 外环大都会 9 块，总版图从 12×12 扩展至 20×20！）
+// 32 块可逐步扩建的 8×8 城市行政领土（内环 12 区 + 外环大都会 20 区，总版图从 16×16 扩展至 48×48 = 2,304 格！）
 export const LAND_SECTORS = [
-  // ---- 内环扩建带（Ring 1：紧邻初始 12×12 东翼与南岸）----
-  { id: '3,0', sx: 3, sy: 0, ring: 1, cost: 800, reqTier: 1, badge: '🌲', name: '东麓松林区', desc: '背倚苍松缓坡的清新东翼平地，适合拓展花园社区与新能源电站。' },
-  { id: '3,1', sx: 3, sy: 1, ring: 1, cost: 800, reqTier: 1, badge: '🏙', name: '东城商贸平原', desc: '直连市政中轴大道的宽阔平坦新区，最适合布局现代 CBD 与公交枢纽。' },
-  { id: '0,3', sx: 0, sy: 3, ring: 1, cost: 800, reqTier: 1, badge: '🛣', name: '南门迎宾新区', desc: '紧邻西部高速廊道南延的门户用地，交通高效便捷，适合产商融合。' },
-  { id: '1,3', sx: 1, sy: 3, ring: 1, cost: 950, reqTier: 1, badge: '🌊', name: '晴湾滨海走廊', desc: '面向南部水岸的景观新区，适合规划亲水步道、文娱广场与高档住宅。' },
-  { id: '3,2', sx: 3, sy: 2, ring: 1, cost: 1100, reqTier: 2, badge: '⛵', name: '东湾海景半岛', desc: '环抱内湾碧水的海景半岛，紧邻天然水岸可激活滨水增产与地价溢价。' },
-  { id: '2,3', sx: 2, sy: 3, ring: 1, cost: 1100, reqTier: 2, badge: '🌴', name: '南岬生态绿洲', desc: '连接海湾与南岸的生态绿洲组团，适合公园群落、学校与观光文旅。' },
-  { id: '3,3', sx: 3, sy: 3, ring: 1, cost: 1400, reqTier: 2, badge: '✨', name: '璀璨海湾岛心', desc: '东南双轴交汇的海湾核心地块，视野开阔，是地标摩天群首选。' },
-  // ---- 外环大都会扩建带（Ring 2：国际名城 20×20 终极版图）----
-  { id: '4,0', sx: 4, sy: 0, ring: 2, cost: 1600, reqTier: 3, badge: '🔬', name: '东北科创谷', desc: '静谧开阔的东北高地，适合大学城、零碳生态科创园与光伏矩阵。' },
-  { id: '4,1', sx: 4, sy: 1, ring: 2, cost: 1600, reqTier: 3, badge: '🏢', name: '东郊总部基地', desc: '宽广规整的大都会东扩腹地，可容纳成片 Lv.3 商业与高密住宅组团。' },
-  { id: '0,4', sx: 0, sy: 4, ring: 2, cost: 1600, reqTier: 3, badge: '🚌', name: '西南交通枢纽', desc: '紧贴区域高速南段的综合开发新区，打造南部副中心交通门户。' },
-  { id: '1,4', sx: 1, sy: 4, ring: 2, cost: 1800, reqTier: 3, badge: '🏖', name: '南湾度假长滩', desc: '坐拥绵长黄金沙滩的滨海度假带，文旅地标与海景洋房收益极佳。' },
-  { id: '4,2', sx: 4, sy: 2, ring: 2, cost: 1900, reqTier: 3, badge: '⚓', name: '东方航运港区', desc: '面向东海的广阔滨海平原，适合现代智造产业与滨水泵站群。' },
-  { id: '2,4', sx: 2, sy: 4, ring: 2, cost: 1900, reqTier: 3, badge: '🎡', name: '碧海观光新区', desc: '南临碧海的阳光旅游新城，布局体育中心与市民广场可引爆客流。' },
-  { id: '4,3', sx: 4, sy: 3, ring: 2, cost: 2200, reqTier: 4, badge: '🗼', name: '翡翠灯塔岬角', desc: '视野横跨东海与内湾的黄金岬角，天际线地标与生态植物园绝佳选址。' },
-  { id: '3,4', sx: 3, sy: 4, ring: 2, cost: 2200, reqTier: 4, badge: '🌅', name: '黄金沙滩湾畔', desc: '绝美日落海岸线与细腻金沙，构筑大都会最令人向往的滨海豪宅区。' },
-  { id: '4,4', sx: 4, sy: 4, ring: 2, cost: 2800, reqTier: 4, badge: '👑', name: '天际传奇海角', desc: '大都会版图的终极滨海明珠，双面观海，见证国际名城的传奇封顶！' },
+  // ---- 内环扩建带（Ring 1：环绕中心 16×16 主城区的 12 个近郊行政区）----
+  { id: '2,1', sx: 2, sy: 1, ring: 1, cost: 900, reqTier: 1, badge: '🌲', name: '北麓松林新区', desc: '主城正北的清新松林缓坡平地，适合拓展花园社区、学府与清洁风电。' },
+  { id: '3,1', sx: 3, sy: 1, ring: 1, cost: 900, reqTier: 1, badge: '🔬', name: '北城科创高地', desc: '紧邻中心城区北翼的开阔台地，交通便捷，极适合布局科技产业园与轻轨北线。' },
+  { id: '1,2', sx: 1, sy: 2, ring: 1, cost: 900, reqTier: 1, badge: '🛣', name: '西门迎宾走廊', desc: '高速入城门户所在的西翼平原，最适合规划城市快速路互通、枢纽商圈与物流园。' },
+  { id: '4,2', sx: 4, sy: 2, ring: 1, cost: 950, reqTier: 1, badge: '🏙', name: '东岸中央商务区', desc: '跨越河岸向东延展的繁华商贸新区，极佳的摩天 CBD、铁路大桥与地铁枢纽选址！' },
+  { id: '1,3', sx: 1, sy: 3, ring: 1, cost: 950, reqTier: 1, badge: '🏡', name: '西郊花园新城', desc: '背靠绿林、面向南岸的宁静宜居带，适合连片低密泳池别墅与社区公园群。' },
+  { id: '4,3', sx: 4, sy: 3, ring: 1, cost: 1050, reqTier: 1, badge: '🚆', name: '东城铁路枢纽区', desc: '河东岸开阔交通腹地，可承接跨河双向铁路干线与高架轻轨换乘中心。' },
+  { id: '2,4', sx: 2, sy: 4, ring: 1, cost: 1000, reqTier: 1, badge: '🌊', name: '晴湾滨海前滩', desc: '主城正南的亲水景观走廊，适合布置海滨大道、市民广场、海洋馆与水上乐园。' },
+  { id: '3,4', sx: 3, sy: 4, ring: 1, cost: 1100, reqTier: 1, badge: '⛵', name: '南湾游艇半岛', desc: '毗邻内湾与水岸的活力休闲区，临水泵站、天际大酒店与度假别墅收益爆棚。' },
+  { id: '1,1', sx: 1, sy: 1, ring: 1, cost: 1300, reqTier: 2, badge: '⛰', name: '西北翠岭公园区', desc: '苍松环抱的西北生态高地，天然隔绝工业烟尘，适合打造生态住区与光伏矩阵。' },
+  { id: '4,1', sx: 4, sy: 1, ring: 1, cost: 1350, reqTier: 2, badge: '🎓', name: '东北大学城', desc: '跨河东北岸的宁静书香新区，适合建设理工学院、零碳科创谷与高架轻轨环线。' },
+  { id: '1,4', sx: 1, sy: 4, ring: 1, cost: 1350, reqTier: 2, badge: '🎡', name: '西南滨海文娱城', desc: '面向南湾的阳光活力新城，适合落户体育中心、蓝馆竞技场与大型文旅综合体。' },
+  { id: '4,4', sx: 4, sy: 4, ring: 1, cost: 1500, reqTier: 2, badge: '✨', name: '璀璨东湾岛心', desc: '水岸交汇的黄金东南节点，视野宏阔，是跨海大桥与摩天群落的绝佳舞台。' },
+
+  // ---- 外环大都会扩建带（Ring 2：48×48 宏观大都会外围 20 个战略行政区）----
+  { id: '0,0', sx: 0, sy: 0, ring: 2, cost: 1800, reqTier: 3, badge: '🏔', name: '雪松北峰保护区', desc: '城市西北角的高山林海，适合零碳风电走廊与静谧山景度假村。' },
+  { id: '1,0', sx: 1, sy: 0, ring: 2, cost: 1700, reqTier: 3, badge: '🌬', name: '北风能源走廊', desc: '常年风力充沛的北部丘陵带，集中部署风电、光伏与聚变穹顶的理想能源基地。' },
+  { id: '2,0', sx: 2, sy: 0, ring: 2, cost: 1700, reqTier: 3, badge: '🚂', name: '北门城际铁路港', desc: '面向北方腹地的城际铁路货运与客运门户，贯通南北大动脉。' },
+  { id: '3,0', sx: 3, sy: 0, ring: 2, cost: 1750, reqTier: 3, badge: '🧪', name: '云谷未来科学城', desc: '北部高新科研腹地，可容纳超大型零碳科创集群与高端研发总部。' },
+  { id: '4,0', sx: 4, sy: 0, ring: 2, cost: 1800, reqTier: 3, badge: '🌿', name: '东岭生态植物带', desc: '东北水岸山林相映的绿色生态廊道，为东部新城提供天然空气屏障。' },
+  { id: '5,0', sx: 5, sy: 0, ring: 2, cost: 2100, reqTier: 3, badge: '🦅', name: '旭日东峰高地', desc: '版图东北角制高点，俯瞰大河入海口，适合标志性观光塔与能源穹顶。' },
+  { id: '0,1', sx: 0, sy: 1, ring: 2, cost: 1750, reqTier: 3, badge: '🏭', name: '西岭智造园区', desc: '远离主城核心的西部重工与现代智造走廊，配高速专道高效外运。' },
+  { id: '5,1', sx: 5, sy: 1, ring: 2, cost: 1900, reqTier: 3, badge: '🏢', name: '东郊国际总部湾', desc: '宽阔规整的东部平原腹地，可打造第二副中心 CBD 与轨道换乘网。' },
+  { id: '0,2', sx: 0, sy: 2, ring: 2, cost: 1700, reqTier: 3, badge: '🚧', name: '西部高速立交港', desc: '对接区域洲际高速公路的超级立交门户，释放全市物流与通勤潜能。' },
+  { id: '5,2', sx: 5, sy: 2, ring: 2, cost: 1950, reqTier: 3, badge: '🚄', name: '东站高铁新城', desc: '面向东海的现代高铁与跨海轨交新城，拉动东翼全域繁荣腾飞。' },
+  { id: '0,3', sx: 0, sy: 3, ring: 2, cost: 1750, reqTier: 3, badge: '🚌', name: '西南综合交通港', desc: '连接西郊与南湾的复合交通枢纽，适合换乘站与大型商业综合体。' },
+  { id: '5,3', sx: 5, sy: 3, ring: 2, cost: 2100, reqTier: 3, badge: '⚓', name: '东方深水航运港', desc: '濒临东海深水湾的国际航运与临港产业区，坐拥天然滨水增产优势。' },
+  { id: '0,4', sx: 0, sy: 4, ring: 2, cost: 1850, reqTier: 3, badge: '🏖', name: '西湾日落长滩', desc: '绵长细腻的西部黄金沙滩，日落海景别墅与滨海游乐带绝佳选址。' },
+  { id: '5,4', sx: 5, sy: 4, ring: 2, cost: 2300, reqTier: 4, badge: '🗼', name: '翡翠灯塔海岬', desc: '横跨东海与南湾的双面海景岬角，天际线观光地标的荣耀舞台。' },
+  { id: '0,5', sx: 0, sy: 5, ring: 2, cost: 2200, reqTier: 4, badge: '🌅', name: '西南珊瑚海角', desc: '西南端蔚蓝海岸线，静谧优雅的度假天堂与海上观景走廊。' },
+  { id: '1,5', sx: 1, sy: 5, ring: 2, cost: 2200, reqTier: 4, badge: '🌴', name: '棕榈度假湾畔', desc: '阳光灿烂的南部滨海长廊，适合水上乐园、海洋馆与天际大酒店集群。' },
+  { id: '2,5', sx: 2, sy: 5, ring: 2, cost: 2400, reqTier: 4, badge: '🚢', name: '南湾国际邮轮港', desc: '直面主航道的滨海文旅门户，为大都会带来源源不断的国际游客。' },
+  { id: '3,5', sx: 3, sy: 5, ring: 2, cost: 2500, reqTier: 4, badge: '🌉', name: '跨海大桥南岬', desc: '连接主湾与外海的壮丽跨海通道枢纽，适合打造震撼地标海湾天际线。' },
+  { id: '4,5', sx: 4, sy: 5, ring: 2, cost: 2700, reqTier: 4, badge: '💎', name: '星海明珠半岛', desc: '南湾最璀璨的滨海明珠地段，汇聚顶级豪宅、文化地标与环湾轻轨。' },
+  { id: '5,5', sx: 5, sy: 5, ring: 2, cost: 3200, reqTier: 4, badge: '👑', name: '天际传奇终极岬', desc: '48×48 宏观大都会版图的终极滨海明珠，双面观海，见证国际名城传奇封顶！' },
 ].map((sec) => ({
   ...sec,
   x0: sec.sx * SECTOR_SIZE,
@@ -54,6 +71,7 @@ export const DAY_DURATION = 3.6; // 1x 速度下每个城市日秒数
 
 export const CATEGORIES = [
   { id: 'roads', name: '道路', icon: '🛣', color: '#64748B' },
+  { id: 'transit', name: '轨交', icon: '🚆', color: '#0EA5E9' },
   { id: 'zones', name: '分区', icon: '🏘', color: '#10B981' },
   { id: 'utilities', name: '水电', icon: '⚡', color: '#F59E0B' },
   { id: 'services', name: '服务', icon: '🏥', color: '#EF4444' },
@@ -63,6 +81,7 @@ export const CATEGORIES = [
 
 export const OVERLAY_MODES = [
   { id: 'normal', name: '实景', short: '实景', color: '#38BDF8' },
+  { id: 'transit', name: '交通轨交', short: '轨交', color: '#0EA5E9' },
   { id: 'power', name: '电网', short: '电力', color: '#FBBF24' },
   { id: 'water', name: '水网', short: '水务', color: '#38BDF8' },
   { id: 'services', name: '服务', short: '服务', color: '#F87171' },
@@ -79,11 +98,16 @@ export const CITY_GRADES = [
   { grade: 'C', min: 0, title: '起步规划小镇', color: '#94A3B8' },
 ];
 
-// 30 类建筑专属风格档案（每栋建筑独有建筑流派、主题色系、专属音效类型与特色互动说明）
+// 35 类建筑与轨交设施专属风格档案（每栋建筑独有流派、主题色系、专属音效类型与特色互动说明）
 export const BUILDING_STYLES = {
   road: { arch: '现代沥青城市干道', badge: '🛣', theme: '#475569', soft: '#1E293B', sound: 'road', uxRole: 'transit' },
   avenue: { arch: '法式梧桐林荫大道', badge: '🌿', theme: '#10B981', soft: '#064E3B', sound: 'leisure', uxRole: 'transit' },
+  highway: { arch: '双向四车道高架快速路', badge: '🚧', theme: '#F97316', soft: '#7C2D12', sound: 'road', uxRole: 'transit' },
   bus_stop: { arch: '玻璃拱顶 TOD 公交枢纽', badge: '🚌', theme: '#0284C7', soft: '#0C4A6E', sound: 'service', uxRole: 'transit' },
+  metro_track: { arch: '高架/地下都市轻轨线', badge: '🚝', theme: '#06B6D4', soft: '#164E63', sound: 'road', uxRole: 'transit' },
+  metro_station: { arch: '现代玻璃高架轻轨站', badge: '🚇', theme: '#0EA5E9', soft: '#0C4A6E', sound: 'service', uxRole: 'transit' },
+  rail_track: { arch: '跨河高架/隧道双向铁路', badge: '🛤', theme: '#60A5FA', soft: '#1E3A8A', sound: 'road', uxRole: 'transit' },
+  rail_hub: { arch: '菱形玻璃穹顶市中心火车站', badge: '🚉', theme: '#38BDF8', soft: '#082F49', sound: 'landmark', uxRole: 'transit' },
   residential: {
     arch: '田园洋房 · 欧陆红砖 · 垂直森林',
     lvArch: ['田园红顶双拼洋房', '欧陆红砖花园公寓', '垂直森林空中云筑'],
@@ -159,9 +183,9 @@ export const TAX_LEVELS = [
   { rate: 12, label: '高税 12%', happyDelta: -10, demandBonus: -16, mult: 1.38, desc: '快速筹资但降低满意度' },
 ];
 
-// 30 项市政设施（严格覆盖 6 大类：道路3 / 分区4 / 水电8 / 服务5 / 文娱5 / 地标5，全部分类从 Lv.1 起均有丰富可建建筑）
+// 35 项市政与轨交设施（严格覆盖 7 大类：道路3 / 轨交5 / 分区4 / 水电8 / 服务5 / 文娱5 / 地标5，全部分类从 Lv.1 起均有可建建筑）
 export const FACILITIES = [
-  // ---- 1. 道路与交通 (3) ----
+  // ---- 1. 道路与高速 (3，均支持跨水架桥！) ----
   {
     id: 'road',
     cat: 'roads',
@@ -172,12 +196,14 @@ export const FACILITIES = [
     tier: 1,
     isRoad: true,
     paintable: true,
+    canBridgeWater: true,
+    bridgeSurcharge: 35,
     powerUse: 0,
     waterUse: 0,
     color: '#475569',
     accent: '#CBD5E1',
-    tag: '联通水电车流',
-    desc: '城市动脉：连接建筑与市政厅，自动生成路口、斑马线与车流。',
+    tag: '联通水电·可架桥',
+    desc: '城市动脉：连接建筑与市政厅，自动生成路口、斑马线与跨河公路桥。',
   },
   {
     id: 'avenue',
@@ -189,6 +215,8 @@ export const FACILITIES = [
     tier: 1,
     isRoad: true,
     paintable: true,
+    canBridgeWater: true,
+    bridgeSurcharge: 40,
     powerUse: 1,
     waterUse: 1,
     happyBonus: 5,
@@ -196,27 +224,138 @@ export const FACILITIES = [
     radius: 1.8,
     color: '#334155',
     accent: '#34D399',
-    tag: '+幸福 减噪降污',
-    desc: '中央绿化带主干道，提升沿线幸福度并净化周边工业污染，支持直接铺设或由柏油路补差价升级。',
+    tag: '+幸福 减噪可架桥',
+    desc: '中央绿化带主干道，提升沿线幸福度并净化污染，支持直线/曲线铺设与跨河景观桥。',
   },
   {
-    id: 'bus_stop',
+    id: 'highway',
     cat: 'roads',
+    name: '城市高速',
+    short: '城市高速',
+    cost: 95,
+    upkeep: 3,
+    tier: 1,
+    isRoad: true,
+    isHighway: true,
+    paintable: true,
+    canBridgeWater: true,
+    bridgeSurcharge: 45,
+    supportsElevation: true,
+    defaultElevation: 0,
+    powerUse: 1,
+    waterUse: 0,
+    color: '#F97316',
+    accent: '#FDBA74',
+    tag: '高架快速·跨河通达',
+    desc: '双向多车道快速路：支持高架桥与跨河大桥，大幅拉升 48×48 全城跨区通行效率与商工物流！',
+  },
+
+  // ---- 2. 轨道与公共交通 (5：天际线式地上地铁 + 跨河双向铁路 + 市中心火车站 + 公交枢纽) ----
+  {
+    id: 'bus_stop',
+    cat: 'transit',
     name: '公交枢纽',
     short: '公交站',
     cost: 180,
     upkeep: 10,
-    tier: 2,
+    tier: 1,
     needsRoad: true,
     powerUse: 6,
     waterUse: 2,
     serviceType: 'transit',
-    radius: 3.6,
+    radius: 4.0,
     happyBonus: 6,
     color: '#0284C7',
     accent: '#38BDF8',
-    tag: '3.6格商业增收',
-    desc: '高效公交接驳站，显著提升半径 3.6 格内商业收益与市民出行满意度。',
+    tag: '4.0格TOD增收',
+    desc: '高效公交接驳站，显著提升半径 4.0 格内商业收益与市民出行满意度。',
+  },
+  {
+    id: 'metro_track',
+    cat: 'transit',
+    name: '高架轻轨',
+    short: '高架轻轨',
+    cost: 75,
+    upkeep: 2,
+    tier: 1,
+    isTrack: true,
+    trackType: 'metro',
+    paintable: true,
+    canBridgeWater: true,
+    bridgeSurcharge: 35,
+    supportsElevation: true,
+    defaultElevation: 10,
+    powerUse: 1,
+    waterUse: 0,
+    color: '#06B6D4',
+    accent: '#67E8F9',
+    tag: '+10m高架 / -10m地铁',
+    desc: '天际线式「地上地铁 / 高架轻轨」：支持 +10m 凌空跨越道路河流，也可切换 -10m 转入地下隧道！',
+  },
+  {
+    id: 'rail_track',
+    cat: 'transit',
+    name: '双向铁路',
+    short: '双向铁路',
+    cost: 85,
+    upkeep: 2,
+    tier: 1,
+    isTrack: true,
+    trackType: 'rail',
+    paintable: true,
+    canBridgeWater: true,
+    bridgeSurcharge: 45,
+    supportsElevation: true,
+    defaultElevation: 0,
+    powerUse: 1,
+    waterUse: 0,
+    color: '#3B82F6',
+    accent: '#BFDBFE',
+    tag: '曲线跨河·高架隧道',
+    desc: '城际双线电气化铁路：支持直线与曲线拉线、自动架设拱形跨河铁路大桥，亦支持高架与下穿隧道！',
+  },
+  {
+    id: 'metro_station',
+    cat: 'transit',
+    name: '轻轨地铁站',
+    short: '轻轨站',
+    cost: 420,
+    upkeep: 18,
+    tier: 2,
+    needsRoad: false,
+    isTransitStation: 'metro',
+    powerUse: 10,
+    waterUse: 4,
+    serviceType: 'transit',
+    radius: 5.5,
+    happyBonus: 9,
+    tourism: 28,
+    color: '#0EA5E9',
+    accent: '#7DD3FC',
+    tag: '5.5格高密轨交TOD',
+    desc: '现代高架轻轨换乘站：接驳地上地铁线路，强力覆盖 5.5 格高密商圈与住宅区并显著治堵！',
+  },
+  {
+    id: 'rail_hub',
+    cat: 'transit',
+    name: '市中心火车站',
+    short: '中心车站',
+    cost: 860,
+    upkeep: 34,
+    tier: 2,
+    needsRoad: false,
+    isTransitStation: 'rail',
+    powerUse: 16,
+    waterUse: 8,
+    serviceType: 'transit',
+    radius: 7.2,
+    globalHappy: 4,
+    happyBonus: 12,
+    tourism: 95,
+    color: '#2563EB',
+    accent: '#93C5FD',
+    tag: '7.2格城际枢纽+$95',
+    desc: '菱形玻璃穹顶超级城际枢纽站：引出多条跨河双向铁路，极大拉动全城客流、商业税收与文旅创收！',
   },
 
   // ---- 2. 城市分区 (4，均支持自动升级 Lv.1 -> Lv.2 -> Lv.3) ----
@@ -861,10 +1000,19 @@ export const MAYOR_QUESTS = [
   {
     id: 'expand_land',
     title: '开疆拓土',
-    desc: '完成至少 1 次城市领土扩建（解锁 4×4 新区）',
+    desc: '完成至少 1 次城市领土扩建（解锁 8×8 新区）',
     reward: 600,
     check: (s) => (s.expandedSectors || 0) >= 1,
     progress: (s) => `${Math.min(1, s.expandedSectors || 0)}/1 新区`,
+  },
+  {
+    id: 'transit_hub',
+    title: '轨交大都会',
+    desc: '建成市中心火车站或轻轨站，并铺设 ≥6 格轨道',
+    reward: 1200,
+    check: (s) => ((s.counts.rail_hub || 0) + (s.counts.metro_station || 0) >= 1) && ((s.railTiles || 0) + (s.metroTiles || 0) >= 6),
+    progress: (s) =>
+      `枢纽${Math.min(1, (s.counts.rail_hub || 0) + (s.counts.metro_station || 0))}/1 · 轨道${Math.min(6, (s.railTiles || 0) + (s.metroTiles || 0))}/6`,
   },
   {
     id: 'upgrade_skyline',
@@ -1032,127 +1180,138 @@ export const CITY_EVENTS = [
   },
 ];
 
-// 3 大特色可扩建海滨/河流地形地图（初始 12×12 核心，可逐步拓城至 20×20 大都会）
+// 3 大宏大 48×48（2,304 格 / 36 行政区）可扩建地形地图（中心 16×16 起步，可向东南西北四向扩张并架设跨河铁路与高架轻轨！）
 export const MAPS = [
   {
     id: 'sunny_bay',
-    name: '晴湾半岛',
+    name: '晴湾大都会',
     en: 'SUNNY BAY',
-    desc: '南临碧海、北倚苍松，地势平坦开阔，支持东扩南拓至 20×20 滨海大都会。',
-    startCash: 3400,
+    desc: '48×48 宏大滨海平原：中心 16×16 起步，东跨大河、南临碧湾、北倚松岭，支持四向拓城至 36 区！',
+    startCash: 3600,
     tourismBonus: 1.0,
     color: '#0EA5E9',
-    cityHallPos: [5, 4],
-    highwayRow: 5,
+    cityHallPos: [23, 22],
+    highwayRow: 23,
     starterRoads: [
-      [5, 5],
-      [4, 5],
-      [6, 5],
-      [5, 6],
+      [23, 23],
+      [22, 23],
+      [24, 23],
+      [23, 24],
     ],
-    // 返回 'grass' | 'water' | 'sand' | 'hill'（完整覆盖 20×20 可扩建世界，全部新区陆路连通）
+    // 返回 'grass' | 'water' | 'sand' | 'hill'（完整覆盖 48×48 = 2,304 格，全部 36 区陆路贯通且大河海湾可自由架桥！）
     terrainAt(x, y) {
-      // 1) 晴湾核心内湾泻湖（(10,11),(11,10),(11,11),(12,11)）——开局即享滨水加成，且南/东主通道完全畅通
-      if ((x === 10 && y === 11) || (x === 11 && (y === 10 || y === 11)) || (x === 12 && y === 11)) {
-        return 'water';
-      }
-      // 2) 外环东南碧海海岸线（20×20 版图外缘）
-      if (y === 19 && x >= 8) return 'water';
-      if (x === 19 && y >= 14) return 'water';
-      // 3) 细腻金沙滩（紧贴内湾与外环海岸）
+      // 1) 中心核心区东南角内湾泻湖（(29..30, 29..30)）——开局即可激活滨水海绵泵站与海景别墅加成
+      if ((x === 29 || x === 30) && (y === 29 || y === 30)) return 'water';
+
+      // 2) 东岸大河（蜿蜒纵贯 x≈34..35，在 y=23 与 y=35 保留天然陆桥保证陆路可达，其余河段均可架设跨河铁路/公路大桥！）
+      const eastRiverX = 34 + Math.round(Math.sin(y * 0.16) * 1.1);
+      if ((x === eastRiverX || x === eastRiverX + 1) && y !== 23 && y !== 35 && y <= 44) return 'water';
+
+      // 3) 南部绵延大晴湾与东部深水港湾（留足每区 28+ 可建地块）
+      const bayLine = 45 - (x >= 18 && x <= 32 ? 1 : 0);
+      if (y >= bayLine) return 'water';
+      if (x >= 46 && y >= 20) return 'water';
+
+      // 4) 金沙滩（内湾湖岸 + 东河浅滩 + 南部/东部海湾金沙）
       if (
-        (x === 9 && y === 11) ||
-        (x === 10 && y === 10) ||
-        (x === 11 && y === 9) ||
-        (x === 12 && (y === 10 || y === 12)) ||
-        (x === 13 && y === 11) ||
-        ((x === 10 || x === 11) && y === 12) ||
-        (y === 18 && x >= 8 && x <= 18) ||
-        (x === 18 && y >= 14 && y <= 18)
+        (x >= 28 && x <= 31 && y >= 28 && y <= 31) ||
+        (y === bayLine - 1 && x <= 45) ||
+        (x === 45 && y >= 20 && y < bayLine) ||
+        ((x === eastRiverX - 1 || x === eastRiverX + 2) && y !== 23 && y !== 35 && y < bayLine && (y % 3 !== 0))
       ) {
         return 'sand';
       }
-      // 4) 西北与东北苍松缓坡
-      if (x + y <= 3) return 'hill';
-      if (x >= 17 && y <= 2 && x - y >= 16) return 'hill';
+
+      // 5) 北部苍松缓坡与西北山麓
+      if (y <= 3 && (x <= 18 || x >= 38)) return 'hill';
+      if (x + y <= 10) return 'hill';
       return 'grass';
     },
   },
   {
     id: 'twin_rivers',
-    name: '双河绿谷',
+    name: '双河大绿谷',
     en: 'TWIN RIVERS',
-    desc: '清澈双河穿城汇流并向南东延伸，滨水泵站与亲水新区可享超高水岸加成。',
-    startCash: 3600,
+    desc: '48×48 宏阔双河流域：壮丽双河穿城入海，最适合规划市中心火车站、跨河铁路大桥与多中心都市圈！',
+    startCash: 3800,
     tourismBonus: 1.08,
     color: '#10B981',
-    cityHallPos: [4, 4],
-    highwayRow: 5,
+    cityHallPos: [22, 22],
+    highwayRow: 23,
     starterRoads: [
-      [4, 5],
-      [3, 5],
-      [5, 5],
-      [6, 5],
+      [22, 23],
+      [21, 23],
+      [23, 23],
+      [24, 23],
     ],
     terrainAt(x, y) {
-      // 主河道贯穿南北（第 7 列，y=5..6 与 y=14..15 留天然陆桥保证全城东西贯通）
-      if (x === 7 && y !== 5 && y !== 6 && y !== 14 && y !== 15) return 'water';
-      if (x === 8 && (y <= 2 || (y >= 9 && y <= 11) || y >= 17)) return 'water';
-      // 东扩新区景观支流（第 15 列，y=13..14 留天然陆桥）
-      if (x === 15 && y >= 8 && y <= 19 && y !== 13 && y !== 14) return 'water';
-      if (y === 19 && (x === 7 || x === 8 || x === 15)) return 'water';
-      // 滨河浅滩
+      // 主河道（贯穿中心区东翼 x≈28..29，y=11/23/36 留天然陆桥，宽阔河面随时架设铁路/地铁高架桥！）
+      const mainR = 28 + Math.round(Math.sin(y * 0.14) * 0.9);
+      if ((x === mainR || x === mainR + 1) && y !== 11 && y !== 23 && y !== 36) return 'water';
+
+      // 东支流（x≈39..40，y=13/23/38 留天然陆桥）
+      const eastR = 39 + Math.round(Math.cos(y * 0.13) * 0.8);
+      if ((x === eastR || x === eastR + 1) && y >= 4 && y !== 13 && y !== 23 && y !== 38) return 'water';
+
+      // 西运河（x≈11..12，y=12/23/37 留天然陆桥）
+      if ((x === 11 || x === 12) && y >= 6 && y <= 43 && y !== 12 && y !== 23 && y !== 37) return 'water';
+
+      // 南端入海口河湾
+      if (y >= 46 && (x >= 26 && x <= 42)) return 'water';
+
+      // 亲水河滩
       if (
-        (x === 6 && y !== 5 && y !== 6 && y !== 14 && y !== 15) ||
-        (x === 8 && y >= 3 && y <= 8) ||
-        (x === 14 && y >= 8 && y <= 18 && y !== 13 && y !== 14)
+        ((x === mainR - 1 || x === mainR + 2) && y !== 11 && y !== 23 && y !== 36) ||
+        ((x === eastR - 1 || x === eastR + 2) && y >= 4 && y !== 13 && y !== 23 && y !== 38 && y % 2 === 0) ||
+        ((x === 10 || x === 13) && y >= 6 && y <= 43 && y !== 12 && y !== 23 && y !== 37 && y % 2 === 0)
       ) {
         return 'sand';
       }
-      if ((x <= 1 && y <= 2) || (x >= 18 && y <= 2)) return 'hill';
+
+      // 北部与东西山丘
+      if (y <= 3 && (x <= 10 || x >= 42)) return 'hill';
+      if (x <= 2 && y <= 14) return 'hill';
       return 'grass';
     },
   },
   {
     id: 'emerald_coast',
-    name: '翡翠群岛',
+    name: '翡翠千岛湾',
     en: 'EMERALD COAST',
-    desc: '三面环海的阳光度假群岛，东扩南拓解锁珊瑚海湾，文旅观光收入 +20%！',
-    startCash: 3800,
+    desc: '48×48 阳光群岛与跨海海峡：群岛星罗棋布，铺设跨海高架轻轨与高速大桥，享文旅观光收入 +20%！',
+    startCash: 4000,
     tourismBonus: 1.2,
     color: '#8B5CF6',
-    cityHallPos: [5, 5],
-    highwayRow: 6,
+    cityHallPos: [23, 23],
+    highwayRow: 24,
     starterRoads: [
-      [5, 6],
-      [4, 6],
-      [6, 6],
-      [5, 7],
+      [23, 24],
+      [22, 24],
+      [24, 24],
+      [23, 25],
     ],
     terrainAt(x, y) {
-      // 核心区景观海湾（保留 x=4..7 南部陆堤与 y=3..8 东部陆堤连通全部新区）
-      if (x === 0 && y >= 9 && y <= 11) return 'water';
-      if (y === 0 && x >= 9 && x <= 11) return 'water';
-      if (x === 11 && (y <= 2 || (y >= 9 && y <= 11))) return 'water';
-      if (y === 11 && ((x >= 1 && x <= 3) || (x >= 8 && x <= 10))) return 'water';
-      // 东南扩建区翡翠中心泻湖（四面沙滩环绕、陆路贯通）
-      if ((x === 14 || x === 15) && (y === 14 || y === 15)) return 'water';
-      // 外环度假海湾
-      if (y === 19 && (x <= 5 || x >= 12)) return 'water';
-      if (x === 19 && (y <= 4 || y >= 13)) return 'water';
-      // 金沙滩岸线
-      if (
-        (y === 10 && ((x >= 1 && x <= 3) || (x >= 8 && x <= 10))) ||
-        (x === 10 && (y <= 2 || (y >= 9 && y <= 10))) ||
-        (y === 1 && x >= 9 && x <= 10) ||
-        ((x === 13 || x === 16) && y >= 13 && y <= 16) ||
-        ((y === 13 || y === 16) && x >= 14 && x <= 15) ||
-        (y === 18 && (x <= 5 || x >= 12)) ||
-        (x === 18 && (y <= 4 || y >= 13))
-      ) {
-        return 'sand';
-      }
-      if (x <= 2 && y <= 1) return 'hill';
+      // 四条纵横翡翠海峡（划分出中心主岛与四方岛群，每段保留自然陆堤保证初始陆路可达，同时处处可建跨海桥！）
+      const westStrait = (x === 14 || x === 15) && y !== 6 && y !== 23 && y !== 24 && y !== 41;
+      const eastStrait = (x === 33 || x === 34) && y !== 6 && y !== 23 && y !== 24 && y !== 41;
+      const northStrait = (y === 13 || y === 14) && x !== 6 && x !== 23 && x !== 24 && x !== 41;
+      const southStrait = (y === 34 || y === 35) && x !== 6 && x !== 23 && x !== 24 && x !== 41;
+      // 中心岛内翡翠湖
+      const centerLagoon = (x === 29 || x === 30) && (y === 20 || y === 21);
+      // 外缘珊瑚湾
+      const outerBay = (y >= 46 && x >= 10 && x <= 38) || (x >= 46 && y >= 10 && y <= 38);
+
+      if (westStrait || eastStrait || northStrait || southStrait || centerLagoon || outerBay) return 'water';
+
+      // 金色环岛沙滩
+      const nearWest = (x === 13 || x === 16) && y !== 6 && y !== 23 && y !== 24 && y !== 41 && y % 2 === 0;
+      const nearEast = (x === 32 || x === 35) && y !== 6 && y !== 23 && y !== 24 && y !== 41 && y % 2 === 0;
+      const nearNorth = (y === 12 || y === 15) && x !== 6 && x !== 23 && x !== 24 && x !== 41 && x % 2 === 0;
+      const nearSouth = (y === 33 || y === 36) && x !== 6 && x !== 23 && x !== 24 && x !== 41 && x % 2 === 0;
+      const nearLagoon = x >= 28 && x <= 31 && y >= 19 && y <= 22;
+      if (nearWest || nearEast || nearNorth || nearSouth || nearLagoon) return 'sand';
+
+      if ((x <= 4 && y <= 4) || (x >= 43 && y <= 4)) return 'hill';
       return 'grass';
     },
   },

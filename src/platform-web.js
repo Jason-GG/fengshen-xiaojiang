@@ -1,10 +1,35 @@
-// H5 浏览器平台适配层（高分屏 DPR 缩放、Pointer Events 悬停/拖拽、滚轮缩放、localStorage 存档与 WebAudio）
+// H5 浏览器平台适配层（响应式横屏/竖屏逻辑画布、高分屏 DPR 缩放、Pointer Events、滚轮/双指缩放、localStorage 与 WebAudio）
 import { LOGICAL_W, SAVE_KEY } from './config.js';
+
+export function computeLogicalSize(cssW, cssH, forceMode = 'auto') {
+  const safeW = Math.max(1, cssW);
+  const safeH = Math.max(1, cssH);
+  const aspect = safeW / safeH;
+  const isLandscape = forceMode === 'landscape' ? true : forceMode === 'portrait' ? false : aspect > 1.05;
+
+  if (isLandscape) {
+    // 宽屏横屏基准：目标逻辑高度 600，宽度自适应 820..1280，并严格保持与视口等比零拉伸
+    const rawW = 600 * aspect;
+    if (rawW > 1280) {
+      return { W: 1280, H: Math.max(460, 1280 / aspect), isLandscape: true };
+    }
+    if (rawW < 820) {
+      return { W: 820, H: Math.max(480, 820 / aspect), isLandscape: true };
+    }
+    return { W: rawW, H: 600, isLandscape: true };
+  }
+  // 移动端竖屏基准：固定逻辑宽度 480，动态高度
+  return { W: LOGICAL_W, H: Math.max(640, (LOGICAL_W * safeH) / safeW), isLandscape: false };
+}
 
 export function createPlatform(canvas) {
   let cssW = 1;
   let cssH = 1;
   let dpr = 1;
+  let viewMode = 'auto'; // 'auto' | 'landscape' | 'portrait'
+  let logicalW = LOGICAL_W;
+  let logicalH = 844;
+  let isLandscape = false;
   let pointerCb = null;
   let wheelCb = null;
   let pinchCb = null;
@@ -17,13 +42,18 @@ export function createPlatform(canvas) {
     cssW = Math.max(1, r.width);
     cssH = Math.max(1, r.height);
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const sz = computeLogicalSize(cssW, cssH, viewMode === 'auto' ? 'auto' : viewMode);
+    logicalW = sz.W;
+    logicalH = sz.H;
+    isLandscape = sz.isLandscape;
   };
   measure();
 
   const getLogical = (clientX, clientY) => {
     const r = canvas.getBoundingClientRect();
-    const k = LOGICAL_W / Math.max(1, r.width);
-    return [(clientX - r.left) * k, (clientY - r.top) * k];
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
+    return [((clientX - r.left) * logicalW) / w, ((clientY - r.top) * logicalH) / h];
   };
 
   canvas.addEventListener(
@@ -118,10 +148,24 @@ export function createPlatform(canvas) {
       }
       return {
         ctx: canvas.getContext('2d'),
-        H: (LOGICAL_W * cssH) / cssW,
+        W: logicalW,
+        H: logicalH,
+        isLandscape,
         bw: canvas.width,
         bh: canvas.height,
       };
+    },
+    setViewMode(mode) {
+      viewMode = mode === 'landscape' || mode === 'portrait' ? mode : 'auto';
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.remove('view-portrait', 'view-landscape');
+        if (viewMode === 'portrait') document.body.classList.add('view-portrait');
+        else if (viewMode === 'landscape') document.body.classList.add('view-landscape');
+      }
+      notifyResize();
+    },
+    getViewMode() {
+      return viewMode;
     },
     onPointer(cb) {
       pointerCb = cb;

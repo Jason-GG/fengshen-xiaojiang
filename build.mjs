@@ -51,7 +51,7 @@ await build({
 
 const gameJson = JSON.stringify(
   {
-    deviceOrientation: 'portrait',
+    deviceOrientation: 'landscape',
     showStatusBar: false,
     networkTimeout: {
       request: 10000,

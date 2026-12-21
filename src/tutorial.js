@@ -1,5 +1,5 @@
-// 《理想之城 · POCKET MAYOR》参考视频 1:1 交互式新手引导状态机与 Lv.36 示范大都会生成器
-import { GUIDELINE_REWARD } from './config.js';
+// 《理想之城 · POCKET MAYOR》交互式新手引导状态机与 48×48 天际线式 Lv.36 示范大都会生成器
+import { CORE_OFFSET, GUIDELINE_REWARD } from './config.js';
 import { CityEngine } from './engine.js';
 
 export const GUIDELINE_STEPS = [
@@ -286,7 +286,7 @@ export class GuidelineController {
     return { ok: true, reward: GUIDELINE_REWARD, bills: 4 };
   }
 
-  // 动态计算当前引导步骤在地图上的推荐高亮地块（精准贴合高速收费口 -> 十字道路 -> 临路住宅/电厂/水塔）
+  // 动态计算当前引导步骤在中心 16×16 城区上的推荐高亮地块（精准贴合高速入城口 -> 十字道路 -> 临路住宅/电厂/水塔）
   getTargetTiles(engine) {
     const st = this.currentStep;
     if (!st || !engine || st.id === 'intro' || st.id === 'visit' || st.id === 'finale') return [];
@@ -295,19 +295,19 @@ export class GuidelineController {
 
     if (st.id === 'road') {
       const row = engine.mapDef.highwayRow ?? hy + 1;
-      // 优先引导从左上高速入口沿 row 向右连入市政道路，再做纵向支路
+      // 优先引导从中心区西侧沿 row 向东接入市政道路，再做纵向支路
       const seg1 = [
-        [0, row],
-        [1, row],
-        [2, row],
-        [3, row],
+        [hx - 5, row],
+        [hx - 4, row],
+        [hx - 3, row],
+        [hx - 2, row],
       ].filter(([x, y]) => valid(x, y, 'road'));
       if (seg1.length >= 2) return seg1.map(([x, y]) => ({ x, y }));
 
       const seg2 = [
-        [3, row + 1],
-        [3, row + 2],
-        [3, row + 3],
+        [hx - 2, row + 1],
+        [hx - 2, row + 2],
+        [hx - 2, row + 3],
       ].filter(([x, y]) => valid(x, y, 'road'));
       if (seg2.length >= 2) return seg2.map(([x, y]) => ({ x, y }));
 
@@ -324,12 +324,12 @@ export class GuidelineController {
     if (st.id === 'residential') {
       const row = engine.mapDef.highwayRow ?? hy + 1;
       const pref = [
-        [2, row + 1],
-        [3, row + 1],
-        [4, row + 1],
-        [2, row - 1],
-        [3, row - 1],
-        [4, row - 1],
+        [hx - 3, row + 1],
+        [hx - 2, row + 1],
+        [hx - 1, row + 1],
+        [hx - 3, row - 1],
+        [hx - 2, row - 1],
+        [hx - 1, row - 1],
         [hx - 1, hy],
         [hx + 1, hy],
       ];
@@ -360,17 +360,17 @@ export class GuidelineController {
       const pref =
         st.id === 'power'
           ? [
-              [1, row - 1],
-              [2, row - 1],
-              [2, 3],
-              [1, row + 1],
-              [3, 2],
+              [hx - 4, row - 1],
+              [hx - 3, row - 1],
+              [hx - 3, hy - 1],
+              [hx - 4, row + 1],
+              [hx - 2, hy - 2],
             ]
           : [
-              [1, row + 1],
-              [2, row - 1],
-              [2, 4],
-              [3, 4],
+              [hx - 4, row + 1],
+              [hx - 3, row - 1],
+              [hx - 3, hy],
+              [hx - 2, hy],
               [hx + 2, hy + 2],
             ];
       for (const [x, y] of pref) {
@@ -387,122 +387,173 @@ export class GuidelineController {
   }
 }
 
-// 生成一座媲美视频 01:21~01:43 的 Lv.36「天际湾示范大都会」
-// 完整陈列：双子弧形玻璃摩天大楼(带H停机坪)、欧式红砖公寓、樱花锦鲤公园、魔方艺术广场、现代化体育场、
-// 足球观光地标塔、红白双烟囱电厂、银色球罐水务中心、古典市政厅与繁忙双车道林荫大道
+// 生成一座 48×48 天际线级 Lv.36「天际湾示范大都会」
+// 完整陈列：中心主城区 + 东岸商务区 + 南湾半岛 + 市中心火车站 + 跨河双向铁路大桥 + 地上高架轻轨环线 + 城市高速 + 全 35 类地标摩天群！
 export function createShowcaseCity(mapId = 'sunny_bay') {
   let seed = 884217;
   const rng = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const eng = new CityEngine({ mapId, cityName: '天际湾', rng, suppressDiscoveries: true });
+  const eng = new CityEngine({ mapId, cityName: '天际湾大都会', rng, suppressDiscoveries: true });
   eng.mayorTier = 5;
   eng.displayLevel = 36;
-  eng.displayPopLabel = '2.103万';
-  eng.displayRating = 486;
-  eng.cash = 200000;
+  eng.displayPopLabel = '2.86万';
+  eng.displayRating = 496;
+  eng.cash = 250000;
   eng.cityBills = 56;
   eng.cityGems = 100;
-  eng.day = 36;
+  eng.day = 48;
   eng.tutorialDone = true;
 
-  // 铺设贯通高速入口的棋盘式现代林荫大道网
-  const roadRows = [2, 5, 8];
-  const roadCols = [2, 5, 8];
+  // 解锁环绕中心 16×16 的东、南、西 5 个内环示范行政区（展示跨河大都会宏大尺度！）
+  eng.expandSector(4, 2);
+  eng.expandSector(4, 3);
+  eng.expandSector(2, 4);
+  eng.expandSector(3, 4);
+  eng.expandSector(1, 2);
+
+  const O = CORE_OFFSET; // 16
+
+  // 1) 西北至东南城市快速高速走廊（y = O + 1 = 17，东西贯通跨河大桥！）
+  for (let x = O - 6; x <= O + 22; x++) {
+    eng.build(x, O + 1, 'highway', { elevation: 0 });
+  }
+
+  // 2) 主城区与东岸新区棋盘式林荫大道网
+  const roadRows = [O + 4, O + 7, O + 10, O + 13];
+  const roadCols = [O + 2, O + 5, O + 8, O + 11, O + 14];
   for (const ry of roadRows) {
-    for (let x = 0; x <= 10; x++) eng.build(x, ry, 'avenue');
+    for (let x = O; x <= O + 15; x++) eng.build(x, ry, 'avenue');
   }
   for (const rx of roadCols) {
-    for (let y = 1; y <= 9; y++) eng.build(rx, y, 'avenue');
+    for (let y = O + 2; y <= O + 15; y++) eng.build(rx, y, 'avenue');
+  }
+  // 跨过东岸大河连入东岸 CBD 的林荫大桥（y = O + 7 = 23）
+  for (let x = O + 15; x <= O + 22; x++) {
+    eng.build(x, O + 7, 'avenue');
+  }
+  for (let y = O + 4; y <= O + 12; y++) {
+    eng.build(O + 21, y, 'avenue');
   }
 
-    // 精心排布参考视频中的标志性高颜值建筑群：
-    // 后排(y=1,3)高耸双子玻璃摩天楼、天际大酒店与红白烟囱电厂形成壮丽天际线；中前排(y=4,6,7,9)错落陈列市政厅、体育场、蓝馆竞技场、水上乐园、科技海洋馆、聚变穹顶、六罐净水中心、魔方广场、樱花公园与泳池别墅！
-    const layout = [
-      // 北部天际线与能源科教带
-      [0, 1, 'power_plant'],
-      [1, 1, 'water_plant'], // 六罐综合净水中心（视频 01:21/01:26）
-      [3, 1, 'substation'], // 高压输电变电站（视频 01:29）
-      [4, 1, 'grand_hotel'], // 鎏金圆柱天际大酒店（视频 01:24/01:34）
-      [6, 1, 'university'],
-      [7, 1, 'commercial'],
-      [9, 1, 'wind_turbine'],
-      [10, 1, 'solar_plant'],
+  // 3) 标志性「市中心火车站」(O+10, O+8) + 跨河双向铁路大桥直通东岸 CBD 新区！
+  eng.build(O + 10, O + 8, 'rail_hub');
+  for (let x = O + 11; x <= O + 23; x++) {
+    eng.build(x, O + 8, 'rail_track', { elevation: 0 });
+  }
+  for (let y = O + 8; y <= O + 13; y++) {
+    eng.build(O + 23, y, 'rail_track', { elevation: 0 });
+  }
+  for (let x = O + 9; x >= O - 4; x--) {
+    eng.build(x, O + 8, 'rail_track', { elevation: 10 });
+  }
 
-      // 中北摩天楼核心天际线（置于后排绝不遮挡前排地标！）
-      [0, 3, 'water_plant'],
-      [1, 3, 'residential'],
-      [3, 3, 'commercial'], // 双子弧形玻璃摩天楼 + H停机坪
-      [4, 3, 'grand_hotel'], // 鎏金圆柱天际大酒店
-      [6, 3, 'commercial'], // 双子弧形玻璃摩天楼 + H停机坪
-      [7, 3, 'hospital'],
-      [9, 3, 'residential'],
-      [10, 3, 'school'],
+  // 4) 天际线特色「地上高架轻轨环线 (+10m)」凌空穿行林荫大道与摩天楼群！
+  eng.build(O + 4, O + 5, 'metro_station');
+  eng.build(O + 12, O + 11, 'metro_station');
+  for (let x = O + 5; x <= O + 12; x++) {
+    eng.build(x, O + 5, 'metro_track', { elevation: 10 });
+  }
+  for (let y = O + 6; y <= O + 10; y++) {
+    eng.build(O + 12, y, 'metro_track', { elevation: 10 });
+  }
+  for (let x = O + 4; x <= O + 11; x++) {
+    eng.build(x, O + 11, 'metro_track', { elevation: 10 });
+  }
+  for (let y = O + 6; y <= O + 10; y++) {
+    eng.build(O + 4, y, 'metro_track', { elevation: 10 });
+  }
 
-      // 中央大道北侧（欧风红砖公寓 + 樱花公园 + 古典市政厅 + 现代商业）
-      [0, 4, 'residential'],
-      [1, 4, 'residential'],
-      [3, 4, 'park'], // 樱花锦鲤公园
-      [4, 4, 'residential'], // 欧风红砖公寓
-      // (5,4) 为古典市政厅（前排视野完全敞开！）
-      [6, 4, 'residential'],
-      [7, 4, 'park'], // 樱花锦鲤公园
-      [9, 4, 'commercial'],
-      [10, 4, 'fire_station'],
+  // 5) 错落有致的地标天际线、CBD 摩天楼、花园住宅、科技海洋馆、水上乐园、能源与水务中心
+  const layout = [
+    [O + 0, O + 3, 'power_plant'],
+    [O + 1, O + 3, 'water_plant'],
+    [O + 3, O + 3, 'substation'],
+    [O + 4, O + 3, 'grand_hotel'],
+    [O + 6, O + 3, 'university'],
+    [O + 7, O + 3, 'commercial'],
+    [O + 9, O + 3, 'wind_turbine'],
+    [O + 10, O + 3, 'solar_plant'],
+    [O + 12, O + 3, 'fusion_dome'],
 
-      // 中央大道南侧（地标博览带：现代体育场 + 蓝馆竞技场 + 魔方广场 + 观光塔 + 公交枢纽）
-      [0, 6, 'police_station'],
-      [1, 6, 'sports_arena'], // 蓝馆竞技场（视频 01:29-01:31）
-      [3, 6, 'stadium'], // 现代弧顶体育场
-      [4, 6, 'central_park'], // 中央玻璃植物园
-      [6, 6, 'park'], // 樱花低矮公园，完全敞开后排 (5,4) 金顶市政厅喷泉广场视野！
-      [7, 6, 'plaza'], // 魔方艺术广场
-      [9, 6, 'tower'], // 足球球形观光塔
-      [10, 6, 'bus_stop'],
+    [O + 1, O + 5, 'residential'],
+    [O + 3, O + 5, 'commercial'],
+    [O + 6, O + 5, 'commercial'],
+    [O + 7, O + 5, 'hospital'],
+    [O + 9, O + 5, 'commercial'],
+    [O + 10, O + 5, 'school'],
+    [O + 13, O + 5, 'grand_hotel'],
 
-      // 南部海滨度假文娱带：水上乐园 + 科技海洋馆 + 聚变穹顶 + 生态科创谷 + 泳池别墅
-      [0, 7, 'fusion_dome'], // 聚变能源穹顶（视频 01:21/01:25）
-      [1, 7, 'water_park'], // 螺旋滑道水上乐园（视频 01:30-01:31）
-      [3, 7, 'aquarium'], // 波浪玻璃科技海洋馆（视频 01:30-01:31）
-      [4, 7, 'villa'], // 地中海泳池花园别墅（视频 01:32）
-      [6, 7, 'residential'],
-      [7, 7, 'industrial'], // 前排临街零碳生态科创谷
-      [9, 7, 'villa'],
+    [O + 0, O + 6, 'residential'],
+    [O + 1, O + 6, 'residential'],
+    [O + 3, O + 6, 'park'],
+    [O + 6, O + 6, 'residential'],
+    [O + 9, O + 6, 'park'],
+    [O + 10, O + 6, 'commercial'],
+    [O + 13, O + 6, 'fire_station'],
 
-      // 滨海前排综合净水厂与海景泳池别墅
-      [0, 9, 'water_pump'],
-      [1, 9, 'villa'],
-      [3, 9, 'residential'],
-      [4, 9, 'villa'],
-    ];
+    [O + 0, O + 8, 'police_station'],
+    [O + 1, O + 8, 'sports_arena'],
+    [O + 3, O + 8, 'stadium'],
+    [O + 6, O + 8, 'central_park'],
+    [O + 7, O + 8, 'plaza'],
+    [O + 9, O + 8, 'bus_stop'],
 
-    for (const [x, y, id] of layout) {
-      eng.build(x, y, id);
+    [O + 1, O + 9, 'water_park'],
+    [O + 3, O + 9, 'aquarium'],
+    [O + 6, O + 9, 'villa'],
+    [O + 7, O + 9, 'residential'],
+    [O + 9, O + 9, 'industrial'],
+    [O + 10, O + 9, 'tower'],
+    [O + 13, O + 9, 'villa'],
+
+    [O + 1, O + 11, 'water_pump'],
+    [O + 3, O + 11, 'villa'],
+    [O + 6, O + 12, 'residential'],
+    [O + 7, O + 12, 'commercial'],
+    [O + 9, O + 12, 'villa'],
+    [O + 10, O + 12, 'park'],
+
+    // 跨河东岸新城 CBD 组团
+    [O + 20, O + 6, 'commercial'],
+    [O + 22, O + 6, 'grand_hotel'],
+    [O + 20, O + 9, 'residential'],
+    [O + 22, O + 9, 'park'],
+    [O + 20, O + 10, 'villa'],
+    [O + 22, O + 10, 'commercial'],
+  ];
+
+  for (const [x, y, id] of layout) {
+    eng.build(x, y, id);
+  }
+
+  const tallCommercials = new Set([
+    `${O + 3},${O + 5}`,
+    `${O + 6},${O + 5}`,
+    `${O + 9},${O + 5}`,
+    `${O + 20},${O + 6}`,
+    `${O + 22},${O + 10}`,
+  ]);
+  for (const t of eng.grid) {
+    if (!t.building) continue;
+    const key = `${t.x},${t.y}`;
+    if (t.building.id === 'city_hall') t.building.level = 3;
+    if (t.building.id === 'commercial') {
+      t.building.level = tallCommercials.has(key) ? 3 : 2;
+      t.building.jobs = t.building.level === 3 ? 105 : 46;
+    } else if (t.building.id === 'industrial') {
+      t.building.level = 3;
+      t.building.cleanTech = true;
+      t.building.jobs = 118;
+    } else if (t.building.id === 'residential') {
+      t.building.level = (t.x + t.y) % 2 === 0 ? 3 : 2;
+      t.building.pop = t.building.level === 3 ? 156 : 74;
+    } else if (t.building.id === 'villa') {
+      t.building.level = 3;
+      t.building.pop = 148;
     }
-
-    // 精细设定建筑等级：后排 y=1,3 摩天楼直插云霄，前排中低层错落有致，保证体育场/魔方广场/金顶市政厅/科创谷/樱花公园全部清晰可见
-    const tallCommercials = new Set(['3,3', '4,3', '6,3', '4,1', '7,1', '9,4']);
-    const midRes = new Set(['1,3', '0,4', '1,4', '4,4', '6,4', '1,6', '9,6', '4,7', '6,7', '3,9', '4,9']);
-    for (const t of eng.grid) {
-      if (!t.building) continue;
-      const key = `${t.x},${t.y}`;
-      if (t.building.id === 'city_hall') t.building.level = 3;
-      if (t.building.id === 'commercial') {
-        t.building.level = tallCommercials.has(key) ? 3 : 2;
-        t.building.jobs = t.building.level === 3 ? 105 : 46;
-      } else if (t.building.id === 'industrial') {
-        t.building.level = 3;
-        t.building.cleanTech = true;
-        t.building.jobs = 118;
-      } else if (t.building.id === 'residential') {
-        t.building.level = midRes.has(key) ? 2 : 3;
-        t.building.pop = t.building.level === 3 ? 156 : 74;
-      } else if (t.building.id === 'villa') {
-        t.building.level = 3;
-        t.building.pop = 148;
-      }
-    }
+  }
 
   eng.policies.green_subsidy = true;
   eng.policies.free_transit = true;
