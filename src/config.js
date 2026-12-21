@@ -1203,21 +1203,20 @@ export const MAPS = [
       // 1) 中心核心区东南角内湾泻湖（(29..30, 29..30)）——开局即可激活滨水海绵泵站与海景别墅加成
       if ((x === 29 || x === 30) && (y === 29 || y === 30)) return 'water';
 
-      // 2) 东岸大河（蜿蜒纵贯 x≈34..35，在 y=23 与 y=35 保留天然陆桥保证陆路可达，其余河段均可架设跨河铁路/公路大桥！）
+      // 2) 东岸大河（发源于北麓 y=2，连续蜿蜒纵贯 x≈34..35 直入南湾大海，河道连贯且可处处架设跨河公路/铁路大桥！）
       const eastRiverX = 34 + Math.round(Math.sin(y * 0.16) * 1.1);
-      if ((x === eastRiverX || x === eastRiverX + 1) && y !== 23 && y !== 35 && y <= 44) return 'water';
+      if ((x === eastRiverX || x === eastRiverX + 1) && y >= 2 && y <= 44) return 'water';
 
       // 3) 南部绵延大晴湾与东部深水港湾（留足每区 28+ 可建地块）
       const bayLine = 45 - (x >= 18 && x <= 32 ? 1 : 0);
       if (y >= bayLine) return 'water';
       if (x >= 46 && y >= 20) return 'water';
 
-      // 4) 金沙滩（内湾湖岸 + 东河浅滩 + 南部/东部海湾金沙）
+      // 4) 连续金沙滩（内湾湖岸 + 南部/东部海湾连续金沙，内陆河岸保持整洁立体绿坡护岸）
       if (
         (x >= 28 && x <= 31 && y >= 28 && y <= 31) ||
         (y === bayLine - 1 && x <= 45) ||
-        (x === 45 && y >= 20 && y < bayLine) ||
-        ((x === eastRiverX - 1 || x === eastRiverX + 2) && y !== 23 && y !== 35 && y < bayLine && (y % 3 !== 0))
+        (x === 45 && y >= 20 && y < bayLine)
       ) {
         return 'sand';
       }
@@ -1245,25 +1244,24 @@ export const MAPS = [
       [24, 23],
     ],
     terrainAt(x, y) {
-      // 主河道（贯穿中心区东翼 x≈28..29，y=11/23/36 留天然陆桥，宽阔河面随时架设铁路/地铁高架桥！）
+      // 主河道（发源于北麓 y=2，连续贯穿中心区东翼 x≈28..29 直入南端入海口，宽阔河面随时架设铁路/地铁高架桥！）
       const mainR = 28 + Math.round(Math.sin(y * 0.14) * 0.9);
-      if ((x === mainR || x === mainR + 1) && y !== 11 && y !== 23 && y !== 36) return 'water';
+      if ((x === mainR || x === mainR + 1) && y >= 2) return 'water';
 
-      // 东支流（x≈39..40，y=13/23/38 留天然陆桥）
+      // 东支流（连续流畅纵贯 x≈39..40 汇入南湾河口）
       const eastR = 39 + Math.round(Math.cos(y * 0.13) * 0.8);
-      if ((x === eastR || x === eastR + 1) && y >= 4 && y !== 13 && y !== 23 && y !== 38) return 'water';
+      if ((x === eastR || x === eastR + 1) && y >= 4) return 'water';
 
-      // 西运河（x≈11..12，y=12/23/37 留天然陆桥）
-      if ((x === 11 || x === 12) && y >= 6 && y <= 43 && y !== 12 && y !== 23 && y !== 37) return 'water';
+      // 西运河（连续生态运河 x≈11..12，南北两端陆路贯通）
+      if ((x === 11 || x === 12) && y >= 6 && y <= 43) return 'water';
 
       // 南端入海口河湾
       if (y >= 46 && (x >= 26 && x <= 42)) return 'water';
 
-      // 亲水河滩
+      // 南湾入海口连续金沙海岸（内陆双河保留清晰立体绿地河堤）
       if (
-        ((x === mainR - 1 || x === mainR + 2) && y !== 11 && y !== 23 && y !== 36) ||
-        ((x === eastR - 1 || x === eastR + 2) && y >= 4 && y !== 13 && y !== 23 && y !== 38 && y % 2 === 0) ||
-        ((x === 10 || x === 13) && y >= 6 && y <= 43 && y !== 12 && y !== 23 && y !== 37 && y % 2 === 0)
+        (y === 45 && x >= 25 && x <= 43) ||
+        ((x === 25 || x === 43) && y >= 46)
       ) {
         return 'sand';
       }
@@ -1291,11 +1289,13 @@ export const MAPS = [
       [23, 25],
     ],
     terrainAt(x, y) {
-      // 四条纵横翡翠海峡（划分出中心主岛与四方岛群，每段保留自然陆堤保证初始陆路可达，同时处处可建跨海桥！）
-      const westStrait = (x === 14 || x === 15) && y !== 6 && y !== 23 && y !== 24 && y !== 41;
-      const eastStrait = (x === 33 || x === 34) && y !== 6 && y !== 23 && y !== 24 && y !== 41;
-      const northStrait = (y === 13 || y === 14) && x !== 6 && x !== 23 && x !== 24 && x !== 41;
-      const southStrait = (y === 34 || y === 35) && x !== 6 && x !== 23 && x !== 24 && x !== 41;
+      // 四条纵横翡翠海峡（划分出中心主岛与四方岛群，以双格天然金沙堤道贯通九岛，其余宽阔水道处处可架跨海大桥！）
+      const isVerticalCauseway = y === 5 || y === 6 || y === 23 || y === 24 || y === 41 || y === 42;
+      const isHorizontalCauseway = x === 23 || x === 24;
+      const westStrait = (x === 14 || x === 15) && !isVerticalCauseway;
+      const eastStrait = (x === 33 || x === 34) && !isVerticalCauseway;
+      const northStrait = (y === 13 || y === 14) && !isHorizontalCauseway;
+      const southStrait = (y === 34 || y === 35) && !isHorizontalCauseway;
       // 中心岛内翡翠湖
       const centerLagoon = (x === 29 || x === 30) && (y === 20 || y === 21);
       // 外缘珊瑚湾
@@ -1303,13 +1303,13 @@ export const MAPS = [
 
       if (westStrait || eastStrait || northStrait || southStrait || centerLagoon || outerBay) return 'water';
 
-      // 金色环岛沙滩
-      const nearWest = (x === 13 || x === 16) && y !== 6 && y !== 23 && y !== 24 && y !== 41 && y % 2 === 0;
-      const nearEast = (x === 32 || x === 35) && y !== 6 && y !== 23 && y !== 24 && y !== 41 && y % 2 === 0;
-      const nearNorth = (y === 12 || y === 15) && x !== 6 && x !== 23 && x !== 24 && x !== 41 && x % 2 === 0;
-      const nearSouth = (y === 33 || y === 36) && x !== 6 && x !== 23 && x !== 24 && x !== 41 && x % 2 === 0;
+      // 连续金色环湖沙滩、外湾珊瑚沙滩与天然金沙连岛堤道
+      const isCausewaySand =
+        ((x === 14 || x === 15 || x === 33 || x === 34) && isVerticalCauseway) ||
+        ((y === 13 || y === 14 || y === 34 || y === 35) && isHorizontalCauseway);
       const nearLagoon = x >= 28 && x <= 31 && y >= 19 && y <= 22;
-      if (nearWest || nearEast || nearNorth || nearSouth || nearLagoon) return 'sand';
+      const nearOuterBay = (y === 45 && x >= 10 && x <= 38) || (x === 45 && y >= 10 && y <= 38);
+      if (isCausewaySand || nearLagoon || nearOuterBay) return 'sand';
 
       if ((x <= 4 && y <= 4) || (x >= 43 && y <= 4)) return 'hill';
       return 'grass';

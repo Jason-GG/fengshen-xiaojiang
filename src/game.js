@@ -1582,13 +1582,22 @@ export class Game {
     if (this.running) return;
     this.running = true;
     this.lastTime = 0;
+    this._loopErrCount = 0;
     const loop = (ts) => {
       if (!this.running) return;
       const dt = this.lastTime ? Math.min(0.05, Math.max(0.001, (ts - this.lastTime) / 1000)) : 1 / 60;
       this.lastTime = ts;
-      this.tick(dt);
-      this.draw();
-      requestAnimationFrame(loop);
+      try {
+        this.tick(dt);
+        this.draw();
+        this._loopErrCount = 0;
+      } catch (err) {
+        this._loopErrCount = (this._loopErrCount || 0) + 1;
+        if (this._loopErrCount <= 3 && typeof console !== 'undefined' && console.error) {
+          console.error('[PocketMayor] Frame error recovered:', err);
+        }
+      }
+      if (this.running) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   }
