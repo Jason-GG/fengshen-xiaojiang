@@ -22,7 +22,14 @@ mkdirSync(resolve('screenshots'), { recursive: true });
 const browser = await chromium.launch({
   executablePath: findChrome(),
   headless: true,
-  args: ['--no-sandbox', '--allow-file-access-from-files'],
+  args: [
+    '--no-sandbox',
+    '--allow-file-access-from-files',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-webgl',
+    '--ignore-gpu-blocklist',
+  ],
 });
 
 // ============ 1. 宽屏横屏天际线模式（1280×720）核心截图 ============
@@ -44,7 +51,7 @@ const browser = await chromium.launch({
   await page.waitForTimeout(220);
   await page.screenshot({ path: resolve('screenshots/landscape-metropolis.png') });
 
-  // L1b. 宽屏街景近景特写：2.5D 立体轿车/出租车/公交车/货车右行车道、斑马线、人行道漫步市民与建筑前后遮挡校验
+  // L1b. 宽屏街景近景特写：3D 立体轿车/出租车/公交车/货车右行车道、人行道漫步市民与建筑光照遮挡校验
   await page.evaluate(() => {
     const g = window.__POCKET_MAYOR__;
     for (let i = 0; i < 16; i++) g.activeEngine.step(0.05);
@@ -52,6 +59,24 @@ const browser = await chromium.launch({
   });
   await page.waitForTimeout(220);
   await page.screenshot({ path: resolve('screenshots/landscape-street-life.png') });
+
+  // L1c. 宽屏 3D 自由轨道旋转 + 低倾角暮光夜景天际线（检验 360° 视角、夜景灯火、聚变穹顶/电视塔航标与车灯）
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.activeEngine.lightingMode = 'dusk';
+    g.camera.yaw = Math.PI * 0.72;
+    g.camera.pitch = 0.44;
+    g.panToTile(25, 24, { targetZoom: 1.05 });
+  });
+  await page.waitForTimeout(240);
+  await page.screenshot({ path: resolve('screenshots/landscape-3d-orbit-night.png') });
+
+  // 恢复日间与标准视角继续后续截图
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.activeEngine.lightingMode = 'day';
+    g.resetCamera();
+  });
 
   // L2. 宽屏轨交规划模式：左侧直线/曲线+标高工具栏 + 跨河曲线双向铁路蓝图遥测浮标 + 底部全宽管理栏
   await page.evaluate(() => {

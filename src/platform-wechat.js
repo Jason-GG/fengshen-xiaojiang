@@ -20,14 +20,34 @@ export function createPlatform() {
   let cssW = win.windowWidth;
   let cssH = win.windowHeight;
   const dpr = Math.min(win.pixelRatio || 2, 3);
-  const canvas = wx.createCanvas();
+  const mainCanvas = wx.createCanvas();
+  // Detect genuine WebGL2 on WeChat runtime (safely excludes 2D-only mocks where getParameter returns undefined)
+  let hasRealWebGL = false;
+  try {
+    const testGl = typeof mainCanvas.getContext === 'function' ? mainCanvas.getContext('webgl2') : null;
+    if (
+      testGl &&
+      typeof testGl.getParameter === 'function' &&
+      typeof testGl.getShaderPrecisionFormat === 'function' &&
+      typeof testGl.getParameter(testGl.VERSION) === 'string'
+    ) {
+      hasRealWebGL = true;
+    }
+  } catch (e) {
+    hasRealWebGL = false;
+  }
+  const hudCanvas = hasRealWebGL ? wx.createCanvas() : mainCanvas;
+  const glCanvas = hasRealWebGL ? mainCanvas : null;
+  const canvas = hudCanvas;
   let viewMode = 'auto';
   let logicalW = LOGICAL_W;
   let logicalH = 844;
   let isLandscape = false;
   let pointerCb = null;
   let pinchCb = null;
+  let orbitCb = null;
   let lastPinchDist = 0;
+  let lastPinchAngle = 0;
   const resizeCbs = [];
 
   const syncMetrics = () => {
@@ -48,6 +68,7 @@ export function createPlatform() {
       const a = toLogical(e.touches[0]);
       const b = toLogical(e.touches[1]);
       lastPinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      lastPinchAngle = Math.atan2(b[1] - a[1], b[0] - a[0]);
       return;
     }
     const t = e.touches && e.touches[0];
@@ -60,8 +81,14 @@ export function createPlatform() {
       const a = toLogical(e.touches[0]);
       const b = toLogical(e.touches[1]);
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
       if (lastPinchDist > 8 && d > 8 && pinchCb) pinchCb(d / lastPinchDist);
+      let dAng = ang - lastPinchAngle;
+      if (dAng > Math.PI) dAng -= Math.PI * 2;
+      if (dAng < -Math.PI) dAng += Math.PI * 2;
+      if (Math.abs(dAng) > 0.005 && Math.abs(dAng) < 0.6 && orbitCb) orbitCb(-dAng, 0);
       lastPinchDist = d;
+      lastPinchAngle = ang;
       return;
     }
     const t = e.touches && e.touches[0];
@@ -105,6 +132,7 @@ export function createPlatform() {
   return {
     env: 'wechat',
     canvas,
+    glCanvas,
     prepare() {
       syncMetrics();
       const bw = Math.round(cssW * dpr);
@@ -115,6 +143,9 @@ export function createPlatform() {
       }
       return {
         ctx: canvas.getContext('2d'),
+        glCanvas,
+        hudCanvas: hasRealWebGL ? hudCanvas : null,
+        compositeHud: hasRealWebGL,
         W: logicalW,
         H: logicalH,
         isLandscape,
@@ -135,6 +166,9 @@ export function createPlatform() {
     },
     onPinch(cb) {
       pinchCb = cb;
+    },
+    onOrbit(cb) {
+      orbitCb = cb;
     },
     onResize(cb) {
       resizeCbs.push(cb);

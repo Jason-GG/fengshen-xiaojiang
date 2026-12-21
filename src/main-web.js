@@ -3,7 +3,8 @@ import { Game } from './game.js';
 import { createPlatform } from './platform-web.js';
 
 const canvas = document.getElementById('game');
-const platform = createPlatform(canvas);
+const glCanvas = document.getElementById('game-3d');
+const platform = createPlatform(canvas, glCanvas);
 const game = new Game(platform);
 
 platform.onPointer((type, x, y) => game.onPointer(type, x, y));
@@ -13,6 +14,9 @@ if (typeof platform.onWheel === 'function') {
 }
 if (typeof platform.onPinch === 'function') {
   platform.onPinch((ratio) => game.onPinch(ratio));
+}
+if (typeof platform.onOrbit === 'function') {
+  platform.onOrbit((dYaw, dPitch) => game.orbitBy(dYaw, dPitch));
 }
 
 window.addEventListener('keydown', (e) => {

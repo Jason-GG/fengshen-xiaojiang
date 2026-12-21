@@ -214,6 +214,13 @@ export class Renderer {
     this._minimapCanvas = null;
     this._minimapDirtyTs = -1;
     this._waterMetaCache = new Map();
+    this.scene3d = null;
+    this.use3D = false;
+  }
+
+  setScene3D(scene3d, active) {
+    this.scene3d = scene3d || null;
+    this.use3D = !!(active && scene3d && scene3d.ready);
   }
 
   setViewportSize(W, H, isLandscape) {
@@ -235,16 +242,7 @@ export class Renderer {
     };
   }
 
-  gridToScreen(gx, gy, cam, H, W = this.W) {
-    const vp = this.getViewport(H, W);
-    const tw = ISO_TW * cam.zoom;
-    const th = ISO_TH * cam.zoom;
-    const sx = vp.cx + (gx - gy) * tw + cam.panX;
-    const sy = vp.cy + (gx + gy - (MAX_GRID_SIZE - 1)) * th + cam.panY;
-    return [sx, sy];
-  }
-
-  screenToGridFloat(px, py, cam, H, W = this.W) {
+  _isoScreenToGridFloat(px, py, cam, H, W = this.W) {
     const vp = this.getViewport(H, W);
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
@@ -256,7 +254,29 @@ export class Renderer {
     };
   }
 
+  gridToScreen(gx, gy, cam, H, W = this.W) {
+    if (this.use3D && this.scene3d && this.scene3d.ready) {
+      return this.scene3d.gridToScreen(gx, gy, cam, H, W);
+    }
+    const vp = this.getViewport(H, W);
+    const tw = ISO_TW * cam.zoom;
+    const th = ISO_TH * cam.zoom;
+    const sx = vp.cx + (gx - gy) * tw + cam.panX;
+    const sy = vp.cy + (gx + gy - (MAX_GRID_SIZE - 1)) * th + cam.panY;
+    return [sx, sy];
+  }
+
+  screenToGridFloat(px, py, cam, H, W = this.W) {
+    if (this.use3D && this.scene3d && this.scene3d.ready) {
+      return this.scene3d.screenToGridFloat(px, py, cam, H, W);
+    }
+    return this._isoScreenToGridFloat(px, py, cam, H, W);
+  }
+
   screenToGrid(px, py, cam, H, W = this.W) {
+    if (this.use3D && this.scene3d && this.scene3d.ready) {
+      return this.scene3d.screenToGrid(px, py, cam, H, W);
+    }
     const f = this.screenToGridFloat(px, py, cam, H, W);
     const gx = Math.round(f.x);
     const gy = Math.round(f.y);
@@ -305,7 +325,11 @@ export class Renderer {
     }
 
     const bpMode = game.getActiveBlueprintMode();
-    this._renderCityScene(ctx, game, H, bpMode);
+    if (this.use3D && this.scene3d && this.scene3d.ready) {
+      this._render3DWorldHudAnnotations(ctx, game, H, bpMode);
+    } else {
+      this._renderCityScene(ctx, game, H, bpMode);
+    }
 
     if (!game.overlay && !game.guideline.isIntro) {
       this._renderHudFlyers(ctx, game.vfx);
@@ -384,6 +408,28 @@ export class Renderer {
 
     if (game.vfx.portal) {
       this._renderPortalWipe(ctx, game.vfx.portal, H, game.vfx.time);
+    }
+  }
+
+  // 3D WebGL 模式下叠加在 3D 城市场景之上的高清 2D 浮标、状态告警、扩地锁章与蓝图确认按钮
+  _render3DWorldHudAnnotations(ctx, game, H, bpMode) {
+    const eng = game.activeEngine;
+    const cam = game.camera;
+    const t = game.vfx.time;
+    const isMacroLOD = cam.zoom < 0.46;
+
+    if (!game.visitingShowcase && !isMacroLOD) {
+      this._drawStatusWarnings(ctx, eng, cam, H, t, null);
+    }
+    this._drawVFX(ctx, game.vfx, cam, H, !!game.pendingPlacement || !!game.pendingRoad);
+    if (!game.visitingShowcase && !game.overlay) {
+      this._drawExpansionParcels(ctx, game, eng, cam, H, t, true);
+    }
+    if (!game.visitingShowcase && game.pendingRoad) {
+      this._drawPendingRoad(ctx, game, cam, H, t, true);
+    }
+    if (!game.visitingShowcase && game.pendingPlacement) {
+      this._drawPendingPlacement(ctx, game, cam, H, t, true);
     }
   }
 
@@ -2452,7 +2498,7 @@ export class Renderer {
   }
 
   // 道路/高速/轨交拖拽预览（天际线电青 3D 蓝图走廊 + 直线/曲线 + 高架/桥墩预览 + 实时长度/倾角/标高/跨河/预算浮标 + 光泽 ✓/✕）
-  _drawPendingRoad(ctx, game, cam, H, t) {
+  _drawPendingRoad(ctx, game, cam, H, t, onlyHud = false) {
     const pr = game.pendingRoad;
     if (!pr || !pr.cells.length) return;
     const W = this.W;
@@ -2470,6 +2516,13 @@ export class Renderer {
     for (let ci = 0; ci < pr.cells.length; ci++) {
       const c = pr.cells[ci];
       const chk = game.engine.canBuild(c.x, c.y, facId, { elevation: elev });
+      if (chk.ok) {
+        validCount += 1;
+        totalCost += chk.cost || 0;
+        if (chk.isBridge) bridgeCount += 1;
+        if (chk.isLevelCrossing) crossingCount += 1;
+      }
+      if (onlyHud) continue;
       const tileHere = game.engine.tileAt(c.x, c.y);
       const isConnectAnchor =
         !chk.ok &&
@@ -2483,12 +2536,6 @@ export class Renderer {
                 FACILITY_MAP[tileHere.building.id]?.isTransitStation)) ||
               (tileHere.trackOverlay && FACILITY_MAP[tileHere.trackOverlay.id]?.trackType === def.trackType))));
       const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
-      if (chk.ok) {
-        validCount += 1;
-        totalCost += chk.cost || 0;
-        if (chk.isBridge) bridgeCount += 1;
-        if (chk.isLevelCrossing) crossingCount += 1;
-      }
       if (chk.ok && (liftY > 0 || chk.isBridge)) {
         ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
         ctx.lineWidth = Math.max(2, 3 * cam.zoom);
@@ -2524,26 +2571,26 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 蓝图方向中轴虚线
-    if (pr.cells.length >= 2) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      pr.cells.forEach((c, idx) => {
-        const [px, py] = this.gridToScreen(c.x, c.y, cam, H);
-        if (idx === 0) ctx.moveTo(px, py - liftY);
-        else ctx.lineTo(px, py - liftY);
-      });
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 起止红旗 / 青色锚点
-    this._drawSurveyFlag(ctx, pr.start.x, pr.start.y, cam, H, def.isTrack ? '#0EA5E9' : '#EF4444');
-    if (pr.end.x !== pr.start.x || pr.end.y !== pr.start.y) {
-      this._drawSurveyFlag(ctx, pr.end.x, pr.end.y, cam, H, def.isTrack ? '#38BDF8' : '#EF4444');
+    // 蓝图方向中轴虚线与起止红旗（2.5D 模式绘制；3D 模式由 Three.js 实体渲染）
+    if (!onlyHud) {
+      if (pr.cells.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        pr.cells.forEach((c, idx) => {
+          const [px, py] = this.gridToScreen(c.x, c.y, cam, H);
+          if (idx === 0) ctx.moveTo(px, py - liftY);
+          else ctx.lineTo(px, py - liftY);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+      this._drawSurveyFlag(ctx, pr.start.x, pr.start.y, cam, H, def.isTrack ? '#0EA5E9' : '#EF4444');
+      if (pr.end.x !== pr.start.x || pr.end.y !== pr.start.y) {
+        this._drawSurveyFlag(ctx, pr.end.x, pr.end.y, cam, H, def.isTrack ? '#38BDF8' : '#EF4444');
+      }
     }
 
     // 实时天际线工程遥测浮标：长度(m) · 几何模式 · 角度 · 标高 · 跨河桥 · 总造价
@@ -2559,7 +2606,7 @@ export class Renderer {
     ctx.font = `800 11px ${FONT}`;
     const tipW = Math.min(W - 40, ctx.measureText(teleText).width + 24);
     const tipX = Math.max(16, Math.min(W - tipW - 16, ex - tipW / 2));
-    const tipY = Math.max(60, Math.min(H - (this.isLandscape ? 236 : 196), ey - liftY - 68));
+    const tipY = Math.max(60, Math.min(H - (this.isLandscape ? 294 : 238), ey - liftY - 68));
     roundRect(ctx, tipX, tipY, tipW, 24, 12);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.fill();
@@ -2571,10 +2618,11 @@ export class Renderer {
     ctx.fillText(teleText, tipX + tipW / 2, tipY + 12.5, tipW - 14);
     ctx.restore();
 
-    // 松手后弹出大号光泽绿 ✓ 与红 ✕ 确认按钮（与顶部遥测胶囊及终点红旗保持清晰间距！）
+    // 松手后弹出大号光泽绿 ✓ 与红 ✕ 确认按钮（与顶部遥测胶囊、终点红旗及底部建造抽屉保持清晰间距！）
     if (!pr.dragging) {
       const bx = Math.max(54, Math.min(W - 52, ex + 64));
-      const by = Math.max(tipY + 52, Math.min(H - (this.isLandscape ? 214 : 146), ey - liftY + 2));
+      const maxBy = H - (this.isLandscape ? 236 : 196);
+      const by = Math.min(maxBy, Math.max(tipY + 46, ey - liftY - 12));
       if (validCount > 0) {
         this._drawGlossyConfirmBtn(ctx, bx, by, '#22C55E', '✓', '确认铺路', () => game.confirmPendingRoad());
         this._confirmBtnRect = { x: bx, y: by };
@@ -2630,7 +2678,7 @@ export class Renderer {
   }
 
   // 蓝图 3D 绿/红透明放置立方体 + 黄色角标 + 浮动 ✓/✕ 确认（完全复刻视频 00:19~01:08）
-  _drawPendingPlacement(ctx, game, cam, H, t) {
+  _drawPendingPlacement(ctx, game, cam, H, t, onlyHud = false) {
     const pp = game.pendingPlacement;
     const eng = game.engine;
     const def = FACILITY_MAP[pp.facilityId];
@@ -2639,50 +2687,52 @@ export class Renderer {
     const [sx, sy] = this.gridToScreen(pp.x, pp.y, cam, H);
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
-
-    if (def.radius) {
-      this._drawCoverageRing(ctx, pp.x, pp.y, def.radius, check.ok ? def.color : '#EF4444', cam, H);
-    }
-
-    // 3D 半透明体积放置盒（绿=可建，红=冲突/需靠路）
     const boxH = 38 * cam.zoom;
-    const fillTop = check.ok ? 'rgba(74, 222, 128, 0.32)' : 'rgba(248, 113, 113, 0.45)';
-    const fillL = check.ok ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.38)';
-    const fillR = check.ok ? 'rgba(22, 163, 74, 0.26)' : 'rgba(220, 38, 38, 0.44)';
-    isoBox(ctx, sx, sy, tw * 0.98, th * 0.98, boxH, fillTop, fillL, fillR, check.ok ? '#86EFAC' : '#FCA5A5');
 
-    // 预览实体 2.5D 高清建筑精灵
-    ctx.save();
-    ctx.globalAlpha = check.ok ? 0.96 : 0.65;
-    this._drawFacility(
-      ctx,
-      sx,
-      sy,
-      tw,
-      th,
-      { id: def.id, level: 1, roadMask: 15, powered: true, watered: true, hasRoad: true, cleanTech: false },
-      0,
-      t,
-      false,
-      false,
-      pp.x,
-      pp.y
-    );
-    ctx.restore();
+    if (!onlyHud) {
+      if (def.radius) {
+        this._drawCoverageRing(ctx, pp.x, pp.y, def.radius, check.ok ? def.color : '#EF4444', cam, H);
+      }
 
-    // 底座四向黄色指示三角（参考视频 00:20 绿盒四角箭头）
-    if (check.ok) {
-      ctx.fillStyle = '#FACC15';
-      const pts = [
-        [sx, sy + th + 6],
-        [sx, sy - th - 6],
-        [sx - tw - 6, sy],
-        [sx + tw + 6, sy],
-      ];
-      for (const [ax, ay] of pts) {
-        ctx.beginPath();
-        ctx.arc(ax, ay, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+      // 3D 半透明体积放置盒（绿=可建，红=冲突/需靠路）
+      const fillTop = check.ok ? 'rgba(74, 222, 128, 0.32)' : 'rgba(248, 113, 113, 0.45)';
+      const fillL = check.ok ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.38)';
+      const fillR = check.ok ? 'rgba(22, 163, 74, 0.26)' : 'rgba(220, 38, 38, 0.44)';
+      isoBox(ctx, sx, sy, tw * 0.98, th * 0.98, boxH, fillTop, fillL, fillR, check.ok ? '#86EFAC' : '#FCA5A5');
+
+      // 预览实体 2.5D 高清建筑精灵
+      ctx.save();
+      ctx.globalAlpha = check.ok ? 0.96 : 0.65;
+      this._drawFacility(
+        ctx,
+        sx,
+        sy,
+        tw,
+        th,
+        { id: def.id, level: 1, roadMask: 15, powered: true, watered: true, hasRoad: true, cleanTech: false },
+        0,
+        t,
+        false,
+        false,
+        pp.x,
+        pp.y
+      );
+      ctx.restore();
+
+      // 底座四向黄色指示三角（参考视频 00:20 绿盒四角箭头）
+      if (check.ok) {
+        ctx.fillStyle = '#FACC15';
+        const pts = [
+          [sx, sy + th + 6],
+          [sx, sy - th - 6],
+          [sx - tw - 6, sy],
+          [sx + tw + 6, sy],
+        ];
+        for (const [ax, ay] of pts) {
+          ctx.beginPath();
+          ctx.arc(ax, ay, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
@@ -4857,6 +4907,7 @@ export class Renderer {
         }
         if (!icon) continue;
         const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
+        if (sx < -24 || sx > this.W + 24 || sy < -24 || sy > H + 24) continue;
         const wy = sy - 38 * cam.zoom + bob;
         ctx.save();
         ctx.fillStyle = bg;
@@ -5275,6 +5326,11 @@ export class Renderer {
 
         this._addBtn(px, rp.y, pw, 25, rp.btnLabel, rp.onClick);
       }
+
+      // 移动端 3D / 2.5D 模式切换与视角旋转微缩胶囊
+      if (game.scene3d && game.scene3d.ready) {
+        this._render3DControlBar(ctx, game, LOGICAL_W - 108, 104, 98, 24, true);
+      }
     }
 
     // 4) 电力/供水蓝图模式：中央悬浮深蓝供需条
@@ -5393,9 +5449,13 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 2) 右上角：可点击/拖拽 48×48 交互式战术小地图
+    // 2) 右上角：可点击/拖拽 48×48 交互式战术小地图 + 下方紧凑 3D 视角控制栏
     if (game.minimapVisible) {
       this._renderMinimap(ctx, game, W - 170, 12, 156, 134);
+    }
+    if (game.scene3d && game.scene3d.ready) {
+      const barY = game.minimapVisible ? 152 : 14;
+      this._render3DControlBar(ctx, game, W - 170, barY, 156, 26, false);
     }
 
     // 3) 电力/供水蓝图模式：顶部居中供需条
@@ -5491,6 +5551,57 @@ export class Renderer {
   }
 
   // 右上角交互式 48×48 菱形战术小地图（点击/拖拽秒飞全图 + 相机视口框 + 缩放/全览钮）
+  // 3D / 2.5D 视图切换 + 360° 轨道旋转与俯仰倾角紧凑悬浮控制栏
+  _render3DControlBar(ctx, game, x, y, w, h, compact = false) {
+    const is3d = game.renderMode === '3d';
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 10);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = is3d ? 'rgba(56, 189, 248, 0.65)' : 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    const btns = is3d
+      ? compact
+        ? [
+            { txt: '3D', id: '切换3D', flex: 1.5, active: true, fn: () => game.toggleRenderMode() },
+            { txt: '⟲', id: '左旋视角', flex: 1, fn: () => game.rotateCamera90(-1) },
+            { txt: '⟳', id: '右旋视角', flex: 1, fn: () => game.rotateCamera90(1) },
+          ]
+        : [
+            { txt: '🧊3D', id: '切换3D', flex: 1.6, active: true, fn: () => game.toggleRenderMode() },
+            { txt: '⟲', id: '左旋视角', flex: 1, fn: () => game.rotateCamera90(-1) },
+            { txt: '⟳', id: '右旋视角', flex: 1, fn: () => game.rotateCamera90(1) },
+            { txt: '📐', id: '切换倾角', flex: 1, fn: () => game.cycleCameraTilt() },
+          ]
+      : [{ txt: compact ? '2.5D→3D' : '🗺 2.5D · 切3D', id: '切换3D', flex: 1, active: false, fn: () => game.toggleRenderMode() }];
+
+    const totalFlex = btns.reduce((s, b) => s + b.flex, 0);
+    const pad = 3;
+    const gap = 3;
+    const availW = w - pad * 2 - gap * (btns.length - 1);
+    let bx = x + pad;
+    for (const b of btns) {
+      const bw = (availW * b.flex) / totalFlex;
+      roundRect(ctx, bx, y + 3, bw, h - 6, 7);
+      ctx.fillStyle = b.active ? 'rgba(14, 165, 233, 0.34)' : 'rgba(30, 41, 59, 0.9)';
+      ctx.fill();
+      if (b.active) {
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = b.active ? '#E0F2FE' : '#F1F5F9';
+      ctx.font = `800 ${compact ? 10 : 10.5}px ${FONT}`;
+      ctx.fillText(b.txt, bx + bw / 2, y + h / 2 + 0.5);
+      this._addBtn(bx, y + 2, bw, h - 4, b.id, b.fn);
+      bx += bw + gap;
+    }
+    ctx.restore();
+  }
+
   _renderMinimap(ctx, game, x, y, w, h) {
     const eng = game.activeEngine;
     const st = eng.stats;

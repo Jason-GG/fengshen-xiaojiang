@@ -21,7 +21,15 @@ function findChrome() {
 const browser = await chromium.launch({
   executablePath: findChrome(),
   headless: true,
-  args: ['--no-sandbox', '--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'],
+  args: [
+    '--no-sandbox',
+    '--allow-file-access-from-files',
+    '--autoplay-policy=no-user-gesture-required',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-webgl',
+    '--ignore-gpu-blocklist',
+  ],
 });
 const url = 'file://' + resolve('dist/web/index.html');
 const errors = [];
@@ -39,7 +47,7 @@ function makeHelpers(page) {
   const tapLogical = async (x, y) => {
     const [px, py] = await logicalToCss(x, y);
     await page.mouse.click(px, py);
-    await page.waitForTimeout(100);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   };
   const tapButton = async (label) => {
     const b = await page.evaluate((lb) => {
@@ -83,8 +91,10 @@ function makeHelpers(page) {
 
   const { tapLogical, tapButton, tapTile } = makeHelpers(page);
 
-  console.log('1. [宽屏横屏 1280×720] 验证全屏宽屏逻辑尺寸、图集加载与章节01');
+  console.log('1. [宽屏横屏 1280×720] 验证全屏宽屏逻辑尺寸、全真 3D WebGL 引擎、图集加载与章节01');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.isLandscape), true);
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', 'H5 支持 WebGL 时应默认启动全真 3D 模式');
+  assert.equal(await page.evaluate(() => !!window.__POCKET_MAYOR__.scene3d?.ready), true, 'Three.js Scene3D 应就绪');
   assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.W)) >= 1000);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.H), 600);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.assets.isAllReady()), true);
@@ -160,6 +170,32 @@ function makeHelpers(page) {
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.unlockedTiles), 320);
 
+  // 3D 视角 360° 轨道旋转、倾角切换、射线拾取回环精度与 3D <-> 2.5D 实时切换校验
+  const yawBefore = await page.evaluate(() => window.__POCKET_MAYOR__.camera.yaw);
+  await tapButton('右旋视角');
+  const yawAfter = await page.evaluate(() => window.__POCKET_MAYOR__.camera.yaw);
+  assert.ok(Math.abs(yawAfter - yawBefore) > 0.5, '点击右旋视角应旋转 3D 镜头方位角');
+
+  const pitchBefore = await page.evaluate(() => window.__POCKET_MAYOR__.camera.pitch);
+  await tapButton('切换倾角');
+  const pitchAfter = await page.evaluate(() => window.__POCKET_MAYOR__.camera.pitch);
+  assert.ok(Math.abs(pitchAfter - pitchBefore) > 0.15, '点击切换倾角应改变 3D 镜头俯仰角');
+
+  const pickCheck = await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    const [tx, ty] = g.engine.stats.cityHallPos;
+    const [sx, sy] = g.renderer.gridToScreen(tx, ty, g.camera, g.H, g.W);
+    const back = g.renderer.screenToGrid(sx, sy, g.camera, g.H, g.W);
+    return { tx, ty, back };
+  });
+  assert.deepEqual(pickCheck.back, { x: pickCheck.tx, y: pickCheck.ty }, '旋转 3D 视角后 gridToScreen -> screenToGrid 射线拾取应零偏差');
+
+  await tapButton('切换3D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '2d', '点击切换3D应平滑切入 2.5D 模式');
+  await tapButton('切换3D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '再次点击应切回全真 3D 模式');
+  await page.evaluate(() => window.__POCKET_MAYOR__.resetCamera());
+
   // 横屏 <-> 竖屏实时切换校验
   await tapButton('切换横竖屏');
   await page.waitForTimeout(160);
@@ -219,11 +255,13 @@ function makeHelpers(page) {
 
   await tapButton('引导任务');
   await tapButton('确认观摩');
-  await page.waitForTimeout(1050);
+  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === true, { timeout: 6000 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.visitingShowcase), true);
   assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.activeEngine.stats.railTiles)) >= 10);
   await tapButton('返回城市');
-  await page.waitForTimeout(1050);
+  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === false, { timeout: 6000 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.visitingShowcase), false);
   await tapButton('领取引导奖励');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.guideline.active), false);

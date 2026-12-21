@@ -10,6 +10,9 @@ platform.onResize(() => game.resize());
 if (typeof platform.onPinch === 'function') {
   platform.onPinch((ratio) => game.onPinch(ratio));
 }
+if (typeof platform.onOrbit === 'function') {
+  platform.onOrbit((dYaw, dPitch) => game.orbitBy(dYaw, dPitch));
+}
 
 if (typeof GameGlobal !== 'undefined') {
   GameGlobal.__POCKET_MAYOR__ = game;

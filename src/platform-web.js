@@ -22,7 +22,7 @@ export function computeLogicalSize(cssW, cssH, forceMode = 'auto') {
   return { W: LOGICAL_W, H: Math.max(640, (LOGICAL_W * safeH) / safeW), isLandscape: false };
 }
 
-export function createPlatform(canvas) {
+export function createPlatform(canvas, glCanvas = null) {
   let cssW = 1;
   let cssH = 1;
   let dpr = 1;
@@ -33,8 +33,13 @@ export function createPlatform(canvas) {
   let pointerCb = null;
   let wheelCb = null;
   let pinchCb = null;
+  let orbitCb = null;
+  let orbiting = false;
+  let orbitLastX = 0;
+  let orbitLastY = 0;
   const activeTouches = new Map();
   let lastPinchDist = 0;
+  let lastPinchAngle = 0;
   const resizeCbs = [];
 
   const measure = () => {
@@ -66,11 +71,19 @@ export function createPlatform(canvas) {
         /* ignore */
       }
       const [x, y] = getLogical(e.clientX, e.clientY);
+      // Right-click / Middle-click / Alt+Left-drag orbits 3D camera smoothly
+      if (e.pointerType === 'mouse' && (e.button === 2 || e.button === 1 || (e.button === 0 && e.altKey))) {
+        orbiting = true;
+        orbitLastX = x;
+        orbitLastY = y;
+        return;
+      }
       if (e.pointerType === 'touch') {
         activeTouches.set(e.pointerId, [x, y]);
         if (activeTouches.size === 2) {
           const pts = Array.from(activeTouches.values());
           lastPinchDist = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+          lastPinchAngle = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
           return;
         }
       }
@@ -83,14 +96,29 @@ export function createPlatform(canvas) {
     'pointermove',
     (e) => {
       const [x, y] = getLogical(e.clientX, e.clientY);
+      if (orbiting) {
+        e.preventDefault();
+        const dx = x - orbitLastX;
+        const dy = y - orbitLastY;
+        orbitLastX = x;
+        orbitLastY = y;
+        if (orbitCb) orbitCb(-dx * 0.0085, dy * 0.0065);
+        return;
+      }
       if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
         activeTouches.set(e.pointerId, [x, y]);
         if (activeTouches.size === 2) {
           e.preventDefault();
           const pts = Array.from(activeTouches.values());
           const d = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+          const ang = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
           if (lastPinchDist > 8 && d > 8 && pinchCb) pinchCb(d / lastPinchDist);
+          let dAng = ang - lastPinchAngle;
+          if (dAng > Math.PI) dAng -= Math.PI * 2;
+          if (dAng < -Math.PI) dAng += Math.PI * 2;
+          if (Math.abs(dAng) > 0.005 && Math.abs(dAng) < 0.6 && orbitCb) orbitCb(-dAng, 0);
           lastPinchDist = d;
+          lastPinchAngle = ang;
           return;
         }
       }
@@ -105,6 +133,10 @@ export function createPlatform(canvas) {
   );
 
   const end = (e) => {
+    if (orbiting) {
+      orbiting = false;
+      return;
+    }
     if (e.pointerType === 'touch') {
       activeTouches.delete(e.pointerId);
       if (activeTouches.size < 2) lastPinchDist = 0;
@@ -138,6 +170,7 @@ export function createPlatform(canvas) {
   return {
     env: 'web',
     canvas,
+    glCanvas,
     prepare() {
       measure();
       const bw = Math.round(cssW * dpr);
@@ -148,6 +181,9 @@ export function createPlatform(canvas) {
       }
       return {
         ctx: canvas.getContext('2d'),
+        glCanvas,
+        hudCanvas: null,
+        compositeHud: false,
         W: logicalW,
         H: logicalH,
         isLandscape,
@@ -175,6 +211,9 @@ export function createPlatform(canvas) {
     },
     onPinch(cb) {
       pinchCb = cb;
+    },
+    onOrbit(cb) {
+      orbitCb = cb;
     },
     onResize(cb) {
       resizeCbs.push(cb);

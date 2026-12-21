@@ -21,6 +21,7 @@ import { VFXSystem } from './vfx.js';
 import { SoundEngine } from './audio.js';
 import { AssetStore } from './assets.js';
 import { Renderer } from './renderer.js';
+import { Scene3D } from './scene3d/Scene3D.js';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -101,9 +102,23 @@ export class Game {
     this.displayPop = 0;
     this.displayBills = 50;
 
-    // 相机平移、惯性与宽幅缩放（支持 0.24x~1.85x 全览 48×48 宏大世界）
-    this.camera = { panX: 0, panY: 0, zoom: DEFAULT_ZOOM };
+    // 相机平移、惯性、宽幅缩放与 3D 自由轨道视角（yaw 360°旋转 + pitch 倾角）
+    this.camera = {
+      panX: 0,
+      panY: 0,
+      zoom: DEFAULT_ZOOM,
+      targetX: CORE_OFFSET + 7,
+      targetY: CORE_OFFSET + 6.8,
+      yaw: Math.PI / 4,
+      pitch: 0.76,
+    };
     this._camVel = { x: 0, y: 0 };
+    this._lastDt = 1 / 60;
+    this.glCanvas = null;
+    this.hudCanvas = null;
+    this._compositeHud = false;
+    this.scene3d = null;
+    this.renderMode = '2d'; // '3d' | '2d'
 
     // 指针交互状态
     this._ptr = {
@@ -127,7 +142,83 @@ export class Game {
     this._saveTimer = 0;
 
     this.resize();
+    this._initScene3D();
     this._bootstrapInitialSession();
+  }
+
+  _initScene3D() {
+    if (!this.glCanvas) {
+      this.renderMode = '2d';
+      this.renderer.setScene3D(null, false);
+      return;
+    }
+    this.scene3d = new Scene3D(this.glCanvas, {
+      hudCanvas: this._compositeHud ? this.hudCanvas : null,
+    });
+    if (this.scene3d.ready) {
+      this.renderMode = '3d';
+      this.scene3d.resize(this.bw, this.bh, this.W, this.H);
+      this.renderer.setScene3D(this.scene3d, true);
+    } else {
+      this.scene3d = null;
+      this.renderMode = '2d';
+      this.renderer.setScene3D(null, false);
+      if (this.glCanvas && this.glCanvas.style) this.glCanvas.style.display = 'none';
+    }
+  }
+
+  setRenderMode(mode) {
+    const want3d = mode === '3d' && !!(this.scene3d && this.scene3d.ready);
+    this.renderMode = want3d ? '3d' : '2d';
+    this.renderer.setScene3D(this.scene3d, want3d);
+    if (this.glCanvas && this.glCanvas.style) {
+      this.glCanvas.style.display = want3d ? 'block' : 'none';
+    }
+    // Keep camera focus synchronized smoothly between 3D and 2.5D views
+    this.panToTile(this.camera.targetX ?? 24, this.camera.targetY ?? 24);
+  }
+
+  toggleRenderMode() {
+    this.sound.playClick();
+    if (!this.scene3d || !this.scene3d.ready) {
+      this.vfx.addBanner('当前环境不支持 WebGL 3D，保持 2.5D 模式', '#FBBF24');
+      return;
+    }
+    this.setRenderMode(this.renderMode === '3d' ? '2d' : '3d');
+    this.vfx.addBanner(
+      this.renderMode === '3d' ? '🧊 已切换至全真 3D 视角（右键/Q/E 旋转）' : '🗺 已切换至经典 2.5D 视角',
+      '#38BDF8'
+    );
+  }
+
+  orbitBy(dYaw = 0, dPitch = 0) {
+    if (this.renderMode !== '3d' || !this.scene3d || !this.scene3d.ready) return;
+    if (this.screen !== 'playing' || this.overlay) return;
+    this.camera.yaw = (this.camera.yaw + dYaw) % (Math.PI * 2);
+    this.camera.pitch = clamp((this.camera.pitch ?? 0.76) + dPitch, 0.34, 1.32);
+  }
+
+  rotateCamera90(dir = 1) {
+    this.sound.playClick();
+    if (this.renderMode !== '3d') return;
+    this.orbitBy(dir * (Math.PI / 4), 0);
+  }
+
+  cycleCameraTilt() {
+    this.sound.playClick();
+    if (this.renderMode !== '3d') return;
+    const presets = [0.44, 0.76, 1.18];
+    const cur = this.camera.pitch ?? 0.76;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    presets.forEach((p, i) => {
+      const d = Math.abs(p - cur);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    });
+    this.camera.pitch = presets[(bestIdx + 1) % presets.length];
   }
 
   _bootstrapInitialSession() {
@@ -239,12 +330,18 @@ export class Game {
   resize() {
     const info = this.platform.prepare();
     this.ctx = info.ctx;
+    this.glCanvas = info.glCanvas || this.glCanvas;
+    this.hudCanvas = info.hudCanvas || this.hudCanvas;
+    this._compositeHud = !!info.compositeHud;
     this.W = Math.max(480, info.W || LOGICAL_W);
     this.H = Math.max(460, info.H || 844);
     this.isLandscape = typeof info.isLandscape === 'boolean' ? info.isLandscape : this.W > this.H * 1.05;
     this.bw = info.bw || Math.round(this.W);
     this.bh = info.bh || Math.round(this.H);
     this.renderer.setViewportSize(this.W, this.H, this.isLandscape);
+    if (this.scene3d && this.scene3d.ready) {
+      this.scene3d.resize(this.bw, this.bh, this.W, this.H);
+    }
   }
 
   toggleViewMode() {
@@ -1028,22 +1125,50 @@ export class Game {
     };
   }
 
+  _syncPanFromTarget() {
+    const vp = this.renderer.getViewport(this.H, this.W);
+    const tw = ISO_TW * this.camera.zoom;
+    const th = ISO_TH * this.camera.zoom;
+    const targetScreenY = this.isLandscape ? this.H * 0.44 : this.H * 0.42;
+    const gx = this.camera.targetX ?? 24;
+    const gy = this.camera.targetY ?? 24;
+    this.camera.panX = -(gx - gy) * tw;
+    this.camera.panY = targetScreenY - vp.cy - (gx + gy - (MAX_GRID_SIZE - 1)) * th;
+  }
+
+  _panByScreenDelta(dx, dy) {
+    if (this.renderMode === '3d' && this.scene3d && this.scene3d.ready) {
+      const vecs = this.scene3d.getGroundPanVectors(this.camera);
+      const scale = 0.022 / Math.max(0.24, this.camera.zoom);
+      this.camera.targetX = clamp((this.camera.targetX ?? 24) - dx * vecs.rightX * scale - dy * vecs.downX * scale, -2, MAX_GRID_SIZE + 1);
+      this.camera.targetY = clamp((this.camera.targetY ?? 24) - dx * vecs.rightZ * scale - dy * vecs.downZ * scale, -2, MAX_GRID_SIZE + 1);
+      this._syncPanFromTarget();
+      this._clampCamera();
+      return;
+    }
+    this.camera.panX += dx;
+    this.camera.panY += dy;
+    this._clampCamera();
+    const f = this.renderer._isoScreenToGridFloat(this.W * 0.5, this.H * 0.45, this.camera, this.H, this.W);
+    this.camera.targetX = clamp(f.x, -2, MAX_GRID_SIZE + 1);
+    this.camera.targetY = clamp(f.y, -2, MAX_GRID_SIZE + 1);
+  }
+
   _clampCamera() {
     const pb = this._getCameraPanBounds();
     this.camera.panX = clamp(this.camera.panX, pb.minX, pb.maxX);
     this.camera.panY = clamp(this.camera.panY, pb.minY, pb.maxY);
+    this.camera.targetX = clamp(this.camera.targetX ?? 24, -2, MAX_GRID_SIZE + 1);
+    this.camera.targetY = clamp(this.camera.targetY ?? 24, -2, MAX_GRID_SIZE + 1);
   }
 
   panToTile(gx, gy, { targetZoom = null } = {}) {
     if (targetZoom !== null) {
       this.camera.zoom = clamp(targetZoom, MIN_ZOOM, MAX_ZOOM);
     }
-    const vp = this.renderer.getViewport(this.H, this.W);
-    const tw = ISO_TW * this.camera.zoom;
-    const th = ISO_TH * this.camera.zoom;
-    const targetScreenY = this.isLandscape ? this.H * 0.44 : this.H * 0.42;
-    this.camera.panX = -(gx - gy) * tw;
-    this.camera.panY = targetScreenY - vp.cy - (gx + gy - (MAX_GRID_SIZE - 1)) * th;
+    this.camera.targetX = clamp(gx, -2, MAX_GRID_SIZE + 1);
+    this.camera.targetY = clamp(gy, -2, MAX_GRID_SIZE + 1);
+    this._syncPanFromTarget();
     this._camVel = { x: 0, y: 0 };
     this._clampCamera();
   }
@@ -1084,6 +1209,8 @@ export class Game {
   resetCamera() {
     const eng = this.activeEngine;
     const [hx, hy] = eng ? eng.stats.cityHallPos : [CORE_OFFSET + 7, CORE_OFFSET + 6];
+    this.camera.yaw = Math.PI / 4;
+    this.camera.pitch = 0.76;
     this.panToTile(hx, hy + 0.8, { targetZoom: this.isLandscape ? 0.88 : 1.02 });
   }
 
@@ -1504,9 +1631,7 @@ export class Game {
       if (this._ptr.panning) {
         const dx = x - this._ptr.lastX;
         const dy = y - this._ptr.lastY;
-        this.camera.panX += dx;
-        this.camera.panY += dy;
-        this._clampCamera();
+        this._panByScreenDelta(dx, dy);
         this._camVel.x = dx * 16;
         this._camVel.y = dy * 16;
       }
@@ -1575,11 +1700,15 @@ export class Game {
     }
     if (this.overlay) return;
     const panStep = 28;
-    if (code === 'ArrowUp' || code === 'KeyW') this.camera.panY += panStep;
-    if (code === 'ArrowDown' || code === 'KeyS') this.camera.panY -= panStep;
-    if (code === 'ArrowLeft' || code === 'KeyA') this.camera.panX += panStep;
-    if (code === 'ArrowRight' || code === 'KeyD') this.camera.panX -= panStep;
-    this._clampCamera();
+    if (code === 'ArrowUp' || code === 'KeyW') this._panByScreenDelta(0, panStep);
+    if (code === 'ArrowDown' || code === 'KeyS') this._panByScreenDelta(0, -panStep);
+    if (code === 'ArrowLeft' || code === 'KeyA') this._panByScreenDelta(panStep, 0);
+    if (code === 'ArrowRight' || code === 'KeyD') this._panByScreenDelta(-panStep, 0);
+    if (code === 'KeyQ') this.orbitBy(-0.18, 0);
+    if (code === 'KeyE') this.orbitBy(0.18, 0);
+    if (code === 'KeyR') this.orbitBy(0, -0.1);
+    if (code === 'KeyT') this.orbitBy(0, 0.1);
+    if (code === 'KeyV') this.toggleRenderMode();
     if (code === 'Equal' || code === 'NumpadAdd') this.zoomBy(0.12);
     if (code === 'Minus' || code === 'NumpadSubtract') this.zoomBy(-0.12);
     if (code === 'Space') this.cycleSpeed();
@@ -1617,13 +1746,12 @@ export class Game {
   }
 
   tick(dt) {
+    this._lastDt = dt;
     this.vfx.step(dt);
 
     // 相机惯性滑动阻尼
     if (!this._ptr.down && (Math.abs(this._camVel.x) > 1 || Math.abs(this._camVel.y) > 1)) {
-      this.camera.panX += this._camVel.x * dt;
-      this.camera.panY += this._camVel.y * dt;
-      this._clampCamera();
+      this._panByScreenDelta(this._camVel.x * dt, this._camVel.y * dt);
       const decay = Math.pow(0.04, dt);
       this._camVel.x *= decay;
       this._camVel.y *= decay;
@@ -1657,10 +1785,20 @@ export class Game {
 
   draw() {
     if (!this.ctx) return;
+    const use3D = this.renderMode === '3d' && !!(this.scene3d && this.scene3d.ready);
+    if (use3D && this.screen === 'playing') {
+      this.scene3d.render(this, this._lastDt || 1 / 60);
+    }
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.bw / this.W, 0, 0, this.bh / this.H, 0, 0);
+    if (use3D && this.screen === 'playing') {
+      ctx.clearRect(0, 0, this.W, this.H);
+    }
     this.renderer.render(ctx, this, this.H, this.W);
     ctx.restore();
+    if (this._compositeHud && this.scene3d && this.scene3d.ready) {
+      this.scene3d.compositeHud();
+    }
   }
 }
