@@ -28,6 +28,7 @@ import {
   URBAN_DISCOVERIES,
 } from './knowledge.js';
 import { PANEL_FACILITIES } from './game.js';
+import { getTrackOverlays } from './engine.js';
 import { resolveBuildingSpriteKey } from './assets.js';
 
 const FONT = "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif";
@@ -573,7 +574,7 @@ export class Renderer {
       for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
-        const candidates = [tile.building, tile.trackOverlay];
+        const candidates = [tile.building, ...getTrackOverlays(tile)];
         for (const obj of candidates) {
           if (!obj) continue;
           const def = FACILITY_MAP[obj.id];
@@ -594,12 +595,15 @@ export class Renderer {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
         const b = tile.building;
-        const ov = tile.trackOverlay;
+        const overlays = getTrackOverlays(tile);
         const bDef = b ? FACILITY_MAP[b.id] : null;
-        const oDef = ov ? FACILITY_MAP[ov.id] : null;
+        const groundOverlays = overlays.filter((ov) => {
+          const oDef = FACILITY_MAP[ov.id];
+          return !!(oDef?.isTrack && (ov.elevation || 0) === 0);
+        });
         const drawGroundRoad = !!(bDef?.isRoad && (b.elevation || 0) === 0);
         const drawGroundTrack = !!(bDef?.isTrack && (b.elevation || 0) === 0);
-        const drawGroundOverlay = !!(oDef?.isTrack && (ov.elevation || 0) === 0);
+        const drawGroundOverlay = groundOverlays.length > 0;
         if (!drawGroundRoad && !drawGroundTrack && !drawGroundOverlay) continue;
         const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
         if (sx < -tw * 2.5 || sx > W + tw * 2.5 || sy < -th * 4 || sy > H + th * 5) continue;
@@ -618,17 +622,22 @@ export class Renderer {
             b.elevation || 0,
             isMacroLOD
           );
-          if (drawGroundOverlay) {
+          for (const ov of groundOverlays) {
+            const oDef = FACILITY_MAP[ov.id];
             this._drawLevelCrossing(ctx, sx, sy, tw, th, ov, oDef, b, eng, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, t, isMacroLOD);
           }
         } else if (drawGroundTrack) {
           this._drawTrack(ctx, sx, sy, tw, th, b, bDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
-          if (drawGroundOverlay) {
+          for (const ov of groundOverlays) {
+            const oDef = FACILITY_MAP[ov.id];
             this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
           }
         } else if (drawGroundOverlay) {
           // 地面轨道穿过高架城市高速下方（高架高速在 Pass B 绘于地面列车之上！）
-          this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+          for (const ov of groundOverlays) {
+            const oDef = FACILITY_MAP[ov.id];
+            this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+          }
         }
       }
     }
@@ -693,10 +702,12 @@ export class Renderer {
         }
 
         // 暂存本对角线高架轻轨/铁路（待地面车流与行人绘完后再绘，使车辆真实从高架桥下穿过！）
-        if (tile.trackOverlay && (tile.trackOverlay.elevation || 0) > 0) {
-          const oDef = FACILITY_MAP[tile.trackOverlay.id];
-          if (oDef) {
-            elevatedTrackDraws.push([sx, sy, tile.trackOverlay, oDef, tile.terrain === 'water', gx, gy]);
+        for (const ov of getTrackOverlays(tile)) {
+          if ((ov.elevation || 0) > 0) {
+            const oDef = FACILITY_MAP[ov.id];
+            if (oDef) {
+              elevatedTrackDraws.push([sx, sy, ov, oDef, tile.terrain === 'water', gx, gy]);
+            }
           }
         }
       }
@@ -2036,7 +2047,7 @@ export class Renderer {
           ctx.fill();
         }
         // 河畔水边圆润鹅卵石与微摇绿苇（非桥梁地块）
-        const hasBridgeHere = !!(tile.building || tile.trackOverlay);
+        const hasBridgeHere = !!(tile.building || getTrackOverlays(tile).length);
         if (!hasBridgeHere && landMask && s >= 0.6) {
           const rHash = (tile.x * 31 + tile.y * 17) & 7;
           if (landMask & 8) {
@@ -2234,7 +2245,7 @@ export class Renderer {
       ctx.fill();
 
       // 空旷草坪细腻微草丛与零星野花点缀（真实地景质感，绝不喧宾夺主）
-      if (!isMacroLOD && !tile.building && !tile.trackOverlay && s >= 0.62) {
+      if (!isMacroLOD && !tile.building && !getTrackOverlays(tile).length && s >= 0.62) {
         const h = ((tile.x * 53 + tile.y * 97) ^ (tile.x * tile.y)) & 15;
         if (h === 0 || h === 7) {
           const ox = ((h - 3.5) * 1.8) * s;
@@ -2264,8 +2275,9 @@ export class Renderer {
     const b = tile.building;
     const idx = tile.idx;
 
+    const overlays = getTrackOverlays(tile);
     if (mode === 'underground') {
-      if ((b && FACILITY_MAP[b.id]?.isTransitStation) || (tile.trackOverlay && tile.trackOverlay.elevation < 0)) {
+      if ((b && FACILITY_MAP[b.id]?.isTransitStation) || overlays.some((ov) => (ov.elevation || 0) < 0)) {
         col = 'rgba(56, 189, 248, 0.38)';
         stroke = '#38BDF8';
       }
@@ -2274,7 +2286,7 @@ export class Renderer {
       if (def?.isTransitStation || b?.id === 'bus_stop') {
         col = 'rgba(14, 165, 233, 0.65)';
         stroke = '#7DD3FC';
-      } else if (def?.isTrack || tile.trackOverlay) {
+      } else if (def?.isTrack || overlays.length) {
         col = 'rgba(6, 182, 212, 0.5)';
         stroke = '#67E8F9';
       } else if (def?.isHighway) {
@@ -2534,7 +2546,7 @@ export class Renderer {
             ((tileHere.building &&
               (FACILITY_MAP[tileHere.building.id]?.trackType === def.trackType ||
                 FACILITY_MAP[tileHere.building.id]?.isTransitStation)) ||
-              (tileHere.trackOverlay && FACILITY_MAP[tileHere.trackOverlay.id]?.trackType === def.trackType))));
+              getTrackOverlays(tileHere).some((ov) => FACILITY_MAP[ov.id]?.trackType === def.trackType))));
       const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
       if (chk.ok && (liftY > 0 || chk.isBridge)) {
         ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
@@ -5694,8 +5706,9 @@ export class Renderer {
       for (let gx = 0; gx < MAX_GRID_SIZE; gx += 1) {
         const tile = eng.tileAt(gx, gy);
         let col = null;
-        if (tile.trackOverlay) {
-          col = FACILITY_MAP[tile.trackOverlay.id]?.trackType === 'metro' ? '#22D3EE' : '#93C5FD';
+        const tileOverlays = getTrackOverlays(tile);
+        if (tileOverlays.length) {
+          col = tileOverlays.some((ov) => FACILITY_MAP[ov.id]?.trackType === 'metro') ? '#22D3EE' : '#93C5FD';
         } else if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
           if (def?.isTrack) col = def.trackType === 'metro' ? '#22D3EE' : '#93C5FD';
@@ -7412,17 +7425,26 @@ export class Renderer {
           cardW - 104
         );
       } else if (b.id === 'highway') {
-        const ov = tile.trackOverlay;
+        const overlays = getTrackOverlays(tile);
+        const ov = overlays[0] || null;
         const ovDef = ov ? FACILITY_MAP[ov.id] : null;
-        const crossTxt = ov
-          ? (ov.elevation || 0) === 0 && (b.elevation || 0) === 0
-            ? ` · 🚧${ovDef?.short || '铁路'}平交道口`
-            : (ov.elevation || 0) > 0
-              ? ` · 🌉${ovDef?.short || '轨交'}+${ov.elevation}m上跨`
-              : (ov.elevation || 0) < 0
-                ? ` · 🚇${ovDef?.short || '轨交'}${ov.elevation}m隧道`
-                : ` · 🌉上跨${ovDef?.short || '铁路'}`
-          : '';
+        const crossTxt = overlays.length >= 2
+          ? ` · 🚧双轨立交(${overlays
+              .map((o) => {
+                const d = FACILITY_MAP[o.id];
+                const e = o.elevation || 0;
+                return `${d?.short || '轨交'}${e === 0 ? '平交' : e > 0 ? `+${e}m` : `${e}m`}`;
+              })
+              .join('+')})`
+          : ov
+            ? (ov.elevation || 0) === 0 && (b.elevation || 0) === 0
+              ? ` · 🚧${ovDef?.short || '铁路'}平交道口`
+              : (ov.elevation || 0) > 0
+                ? ` · 🌉${ovDef?.short || '轨交'}+${ov.elevation}m上跨`
+                : (ov.elevation || 0) < 0
+                  ? ` · 🚇${ovDef?.short || '轨交'}${ov.elevation}m隧道`
+                  : ` · 🌉上跨${ovDef?.short || '铁路'}`
+            : '';
         ctx.fillText(
           `🛣 ${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '双向城市快速路'}${crossTxt} · 交通 ${eng.stats.trafficScore || 85}%`,
           tx,
@@ -7432,21 +7454,30 @@ export class Renderer {
         ctx.fillStyle = '#CBD5E1';
         ctx.font = `600 10px ${FONT}`;
         ctx.fillText(
-          ov ? '✨ 公铁已连通！可点击下方按钮一键切换轨交标高（高架/平交/隧道）' : '⚡ 48×48 跨区物流与通勤动脉，显著分流中心城区车流并提升商业效率',
+          overlays.length ? '✨ 公铁已连通！可点击下方按钮一键切换轨交标高（高架/平交/隧道）' : '⚡ 48×48 跨区物流与通勤动脉，显著分流中心城区车流并提升商业效率',
           tx,
           midY + 21,
           cardW - 104
         );
       } else {
-        const ov = tile.trackOverlay;
+        const overlays = getTrackOverlays(tile);
+        const ov = overlays[0] || null;
         const ovDef = ov ? FACILITY_MAP[ov.id] : null;
-        const crossTxt = ov
-          ? (ov.elevation || 0) === 0
-            ? `🚧 ${ovDef?.short || '铁路'}平交道口 · `
-            : (ov.elevation || 0) > 0
-              ? `🌉 ${ovDef?.short || '轨交'}+${ov.elevation}m上跨 · `
-              : `🚇 ${ovDef?.short || '轨交'}${ov.elevation}m下穿 · `
-          : '';
+        const crossTxt = overlays.length >= 2
+          ? `🚧 双轨立交(${overlays
+              .map((o) => {
+                const d = FACILITY_MAP[o.id];
+                const e = o.elevation || 0;
+                return `${d?.short || '轨交'}${e === 0 ? '平交' : e > 0 ? `+${e}m` : `${e}m`}`;
+              })
+              .join('+')}) · `
+          : ov
+            ? (ov.elevation || 0) === 0
+              ? `🚧 ${ovDef?.short || '铁路'}平交道口 · `
+              : (ov.elevation || 0) > 0
+                ? `🌉 ${ovDef?.short || '轨交'}+${ov.elevation}m上跨 · `
+                : `🚇 ${ovDef?.short || '轨交'}${ov.elevation}m下穿 · `
+            : '';
         ctx.fillText(
           `🛣 ${crossTxt}${b.roadConnected ? '已并入市政厅主干网 (+8%税)' : '⚠ 孤立路段（请连通主路）'} · 交通 ${eng.stats.trafficScore || 85}%`,
           tx,
@@ -7456,7 +7487,7 @@ export class Renderer {
         ctx.fillStyle = '#CBD5E1';
         ctx.font = `600 10px ${FONT}`;
         ctx.fillText(
-          ov
+          overlays.length
             ? '✨ 公铁双向安全互通，列车经过自动落杆示警 · 可一键调整轨交标高'
             : b.id === 'bus_stop'
               ? `🚌 TOD 辐射 ${def.radius} 格 · 已服务 ${b.coveredBuildings || 0} 处商住建筑`
@@ -7511,16 +7542,19 @@ export class Renderer {
         fn: () => game.upgradeSelected(),
       });
     }
+    const tileOverlays = getTrackOverlays(tile);
+    const elevOverlay = tileOverlays.find((ov) => {
+      const d = FACILITY_MAP[ov.id];
+      return !!(d?.isTrack && d.supportsElevation);
+    });
     const elevTarget =
       def.isTrack && def.supportsElevation
         ? b
-        : tile.trackOverlay && FACILITY_MAP[tile.trackOverlay.id]?.isTrack && FACILITY_MAP[tile.trackOverlay.id]?.supportsElevation
-          ? tile.trackOverlay
-          : null;
+        : elevOverlay || null;
     if (elevTarget) {
       const curElev = elevTarget.elevation || 0;
       const isWaterTile = tile.terrain === 'water' || !!elevTarget.isBridge;
-      const isCrossing = elevTarget === tile.trackOverlay;
+      const isCrossing = elevTarget !== b;
       if (curElev !== 10) {
         actionBtns.push({
           label: isCrossing ? '⬆轨高架 $20' : '⬆ 高架 $20',
@@ -7587,8 +7621,11 @@ export class Renderer {
       disabled: false,
       fn: () => game.openKnowledgeForSelected(),
     });
-    if (!def.indestructible || tile.trackOverlay) {
-      const ovDef = tile.trackOverlay ? FACILITY_MAP[tile.trackOverlay.id] : null;
+    if (!def.indestructible || tileOverlays.length) {
+      const topOv = tileOverlays.length
+        ? tileOverlays.reduce((best, cur) => ((cur.elevation || 0) >= (best.elevation || 0) ? cur : best))
+        : null;
+      const ovDef = topOv ? FACILITY_MAP[topOv.id] : null;
       const refund = ovDef ? Math.round((ovDef.cost || 60) * 0.5) : Math.round(def.cost * 0.5);
       actionBtns.push({
         label: ovDef ? `拆轨 +$${refund}` : `拆除 +$${refund}`,

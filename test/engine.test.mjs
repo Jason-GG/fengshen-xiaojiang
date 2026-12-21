@@ -23,7 +23,7 @@ import {
 import { CITY_KNOWLEDGE, KNOWLEDGE_QUIZZES, MAYOR_RULEBOOK_TABS, URBAN_DISCOVERIES } from '../src/knowledge.js';
 import { resolveBuildingSpriteKey } from '../src/assets.js';
 import { SPRITE_MANIFEST } from '../src/sprite-manifest.js';
-import { CityEngine, createDefaultSave, normalizeSave } from '../src/engine.js';
+import { CityEngine, createDefaultSave, normalizeSave, getTrackOverlays } from '../src/engine.js';
 import { PANEL_FACILITIES } from '../src/game.js';
 import { GUIDELINE_STEPS, GuidelineController, createShowcaseCity } from '../src/tutorial.js';
 
@@ -805,4 +805,161 @@ test('公铁平交道口（双向铺设互通）、双轨交叉、存档标高�
   assert.equal(eng.bulldoze(dualX, dualY).ok, true);
   assert.equal(eng.tileAt(dualX, dualY).trackOverlay, null, '首次拆除应先移除上层轻轨');
   assert.equal(eng.tileAt(dualX, dualY).building.id, 'rail_track', '底层双向铁路应完好保留');
+});
+
+test('三层立体交通立交（道路/林荫道/高速 + 地面铁路 + 高架轻轨）：全建造顺序、路网连通、道路升级、存档保真与自上而下拆除', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(20261226) });
+  eng.mayorTier = 3;
+  eng.cash = 120000;
+  const [hx, hy] = eng.stats.cityHallPos;
+
+  // 1) 顺序 A：先铺南北向 0m 地面铁路 + +10m 高架轻轨双轨叠加走廊，再拖拽道路横跨！
+  const hubX = hx + 3;
+  const hubY = hy + 1;
+  for (let y = hubY - 2; y <= hubY + 2; y++) {
+    assert.equal(eng.build(hubX, y, 'rail_track', { elevation: 0 }).ok, true);
+    assert.equal(eng.build(hubX, y, 'metro_track', { elevation: 10 }).ok, true);
+  }
+  const preTile = eng.tileAt(hubX, hubY);
+  assert.equal(preTile.building.id, 'rail_track');
+  assert.equal(preTile.trackOverlay.id, 'metro_track');
+  assert.equal(preTile.trackOverlay2, null);
+
+  const corridor = [];
+  for (let x = hx; x <= hubX + 2; x++) corridor.push({ x, y: hubY });
+  const lineRes = eng.buildRoadLine(corridor, 'road');
+  assert.equal(lineRes.ok, true, '道路必须可直接横跨地面铁路 + 高架轻轨双轨叠加走廊');
+
+  const hubTile = eng.tileAt(hubX, hubY);
+  assert.equal(hubTile.building.id, 'road', '底层应为道路');
+  assert.equal(hubTile.building.elevation, 0);
+  assert.equal(hubTile.trackOverlay.id, 'rail_track', '0m 地面铁路应优先进入 trackOverlay');
+  assert.equal(hubTile.trackOverlay.elevation, 0);
+  assert.equal(hubTile.trackOverlay2.id, 'metro_track', '+10m 高架轻轨应存入 trackOverlay2');
+  assert.equal(hubTile.trackOverlay2.elevation, 10);
+  assert.equal(getTrackOverlays(hubTile).length, 2);
+
+  // 验证道路掩码、双轨掩码、平交道口判定、标高查询与对岸住宅区 BFS 连通性
+  assert.ok((hubTile.building.roadMask & 2) !== 0 && (hubTile.building.roadMask & 8) !== 0, '道路掩码应东西贯通');
+  assert.ok((hubTile.trackOverlay.trackMask & 1) !== 0 && (hubTile.trackOverlay.trackMask & 4) !== 0, '铁路掩码应南北贯通');
+  assert.ok((hubTile.trackOverlay2.trackMask & 1) !== 0 && (hubTile.trackOverlay2.trackMask & 4) !== 0, '轻轨掩码应南北贯通');
+  assert.equal(eng._isGroundLevelCrossing(hubTile), true, '含 0m 地面铁路的三层立交应识别为平交道口');
+  assert.equal(eng._tileHasTrack(hubX, hubY, 'rail'), true);
+  assert.equal(eng._tileHasTrack(hubX, hubY, 'metro'), true);
+  assert.equal(eng._getTrackElevation(hubX, hubY, 'rail'), 0);
+  assert.equal(eng._getTrackElevation(hubX, hubY, 'metro'), 10);
+
+  assert.equal(eng.build(hubX + 2, hubY - 1, 'residential').ok, true);
+  assert.equal(eng.tileAt(hubX + 2, hubY - 1).building.roadConnected, true, '双轨走廊对岸住宅区应与市政厅完全连通');
+
+  // 检视器信息验证
+  const insp = eng.getBuildingInspectorData(hubX, hubY);
+  assert.equal(insp.trackOverlays.length, 2);
+  assert.match(insp.quote, /平交道口/);
+
+  // 2) 直接在双轨上建造 avenue 与 highway（顺序 A 变体）
+  const aveRes = eng.build(hubX, hubY - 1, 'avenue');
+  assert.equal(aveRes.ok, true, '林荫大道应可直接铺设在双轨叠加地块上');
+  assert.equal(eng.tileAt(hubX, hubY - 1).building.id, 'avenue');
+  assert.equal(getTrackOverlays(eng.tileAt(hubX, hubY - 1)).length, 2);
+
+  const hwRes = eng.build(hubX, hubY + 1, 'highway', { elevation: 0 });
+  assert.equal(hwRes.ok, true, '城市高速应可直接铺设在双轨叠加地块上');
+  assert.equal(eng.tileAt(hubX, hubY + 1).building.id, 'highway');
+  assert.equal(getTrackOverlays(eng.tileAt(hubX, hubY + 1)).length, 2);
+
+  // 3) 顺序 B：先建 road + rail_track (0m)，再叠加 metro_track (+10m)，再原位改建任一叠层标高 ($20)
+  const ordBX = hx - 3;
+  const ordBY = hy + 1;
+  assert.equal(eng.build(ordBX, ordBY, 'road').ok, true);
+  assert.equal(eng.build(ordBX, ordBY, 'rail_track', { elevation: 0 }).ok, true);
+  assert.equal(eng.build(ordBX, ordBY, 'metro_track', { elevation: 10 }).ok, true);
+  const ordBTile = eng.tileAt(ordBX, ordBY);
+  assert.equal(ordBTile.building.id, 'road');
+  assert.equal(ordBTile.trackOverlay.id, 'rail_track');
+  assert.equal(ordBTile.trackOverlay2.id, 'metro_track');
+  assert.equal(eng._isGroundLevelCrossing(ordBTile), true);
+
+  // 对任一叠层原地调整标高应仅花费 $20 且保留另一轨交层
+  const cashBeforeElev = eng.cash;
+  const metroToTunnel = eng.build(ordBX, ordBY, 'metro_track', { elevation: -10 });
+  assert.equal(metroToTunnel.ok, true, '应可原地将第二叠层轻轨调整为 -10m 隧道');
+  assert.equal(cashBeforeElev - eng.cash, 20);
+  assert.equal(ordBTile.trackOverlay2.elevation, -10);
+  assert.equal(ordBTile.trackOverlay.elevation, 0);
+  assert.equal(eng.build(ordBX, ordBY, 'metro_track', { elevation: -10 }).ok, false, '同标高重复建造应被拒绝');
+  assert.equal(eng.setTrackElevation(ordBX, ordBY, 10, 'metro').ok, true, 'setTrackElevation 应支持指定 trackType 调标高');
+  assert.equal(ordBTile.trackOverlay2.elevation, 10);
+
+  // 4) 顺序 C：先建 metro_track (+10m)，再建 rail_track (0m)，再铺设 road -> 仍应优先将 0m 铁路置于 trackOverlay
+  const ordCX = hx - 3;
+  const ordCY = hy + 2;
+  assert.equal(eng.build(ordCX, ordCY, 'metro_track', { elevation: 10 }).ok, true);
+  assert.equal(eng.build(ordCX, ordCY, 'rail_track', { elevation: 0 }).ok, true);
+  const roadOnMetroRail = eng.build(ordCX, ordCY, 'road');
+  assert.equal(roadOnMetroRail.ok, true, '先轻轨后铁路的双轨地块同样应允许直接铺路');
+  assert.equal(roadOnMetroRail.isLevelCrossing, true);
+  const ordCTile = eng.tileAt(ordCX, ordCY);
+  assert.equal(ordCTile.building.id, 'road');
+  assert.equal(ordCTile.trackOverlay.id, 'rail_track', '0m 平交轨交应优先转入 trackOverlay');
+  assert.equal(ordCTile.trackOverlay.elevation, 0);
+  assert.equal(ordCTile.trackOverlay2.id, 'metro_track');
+  assert.equal(ordCTile.trackOverlay2.elevation, 10);
+  assert.equal(eng._isGroundLevelCrossing(ordCTile), true);
+
+  // 5) 道路升级（road -> avenue -> highway）必须完整保留全部双轨叠层
+  assert.equal(eng.build(hubX, hubY, 'avenue').ok, true);
+  assert.equal(hubTile.building.id, 'avenue');
+  assert.equal(hubTile.trackOverlay.id, 'rail_track');
+  assert.equal(hubTile.trackOverlay2.id, 'metro_track');
+  assert.equal(eng.build(hubX, hubY, 'highway', { elevation: 0 }).ok, true);
+  assert.equal(hubTile.building.id, 'highway');
+  assert.equal(hubTile.trackOverlay.id, 'rail_track');
+  assert.equal(hubTile.trackOverlay2.id, 'metro_track');
+
+  // 6) 存档导出与读档保真：同一坐标双轨叠层均通过既有 trackOverlays 数组完整往返还原
+  const exported = eng.exportState();
+  const hubSavedOverlays = exported.trackOverlays.filter((o) => o.x === hubX && o.y === hubY);
+  assert.equal(hubSavedOverlays.length, 2, '导出存档应包含该地块全部 2 条轨交叠层');
+  const reloaded = new CityEngine({ savedCity: exported, rng: makeRng(20261226) });
+  const rHub = reloaded.tileAt(hubX, hubY);
+  assert.equal(rHub.building.id, 'highway');
+  assert.equal(rHub.trackOverlay.id, 'rail_track');
+  assert.equal(rHub.trackOverlay.elevation, 0);
+  assert.equal(rHub.trackOverlay2.id, 'metro_track');
+  assert.equal(rHub.trackOverlay2.elevation, 10);
+  assert.equal(reloaded._isGroundLevelCrossing(rHub), true);
+  assert.equal(reloaded._getTrackElevation(hubX, hubY, 'rail'), 0);
+  assert.equal(reloaded._getTrackElevation(hubX, hubY, 'metro'), 10);
+  assert.equal(reloaded.tileAt(hubX + 2, hubY - 1).building.roadConnected, true);
+
+  // 7) 自上而下分层拆除：先拆最高标高轨交 (+10m 轻轨)，再拆低层轨交 (0m 铁路)，最后拆底层道路
+  assert.equal(eng.bulldoze(hubX, hubY).ok, true);
+  assert.equal(hubTile.trackOverlay.id, 'rail_track', '首次拆除应先移除 +10m 高架轻轨，保留 0m 铁路');
+  assert.equal(hubTile.trackOverlay2, null);
+  assert.equal(hubTile.building.id, 'highway');
+
+  assert.equal(eng.bulldoze(hubX, hubY).ok, true);
+  assert.equal(hubTile.trackOverlay, null, '第二次拆除应移除 0m 地面铁路');
+  assert.equal(hubTile.trackOverlay2, null);
+  assert.equal(hubTile.building.id, 'highway', '底层高速道路仍应保留');
+
+  assert.equal(eng.bulldoze(hubX, hubY).ok, true);
+  assert.equal(hubTile.building, null, '第三次拆除应清空道路');
+
+  // 反向槽位标高测试（trackOverlay 为 +10m 轻轨，trackOverlay2 为 0m 铁路）：首次拆除仍须先拆 +10m 轻轨并将 0m 铁路前移至 trackOverlay
+  const revStackX = hx - 3;
+  const revStackY = hy + 3;
+  assert.equal(eng.build(revStackX, revStackY, 'road').ok, true);
+  assert.equal(eng.build(revStackX, revStackY, 'metro_track', { elevation: 10 }).ok, true);
+  assert.equal(eng.build(revStackX, revStackY, 'rail_track', { elevation: 0 }).ok, true);
+  const revStackTile = eng.tileAt(revStackX, revStackY);
+  assert.equal(revStackTile.trackOverlay.id, 'metro_track');
+  assert.equal(revStackTile.trackOverlay2.id, 'rail_track');
+  assert.equal(eng._isGroundLevelCrossing(revStackTile), true, '即便 0m 铁路位于 trackOverlay2 仍须识别为平交道口');
+
+  assert.equal(eng.bulldoze(revStackX, revStackY).ok, true);
+  assert.equal(revStackTile.trackOverlay.id, 'rail_track', '首次拆除应优先移除 +10m 轻轨并将剩余 0m 铁路压缩至 trackOverlay');
+  assert.equal(revStackTile.trackOverlay2, null);
+  assert.equal(revStackTile.building.id, 'road');
 });

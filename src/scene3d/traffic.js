@@ -9,6 +9,8 @@ import {
   MeshStandardMaterial,
   MeshBasicMaterial,
 } from 'three';
+import { FACILITY_MAP } from '../config.js';
+import { getTrackOverlays } from '../engine.js';
 import { getRoadSurfaceY, getTrackSurfaceY, getTileSurfaceY, ELEV_Y } from './terrain-network.js';
 
 const MAX_CARS = 260;
@@ -207,8 +209,10 @@ export class TrafficLayer3D {
           let surfY = ELEV_Y.GROUND + 0.06;
           if (elev < 0) surfY = ELEV_Y.UNDERGROUND + 0.05;
           else if (elev > 0) {
-            const ov = tile?.trackOverlay || tile?.building;
-            surfY = ov ? getTrackSurfaceY(tile, ov) + 0.03 : ELEV_Y.TRACK_ELEV + 0.03;
+            const matchingTrack =
+              getTrackOverlays(tile).find((o) => FACILITY_MAP[o.id]?.trackType === tr.trackType) ||
+              (tile?.building && FACILITY_MAP[tile.building.id]?.trackType === tr.trackType ? tile.building : null);
+            surfY = matchingTrack ? getTrackSurfaceY(tile, matchingTrack) + 0.03 : ELEV_Y.TRACK_ELEV + 0.03;
           } else if (tile) {
             surfY = tile.terrain === 'water' ? ELEV_Y.BRIDGE + 0.05 : getTileSurfaceY(tile) + 0.075;
           }

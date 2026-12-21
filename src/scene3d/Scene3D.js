@@ -24,6 +24,7 @@ import {
   PCFShadowMap,
 } from 'three';
 import { MAX_GRID_SIZE, FACILITY_MAP } from '../config.js';
+import { getTrackOverlays } from '../engine.js';
 import { MaterialPalette, createBuildingMesh } from './models.js';
 import { WorldLayer3D, getTileSurfaceY } from './terrain-network.js';
 import { TrafficLayer3D } from './traffic.js';
@@ -322,7 +323,6 @@ export class Scene3D {
     for (let i = 0; i < eng.grid.length; i++) {
       const tile = eng.grid[i];
       const b = tile.building;
-      const ov = tile.trackOverlay;
 
       if (b) {
         const def = FACILITY_MAP[b.id];
@@ -350,7 +350,7 @@ export class Scene3D {
         }
       }
 
-      if (ov) {
+      for (const ov of getTrackOverlays(tile)) {
         netHash += `o${tile.idx}:${ov.id}:${ov.trackMask || 0}:${ov.elevation || 0};`;
       }
     }

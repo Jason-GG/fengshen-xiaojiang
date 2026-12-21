@@ -28,6 +28,7 @@ import {
   BUILDING_STYLES,
 } from '../config.js';
 import { createBuildingMesh } from './models.js';
+import { getTrackOverlays } from '../engine.js';
 
 export const ELEV_Y = {
   UNDERGROUND: -0.28,
@@ -594,7 +595,7 @@ export class WorldLayer3D {
       addSegmentArms(tx, tz, mask, topY - 0.025, walkW, 0.05, isHw || isWater || elev > 0 ? concrete : sidewalk, elev > 0 || isWater, true);
       addSegmentArms(tx, tz, mask, topY + 0.005, deckW, 0.022, isHw ? hwAsphalt : asphalt, false, true);
 
-      const hasLevelCross = !!(tile.trackOverlay && (tile.trackOverlay.elevation || 0) === 0);
+      const hasLevelCross = getTrackOverlays(tile).some((ov) => (ov.elevation || 0) === 0);
       const armCount = ((mask & 1) ? 1 : 0) + ((mask & 2) ? 1 : 0) + ((mask & 4) ? 1 : 0) + ((mask & 8) ? 1 : 0);
 
       // Crisp white pedestrian zebra crosswalks at 3-way & 4-way ground road/avenue intersections
@@ -822,8 +823,8 @@ export class WorldLayer3D {
         if (def?.isRoad) drawRoadTile(tile, tile.building);
         else if (def?.isTrack) drawTrackTile(tile, tile.building, false);
       }
-      if (tile.trackOverlay) {
-        drawTrackTile(tile, tile.trackOverlay, true);
+      for (const ov of getTrackOverlays(tile)) {
+        drawTrackTile(tile, ov, true);
       }
     }
 
@@ -879,7 +880,7 @@ export class WorldLayer3D {
         else if (b && !b.watered && FACILITY_MAP[b.id]?.waterUse > 0) colHex = '#F97316';
         else if (b && FACILITY_MAP[b.id]?.isRoad) colHex = '#0284C7';
       } else if (bpMode === 'transit') {
-        if (tile.trackOverlay || (b && (FACILITY_MAP[b.id]?.isTrack || FACILITY_MAP[b.id]?.isTransitStation))) colHex = '#06B6D4';
+        if (getTrackOverlays(tile).length || (b && (FACILITY_MAP[b.id]?.isTrack || FACILITY_MAP[b.id]?.isTransitStation))) colHex = '#06B6D4';
         else if (b && FACILITY_MAP[b.id]?.isHighway) colHex = '#F97316';
         else if (b && FACILITY_MAP[b.id]?.isRoad) colHex = '#38BDF8';
       } else if (bpMode === 'services') {
@@ -910,7 +911,7 @@ export class WorldLayer3D {
     for (let i = 0; i < cells.length; i++) {
       const { tile, colHex } = cells[i];
       const hasElevTrack =
-        (tile.trackOverlay && (tile.trackOverlay.elevation || 0) > 0) ||
+        getTrackOverlays(tile).some((ov) => (ov.elevation || 0) > 0) ||
         (tile.building && (tile.building.elevation || 0) > 0);
       const liftY = hasElevTrack ? ELEV_Y.TRACK_ELEV + 0.07 : getTileSurfaceY(tile) + 0.1;
       _dummy.position.set(tile.x, liftY, tile.y);
@@ -968,7 +969,7 @@ export class WorldLayer3D {
                 ((tileHere.building &&
                   (FACILITY_MAP[tileHere.building.id]?.trackType === pDef.trackType ||
                     FACILITY_MAP[tileHere.building.id]?.isTransitStation)) ||
-                  (tileHere.trackOverlay && FACILITY_MAP[tileHere.trackOverlay.id]?.trackType === pDef.trackType))));
+                  getTrackOverlays(tileHere).some((ov) => FACILITY_MAP[ov.id]?.trackType === pDef.trackType))));
           const col = check.ok ? (check.isLevelCrossing ? '#FDE047' : '#38BDF8') : isConnectAnchor ? '#38BDF8' : '#EF4444';
           const mat = new MeshBasicMaterial({ color: col, transparent: true, opacity: isConnectAnchor ? 0.45 : 0.68 });
           addPart(this.previewGroup, UNIT_BOX, mat, c.x, py, c.y, 0.72, 0.12, 0.72, 0, 0, 0, false, false);
