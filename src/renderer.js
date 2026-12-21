@@ -395,8 +395,9 @@ export class Renderer {
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
 
-    // 2) 外围生态地貌（宏观 48×48 海岸、外缘州际高速与苍松林）
+    // 2) 外围生态地貌（宏观 48×48 海岸、外缘州际高速与苍松林）与西缘高速车流
     this._drawSurroundingWorld(ctx, eng, cam, H, night, t, isBlueprint, isOverlay, isMacroLOD);
+    this._drawHighwayVehicles(ctx, eng, cam, H, night, isMacroLOD, isBlueprint || isUnderground);
 
     // 3) 视口菱形裁剪边界（仅遍历当前屏内可见地块，保障 48×48 = 2,304 格满帧 60FPS！）
     const vis = this._getVisibleGridRange(cam, H, W, 3);
@@ -497,6 +498,9 @@ export class Renderer {
         }
       }
     }
+    if (bpMode === 'underground' || bpMode === 'transit') {
+      this._drawUndergroundTrains(ctx, eng, cam, H);
+    }
 
     // 5) 地面道路、城市高速、跨河大桥与地面轨道层（elevation === 0）
     for (let s = minS; s <= maxS; s++) {
@@ -539,10 +543,15 @@ export class Renderer {
       this._drawUtilityRoadLines(ctx, game, eng, cam, H, inspectUtility || bpMode, t, vis);
     }
 
-    // Pass B: 严格按等距画家深度序绘制所有立体建筑、山丘树木、未解锁拓荒森林与高架轨道 (+10m)！
+    // 预分桶视口内可见的地面车辆、人行道市民、公园散步市民、地面/高架列车（按等距画家深度序与建筑严格遮挡！）
+    const { groundBuckets, elevatedBuckets } = this._collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD);
+    const entityAlpha = isUnderground ? 0.32 : isBlueprint ? 0.58 : 1;
+
+    // Pass B: 严格按等距画家深度序绘制所有立体建筑、山丘树木、未解锁拓荒森林、地面车流与行人、高架轨道 (+10m) 及高架列车！
     for (let s = minS; s <= maxS; s++) {
       const gxStart = Math.max(vis.minGx, s - vis.maxGy);
       const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      const elevatedTrackDraws = [];
       for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
@@ -552,7 +561,7 @@ export class Renderer {
         if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
           if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
-            this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === 'water', night, isBlueprint, bpMode);
+            elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === 'water']);
           } else if (def && !def.isRoad && !def.isTrack) {
             const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
             ctx.save();
@@ -582,18 +591,50 @@ export class Renderer {
           this._drawScenicTree(ctx, sx, sy + 2 * cam.zoom, 1.0 * cam.zoom, 'pine', isBlueprint, isOverlay, night);
         }
 
-        // 高架轻轨/铁路立体跨越道路层（tile.trackOverlay, elevation > 0）
+        // 暂存本对角线高架轻轨/铁路（待地面车流与行人绘完后再绘，使车辆真实从高架桥下穿过！）
         if (tile.trackOverlay && (tile.trackOverlay.elevation || 0) > 0) {
           const oDef = FACILITY_MAP[tile.trackOverlay.id];
           if (oDef) {
-            this._drawTrack(ctx, sx, sy, tw, th, tile.trackOverlay, oDef, tile.terrain === 'water', night, isBlueprint, bpMode);
+            elevatedTrackDraws.push([sx, sy, tile.trackOverlay, oDef, tile.terrain === 'water']);
           }
         }
       }
-    }
 
-    // 6) 活跃车流（市内 + 区域高速）、城际列车、高架轻轨列车与公园市民
-    this._drawTrafficAndWalkers(ctx, eng, cam, H, night, isMacroLOD, bpMode);
+      // 6a) 地面道路车流、人行道市民、公园行人、地面列车（精准被前景高楼与上跨高架轨交自然遮挡！）
+      const gBucket = groundBuckets.get(s);
+      if (gBucket) {
+        if (gBucket.length > 1) gBucket.sort((a, b) => a.depth - b.depth);
+        ctx.save();
+        if (entityAlpha < 1) ctx.globalAlpha = entityAlpha;
+        for (const item of gBucket) {
+          if (item.type === 'car') {
+            this._drawCityCar(ctx, eng, item.ref, cam, H, tw, th, night, isMacroLOD);
+          } else if (item.type === 'walker') {
+            this._drawCityWalker(ctx, eng, item.ref, cam, H, tw, th, night);
+          } else if (item.type === 'train') {
+            this._drawIsoTrain(ctx, item.ref, item.lift, item.isMetro, cam, H);
+          }
+        }
+        ctx.restore();
+      }
+
+      // 6b) 高架轨交 (+10m) 上跨地面道路与车辆
+      for (const [esx, esy, eObj, eDef, eWater] of elevatedTrackDraws) {
+        this._drawTrack(ctx, esx, esy, tw, th, eObj, eDef, eWater, night, isBlueprint, bpMode);
+      }
+
+      // 6c) 高架轻轨/高架铁路列车（行驶于高架轨交上方，且依然受前景摩天楼遮挡！）
+      const eBucket = elevatedBuckets.get(s);
+      if (eBucket) {
+        if (eBucket.length > 1) eBucket.sort((a, b) => a.depth - b.depth);
+        ctx.save();
+        if (entityAlpha < 1) ctx.globalAlpha = entityAlpha;
+        for (const item of eBucket) {
+          this._drawIsoTrain(ctx, item.ref, item.lift, item.isMetro, cam, H);
+        }
+        ctx.restore();
+      }
+    }
 
     // 7) 缺水/缺电/无路状态浮标
     if (!game.visitingShowcase && !isMacroLOD) {
@@ -1908,9 +1949,7 @@ export class Renderer {
     const roadCol = isBlueprint
       ? '#FFFFFF'
       : lerpColor(isHighway ? '#1F2937' : isAvenue ? '#374151' : '#3F4A59', '#141B26', night * 0.65);
-    const rw = (isHighway ? 16.5 : isAvenue ? 14 : 11.5) * s;
-    ctx.strokeStyle = roadCol;
-    ctx.lineWidth = rw;
+    const rw = (isHighway ? 18.0 : isAvenue ? 15.2 : 12.8) * s;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -1925,21 +1964,60 @@ export class Renderer {
     for (const [bit, dx, dy] of dirs) {
       if (mask & bit) segs.push([sx + dx * tw, ry + dy * th]);
     }
-    if (!segs.length) {
-      ctx.beginPath();
-      ctx.moveTo(sx - tw * 0.35, ry + th * 0.35);
-      ctx.lineTo(sx + tw * 0.35, ry - th * 0.35);
-      ctx.stroke();
-    } else {
-      for (const [ex, ey] of segs) {
+
+    const strokeRoadPath = (col, width) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = width;
+      if (!segs.length) {
         ctx.beginPath();
-        ctx.moveTo(sx, ry);
-        ctx.lineTo(ex, ey);
+        ctx.moveTo(sx - tw * 0.35, ry + th * 0.35);
+        ctx.lineTo(sx + tw * 0.35, ry - th * 0.35);
         ctx.stroke();
+      } else {
+        for (const [ex, ey] of segs) {
+          ctx.beginPath();
+          ctx.moveTo(sx, ry);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
       }
+    };
+
+    // 人行道与沥青路缘石分隔边线
+    if (!isBlueprint && !isMacroLOD) {
+      strokeRoadPath(lerpColor('#94A3B8', '#1E293B', night * 0.62), rw + 2.0 * s);
     }
+    strokeRoadPath(roadCol, rw);
 
     if (!isMacroLOD) {
+      // 十字/丁字路口白色斑马线人行横道（非高速、非蓝图）
+      if (!isBlueprint && !isHighway && segs.length >= 3) {
+        ctx.save();
+        ctx.strokeStyle = lerpColor('#F8FAFC', '#94A3B8', night * 0.45);
+        ctx.lineWidth = Math.max(1, 1.3 * s);
+        ctx.lineCap = 'butt';
+        for (const [ex, ey] of segs) {
+          const vx = ex - sx;
+          const vy = ey - sy;
+          const L = Math.hypot(vx, vy);
+          if (L < 4) continue;
+          const fx = vx / L;
+          const fy = vy / L;
+          const px = -fy;
+          const py = fx;
+          const d0 = L * 0.56;
+          const d1 = L * 0.78;
+          for (let k = -1.5; k <= 1.5; k += 1) {
+            const lat = k * rw * 0.2;
+            ctx.beginPath();
+            ctx.moveTo(sx + fx * d0 + px * lat, ry + fy * d0 + py * lat);
+            ctx.lineTo(sx + fx * d1 + px * lat, ry + fy * d1 + py * lat);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.strokeStyle = isBlueprint
         ? '#93C5FD'
@@ -1948,7 +2026,7 @@ export class Renderer {
           : isAvenue
             ? '#34D399'
             : 'rgba(255,255,255,0.78)';
-      ctx.lineWidth = (isHighway ? 2.6 : isAvenue ? 2.4 : 1.3) * s;
+      ctx.lineWidth = (isHighway ? 2.4 : isAvenue ? 2.2 : 1.25) * s;
       if (!isAvenue && !isHighway) ctx.setLineDash([3.5 * s, 3.5 * s]);
       for (const [ex, ey] of segs) {
         ctx.beginPath();
@@ -2050,81 +2128,568 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawTrafficAndWalkers(ctx, eng, cam, H, night, isMacroLOD = false, bpMode = 'normal') {
-    const s = cam.zoom;
-    const W = this.W;
-    for (const hw of eng.highwayCars || []) {
-      const gx = hw.lane > 0 ? -1.52 : -2.18;
-      const [sx, sy] = this.gridToScreen(gx, hw.pos, cam, H, W);
-      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      ctx.fillStyle = hw.color;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, Math.max(2, 3.8 * s), Math.max(1.2, 2.1 * s), -0.45, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (const car of eng.cars || []) {
-      const [sx, sy] = this.gridToScreen(car.x, car.y, cam, H, W);
-      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-      ctx.fillStyle = car.isBus ? '#0EA5E9' : car.color;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, Math.max(1.8, (car.isBus ? 4.4 : 3.2) * s), Math.max(1.2, 1.9 * s), 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (night > 0.3 && !isMacroLOD) {
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
-        ctx.beginPath();
-        ctx.arc(sx + 1.5 * s, sy, 1.5 * s, 0, Math.PI * 2);
-        ctx.fill();
+  _getTileRoadLift(tile) {
+    if (!tile || !tile.building) return 0;
+    if (tile.terrain === 'water' || tile.building.isBridge) return 4;
+    if ((tile.building.elevation || 0) > 0) return 8;
+    return 0;
+  }
+
+  _collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD) {
+    const groundBuckets = new Map();
+    const elevatedBuckets = new Map();
+    const pushBucket = (map, key, item) => {
+      const k = Math.max(minS, Math.min(maxS, key));
+      let arr = map.get(k);
+      if (!arr) {
+        arr = [];
+        map.set(k, arr);
       }
-    }
-
-    // 城际铁路列车 & 地上高架轻轨列车（3 节编组流线车厢！）
-    const drawTrainList = (list, isMetro) => {
-      for (const tr of list || []) {
-        const elev = eng._getTrackElevation ? eng._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType) : isMetro ? 10 : 0;
-        if (elev < 0 && bpMode !== 'underground' && bpMode !== 'transit') continue;
-        const lift = elev > 0 ? 12 * s : 0;
-        const dx = tr.toX - tr.fromX;
-        const dy = tr.toY - tr.fromY;
-        const [hx, hy] = this.gridToScreen(tr.x, tr.y, cam, H, W);
-        if (hx < -30 || hx > W + 30 || hy < -30 || hy > H + 30) continue;
-        const [tx, ty] = this.gridToScreen(tr.x - dx * 0.42, tr.y - dy * 0.42, cam, H, W);
-        ctx.save();
-        ctx.strokeStyle = tr.color;
-        ctx.lineWidth = Math.max(3, (isMetro ? 5.2 : 6.0) * s);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(tx, ty - lift - 2 * s);
-        ctx.lineTo(hx, hy - lift - 2 * s);
-        ctx.stroke();
-
-        ctx.strokeStyle = tr.stripe;
-        ctx.lineWidth = Math.max(1.4, 2.2 * s);
-        ctx.beginPath();
-        ctx.moveTo(tx, ty - lift - 2 * s);
-        ctx.lineTo(hx, hy - lift - 2 * s);
-        ctx.stroke();
-
-        // 车头大灯
-        ctx.fillStyle = '#FEF08A';
-        ctx.beginPath();
-        ctx.arc(hx, hy - lift - 2 * s, Math.max(1.4, 2 * s), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
+      arr.push(item);
     };
-    drawTrainList(eng.trains, false);
-    drawTrainList(eng.metros, true);
+
+    for (const car of eng.cars || []) {
+      const rx = car.renderX ?? car.x;
+      const ry = car.renderY ?? car.y;
+      if (rx < vis.minGx - 1 || rx > vis.maxGx + 1 || ry < vis.minGy - 1 || ry > vis.maxGy + 1) continue;
+      const bucketS = Math.floor(car.x + car.y + 0.35);
+      pushBucket(groundBuckets, bucketS, { type: 'car', ref: car, depth: rx + ry });
+    }
 
     if (!isMacroLOD) {
       for (const wk of eng.walkers || []) {
-        const [sx, sy] = this.gridToScreen(wk.x, wk.y, cam, H, W);
-        if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue;
-        ctx.fillStyle = wk.color;
-        ctx.beginPath();
-        ctx.arc(sx, sy - 2 * s, 1.8 * s, 0, Math.PI * 2);
-        ctx.fill();
+        if (wk.x < vis.minGx - 1 || wk.x > vis.maxGx + 1 || wk.y < vis.minGy - 1 || wk.y > vis.maxGy + 1) continue;
+        let bucketS;
+        if (wk.mode === 'park') {
+          bucketS = Math.max((wk.ax || 0) + (wk.ay || 0), Math.floor(wk.x + wk.y));
+        } else {
+          const bx = wk.fromX + (wk.toX - wk.fromX) * wk.t;
+          const by = wk.fromY + (wk.toY - wk.fromY) * wk.t;
+          bucketS = Math.floor(bx + by + 0.35);
+        }
+        pushBucket(groundBuckets, bucketS, { type: 'walker', ref: wk, depth: wk.x + wk.y });
       }
     }
+
+    const collectTrains = (list, isMetro) => {
+      for (const tr of list || []) {
+        if (tr.x < vis.minGx - 1 || tr.x > vis.maxGx + 1 || tr.y < vis.minGy - 1 || tr.y > vis.maxGy + 1) continue;
+        const elev = eng._getTrackElevation
+          ? eng._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType)
+          : isMetro
+            ? 10
+            : 0;
+        if (elev < 0) continue;
+        const bucketS = Math.floor(tr.x + tr.y + 0.35);
+        if (elev > 0) {
+          pushBucket(elevatedBuckets, bucketS, { type: 'train', ref: tr, lift: 12, isMetro, depth: tr.x + tr.y + 0.2 });
+        } else {
+          const tile = eng.tileAt(Math.round(tr.x), Math.round(tr.y));
+          const lift = tile && tile.terrain === 'water' ? 5 : 0;
+          pushBucket(groundBuckets, bucketS, { type: 'train', ref: tr, lift, isMetro, depth: tr.x + tr.y + 0.08 });
+        }
+      }
+    };
+    collectTrains(eng.trains, false);
+    collectTrains(eng.metros, true);
+
+    return { groundBuckets, elevatedBuckets };
+  }
+
+  _drawUndergroundTrains(ctx, eng, cam, H) {
+    const drawList = (list, isMetro) => {
+      for (const tr of list || []) {
+        const elev = eng._getTrackElevation
+          ? eng._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType)
+          : 0;
+        if (elev >= 0) continue;
+        this._drawIsoTrain(ctx, tr, 0, isMetro, cam, H);
+      }
+    };
+    drawList(eng.trains, false);
+    drawList(eng.metros, true);
+  }
+
+  _drawHighwayVehicles(ctx, eng, cam, H, night, isMacroLOD, dimmed = false) {
+    const s = cam.zoom;
+    const tw = ISO_TW * s;
+    const th = ISO_TH * s;
+    const W = this.W;
+    ctx.save();
+    if (dimmed) ctx.globalAlpha = 0.45;
+    for (const hw of eng.highwayCars || []) {
+      const gx = hw.lane > 0 ? -1.55 : -2.15;
+      const [sx, sy] = this.gridToScreen(gx, hw.pos, cam, H, W);
+      if (sx < -36 || sx > W + 36 || sy < -36 || sy > H + 36) continue;
+      this._drawIsoVehicle(ctx, sx, sy, tw, th, s, hw, 0, hw.dir, night, isMacroLOD);
+    }
+    ctx.restore();
+  }
+
+  _drawCityCar(ctx, eng, car, cam, H, tw, th, night, isMacroLOD) {
+    const s = cam.zoom;
+    const W = this.W;
+    const rx = car.renderX ?? car.x;
+    const ry = car.renderY ?? car.y;
+    const [sx, sy] = this.gridToScreen(rx, ry, cam, H, W);
+    if (sx < -36 || sx > W + 36 || sy < -36 || sy > H + 36) return;
+    const l0 = this._getTileRoadLift(eng.tileAt(car.fromX, car.fromY));
+    const l1 = this._getTileRoadLift(eng.tileAt(car.toX, car.toY));
+    const lift = (l0 + (l1 - l0) * (car.t || 0)) * s;
+    const fx = car.visDx ?? car.dx ?? (car.toX - car.fromX);
+    const fy = car.visDy ?? car.dy ?? (car.toY - car.fromY);
+    this._drawIsoVehicle(ctx, sx, sy - lift, tw, th, s, car, fx, fy, night, isMacroLOD);
+  }
+
+  // 2.5D 等距立体车辆渲染器（轿车 / SUV / 出租车 / 城市公交 / 厢式货车：车身、车顶、车窗玻璃、轮胎、车灯与阴影！）
+  _drawIsoVehicle(ctx, cx, cy, tw, th, s, car, rawFx, rawFy, night, isMacroLOD) {
+    const fLen = Math.hypot(rawFx, rawFy);
+    const fx = fLen > 0.001 ? rawFx / fLen : 1;
+    const fy = fLen > 0.001 ? rawFy / fLen : 0;
+    const rx = -fy;
+    const ry = fx;
+
+    const proj = (u, v, z) => {
+      const gx = u * fx + v * rx;
+      const gy = u * fy + v * ry;
+      return [cx + (gx - gy) * tw, cy + (gx + gy) * th - z];
+    };
+
+    const fillQuad = (p0, p1, p2, p3, fill, stroke = null, lw = 0.7) => {
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.lineTo(p3[0], p3[1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    };
+
+    const kind = car.kind || (car.isBus ? 'bus' : 'sedan');
+    const halfLen = kind === 'bus' ? 0.27 : kind === 'truck' ? 0.24 : kind === 'suv' ? 0.195 : 0.18;
+    const halfWid = kind === 'bus' ? 0.085 : kind === 'truck' ? 0.082 : kind === 'suv' ? 0.08 : 0.075;
+
+    // 宏观远景 LOD：保持沿道路方向精准贴合的简洁车体色块
+    if (isMacroLOD) {
+      const p0 = proj(-halfLen, -halfWid, 1.2 * s);
+      const p1 = proj(halfLen, -halfWid, 1.2 * s);
+      const p2 = proj(halfLen, halfWid, 1.2 * s);
+      const p3 = proj(-halfLen, halfWid, 1.2 * s);
+      fillQuad(p0, p1, p2, p3, car.color || '#3B82F6', 'rgba(15,23,42,0.45)', 0.6);
+      return;
+    }
+
+    const frontVisible = fx + fy >= 0;
+    const rightVisible = fx - fy >= 0;
+    const visSideV = rightVisible ? halfWid : -halfWid;
+    const visEndU = frontVisible ? halfLen : -halfLen;
+    const outline = 'rgba(15, 23, 42, 0.58)';
+    const outlineW = Math.max(0.55, 0.72 * s);
+
+    // 辅助函数：绘制带真实等距光照的 3D 方向车厢盒
+    const drawBox = (u0, u1, v0, v1, z0, z1, baseHex, topHex = null) => {
+      const topCol = topHex
+        ? lerpColor(topHex, '#0F172A', night * 0.32)
+        : night > 0.25
+          ? lerpColor(baseHex, '#0F172A', night * 0.22)
+          : lerpColor(baseHex, '#FFFFFF', 0.16);
+      const litFace = lerpColor(baseHex, '#0F172A', 0.1 + night * 0.35);
+      const darkFace = lerpColor(baseHex, '#0F172A', 0.28 + night * 0.34);
+
+      const uFace = frontVisible ? u1 : u0;
+      const vFace = rightVisible ? v1 : v0;
+      // 根据法线水平朝向分配迎光/背光面，与建筑物受光方向一致
+      const uNormX = frontVisible ? fx - fy : -(fx - fy);
+      const endCol = uNormX < 0 ? litFace : darkFace;
+      const sideCol = uNormX < 0 ? darkFace : litFace;
+
+      // 端面（前脸或车尾）
+      fillQuad(
+        proj(uFace, v0, z0),
+        proj(uFace, v1, z0),
+        proj(uFace, v1, z1),
+        proj(uFace, v0, z1),
+        endCol,
+        outline,
+        outlineW
+      );
+      // 可见侧面
+      fillQuad(
+        proj(u0, vFace, z0),
+        proj(u1, vFace, z0),
+        proj(u1, vFace, z1),
+        proj(u0, vFace, z1),
+        sideCol,
+        outline,
+        outlineW
+      );
+      // 顶面
+      fillQuad(
+        proj(u0, v0, z1),
+        proj(u1, v0, z1),
+        proj(u1, v1, z1),
+        proj(u0, v1, z1),
+        topCol,
+        outline,
+        outlineW
+      );
+    };
+
+    // 1) 车底柔和投影阴影
+    const shPad = 0.025;
+    fillQuad(
+      proj(-halfLen - shPad, -halfWid - shPad, 0),
+      proj(halfLen + shPad, -halfWid - shPad, 0),
+      proj(halfLen + shPad, halfWid + shPad, 0),
+      proj(-halfLen - shPad, halfWid + shPad, 0),
+      'rgba(15, 23, 42, 0.34)'
+    );
+
+    // 2) 夜间前置车灯锥光束（在车体下方道路铺开）
+    if (night > 0.2) {
+      const b0 = proj(halfLen, -halfWid * 0.72, 0.4 * s);
+      const b1 = proj(halfLen, halfWid * 0.72, 0.4 * s);
+      const b2 = proj(halfLen + 0.36, halfWid * 1.45, 0.2 * s);
+      const b3 = proj(halfLen + 0.36, -halfWid * 1.45, 0.2 * s);
+      fillQuad(b0, b1, b2, b3, `rgba(254, 240, 138, ${(night * 0.28).toFixed(2)})`);
+    }
+
+    // 3) 可见侧面两个深色橡胶轮胎 + 银色轮毂点
+    const drawWheels = (uBack, uFront, rMul = 1) => {
+      const wr = Math.max(1.0, 1.35 * s * rMul);
+      for (const wu of [uBack, uFront]) {
+        const [wx, wy] = proj(wu, visSideV * 1.03, 0.9 * s);
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.ellipse(wx, wy, wr * 1.05, wr * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (s >= 0.8) {
+          ctx.fillStyle = '#CBD5E1';
+          ctx.beginPath();
+          ctx.arc(wx, wy, Math.max(0.45, 0.48 * s * rMul), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    const bodyHex = car.color || '#3B82F6';
+    const glassDay = '#7DD3FC';
+    const glassDark = '#1E293B';
+    const windCol = night > 0.35 ? '#334155' : '#BAE6FD';
+    const sideGlassCol = night > 0.35 && kind === 'bus' ? '#FDE68A' : lerpColor(glassDark, glassDay, 0.32);
+
+    if (kind === 'bus') {
+      drawWheels(-0.16, 0.16, 1.15);
+      // 下层涂装车身 + 上层全景车窗车厢
+      drawBox(-halfLen, halfLen, -halfWid, halfWid, 1.0 * s, 3.8 * s, bodyHex, bodyHex);
+      drawBox(-halfLen, halfLen, -halfWid, halfWid, 3.8 * s, 7.2 * s, car.secondaryColor || '#F8FAFC', car.roofColor || '#E0F2FE');
+
+      // 全景侧面乘客玻璃窗带
+      fillQuad(
+        proj(-halfLen + 0.035, visSideV, 4.15 * s),
+        proj(halfLen - 0.035, visSideV, 4.15 * s),
+        proj(halfLen - 0.035, visSideV, 6.25 * s),
+        proj(-halfLen + 0.035, visSideV, 6.25 * s),
+        sideGlassCol
+      );
+      // 前挡风玻璃 / 后窗
+      fillQuad(
+        proj(visEndU, -halfWid * 0.78, 4.15 * s),
+        proj(visEndU, halfWid * 0.78, 4.15 * s),
+        proj(visEndU, halfWid * 0.78, 6.35 * s),
+        proj(visEndU, -halfWid * 0.78, 6.35 * s),
+        windCol
+      );
+      // 公交车顶两台白色空调机组
+      if (s >= 0.72) {
+        drawBox(-0.14, -0.02, -0.048, 0.048, 7.2 * s, 8.0 * s, '#CBD5E1', '#F8FAFC');
+        drawBox(0.05, 0.15, -0.048, 0.048, 7.2 * s, 8.0 * s, '#CBD5E1', '#F8FAFC');
+      }
+      // 前脸黄色线路电子屏
+      if (frontVisible && s >= 0.75) {
+        fillQuad(
+          proj(halfLen, -halfWid * 0.52, 6.42 * s),
+          proj(halfLen, halfWid * 0.52, 6.42 * s),
+          proj(halfLen, halfWid * 0.52, 6.92 * s),
+          proj(halfLen, -halfWid * 0.52, 6.92 * s),
+          '#FBBF24'
+        );
+      }
+    } else if (kind === 'truck') {
+      drawWheels(-0.15, 0.14, 1.12);
+      const drawCargo = () => {
+        drawBox(-halfLen, 0.055, -halfWid, halfWid, 1.4 * s, 7.1 * s, car.secondaryColor || '#F8FAFC', '#FFFFFF');
+        // 货箱侧面物流装饰色条
+        fillQuad(
+          proj(-halfLen + 0.03, visSideV, 3.6 * s),
+          proj(0.025, visSideV, 3.6 * s),
+          proj(0.025, visSideV, 4.45 * s),
+          proj(-halfLen + 0.03, visSideV, 4.45 * s),
+          bodyHex
+        );
+      };
+      const drawCab = () => {
+        drawBox(0.07, halfLen, -halfWid * 0.92, halfWid * 0.92, 1.0 * s, 5.5 * s, bodyHex, bodyHex);
+        // 驾驶室侧窗
+        fillQuad(
+          proj(0.11, visSideV * 0.92, 3.45 * s),
+          proj(halfLen - 0.025, visSideV * 0.92, 3.45 * s),
+          proj(halfLen - 0.025, visSideV * 0.92, 4.95 * s),
+          proj(0.11, visSideV * 0.92, 4.95 * s),
+          sideGlassCol
+        );
+        if (frontVisible) {
+          fillQuad(
+            proj(halfLen, -halfWid * 0.72, 3.4 * s),
+            proj(halfLen, halfWid * 0.72, 3.4 * s),
+            proj(halfLen, halfWid * 0.72, 4.95 * s),
+            proj(halfLen, -halfWid * 0.72, 4.95 * s),
+            windCol
+          );
+        }
+      };
+      // 按朝向严格决定货箱与驾驶室先后绘制次序！
+      if (frontVisible) {
+        drawCargo();
+        drawCab();
+      } else {
+        drawCab();
+        drawCargo();
+      }
+    } else {
+      // 轿车 / 出租车 / SUV：明显分层的引擎盖 + 驾驶舱玻璃 + 车尾箱
+      const isSuv = kind === 'suv';
+      const isTaxi = kind === 'taxi';
+      const bodyTopZ = (isSuv ? 3.7 : 3.3) * s;
+      const cabTopZ = (isSuv ? 6.4 : 5.7) * s;
+      const cabU0 = isSuv ? -0.165 : -0.115;
+      const cabU1 = 0.078;
+      const cabW = halfWid * 0.86;
+      const cabSideV = rightVisible ? cabW : -cabW;
+      const cabEndU = frontVisible ? cabU1 : cabU0;
+
+      drawWheels(-0.11, 0.11, isSuv ? 1.08 : 0.96);
+      drawBox(-halfLen, halfLen, -halfWid, halfWid, 0.95 * s, bodyTopZ, bodyHex, bodyHex);
+
+      // 出租车侧面标志性黑白格纹条
+      if (isTaxi && s >= 0.78) {
+        for (let k = -2; k <= 2; k++) {
+          const uA = k * 0.055 - 0.022;
+          const uB = uA + 0.044;
+          fillQuad(
+            proj(uA, visSideV, 2.0 * s),
+            proj(uB, visSideV, 2.0 * s),
+            proj(uB, visSideV, 2.65 * s),
+            proj(uA, visSideV, 2.65 * s),
+            k % 2 === 0 ? '#0F172A' : '#F8FAFC'
+          );
+        }
+      }
+
+      // 上层驾驶舱与车顶
+      drawBox(cabU0, cabU1, -cabW, cabW, bodyTopZ, cabTopZ, bodyHex, car.roofColor || bodyHex);
+
+      // 侧面车窗玻璃
+      fillQuad(
+        proj(cabU0 + 0.022, cabSideV, bodyTopZ + 0.32 * s),
+        proj(cabU1 - 0.022, cabSideV, bodyTopZ + 0.32 * s),
+        proj(cabU1 - 0.022, cabSideV, cabTopZ - 0.35 * s),
+        proj(cabU0 + 0.022, cabSideV, cabTopZ - 0.35 * s),
+        sideGlassCol
+      );
+      // 前挡风 / 后挡风玻璃
+      fillQuad(
+        proj(cabEndU, -cabW * 0.8, bodyTopZ + 0.32 * s),
+        proj(cabEndU, cabW * 0.8, bodyTopZ + 0.32 * s),
+        proj(cabEndU, cabW * 0.8, cabTopZ - 0.32 * s),
+        proj(cabEndU, -cabW * 0.8, cabTopZ - 0.32 * s),
+        windCol
+      );
+
+      // 出租车顶灯牌（TAXI 灯箱）
+      if (isTaxi) {
+        drawBox(-0.024, 0.024, -0.036, 0.036, cabTopZ, cabTopZ + 1.15 * s, '#FDE047', '#FEF9C3');
+      }
+    }
+
+    // 4) 前大灯（暖黄/亮白）或后刹车尾灯（醒目红灯）
+    const lightZ = (kind === 'bus' || kind === 'truck' ? 2.2 : 2.05) * s;
+    const lightCol = frontVisible ? (night > 0.25 ? '#FEF08A' : '#FEF9C3') : night > 0.25 ? '#F87171' : '#DC2626';
+    const lr = Math.max(0.75, (night > 0.25 ? 1.15 : 0.9) * s);
+    for (const lv of [-halfWid * 0.6, halfWid * 0.6]) {
+      const [lx, ly] = proj(visEndU, lv, lightZ);
+      ctx.fillStyle = lightCol;
+      ctx.beginPath();
+      ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  _drawCityWalker(ctx, eng, wk, cam, H, tw, th, night) {
+    const s = cam.zoom;
+    const W = this.W;
+    const [sx, sy] = this.gridToScreen(wk.x, wk.y, cam, H, W);
+    if (sx < -16 || sx > W + 16 || sy < -20 || sy > H + 16) return;
+    let lift = 0;
+    if (wk.mode === 'road') {
+      const l0 = this._getTileRoadLift(eng.tileAt(wk.fromX, wk.fromY));
+      const l1 = this._getTileRoadLift(eng.tileAt(wk.toX, wk.toY));
+      lift = (l0 + (l1 - l0) * (wk.t || 0)) * s;
+    }
+    this._drawIsoWalker(ctx, sx, sy - lift, tw, th, s, wk, night);
+  }
+
+  // 2.5D 街景与公园行人渲染器（脚底投影、交替迈步双腿、彩色外套/上衣、摆动双臂、肤色头部与发冠、可选手提袋/背包/遮阳伞！）
+  _drawIsoWalker(ctx, sx, sy, tw, th, s, wk, night) {
+    const h = s * (wk.heightScale || 1);
+    const swing = Math.sin(wk.stride || 0);
+    const bob = Math.abs(Math.cos(wk.stride || 0)) * 0.65 * h;
+    const svx = ((wk.dx || 0) - (wk.dy || 0)) * tw;
+    const svy = ((wk.dx || 0) + (wk.dy || 0)) * th;
+    const sl = Math.hypot(svx, svy);
+    const ux = sl > 0.01 ? svx / sl : 1;
+    const uy = sl > 0.01 ? svy / sl : 0;
+
+    const shirt = lerpColor(wk.color || '#3B82F6', '#0F172A', night * 0.32);
+    const pants = lerpColor(wk.pantsColor || '#1E293B', '#0F172A', night * 0.3);
+    const skin = lerpColor(wk.skinTone || '#FDBA74', '#0F172A', night * 0.28);
+    const hair = wk.hairColor || '#0F172A';
+    const outline = 'rgba(15, 23, 42, 0.58)';
+
+    // 1) 脚底地面投影
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 0.35 * h, Math.max(1.2, 2.0 * h), Math.max(0.65, 1.0 * h), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2) 交替迈步双腿
+    const hipY = sy - 2.65 * h - bob * 0.45;
+    ctx.strokeStyle = pants;
+    ctx.lineWidth = Math.max(1.0, 1.25 * h);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx - 0.55 * h, hipY);
+    ctx.lineTo(sx - 0.55 * h + ux * swing * 1.45 * h, sy + uy * swing * 0.55 * h);
+    ctx.moveTo(sx + 0.55 * h, hipY);
+    ctx.lineTo(sx + 0.55 * h - ux * swing * 1.45 * h, sy - uy * swing * 0.55 * h);
+    ctx.stroke();
+
+    // 3) 可选小双肩包（画在躯干背后一侧）
+    const shoulderY = sy - 5.35 * h - bob;
+    if (wk.accessory === 'backpack' && s >= 0.8) {
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.ellipse(sx - ux * 1.05 * h, shoulderY + 1.25 * h, 0.9 * h, 1.25 * h, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4) 彩色上衣/风衣躯干（带清晰描边，浅灰人行道上依然一目了然！）
+    ctx.fillStyle = shirt;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(0.5, 0.65 * h);
+    ctx.beginPath();
+    ctx.moveTo(sx - 1.42 * h, shoulderY + 0.25 * h);
+    ctx.lineTo(sx + 1.42 * h, shoulderY + 0.25 * h);
+    ctx.lineTo(sx + 1.15 * h, hipY + 0.35 * h);
+    ctx.lineTo(sx - 1.15 * h, hipY + 0.35 * h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 5) 摆动双臂 & 手提购物袋
+    if (s >= 0.72) {
+      ctx.strokeStyle = shirt;
+      ctx.lineWidth = Math.max(0.8, 0.95 * h);
+      ctx.beginPath();
+      ctx.moveTo(sx - 1.35 * h, shoulderY + 0.55 * h);
+      ctx.lineTo(sx - 1.55 * h - ux * swing * 0.95 * h, hipY + 0.2 * h);
+      ctx.moveTo(sx + 1.35 * h, shoulderY + 0.55 * h);
+      ctx.lineTo(sx + 1.55 * h + ux * swing * 0.95 * h, hipY + 0.2 * h);
+      ctx.stroke();
+
+      if (wk.accessory === 'bag' && s >= 0.85) {
+        ctx.fillStyle = '#FDE047';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 0.45 * h;
+        ctx.fillRect(sx + 1.25 * h, hipY - 0.1 * h, 1.25 * h, 1.4 * h);
+        ctx.strokeRect(sx + 1.25 * h, hipY - 0.1 * h, 1.25 * h, 1.4 * h);
+      }
+    }
+
+    // 6) 头部 + 发冠
+    const headY = sy - 6.65 * h - bob;
+    const headR = Math.max(1.0, 1.32 * h);
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(0.45, 0.55 * h);
+    ctx.beginPath();
+    ctx.arc(sx, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.arc(sx, headY - 0.15 * h, headR * 1.02, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.closePath();
+    ctx.fill();
+
+    // 7) 少量路人撑彩色小遮阳伞
+    if (wk.accessory === 'umbrella' && s >= 0.82) {
+      const umbY = headY - 1.75 * h;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(0.55, 0.65 * h);
+      ctx.beginPath();
+      ctx.moveTo(sx + 0.8 * h, shoulderY + 0.8 * h);
+      ctx.lineTo(sx, umbY);
+      ctx.stroke();
+
+      ctx.fillStyle = lerpColor(wk.umbrellaColor || '#F43F5E', '#0F172A', night * 0.3);
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = Math.max(0.45, 0.55 * h);
+      ctx.beginPath();
+      ctx.arc(sx, umbY + 0.8 * h, 2.55 * h, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  _drawIsoTrain(ctx, tr, liftBase, isMetro, cam, H) {
+    const s = cam.zoom;
+    const W = this.W;
+    const lift = liftBase * s;
+    const dx = tr.toX - tr.fromX;
+    const dy = tr.toY - tr.fromY;
+    const [hx, hy] = this.gridToScreen(tr.x, tr.y, cam, H, W);
+    if (hx < -36 || hx > W + 36 || hy < -36 || hy > H + 36) return;
+    const [tx, ty] = this.gridToScreen(tr.x - dx * 0.44, tr.y - dy * 0.44, cam, H, W);
+    ctx.save();
+    ctx.strokeStyle = tr.color;
+    ctx.lineWidth = Math.max(3, (isMetro ? 5.4 : 6.2) * s);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - lift - 2 * s);
+    ctx.lineTo(hx, hy - lift - 2 * s);
+    ctx.stroke();
+
+    ctx.strokeStyle = tr.stripe;
+    ctx.lineWidth = Math.max(1.4, 2.2 * s);
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - lift - 2 * s);
+    ctx.lineTo(hx, hy - lift - 2 * s);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(hx, hy - lift - 2 * s, Math.max(1.4, 2 * s), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   _drawStatusWarnings(ctx, eng, cam, H, t, vis = null) {

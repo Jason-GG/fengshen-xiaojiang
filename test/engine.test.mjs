@@ -575,3 +575,70 @@ test('天际线立体轨交、跨河铁路/公路大桥、高架/地下轨交跨
   assert.equal(migrated.tileAt(13 + CORE_OFFSET, 5 + CORE_OFFSET).building.id, 'commercial', '旧版外扩地块建筑应平滑迁移并保持解锁');
   assert.equal(migrated.tileAt(13 + CORE_OFFSET, 5 + CORE_OFFSET).unlocked, true);
 });
+
+test('街景车流与人行道市民：多车型右行车道、人行道漫步（禁入高速）、步态动画与跨日扩容', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(20261221) });
+  eng.mayorTier = 3;
+  eng.cash = 80000;
+  const [hx, hy] = eng.stats.cityHallPos;
+
+  // 铺设由普通道路、林荫大道、城市高速组成的网格路网，并配公交站、公园与住宅
+  for (let x = hx - 4; x <= hx + 4; x++) {
+    eng.build(x, hy + 1, x <= hx ? 'road' : 'avenue');
+    eng.build(x, hy + 3, 'road');
+  }
+  for (let y = hy - 2; y <= hy + 3; y++) {
+    eng.build(hx - 4, y, 'road');
+    eng.build(hx + 2, y, 'avenue');
+  }
+  for (let x = hx - 4; x <= hx + 2; x++) {
+    eng.build(x, hy + 5, 'highway');
+  }
+  eng.build(hx - 2, hy, 'bus_stop');
+  eng.build(hx - 1, hy, 'park');
+  eng.build(hx + 1, hy, 'residential');
+  eng.build(hx + 3, hy, 'commercial');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'power_plant');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'water_tower');
+
+  // 验证多车型、右行车道偏移与车流规模
+  assert.ok(eng.cars.length >= 15, `连通网格路网应生成充足车辆（实测 ${eng.cars.length}）`);
+  const validKinds = new Set(['sedan', 'suv', 'taxi', 'bus', 'truck']);
+  const seenKinds = new Set();
+  for (const c of eng.cars) {
+    assert.ok(validKinds.has(c.kind), `未知车型 ${c.kind}`);
+    seenKinds.add(c.kind);
+    assert.ok(Number.isFinite(c.renderX) && Number.isFinite(c.renderY), '车辆应包含有效右行渲染坐标');
+    const dotRight = c.laneOffX * -c.dy + c.laneOffY * c.dx;
+    assert.ok(dotRight > 0.08, `车辆应靠右侧车道行驶（实测右偏移投影 ${dotRight.toFixed(3)}）`);
+  }
+  assert.ok(seenKinds.size >= 3, `车流应呈现至少 3 种车型（实测 ${[...seenKinds].join(',')}）`);
+
+  // 验证人行道市民漫步（永不踏入城市高速）与公园市民
+  const roadWalkers = eng.walkers.filter((w) => w.mode === 'road');
+  const parkWalkers = eng.walkers.filter((w) => w.mode === 'park');
+  assert.ok(roadWalkers.length >= 8, `人行道应有充足行走市民（实测 ${roadWalkers.length}）`);
+  assert.ok(parkWalkers.length >= 1, `存在公园时也应保留公园漫步市民（实测 ${parkWalkers.length}）`);
+  for (const w of roadWalkers) {
+    const fromTile = eng.tileAt(w.fromX, w.fromY);
+    const toTile = eng.tileAt(w.toX, w.toY);
+    assert.notEqual(fromTile?.building?.id, 'highway', '行人不得出现在城市高速上');
+    assert.notEqual(toTile?.building?.id, 'highway', '行人不得走向城市高速');
+    assert.ok(w.color && w.pantsColor && w.skinTone && w.hairColor, '行人应具备完整衣着与肤发外观属性');
+  }
+
+  // 验证推进动画帧后车辆右行移动、行人迈步步态推进，以及跨日自动刷新街景密度
+  const sampleCar = eng.cars[0];
+  const sampleWalker = roadWalkers[0];
+  const carX0 = sampleCar.renderX;
+  const carY0 = sampleCar.renderY;
+  const stride0 = sampleWalker.stride;
+  for (let i = 0; i < 12; i++) eng.step(0.05);
+  assert.ok(Math.hypot(sampleCar.renderX - carX0, sampleCar.renderY - carY0) > 0.05, '车辆应沿车道持续行驶');
+  assert.ok(sampleWalker.stride > stride0 + 1.0, '人行道行人步态动画应持续推进');
+
+  const walkersBeforePop = eng.walkers.length;
+  eng.stats.population += 1500;
+  eng._advanceDay();
+  assert.ok(eng.walkers.length >= walkersBeforePop, '跨日人口增长应自动同步刷新街景行人密度');
+});

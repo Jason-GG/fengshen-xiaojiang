@@ -13,7 +13,7 @@ export const ISO_TW = 32; // 等距菱形半宽
 export const ISO_TH = 16; // 等距菱形半高
 export const DEFAULT_ZOOM = 0.88; // 宽广都市默认缩放
 export const MIN_ZOOM = 0.24; // 48×48 全景宏观缩放下限
-export const MAX_ZOOM = 1.85; // 街景特写缩放上限
+export const MAX_ZOOM = 2.2; // 街景特写缩放上限
 export const GUIDELINE_REWARD = 500; // 新手引导完成建城嘉奖
 
 // 初始已解锁的中央 2×2 核心城区（x=16..31, y=16..31，共 256 格，可向东南西北四面八方自由扩张！）

@@ -31,8 +31,18 @@ const DIRS = [
   [-1, 0, 8], // W
 ];
 
-const CAR_COLORS = ['#EF4444', '#3B82F6', '#F59E0B', '#F8FAFC', '#10B981', '#EC4899', '#38BDF8'];
-const WALKER_COLORS = ['#F43F5E', '#38BDF8', '#FBBF24', '#A78BFA', '#34D399', '#FB923C'];
+const CAR_COLORS = ['#DC2626', '#2563EB', '#F8FAFC', '#10B981', '#F97316', '#0284C7', '#64748B', '#8B5CF6'];
+const SUV_COLORS = ['#1E3A8A', '#0F766E', '#B91C1C', '#334155', '#E2E8F0', '#D97706'];
+const TRUCK_CARGO_COLORS = ['#F8FAFC', '#FEF3C7', '#DBEAFE', '#DCFCE7', '#FFE4E6'];
+const BUS_LIVERIES = [
+  { body: '#0284C7', stripe: '#F8FAFC', roof: '#E0F2FE' },
+  { body: '#059669', stripe: '#ECFDF5', roof: '#D1FAE5' },
+  { body: '#2563EB', stripe: '#DBEAFE', roof: '#F8FAFC' },
+];
+const WALKER_SHIRTS = ['#EF4444', '#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EC4899', '#F97316', '#06B6D4', '#F8FAFC'];
+const WALKER_PANTS = ['#1E293B', '#334155', '#1D4ED8', '#78350F', '#475569'];
+const WALKER_SKINS = ['#FDE68A', '#FDBA74', '#E5B89B', '#C68642', '#F5D0B5'];
+const WALKER_HAIRS = ['#0F172A', '#3B2314', '#78350F', '#92400E', '#1E293B'];
 
 export function createDefaultSave() {
   return {
@@ -117,6 +127,7 @@ export class CityEngine {
     this.metros = [];
     this.walkers = [];
     this._roadIndices = [];
+    this._walkableRoadIndices = [];
     this._railIndices = [];
     this._metroIndices = [];
     this._parkIndices = [];
@@ -1567,6 +1578,7 @@ export class CityEngine {
     let powerFacilities = 0;
     let waterFacilities = 0;
     this._roadIndices = [];
+    this._walkableRoadIndices = [];
     this._railIndices = [];
     this._metroIndices = [];
     this._parkIndices = [];
@@ -1621,6 +1633,7 @@ export class CityEngine {
           roadCount += 1;
           if (def.isHighway) highwayTiles += 1;
           this._roadIndices.push(tile.idx);
+          if (!def.isHighway) this._walkableRoadIndices.push(tile.idx);
           let mask = 0;
           for (const [dx, dy, bit] of DIRS) {
             const nb = this.tileAt(tile.x + dx, tile.y + dy);
@@ -2349,6 +2362,7 @@ export class CityEngine {
     // 4) 检查城市现象发现与市长晋升
     this._checkUrbanDiscoveries();
     this._checkTierUps();
+    this._syncAmbientEntities();
 
     // 5) 市民请愿触发
     if (!this.pendingEvent && this.stats.population >= 45) {
@@ -2388,30 +2402,167 @@ export class CityEngine {
     }
   }
 
-  // ============ 道路车流、城际列车、高架轻轨列车与公园市民动画 ============
+  // ============ 道路车流、城际列车、高架轻轨列车与街景行人动画 ============
+
+  _getRoadLaneOffset(tile) {
+    const id = tile?.building?.id;
+    if (id === 'highway') return 0.175;
+    if (id === 'avenue') return 0.145;
+    return 0.115;
+  }
+
+  _getRoadSpeedMult(tile) {
+    const id = tile?.building?.id;
+    if (id === 'highway') return 1.55;
+    if (id === 'avenue') return 1.18;
+    return 1.0;
+  }
+
+  _getSidewalkOffset(tile, jitter = 0) {
+    const id = tile?.building?.id;
+    const base = id === 'avenue' ? 0.365 : 0.34;
+    return base + jitter;
+  }
+
+  _pickVehicleSpec(forHighway = false) {
+    const r = this.rng();
+    const hasBusStop = (this.stats.counts.bus_stop || 0) > 0;
+    const busChance = forHighway ? 0.08 : hasBusStop ? 0.16 : this.stats.population >= 100 ? 0.07 : 0.03;
+    const taxiChance = forHighway ? 0.08 : 0.15;
+    const truckChance = forHighway ? 0.22 : 0.14;
+    const suvChance = 0.23;
+
+    if (r < busChance) {
+      const liv = BUS_LIVERIES[Math.floor(this.rng() * BUS_LIVERIES.length)];
+      return {
+        kind: 'bus',
+        isBus: true,
+        color: liv.body,
+        secondaryColor: liv.stripe,
+        roofColor: liv.roof,
+        speed: 0.64 + this.rng() * 0.22,
+      };
+    }
+    if (r < busChance + taxiChance) {
+      return {
+        kind: 'taxi',
+        isBus: false,
+        color: '#FACC15',
+        secondaryColor: '#1E293B',
+        roofColor: '#FEF08A',
+        speed: 0.94 + this.rng() * 0.38,
+      };
+    }
+    if (r < busChance + taxiChance + truckChance) {
+      const cabColor = this.rng() < 0.55 ? '#F8FAFC' : CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)];
+      return {
+        kind: 'truck',
+        isBus: false,
+        color: cabColor,
+        secondaryColor: TRUCK_CARGO_COLORS[Math.floor(this.rng() * TRUCK_CARGO_COLORS.length)],
+        roofColor: '#E2E8F0',
+        speed: 0.68 + this.rng() * 0.25,
+      };
+    }
+    if (r < busChance + taxiChance + truckChance + suvChance) {
+      const col = SUV_COLORS[Math.floor(this.rng() * SUV_COLORS.length)];
+      return {
+        kind: 'suv',
+        isBus: false,
+        color: col,
+        secondaryColor: '#CBD5E1',
+        roofColor: col,
+        speed: 0.84 + this.rng() * 0.36,
+      };
+    }
+    const col = CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)];
+    return {
+      kind: 'sedan',
+      isBus: false,
+      color: col,
+      secondaryColor: '#E2E8F0',
+      roofColor: col,
+      speed: 0.9 + this.rng() * 0.42,
+    };
+  }
+
+  _makeWalkerAppearance() {
+    const accRoll = this.rng();
+    const accessory = accRoll < 0.14 ? 'bag' : accRoll < 0.26 ? 'backpack' : accRoll < 0.32 ? 'umbrella' : null;
+    return {
+      color: WALKER_SHIRTS[Math.floor(this.rng() * WALKER_SHIRTS.length)],
+      pantsColor: WALKER_PANTS[Math.floor(this.rng() * WALKER_PANTS.length)],
+      skinTone: WALKER_SKINS[Math.floor(this.rng() * WALKER_SKINS.length)],
+      hairColor: WALKER_HAIRS[Math.floor(this.rng() * WALKER_HAIRS.length)],
+      accessory,
+      umbrellaColor: WALKER_SHIRTS[Math.floor(this.rng() * WALKER_SHIRTS.length)],
+      heightScale: 0.92 + this.rng() * 0.16,
+    };
+  }
+
+  _isWalkableRoad(gx, gy) {
+    const t = this.tileAt(gx, gy);
+    if (!t || !t.building) return false;
+    const def = FACILITY_MAP[t.building.id];
+    return !!(def && def.isRoad && !def.isHighway);
+  }
+
+  _pickNextWalkableRoad(gx, gy, prevX, prevY) {
+    const opts = [];
+    for (const [dx, dy] of DIRS) {
+      if (this._isWalkableRoad(gx + dx, gy + dy)) {
+        opts.push([gx + dx, gy + dy]);
+      }
+    }
+    if (!opts.length) return null;
+    const forward = opts.filter(([nx, ny]) => nx !== prevX || ny !== prevY);
+    const pool = forward.length ? forward : opts;
+    return pool[Math.floor(this.rng() * pool.length)];
+  }
 
   _syncAmbientEntities() {
-    const wantCars = Math.min(36, Math.max(0, Math.floor(this._roadIndices.length * 0.55)));
+    const roadLen = this._roadIndices.length;
+    const wantCars = roadLen >= 2 ? Math.min(120, Math.max(4, Math.floor(roadLen * 0.72 + this.stats.population / 220))) : 0;
     while (this.cars.length > wantCars) this.cars.pop();
-    while (this.cars.length < wantCars && this._roadIndices.length >= 2) {
-      const idx = this._roadIndices[Math.floor(this.rng() * this._roadIndices.length)];
+    let carAttempts = 0;
+    const maxCarAttempts = Math.max(24, (wantCars - this.cars.length) * 4);
+    while (this.cars.length < wantCars && roadLen >= 2 && carAttempts < maxCarAttempts) {
+      carAttempts += 1;
+      const pickPos = (this.cars.length * 7 + Math.floor(this.rng() * roadLen)) % roadLen;
+      const idx = this._roadIndices[pickPos];
       const gx = idx % GRID_SIZE;
       const gy = (idx - gx) / GRID_SIZE;
       const next = this._pickNextRoad(gx, gy, -1, -1);
-      if (!next) break;
+      if (!next) continue;
+      const dx = next[0] - gx;
+      const dy = next[1] - gy;
+      const tile = this.tileAt(gx, gy);
+      const laneDist = this._getRoadLaneOffset(tile);
+      const laneOffX = -dy * laneDist;
+      const laneOffY = dx * laneDist;
+      const t = this.rng();
+      const x = gx + dx * t;
+      const y = gy + dy * t;
+      const spec = this._pickVehicleSpec(false);
       this.cars.push({
         fromX: gx,
         fromY: gy,
         toX: next[0],
         toY: next[1],
-        x: gx,
-        y: gy,
+        x,
+        y,
         nx: next[0],
         ny: next[1],
-        t: this.rng(),
-        speed: 0.75 + this.rng() * 0.55,
-        color: CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)],
-        isBus: (this.stats.counts.bus_stop || 0) > 0 && this.rng() < 0.25,
+        dx,
+        dy,
+        visDx: dx,
+        visDy: dy,
+        laneOffX,
+        laneOffY,
+        renderX: x + laneOffX,
+        renderY: y + laneOffY,
+        t,
+        ...spec,
       });
     }
 
@@ -2464,34 +2615,93 @@ export class CityEngine {
     }
 
     // 区域洲际高速车流（沿 48×48 外缘高速干线川流不息）
-    const wantHwCars = 14;
+    const wantHwCars = 18;
     while (this.highwayCars.length < wantHwCars) {
       const dir = this.highwayCars.length % 2 === 0 ? 1 : -1;
+      const spec = this._pickVehicleSpec(true);
       this.highwayCars.push({
         lane: dir > 0 ? 1 : -1,
         pos: -2 + this.rng() * (MAX_GRID_SIZE + 4),
         dir,
-        speed: 2.2 + this.rng() * 1.1,
-        color: CAR_COLORS[Math.floor(this.rng() * CAR_COLORS.length)],
+        dx: 0,
+        dy: dir,
+        ...spec,
+        speed: (spec.kind === 'truck' || spec.kind === 'bus' ? 1.9 : 2.35) + this.rng() * 0.95,
       });
     }
 
-    const wantWalkers = Math.min(22, Math.max(0, this._parkIndices.length * 3 + Math.floor(this.stats.population / 110)));
+    // 街景行人（~82% 沿道路/林荫大道人行道结伴漫步过街，~18% 在公园/广场休闲散步）
+    const walkRoadLen = this._walkableRoadIndices.length;
+    const parkLen = this._parkIndices.length;
+    const wantWalkers =
+      walkRoadLen >= 2
+        ? Math.min(110, Math.max(8, Math.floor(walkRoadLen * 0.65 + parkLen * 2 + this.stats.population / 95)))
+        : parkLen > 0
+          ? Math.min(24, parkLen * 3)
+          : 0;
     while (this.walkers.length > wantWalkers) this.walkers.pop();
-    const anchors = this._parkIndices.length ? this._parkIndices : this._roadIndices;
-    while (this.walkers.length < wantWalkers && anchors.length > 0) {
-      const idx = anchors[Math.floor(this.rng() * anchors.length)];
-      const gx = idx % GRID_SIZE;
-      const gy = (idx - gx) / GRID_SIZE;
-      this.walkers.push({
-        ax: gx,
-        ay: gy,
-        x: gx + (this.rng() - 0.5) * 0.5,
-        y: gy + (this.rng() - 0.5) * 0.5,
-        phase: this.rng() * Math.PI * 2,
-        speed: 1.2 + this.rng() * 0.8,
-        color: WALKER_COLORS[Math.floor(this.rng() * WALKER_COLORS.length)],
-      });
+    let wkAttempts = 0;
+    const maxWkAttempts = Math.max(24, (wantWalkers - this.walkers.length) * 4);
+    while (this.walkers.length < wantWalkers && wkAttempts < maxWkAttempts) {
+      wkAttempts += 1;
+      const preferRoad = walkRoadLen >= 2 && (parkLen === 0 || this.rng() < 0.82);
+      if (preferRoad) {
+        const pickPos = (this.walkers.length * 5 + Math.floor(this.rng() * walkRoadLen)) % walkRoadLen;
+        const idx = this._walkableRoadIndices[pickPos];
+        const gx = idx % GRID_SIZE;
+        const gy = (idx - gx) / GRID_SIZE;
+        const next = this._pickNextWalkableRoad(gx, gy, -1, -1);
+        if (!next) continue;
+        const dx = next[0] - gx;
+        const dy = next[1] - gy;
+        const side = this.rng() < 0.5 ? 1 : -1;
+        const jitter = (this.rng() - 0.5) * 0.05;
+        const sideDist = this._getSidewalkOffset(this.tileAt(gx, gy), jitter);
+        const sideOffX = side * -dy * sideDist;
+        const sideOffY = side * dx * sideDist;
+        const t = this.rng();
+        const cx = gx + dx * t;
+        const cy = gy + dy * t;
+        this.walkers.push({
+          mode: 'road',
+          fromX: gx,
+          fromY: gy,
+          toX: next[0],
+          toY: next[1],
+          dx,
+          dy,
+          t,
+          side,
+          jitter,
+          sideOffX,
+          sideOffY,
+          x: cx + sideOffX,
+          y: cy + sideOffY,
+          stride: this.rng() * Math.PI * 2,
+          speed: 0.26 + this.rng() * 0.16,
+          ...this._makeWalkerAppearance(),
+        });
+      } else if (parkLen > 0) {
+        const idx = this._parkIndices[Math.floor(this.rng() * parkLen)];
+        const gx = idx % GRID_SIZE;
+        const gy = (idx - gx) / GRID_SIZE;
+        const phase = this.rng() * Math.PI * 2;
+        this.walkers.push({
+          mode: 'park',
+          ax: gx,
+          ay: gy,
+          x: gx + Math.cos(phase) * 0.26,
+          y: gy + Math.sin(phase * 1.3) * 0.22,
+          dx: -Math.sin(phase),
+          dy: Math.cos(phase * 1.3),
+          phase,
+          stride: this.rng() * Math.PI * 2,
+          speed: 1.05 + this.rng() * 0.65,
+          ...this._makeWalkerAppearance(),
+        });
+      } else {
+        break;
+      }
     }
   }
 
@@ -2579,17 +2789,46 @@ export class CityEngine {
   }
 
   _stepEntities(dt) {
+    // 同向车道跟车间距索引（避免车辆在同路段重叠堆叠）
+    const segMap = new Map();
+    for (const c of this.cars) {
+      const key = ((c.fromX << 18) | (c.fromY << 12) | (c.toX << 6) | c.toY);
+      let arr = segMap.get(key);
+      if (!arr) {
+        arr = [];
+        segMap.set(key, arr);
+      }
+      arr.push(c);
+    }
+
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i];
-      c.t += c.speed * dt;
+      const curTile = this.tileAt(c.fromX, c.fromY);
+      const roadMult = this._getRoadSpeedMult(curTile);
+      let spacingMult = 1;
+      const segKey = ((c.fromX << 18) | (c.fromY << 12) | (c.toX << 6) | c.toY);
+      const peers = segMap.get(segKey);
+      if (peers && peers.length > 1) {
+        let minGap = 1;
+        for (const other of peers) {
+          if (other === c) continue;
+          const gap = other.t - c.t;
+          if (gap > 0 && gap < minGap) minGap = gap;
+        }
+        if (minGap < 0.38) {
+          spacingMult = minGap < 0.22 ? 0.14 : (minGap - 0.18) / 0.2;
+        }
+      }
+
+      c.t += c.speed * roadMult * spacingMult * dt;
       if (c.t >= 1) {
         c.t -= 1;
         const prevX = c.fromX;
         const prevY = c.fromY;
         c.fromX = c.toX;
         c.fromY = c.toY;
-        const curTile = this.tileAt(c.fromX, c.fromY);
-        if (!curTile || !curTile.building || !FACILITY_MAP[curTile.building.id].isRoad) {
+        const nextCurTile = this.tileAt(c.fromX, c.fromY);
+        if (!nextCurTile || !nextCurTile.building || !FACILITY_MAP[nextCurTile.building.id].isRoad) {
           this.cars.splice(i, 1);
           continue;
         }
@@ -2600,9 +2839,40 @@ export class CityEngine {
         }
         c.toX = next[0];
         c.toY = next[1];
+        c.dx = c.toX - c.fromX;
+        c.dy = c.toY - c.fromY;
       }
+
+      const activeTile = this.tileAt(c.fromX, c.fromY);
+      const laneDist = this._getRoadLaneOffset(activeTile);
+      const targetOffX = -c.dy * laneDist;
+      const targetOffY = c.dx * laneDist;
+      const laneRate = Math.min(1, dt * 8.5);
+      c.laneOffX += (targetOffX - c.laneOffX) * laneRate;
+      c.laneOffY += (targetOffY - c.laneOffY) * laneRate;
+
+      // 平滑转弯朝向插值（掉头直接切换避免零向量）
+      if (c.dx * c.visDx + c.dy * c.visDy < -0.5) {
+        c.visDx = c.dx;
+        c.visDy = c.dy;
+      } else {
+        const turnRate = Math.min(1, dt * 11);
+        c.visDx += (c.dx - c.visDx) * turnRate;
+        c.visDy += (c.dy - c.visDy) * turnRate;
+        const vLen = Math.hypot(c.visDx, c.visDy);
+        if (vLen > 0.001) {
+          c.visDx /= vLen;
+          c.visDy /= vLen;
+        } else {
+          c.visDx = c.dx;
+          c.visDy = c.dy;
+        }
+      }
+
       c.x = c.fromX + (c.toX - c.fromX) * c.t;
       c.y = c.fromY + (c.toY - c.fromY) * c.t;
+      c.renderX = c.x + c.laneOffX;
+      c.renderY = c.y + c.laneOffY;
       c.nx = c.toX;
       c.ny = c.toY;
     }
@@ -2616,10 +2886,51 @@ export class CityEngine {
       else if (hw.dir < 0 && hw.pos < -2) hw.pos = MAX_GRID_SIZE + 2;
     }
 
-    for (const w of this.walkers) {
-      w.phase += w.speed * dt;
-      w.x = w.ax + Math.cos(w.phase) * 0.28;
-      w.y = w.ay + Math.sin(w.phase * 1.3) * 0.24;
+    for (let i = this.walkers.length - 1; i >= 0; i--) {
+      const w = this.walkers[i];
+      if (w.mode === 'road') {
+        w.t += w.speed * dt;
+        w.stride += w.speed * dt * 14;
+        if (w.t >= 1) {
+          w.t -= 1;
+          const prevX = w.fromX;
+          const prevY = w.fromY;
+          w.fromX = w.toX;
+          w.fromY = w.toY;
+          if (!this._isWalkableRoad(w.fromX, w.fromY)) {
+            this.walkers.splice(i, 1);
+            continue;
+          }
+          const next = this._pickNextWalkableRoad(w.fromX, w.fromY, prevX, prevY);
+          if (!next) {
+            this.walkers.splice(i, 1);
+            continue;
+          }
+          w.toX = next[0];
+          w.toY = next[1];
+          w.dx = w.toX - w.fromX;
+          w.dy = w.toY - w.fromY;
+        }
+        const sideDist = this._getSidewalkOffset(this.tileAt(w.fromX, w.fromY), w.jitter || 0);
+        const targetOffX = w.side * -w.dy * sideDist;
+        const targetOffY = w.side * w.dx * sideDist;
+        const sRate = Math.min(1, dt * 6.5);
+        w.sideOffX += (targetOffX - w.sideOffX) * sRate;
+        w.sideOffY += (targetOffY - w.sideOffY) * sRate;
+        const cx = w.fromX + (w.toX - w.fromX) * w.t;
+        const cy = w.fromY + (w.toY - w.fromY) * w.t;
+        w.x = cx + w.sideOffX;
+        w.y = cy + w.sideOffY;
+      } else {
+        w.phase += w.speed * dt;
+        w.stride += w.speed * dt * 4.5;
+        const nx = w.ax + Math.cos(w.phase) * 0.26;
+        const ny = w.ay + Math.sin(w.phase * 1.3) * 0.22;
+        w.dx = nx - w.x;
+        w.dy = ny - w.y;
+        w.x = nx;
+        w.y = ny;
+      }
     }
   }
 

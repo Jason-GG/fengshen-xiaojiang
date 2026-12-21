@@ -38,10 +38,20 @@ const browser = await chromium.launch({
     const g = window.__POCKET_MAYOR__;
     g.guideline.stop(g.engine, true);
     g.enterShowcase(true);
+    for (let i = 0; i < 20; i++) g.activeEngine.step(0.05);
     g.panToTile(26, 24, { targetZoom: 0.72 });
   });
   await page.waitForTimeout(220);
   await page.screenshot({ path: resolve('screenshots/landscape-metropolis.png') });
+
+  // L1b. 宽屏街景近景特写：2.5D 立体轿车/出租车/公交车/货车右行车道、斑马线、人行道漫步市民与建筑前后遮挡校验
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    for (let i = 0; i < 16; i++) g.activeEngine.step(0.05);
+    g.panToTile(24, 24, { targetZoom: 1.42 });
+  });
+  await page.waitForTimeout(220);
+  await page.screenshot({ path: resolve('screenshots/landscape-street-life.png') });
 
   // L2. 宽屏轨交规划模式：左侧直线/曲线+标高工具栏 + 跨河曲线双向铁路蓝图遥测浮标 + 底部全宽管理栏
   await page.evaluate(() => {
