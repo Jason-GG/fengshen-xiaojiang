@@ -28,7 +28,7 @@ import {
   URBAN_DISCOVERIES,
 } from './knowledge.js';
 import { PANEL_FACILITIES } from './game.js';
-import { getTrackOverlays } from './engine.js';
+import { getTrackOverlays, getTrafficLightPoles } from './engine.js';
 import { resolveBuildingSpriteKey } from './assets.js';
 
 const FONT = "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif";
@@ -663,6 +663,7 @@ export class Renderer {
       const elevatedRoadDraws = [];
       const elevatedTrackDraws = [];
       const bridgeFgDraws = [];
+      const trafficLightDraws = [];
       for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
@@ -673,6 +674,10 @@ export class Renderer {
           const def = FACILITY_MAP[tile.building.id];
           if (def && def.isRoad && (tile.building.elevation || 0) === 0 && (tile.terrain === 'water' || tile.building.isBridge)) {
             bridgeFgDraws.push([sx, sy, tile.building, gx, gy]);
+          } else if (!isBlueprint && !isMacroLOD && eng._hasTrafficLight && eng._hasTrafficLight(tile)) {
+            const sig = eng.getTrafficLightState(gx, gy);
+            this._drawTrafficLights(ctx, sx, sy, tw, th, tile.building.roadMask || 0, tile.building.id, sig, night, 'back');
+            trafficLightDraws.push([sx, sy, tile.building, sig]);
           }
           if (def && def.isRoad && (tile.building.elevation || 0) > 0) {
             elevatedRoadDraws.push([sx, sy, tile.building, tile.terrain === 'water', gx, gy]);
@@ -740,6 +745,13 @@ export class Renderer {
       if (!isMacroLOD && bridgeFgDraws.length) {
         for (const [bsx, bsy, bObj, bgx, bgy] of bridgeFgDraws) {
           this._drawRoadBridgeForeground(ctx, bsx, bsy, tw, th, bObj.roadMask || 0, bObj.id, night, isBlueprint, bgx, bgy);
+        }
+      }
+
+      // 6a.3) 十字/丁字路口红绿灯前景悬臂杆与亮灯灯箱（位于车流之上，同时自然受前景高楼遮挡！）
+      if (!isMacroLOD && trafficLightDraws.length) {
+        for (const [tsx, tsy, tObj, tSig] of trafficLightDraws) {
+          this._drawTrafficLights(ctx, tsx, tsy, tw, th, tObj.roadMask || 0, tObj.id, tSig, night, 'front');
         }
       }
 
@@ -3638,7 +3650,7 @@ export class Renderer {
     strokeRoadPath(roadCol, rw, extSegs);
 
     if (!isMacroLOD) {
-      // 十字/丁字路口白色斑马线人行横道（非高速、非蓝图）
+      // 十字/丁字路口白色斑马线人行横道 + 右行接近车道停止线（非高速、非蓝图）
       if (!isBlueprint && !isHighway && segs.length >= 3) {
         ctx.save();
         ctx.strokeStyle = lerpColor('#F8FAFC', '#94A3B8', night * 0.45);
@@ -3660,6 +3672,28 @@ export class Renderer {
             ctx.beginPath();
             ctx.moveTo(sx + fx * d0 + px * lat, ry + fy * d0 + py * lat);
             ctx.lineTo(sx + fx * d1 + px * lat, ry + fy * d1 + py * lat);
+            ctx.stroke();
+          }
+        }
+        // 红绿灯路口右行停止线（与等距网格严格齐平，清晰标示红灯停车位！）
+        if (!isBridge && elevation === 0) {
+          const halfLane = isAvenue ? 0.34 : 0.26;
+          const stopBars = [
+            [1, 0, -1],
+            [2, 1, 0],
+            [4, 0, 1],
+            [8, -1, 0],
+          ];
+          ctx.lineWidth = Math.max(1.05, 1.45 * s);
+          for (const [bit, agx, agy] of stopBars) {
+            if (!(mask & bit)) continue;
+            const u0x = agx * 0.44 + agy * 0.03;
+            const u0y = agy * 0.44 - agx * 0.03;
+            const u1x = agx * 0.44 + agy * halfLane;
+            const u1y = agy * 0.44 - agx * halfLane;
+            ctx.beginPath();
+            ctx.moveTo(sx + (u0x - u0y) * tw, ry + (u0x + u0y) * th);
+            ctx.lineTo(sx + (u1x - u1y) * tw, ry + (u1x + u1y) * th);
             ctx.stroke();
           }
         }
@@ -3697,6 +3731,158 @@ export class Renderer {
     const s = tw / ISO_TW;
     const ry = sy - 7 * s;
     this._drawRoadBridgeSide(ctx, sx, ry, tw, th, s, mask, roadKind, night, isBlueprint, gx, gy, 'front');
+  }
+
+  // 2.5D 十字/丁字路口悬臂式智能红绿灯（深灰钢制立柱 + L形悬臂横杆 + 三色竖排灯箱 + 昼夜自发光红黄绿灯珠与地面光晕！）
+  _drawTrafficLights(ctx, sx, sy, tw, th, mask, roadKind, sig, night, sideMode = 'front') {
+    const s = tw / ISO_TW;
+    if (s < 0.44 || !sig) return;
+    const isAvenue = roadKind === 'avenue' || roadKind === true;
+    const poles = getTrafficLightPoles(mask, isAvenue);
+    if (!poles.length) return;
+
+    const poleCol = lerpColor('#334155', '#1E293B', night * 0.55);
+    const poleHi = lerpColor('#94A3B8', '#475569', night * 0.5);
+    const boxFill = '#0F172A';
+    const boxRim = lerpColor('#64748B', '#334155', night * 0.4);
+    const poleH = 12.6 * s;
+
+    const lenses = [
+      ['red', '#FF3B30', '#450A0A', 'rgba(255, 59, 48,'],
+      ['yellow', '#FACC15', '#422006', 'rgba(250, 204, 21,'],
+      ['green', '#22E55E', '#052E16', 'rgba(34, 229, 94,'],
+    ];
+
+    ctx.save();
+    for (const p of poles) {
+      const isBack = p.ox + p.oy < -0.05;
+      if (sideMode === 'back' && !isBack) continue;
+      if (sideMode === 'front' && isBack) continue;
+
+      const px = sx + (p.ox - p.oy) * tw;
+      const py = sy + (p.ox + p.oy) * th;
+      const armTopY = py - poleH + 0.8 * s;
+      const tipGx = p.ox + p.armX;
+      const tipGy = p.oy + p.armY;
+      const tipX = sx + (tipGx - tipGy) * tw;
+      const tipY = sy + (tipGx + tipGy) * th - (poleH - 0.8 * s);
+      const headFrac = 0.64;
+      const hx = px + (tipX - px) * headFrac;
+      const hy = armTopY + (tipY - armTopY) * headFrac;
+      const activeState = sig[p.axis] || 'red';
+
+      // 夜间/黄昏在灯箱正下方路面投射柔和红/黄/绿光池
+      if (night > 0.22) {
+        const gGx = p.ox + p.armX * headFrac;
+        const gGy = p.oy + p.armY * headFrac;
+        const gxSc = sx + (gGx - gGy) * tw;
+        const gySc = sy + (gGx + gGy) * th;
+        const activeMeta = lenses.find((l) => l[0] === activeState) || lenses[0];
+        ctx.fillStyle = `${activeMeta[3]} ${(night * 0.2).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(gxSc, gySc, Math.max(3.2, 5.4 * s), Math.max(1.8, 2.8 * s), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 1) 立柱底座阴影与混凝土基墩
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + 0.45 * s, Math.max(1.3, 2.0 * s), Math.max(0.7, 1.05 * s), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = lerpColor('#94A3B8', '#334155', night * 0.55);
+      ctx.fillRect(px - 1.15 * s, py - 1.9 * s, 2.3 * s, 1.9 * s);
+
+      // 2) 钢制主立柱 + 亮面金属高光
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = poleCol;
+      ctx.lineWidth = Math.max(1.25, 1.85 * s);
+      ctx.beginPath();
+      ctx.moveTo(px, py - 1.4 * s);
+      ctx.lineTo(px, py - poleH);
+      ctx.stroke();
+
+      ctx.strokeStyle = poleHi;
+      ctx.lineWidth = Math.max(0.5, 0.65 * s);
+      ctx.beginPath();
+      ctx.moveTo(px - 0.35 * s, py - 1.8 * s);
+      ctx.lineTo(px - 0.35 * s, py - poleH + 0.4 * s);
+      ctx.stroke();
+
+      // 3) L 形悬臂横杆 + 转角斜撑
+      ctx.strokeStyle = poleCol;
+      ctx.lineWidth = Math.max(1.1, 1.55 * s);
+      ctx.beginPath();
+      ctx.moveTo(px, armTopY);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+
+      if (s >= 0.72) {
+        const bx = px + (tipX - px) * 0.3;
+        const by = armTopY + (tipY - armTopY) * 0.3;
+        ctx.strokeStyle = poleHi;
+        ctx.lineWidth = Math.max(0.6, 0.8 * s);
+        ctx.beginPath();
+        ctx.moveTo(px, armTopY + 2.6 * s);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+
+      // 4) 行人过街微型指示灯（近景清晰可见）
+      if (s >= 0.92) {
+        const pedY = py - 6.6 * s;
+        ctx.fillStyle = boxFill;
+        ctx.fillRect(px - 1.0 * s, pedY - 1.4 * s, 2.0 * s, 2.8 * s);
+        ctx.fillStyle = activeState === 'green' ? '#22E55E' : '#FF3B30';
+        ctx.beginPath();
+        ctx.arc(px, pedY, Math.max(0.55, 0.65 * s), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5) 竖排三色信号灯箱（黑底银框 + 顶部警示黄帽檐 + 红/黄/绿三颗圆灯珠）
+      const bw = Math.max(3.3, 3.85 * s);
+      const bh = Math.max(7.6, 8.8 * s);
+      const bx0 = hx - bw * 0.5;
+      const by0 = hy - 0.5 * s;
+
+      roundRect(ctx, bx0, by0, bw, bh, Math.max(0.8, 1.05 * s));
+      ctx.fillStyle = boxFill;
+      ctx.fill();
+      ctx.strokeStyle = boxRim;
+      ctx.lineWidth = Math.max(0.55, 0.75 * s);
+      ctx.stroke();
+
+      // 顶部深钢色交通灯遮阳帽檐
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(bx0 + 0.35 * s, by0 + 0.25 * s, bw - 0.7 * s, Math.max(0.55, 0.7 * s));
+
+      const lr = Math.max(0.95, 1.15 * s);
+      const padTop = 2.05 * s;
+      const stepY = (bh - 3.3 * s) / 2;
+      for (let k = 0; k < 3; k++) {
+        const [key, litCol, offCol, glowPrefix] = lenses[k];
+        const ly = by0 + padTop + k * stepY;
+        const lit = key === activeState;
+        if (lit) {
+          const haloR = lr * (night > 0.25 ? 3.2 : 2.15);
+          ctx.fillStyle = `${glowPrefix} ${(night > 0.25 ? 0.44 : 0.28).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(hx, ly, haloR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = lit ? litCol : offCol;
+        ctx.beginPath();
+        ctx.arc(hx, ly, lr, 0, Math.PI * 2);
+        ctx.fill();
+        if (lit && s >= 0.72) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.beginPath();
+          ctx.arc(hx - lr * 0.2, ly - lr * 0.2, Math.max(0.35, lr * 0.38), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
   }
 
   // 分级跨河公路大桥精细构件绘制器（普通道路=经典石拱栏杆桥，林荫大道=白色钢桁系杆拱桥，城市高速=现代橘白双塔斜拉大桥！）
@@ -4903,12 +5089,27 @@ export class Renderer {
       }
     }
 
-    // 4) 前大灯（暖黄/亮白）或后刹车尾灯（醒目红灯）
+    // 4) 前大灯（暖黄/亮白）或后刹车尾灯（遇红灯/排队制动时高亮点亮醒目红光！）
     const lightZ = (kind === 'bus' || kind === 'truck' ? 2.2 : 2.05) * s;
-    const lightCol = frontVisible ? (night > 0.25 ? '#FEF08A' : '#FEF9C3') : night > 0.25 ? '#F87171' : '#DC2626';
-    const lr = Math.max(0.75, (night > 0.25 ? 1.15 : 0.9) * s);
+    const isBraking = !frontVisible && !!car.braking;
+    const lightCol = frontVisible
+      ? night > 0.25
+        ? '#FEF08A'
+        : '#FEF9C3'
+      : isBraking
+        ? '#FF2D20'
+        : night > 0.25
+          ? '#F87171'
+          : '#DC2626';
+    const lr = Math.max(0.75, (isBraking ? 1.25 : night > 0.25 ? 1.15 : 0.9) * s);
     for (const lv of [-halfWid * 0.6, halfWid * 0.6]) {
       const [lx, ly] = proj(visEndU, lv, lightZ);
+      if (isBraking) {
+        ctx.fillStyle = 'rgba(255, 45, 32, 0.42)';
+        ctx.beginPath();
+        ctx.arc(lx, ly, lr * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = lightCol;
       ctx.beginPath();
       ctx.arc(lx, ly, lr, 0, Math.PI * 2);

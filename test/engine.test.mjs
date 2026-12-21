@@ -24,7 +24,7 @@ import {
 import { CITY_KNOWLEDGE, KNOWLEDGE_QUIZZES, MAYOR_RULEBOOK_TABS, URBAN_DISCOVERIES } from '../src/knowledge.js';
 import { resolveBuildingSpriteKey } from '../src/assets.js';
 import { SPRITE_MANIFEST } from '../src/sprite-manifest.js';
-import { CityEngine, createDefaultSave, normalizeSave, getTrackOverlays } from '../src/engine.js';
+import { CityEngine, createDefaultSave, normalizeSave, getTrackOverlays, getTrafficLightPoles } from '../src/engine.js';
 import { PANEL_FACILITIES } from '../src/game.js';
 import { GUIDELINE_STEPS, GuidelineController, createShowcaseCity } from '../src/tutorial.js';
 
@@ -647,9 +647,9 @@ test('街景车流与人行道市民：多车型右行车道、人行道漫步�
     assert.ok(w.color && w.pantsColor && w.skinTone && w.hairColor, '行人应具备完整衣着与肤发外观属性');
   }
 
-  // 验证推进动画帧后车辆右行移动、行人迈步步态推进，以及跨日自动刷新街景密度
-  const sampleCar = eng.cars[0];
-  const sampleWalker = roadWalkers[0];
+  // 验证推进动画帧后车辆右行移动（允许红灯短暂停等，跨周期顺畅放行）、行人迈步步态推进，以及跨日自动刷新街景密度
+  const sampleCar = eng.cars.find((c) => !eng._hasTrafficLight(eng.tileAt(c.toX, c.toY))) || eng.cars[0];
+  const sampleWalker = roadWalkers.find((w) => !eng._hasTrafficLight(eng.tileAt(w.toX, w.toY))) || roadWalkers[0];
   const carX0 = sampleCar.renderX;
   const carY0 = sampleCar.renderY;
   const stride0 = sampleWalker.stride;
@@ -1046,4 +1046,159 @@ test('6座世界著名奇观建筑（埃菲尔铁塔/东京铁塔/大本钟/悉�
     assert.equal(restored.stats.counts[wid], 1, `读档后应完整保留世界奇观 ${wid}`);
   }
   assert.ok(restored.discoveries.includes('disc_world_wonders'));
+});
+
+test('智能红绿灯系统：路口资格判定、全5种拓扑悬臂杆布局、12秒红黄绿+全红清空相位、车辆刹车礼让/队列与行人斑马线等灯', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(20261230) });
+  eng.mayorTier = 3;
+  eng.cash = 80000;
+  const [hx, hy] = eng.stats.cityHallPos; // (23, 22), starter intersection at (23, 23)
+
+  // 1) 开局市政厅前 (23, 23) 天然为十字路口，应自动激活红绿灯；尽头直路 (22, 23) 不设红绿灯
+  assert.equal(eng.hasTrafficLight(hx, hy + 1), true, '市政厅前 4 岔路口应自动配备红绿灯');
+  assert.equal(eng.hasTrafficLight(hx - 1, hy + 1), false, '非交叉直路/尽头不应设红绿灯');
+
+  // 2) 构建林荫大道十字路口、城市高速交叉口、地面公铁平交道口、以及跨河桥路口以检验全部排除规则
+  for (let x = hx - 3; x <= hx + 3; x++) eng.build(x, hy + 3, 'avenue');
+  for (let y = hy + 1; y <= hy + 5; y++) eng.build(hx + 1, y, 'avenue');
+  assert.equal(eng.hasTrafficLight(hx + 1, hy + 3), true, '林荫大道 4 岔路口应配备红绿灯');
+
+  // 拐角 L 形 (armCount === 2) 不应设红绿灯
+  eng.build(hx - 3, hy + 4, 'road');
+  assert.equal(eng.hasTrafficLight(hx - 3, hy + 4), false, '普通直路/端头不应设红绿灯');
+
+  // 城市高速路口不设红绿灯
+  for (let x = hx - 2; x <= hx + 2; x++) eng.build(x, hy + 6, 'highway', { elevation: 0 });
+  eng.build(hx, hy + 5, 'highway', { elevation: 0 });
+  assert.equal(eng.hasTrafficLight(hx, hy + 6), false, '城市高速交叉口不应设红绿灯');
+
+  // 地面公铁平交道口已有铁路栏杆与双闪红灯，不应叠放红绿灯
+  eng.build(hx + 1, hy + 1, 'rail_track', { elevation: 0 });
+  assert.equal(eng._isGroundLevelCrossing(eng.tileAt(hx + 1, hy + 1)), true);
+  assert.equal(eng.hasTrafficLight(hx + 1, hy + 1), false, '公铁平交道口不应重复叠加红绿灯');
+
+  // 3) 校验全部 5 种路口拓扑（十字 + 4 种丁字）的悬臂灯杆几何与非碰撞间距
+  for (const mask of [15, 14, 11, 13, 7]) {
+    const poles = getTrafficLightPoles(mask, true);
+    assert.equal(poles.length, 2, `mask=${mask} 应返回 2 根主悬臂信号灯杆`);
+    const axes = new Set(poles.map((p) => p.axis));
+    assert.deepEqual([...axes].sort(), ['ew', 'ns'], `mask=${mask} 应分别覆盖 NS 与 EW 两个通行轴`);
+    const tip0 = [poles[0].ox + poles[0].armX, poles[0].oy + poles[0].armY];
+    const tip1 = [poles[1].ox + poles[1].armX, poles[1].oy + poles[1].armY];
+    assert.ok(Math.hypot(tip0[0] - tip1[0], tip0[1] - tip1[1]) >= 0.45, `mask=${mask} 双悬臂杆端距应保持安全净空`);
+  }
+  assert.equal(getTrafficLightPoles(5, false).length, 0, '直路不应生成红绿灯杆');
+  assert.equal(getTrafficLightPoles(3, false).length, 0, 'L 形弯道不应生成红绿灯杆');
+
+  // 4) 校验 12 秒完整相位周期：NS绿 -> NS黄 -> 全红清空 -> EW绿 -> EW黄 -> 全红清空
+  // 以及在 3 格间距规则网格上同一时刻能自然分散呈现红、黄、绿三色相位（避免全城同步锁死）
+  const ix = hx + 1;
+  const iy = hy + 3;
+  eng.signalTime = 0;
+  const initPhase = eng.getTrafficLightState(ix, iy).phase;
+  const baseT = (12 - initPhase) % 12;
+  const sampleAt = (dt) => {
+    eng.signalTime = baseT + dt;
+    return eng.getTrafficLightState(ix, iy);
+  };
+  assert.deepEqual({ ns: sampleAt(1.0).ns, ew: sampleAt(1.0).ew }, { ns: 'green', ew: 'red' });
+  assert.deepEqual({ ns: sampleAt(5.0).ns, ew: sampleAt(5.0).ew }, { ns: 'yellow', ew: 'red' });
+  assert.deepEqual({ ns: sampleAt(5.8).ns, ew: sampleAt(5.8).ew }, { ns: 'red', ew: 'red' });
+  assert.deepEqual({ ns: sampleAt(7.5).ns, ew: sampleAt(7.5).ew }, { ns: 'red', ew: 'green' });
+  assert.deepEqual({ ns: sampleAt(11.0).ns, ew: sampleAt(11.0).ew }, { ns: 'red', ew: 'yellow' });
+  assert.deepEqual({ ns: sampleAt(11.8).ns, ew: sampleAt(11.8).ew }, { ns: 'red', ew: 'red' });
+
+  eng.signalTime = 1.8;
+  const gridColors = new Set();
+  for (const gy of [20, 23, 26, 29]) {
+    for (const gx of [18, 21, 24, 27, 30]) {
+      const st = eng.getTrafficLightState(gx, gy);
+      gridColors.add(st.ns);
+      gridColors.add(st.ew);
+    }
+  }
+  assert.deepEqual([...gridColors].sort(), ['green', 'red', 'yellow'], '3格间距规则大道网在同一时刻应同时呈现红、黄、绿三色相位');
+
+  // 5) 检验检查器实时显示红绿灯路口语录
+  eng.signalTime = baseT + 1.0;
+  const insp = eng.getBuildingInspectorData(ix, iy);
+  assert.ok(insp.quote.includes('红绿灯路口') && insp.quote.includes('南北🟢绿灯') && insp.quote.includes('东西🔴红灯'));
+
+  // 6) 检验车辆红灯前精准停在停止线并点亮刹车灯、绿灯后顺利起步通行，且后车排队不追尾
+  const leadCar = {
+    fromX: ix - 1,
+    fromY: iy,
+    toX: ix,
+    toY: iy,
+    x: ix - 1 + 0.44,
+    y: iy,
+    nx: ix,
+    ny: iy,
+    dx: 1,
+    dy: 0,
+    visDx: 1,
+    visDy: 0,
+    laneOffX: 0,
+    laneOffY: 0.145,
+    renderX: ix - 1 + 0.44,
+    renderY: iy + 0.145,
+    t: 0.44,
+    braking: false,
+    kind: 'sedan',
+    isBus: false,
+    color: '#DC2626',
+    secondaryColor: '#E2E8F0',
+    roofColor: '#DC2626',
+    speed: 1.0,
+  };
+  const tailCar = { ...leadCar, t: 0.21, x: ix - 1 + 0.21, renderX: ix - 1 + 0.21 };
+  eng.cars = [leadCar, tailCar];
+  eng.signalTime = baseT + 0.5; // NS 绿灯，EW 红灯 -> 东西向车辆必须停车等待！
+  for (let i = 0; i < 10; i++) eng.step(0.05);
+  assert.equal(leadCar.t, 0.44, '东西向红灯期间前车应稳停在停止线前');
+  assert.equal(leadCar.braking, true, '红灯停车车辆应置位 braking 以点亮刹车灯');
+  assert.ok(tailCar.t < leadCar.t - 0.18, '后车应保持安全车距排队不追尾');
+  assert.equal(tailCar.braking, true, '排队跟停的后车也应点亮刹车灯');
+
+  // 切至 EW 绿灯后，车辆自动松刹起步通过路口！
+  eng.signalTime = baseT + 6.5;
+  for (let i = 0; i < 12; i++) eng.step(0.05);
+  assert.ok(leadCar.fromX !== ix - 1 || leadCar.t > 0.7, '绿灯亮起后车辆应立即起步驶入路口');
+  assert.equal(leadCar.braking, false, '绿灯畅行时应熄灭刹车状态');
+
+  // 7) 检验人行道市民遇红灯在斑马线前礼让等灯、绿灯后继续过街
+  const wk = {
+    mode: 'road',
+    fromX: ix - 1,
+    fromY: iy,
+    toX: ix,
+    toY: iy,
+    dx: 1,
+    dy: 0,
+    t: 0.52,
+    side: 1,
+    jitter: 0,
+    sideOffX: 0,
+    sideOffY: 0.365,
+    x: ix - 1 + 0.52,
+    y: iy + 0.365,
+    waiting: false,
+    stride: 0,
+    speed: 0.35,
+    color: '#3B82F6',
+    pantsColor: '#1E293B',
+    skinTone: '#FDE68A',
+    hairColor: '#0F172A',
+    heightScale: 1,
+  };
+  eng.walkers = [wk];
+  eng.signalTime = baseT + 0.5; // EW 红灯
+  for (let i = 0; i < 6; i++) eng.step(0.05);
+  assert.equal(wk.waiting, true, '红灯期间行人应在斑马线路缘等候');
+  assert.equal(wk.t, 0.52, '等灯期间行人不应闯红灯踏入斑马线');
+
+  eng.signalTime = baseT + 6.5; // EW 绿灯
+  for (let i = 0; i < 8; i++) eng.step(0.05);
+  assert.equal(wk.waiting, false, '绿灯亮起后行人应解除等灯状态');
+  assert.ok(wk.t > 0.58, '绿灯亮起后行人应顺利通过斑马线');
 });

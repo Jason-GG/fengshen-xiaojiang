@@ -54,6 +54,48 @@ export function getTrackOverlays(tile) {
   return list;
 }
 
+export function getTrafficLightPoles(mask, isAvenue = false) {
+  const m = mask || 0;
+  const armCount = ((m & 1) ? 1 : 0) + ((m & 2) ? 1 : 0) + ((m & 4) ? 1 : 0) + ((m & 8) ? 1 : 0);
+  if (armCount < 3) return [];
+  const c = isAvenue ? 0.41 : 0.35;
+  const arm = isAvenue ? 0.34 : 0.28;
+  // 4-way crossroad (N|E|S|W): diagonal NE (EW) + SW (NS) cantilever mast-arms
+  if (armCount === 4) {
+    return [
+      { ox: c, oy: -c, armX: 0, armY: arm, axis: 'ew' },
+      { ox: -c, oy: c, armX: arm, armY: 0, axis: 'ns' },
+    ];
+  }
+  // 3-way T-junctions: 2 inner sidewalk corners where stem meets crossbar
+  if (!(m & 1)) {
+    // Missing N (E|S|W): SE (EW) + SW (NS)
+    return [
+      { ox: c, oy: c, armX: 0, armY: -arm, axis: 'ew' },
+      { ox: -c, oy: c, armX: arm, armY: 0, axis: 'ns' },
+    ];
+  }
+  if (!(m & 4)) {
+    // Missing S (N|E|W): NE (EW) + NW (NS)
+    return [
+      { ox: c, oy: -c, armX: 0, armY: arm, axis: 'ew' },
+      { ox: -c, oy: -c, armX: arm, armY: 0, axis: 'ns' },
+    ];
+  }
+  if (!(m & 2)) {
+    // Missing E (N|S|W): NW (EW) + SW (NS)
+    return [
+      { ox: -c, oy: -c, armX: 0, armY: arm, axis: 'ew' },
+      { ox: -c, oy: c, armX: arm, armY: 0, axis: 'ns' },
+    ];
+  }
+  // Missing W (N|E|S): NE (EW) + SE (NS)
+  return [
+    { ox: c, oy: -c, armX: 0, armY: arm, axis: 'ew' },
+    { ox: c, oy: c, armX: -arm, armY: 0, axis: 'ns' },
+  ];
+}
+
 export function createDefaultSave() {
   return {
     version: 1,
@@ -98,6 +140,7 @@ export class CityEngine {
     this.day = 1;
     this.dayProgress = 0;
     this.timeOfDay = 0.28; // 0..1，0.28 为明媚上午
+    this.signalTime = 0; // 红绿灯周期模拟时钟（秒），随游戏速度同步推进/暂停
     this.lightingMode = 'day'; // 'day' | 'dusk' | 'auto'
     this.speed = 1; // 0 暂停 | 1 | 2 | 3
 
@@ -1540,6 +1583,10 @@ export class CityEngine {
         : '「自由火炬屹立城市门户！全城 +15 幸福；若临水布局更能额外激活 +18% 海港观光加成！」';
     } else if (b.id === 'burj_khalifa') {
       quote = '「世界第一云霄奇观封顶！Y 形银翼直破云层，携音乐喷泉与每日 $440 巅峰文旅傲视全球！」';
+    } else if (this._hasTrafficLight(tile)) {
+      const sig = this.getTrafficLightState(x, y);
+      const sigLabel = (st) => (st === 'green' ? '🟢绿灯' : st === 'yellow' ? '🟡黄灯' : '🔴红灯');
+      quote = `「🚥 智能红绿灯路口运转中（南北${sigLabel(sig.ns)} / 东西${sigLabel(sig.ew)}）：车辆与斑马线行人自动依灯礼让通行！」`;
     }
     const overlays = getTrackOverlays(tile);
     if (overlays.length && def.isRoad) {
@@ -2496,6 +2543,7 @@ export class CityEngine {
     if (this.speed > 0) {
       const scaled = safeDt * this.speed;
       this.timeOfDay = (this.timeOfDay + scaled * 0.012) % 1;
+      this.signalTime += scaled;
       this.dayProgress += scaled / DAY_DURATION;
       while (this.dayProgress >= 1) {
         this.dayProgress -= 1;
@@ -2800,6 +2848,7 @@ export class CityEngine {
         renderX: x + laneOffX,
         renderY: y + laneOffY,
         t,
+        braking: false,
         ...spec,
       });
     }
@@ -2955,6 +3004,7 @@ export class CityEngine {
           sideOffY,
           x: cx + sideOffX,
           y: cy + sideOffY,
+          waiting: false,
           stride: this.rng() * Math.PI * 2,
           speed: 0.26 + this.rng() * 0.16,
           ...this._makeWalkerAppearance(),
@@ -3038,6 +3088,43 @@ export class CityEngine {
       const oDef = FACILITY_MAP[ov.id];
       return !!(oDef?.isTrack && (ov.elevation || 0) === 0);
     });
+  }
+
+  _hasTrafficLight(tile) {
+    if (!tile || !tile.building) return false;
+    const b = tile.building;
+    const def = FACILITY_MAP[b.id];
+    if (!def?.isRoad || def.isHighway) return false;
+    if ((b.elevation || 0) !== 0) return false;
+    if (tile.terrain === 'water' || b.isBridge) return false;
+    if (this._isGroundLevelCrossing(tile)) return false;
+    const m = b.roadMask || 0;
+    const armCount = ((m & 1) ? 1 : 0) + ((m & 2) ? 1 : 0) + ((m & 4) ? 1 : 0) + ((m & 8) ? 1 : 0);
+    return armCount >= 3;
+  }
+
+  hasTrafficLight(gx, gy) {
+    return this._hasTrafficLight(this.tileAt(gx, gy));
+  }
+
+  getTrafficLightState(gx, gy) {
+    const cycle = 12.0;
+    const h = (Math.imul(gx + 17, 37) ^ Math.imul(gy + 31, 73)) >>> 0;
+    const offset = (h % 12) * 1.0;
+    const raw = (this.signalTime + offset) % cycle;
+    const phase = raw < 0 ? raw + cycle : raw;
+    let ns = 'red';
+    let ew = 'red';
+    if (phase < 4.6) {
+      ns = 'green';
+    } else if (phase < 5.6) {
+      ns = 'yellow';
+    } else if (phase >= 6.0 && phase < 10.6) {
+      ew = 'green';
+    } else if (phase >= 10.6 && phase < 11.6) {
+      ew = 'yellow';
+    }
+    return { ns, ew, phase, cycle };
   }
 
   _hasGroundTrainNear(gx, gy, radius = 1.85) {
@@ -3178,26 +3265,52 @@ export class CityEngine {
       const curTile = this.tileAt(c.fromX, c.fromY);
       const roadMult = this._getRoadSpeedMult(curTile);
       let spacingMult = 1;
+      let braking = false;
       const segKey = ((c.fromX << 18) | (c.fromY << 12) | (c.toX << 6) | c.toY);
       const peers = segMap.get(segKey);
       if (peers && peers.length > 1) {
         let minGap = 1;
+        let leadBraking = false;
         for (const other of peers) {
           if (other === c) continue;
           const gap = other.t - c.t;
-          if (gap > 0 && gap < minGap) minGap = gap;
+          if (gap > 0 && gap < minGap) {
+            minGap = gap;
+            leadBraking = !!other.braking;
+          }
         }
         if (minGap < 0.38) {
-          spacingMult = minGap < 0.22 ? 0.14 : (minGap - 0.18) / 0.2;
+          if (minGap < 0.23 || (leadBraking && minGap < 0.28)) {
+            spacingMult = 0;
+            braking = true;
+          } else {
+            spacingMult = Math.max(0.14, (minGap - 0.18) / 0.2);
+            if (leadBraking) braking = true;
+          }
         }
       }
 
-      if (spacingMult > 0 && c.t >= 0.35 && c.t <= 0.72) {
+      if (spacingMult > 0 && c.t >= 0.2 && c.t <= 0.72) {
         const nextTile = this.tileAt(c.toX, c.toY);
-        if (this._isGroundLevelCrossing(nextTile) && this._hasGroundTrainNear(c.toX, c.toY, 1.85)) {
+        if (c.t >= 0.35 && this._isGroundLevelCrossing(nextTile) && this._hasGroundTrainNear(c.toX, c.toY, 1.85)) {
           spacingMult = 0;
+          braking = true;
+        } else if (c.t <= 0.58 && this._hasTrafficLight(nextTile)) {
+          const axis = c.dx !== 0 ? 'ew' : 'ns';
+          const sig = this.getTrafficLightState(c.toX, c.toY)[axis];
+          const mustStop = sig === 'red' || (sig === 'yellow' && c.t < 0.46);
+          if (mustStop) {
+            if (c.t >= 0.38) {
+              spacingMult = 0;
+              braking = true;
+            } else {
+              spacingMult = Math.min(spacingMult, Math.max(0.18, (0.38 - c.t) / 0.18));
+              braking = true;
+            }
+          }
         }
       }
+      c.braking = braking || spacingMult <= 0.05;
 
       c.t += c.speed * roadMult * spacingMult * dt;
       if (c.t >= 1) {
@@ -3268,8 +3381,21 @@ export class CityEngine {
     for (let i = this.walkers.length - 1; i >= 0; i--) {
       const w = this.walkers[i];
       if (w.mode === 'road') {
-        w.t += w.speed * dt;
-        w.stride += w.speed * dt * 14;
+        let waiting = false;
+        if (w.t >= 0.48 && w.t <= 0.58) {
+          const nextTile = this.tileAt(w.toX, w.toY);
+          if (this._hasTrafficLight(nextTile)) {
+            const axis = w.dx !== 0 ? 'ew' : 'ns';
+            if (this.getTrafficLightState(w.toX, w.toY)[axis] !== 'green') {
+              waiting = true;
+            }
+          }
+        }
+        w.waiting = waiting;
+        if (!waiting) {
+          w.t += w.speed * dt;
+          w.stride += w.speed * dt * 14;
+        }
         if (w.t >= 1) {
           w.t -= 1;
           const prevX = w.fromX;

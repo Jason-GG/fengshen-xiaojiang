@@ -91,6 +91,9 @@ export class TrafficLayer3D {
     this.carLights = new InstancedMesh(box, new MeshBasicMaterial({ color: '#FEF08A' }), MAX_CARS);
     this.carLights.count = 0;
 
+    this.carBrakeLights = new InstancedMesh(box, new MeshBasicMaterial({ color: '#FF2D20' }), MAX_CARS);
+    this.carBrakeLights.count = 0;
+
     // Sculpted 3-car articulated High-Speed Express & Elevated Skytrain Metro trains
     this.trainPool = new TrainConsistPool3D(this.pal);
 
@@ -112,6 +115,7 @@ export class TrafficLayer3D {
       this.carCabin,
       this.carGlass,
       this.carLights,
+      this.carBrakeLights,
       this.trainPool.root,
       this.walkerBody,
       this.walkerHead,
@@ -129,6 +133,7 @@ export class TrafficLayer3D {
   _updateCars(eng, night) {
     let idx = 0;
     let lightIdx = 0;
+    let brakeIdx = 0;
     const showLights = night > 0.24;
 
     const pushVehicle = (x, y, z, dx, dy, spec) => {
@@ -190,6 +195,15 @@ export class TrafficLayer3D {
         this.carLights.setMatrixAt(lightIdx, _dummy.matrix);
         lightIdx += 1;
       }
+      if ((spec.braking || showLights) && brakeIdx < MAX_CARS) {
+        const br = !!spec.braking;
+        _dummy.position.set(x - fx * (len * 0.52), y + bh * 0.52 + 0.018, z - fz * (len * 0.52));
+        _dummy.rotation.set(0, yaw, 0);
+        _dummy.scale.set(wid * (br ? 0.86 : 0.68), br ? 0.028 : 0.02, 0.022);
+        _dummy.updateMatrix();
+        this.carBrakeLights.setMatrixAt(brakeIdx, _dummy.matrix);
+        brakeIdx += 1;
+      }
       idx += 1;
     };
 
@@ -227,11 +241,13 @@ export class TrafficLayer3D {
     this.carCabin.count = idx;
     this.carGlass.count = idx;
     this.carLights.count = lightIdx;
+    this.carBrakeLights.count = brakeIdx;
     this.carSkirt.instanceMatrix.needsUpdate = true;
     this.carBody.instanceMatrix.needsUpdate = true;
     this.carCabin.instanceMatrix.needsUpdate = true;
     this.carGlass.instanceMatrix.needsUpdate = true;
     this.carLights.instanceMatrix.needsUpdate = true;
+    this.carBrakeLights.instanceMatrix.needsUpdate = true;
     if (this.carBody.instanceColor) this.carBody.instanceColor.needsUpdate = true;
     if (this.carCabin.instanceColor) this.carCabin.instanceColor.needsUpdate = true;
   }
@@ -376,6 +392,7 @@ export class TrafficLayer3D {
       this.carCabin,
       this.carGlass,
       this.carLights,
+      this.carBrakeLights,
       this.walkerBody,
       this.walkerHead,
       this.birds,

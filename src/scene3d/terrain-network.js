@@ -31,7 +31,7 @@ import {
   BUILDING_STYLES,
 } from '../config.js';
 import { createBuildingMesh } from './models.js';
-import { getTrackOverlays } from '../engine.js';
+import { getTrackOverlays, getTrafficLightPoles } from '../engine.js';
 
 export const ELEV_Y = {
   UNDERGROUND: -0.28,
@@ -129,6 +129,10 @@ export class WorldLayer3D {
     this.waterTex = null;
     this.boats = [];
     this.crossingGates = [];
+    this.trafficLightSlots = [];
+    this.trafficLensInst = null;
+    this.trafficHaloInst = null;
+    this._trafficHaloMeta = [];
     this.tunnelMeshes = [];
     this.overlayInst = null;
     this._previewMesh = null;
@@ -503,7 +507,19 @@ export class WorldLayer3D {
     while (this.networkGroup.children.length) {
       this.networkGroup.remove(this.networkGroup.children[0]);
     }
+    if (this.trafficLensInst) {
+      this.trafficLensInst.material.dispose();
+      this.trafficLensInst.dispose();
+      this.trafficLensInst = null;
+    }
+    if (this.trafficHaloInst) {
+      this.trafficHaloInst.material.dispose();
+      this.trafficHaloInst.dispose();
+      this.trafficHaloInst = null;
+    }
     this.crossingGates = [];
+    this.trafficLightSlots = [];
+    this._trafficHaloMeta = [];
     this.tunnelMeshes = [];
 
     const pal = this.pal;
@@ -520,6 +536,10 @@ export class WorldLayer3D {
     const aveCrownLight = pal.std('#68BE47', 0.78);
     const lampPostMat = pal.std('#334155', 0.5, 0.5);
     const lampGlowMat = pal.std('#FEF08A', 0.2, 0.05, { emissive: '#FDE047', emissiveIntensity: 0.9, nightWindow: true, nightScale: 1.35 });
+    const signalBoxMat = pal.std('#0F172A', 0.52, 0.35);
+    const signalTrimMat = pal.std('#1E293B', 0.48, 0.42);
+    const lensItems = [];
+    const haloItems = [];
     const ballast = pal.std('#78716C', 0.92);
     const sleeperMat = pal.std('#57534E', 0.88);
     const railSteel = pal.std('#E2E8F0', 0.3, 0.82);
@@ -645,13 +665,78 @@ export class WorldLayer3D {
         }
       }
 
-      // Crisp white pedestrian zebra crosswalks at 3-way & 4-way ground road/avenue intersections
+      // Crisp white pedestrian zebra crosswalks + right-hand stop lines & sculpted cantilever traffic lights (红绿灯)
       if (!isHw && !hasLevelCross && elev === 0 && armCount >= 3) {
         const stripeOffsets = [-0.18, -0.06, 0.06, 0.18];
         if (mask & 1) for (const ox of stripeOffsets) pushBox(dashWhite, tx + ox, topY + 0.02, tz - 0.34, 0.055, 0.008, 0.13, 0, false, false);
         if (mask & 4) for (const ox of stripeOffsets) pushBox(dashWhite, tx + ox, topY + 0.02, tz + 0.34, 0.055, 0.008, 0.13, 0, false, false);
         if (mask & 2) for (const oz of stripeOffsets) pushBox(dashWhite, tx + 0.34, topY + 0.02, tz + oz, 0.13, 0.008, 0.055, 0, false, false);
         if (mask & 8) for (const oz of stripeOffsets) pushBox(dashWhite, tx - 0.34, topY + 0.02, tz + oz, 0.13, 0.008, 0.055, 0, false, false);
+
+        if (!isWater && eng._hasTrafficLight && eng._hasTrafficLight(tile)) {
+          // Right-hand approaching white stop bars
+          const stopW = deckW * 0.44;
+          const stopOff = deckW * 0.23;
+          if (mask & 1) pushBox(dashWhite, tx - stopOff, topY + 0.021, tz - 0.445, stopW, 0.008, 0.036, 0, false, false);
+          if (mask & 4) pushBox(dashWhite, tx + stopOff, topY + 0.021, tz + 0.445, stopW, 0.008, 0.036, 0, false, false);
+          if (mask & 2) pushBox(dashWhite, tx + 0.445, topY + 0.021, tz - stopOff, 0.036, 0.008, stopW, 0, false, false);
+          if (mask & 8) pushBox(dashWhite, tx - 0.445, topY + 0.021, tz + stopOff, 0.036, 0.008, stopW, 0, false, false);
+
+          // Sculpted steel L-cantilever traffic light poles + double-sided 3-lens R/Y/G signal heads
+          const poles = getTrafficLightPoles(mask, isAve);
+          const poleH = 0.45;
+          const armYPos = topY + 0.43;
+          const headY = topY + 0.365;
+          for (const p of poles) {
+            const bx = tx + p.ox;
+            const bz = tz + p.oy;
+            // Concrete plinth + tapered steel vertical mast
+            pushCyl(concrete, bx, topY + 0.03, bz, 0.062, 0.06, 0.062, 0, true, true);
+            pushCyl(lampPostMat, bx, topY + poleH * 0.5, bz, 0.028, poleH, 0.028, 0, true, false);
+            // Horizontal cantilever boom + diagonal elbow brace
+            pushBox(
+              lampPostMat,
+              bx + p.armX * 0.5,
+              armYPos,
+              bz + p.armY * 0.5,
+              p.armX !== 0 ? Math.abs(p.armX) + 0.02 : 0.024,
+              0.024,
+              p.armY !== 0 ? Math.abs(p.armY) + 0.02 : 0.024,
+              0,
+              true,
+              false
+            );
+            pushStrut(
+              lampPostMat,
+              [bx, armYPos - 0.09, bz],
+              [bx + p.armX * 0.34, armYPos, bz + p.armY * 0.34],
+              0.009,
+              false
+            );
+            // Dark matte signal head housing + dark steel top hood cap (never mimics a yellow lens!)
+            const hx = bx + p.armX * 0.64;
+            const hz = bz + p.armY * 0.64;
+            pushBox(signalBoxMat, hx, headY, hz, 0.074, 0.186, 0.074, 0, true, false);
+            pushBox(signalTrimMat, hx, headY + 0.096, hz, 0.078, 0.012, 0.078, 0, false, false);
+
+            // Double-sided Red / Yellow / Green lens slots (visible from every 360° orbit camera yaw!)
+            const baseIdx = lensItems.length;
+            const isEW = p.axis === 'ew';
+            const lensW = isEW ? 0.014 : 0.044;
+            const lensD = isEW ? 0.044 : 0.014;
+            const yOffs = [0.054, 0, -0.054]; // 0: red, 1: yellow, 2: green
+            for (const yo of yOffs) {
+              for (const sgn of [-1, 1]) {
+                const lx = hx + (isEW ? sgn * 0.039 : 0);
+                const lz = hz + (isEW ? 0 : sgn * 0.039);
+                const ly = headY + yo;
+                lensItems.push([lx, ly, lz, lensW, 0.042, lensD]);
+                haloItems.push([hx + (isEW ? sgn * 0.048 : 0), ly, hz + (isEW ? 0 : sgn * 0.048)]);
+              }
+            }
+            this.trafficLightSlots.push({ gx: tx, gy: tz, axis: p.axis, baseIdx });
+          }
+        }
       }
 
       if (isAve) {
@@ -1073,6 +1158,87 @@ export class WorldLayer3D {
       inst.instanceMatrix.needsUpdate = true;
       this.networkGroup.add(inst);
     }
+
+    // Build ultra-lean 2-draw-call dynamic InstancedMeshes for all glowing R/Y/G traffic light lenses + bloom halos
+    // toneMapped: false preserves crisp neon LED Red/Yellow/Green saturation under ACESFilmicToneMapping!
+    if (lensItems.length > 0) {
+      const lensInst = new InstancedMesh(
+        UNIT_BOX,
+        new MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false }),
+        lensItems.length
+      );
+      for (let i = 0; i < lensItems.length; i++) {
+        const [wx, wy, wz, sx, sy, sz] = lensItems[i];
+        _dummy.position.set(wx, wy, wz);
+        _dummy.rotation.set(0, 0, 0);
+        _dummy.scale.set(sx, sy, sz);
+        _dummy.updateMatrix();
+        lensInst.setMatrixAt(i, _dummy.matrix);
+        _col.set('#330D10');
+        lensInst.setColorAt(i, _col);
+      }
+      lensInst.instanceMatrix.needsUpdate = true;
+      if (lensInst.instanceColor) lensInst.instanceColor.needsUpdate = true;
+      this.trafficLensInst = lensInst;
+      this.networkGroup.add(lensInst);
+
+      const haloInst = new InstancedMesh(
+        UNIT_SPHERE,
+        new MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false }),
+        haloItems.length
+      );
+      for (let i = 0; i < haloItems.length; i++) {
+        const [wx, wy, wz] = haloItems[i];
+        _dummy.position.set(wx, wy, wz);
+        _dummy.rotation.set(0, 0, 0);
+        _dummy.scale.set(0.0001, 0.0001, 0.0001);
+        _dummy.updateMatrix();
+        haloInst.setMatrixAt(i, _dummy.matrix);
+        _col.set('#FF2B20');
+        haloInst.setColorAt(i, _col);
+      }
+      haloInst.instanceMatrix.needsUpdate = true;
+      if (haloInst.instanceColor) haloInst.instanceColor.needsUpdate = true;
+      this.trafficHaloInst = haloInst;
+      this._trafficHaloMeta = haloItems;
+      this.networkGroup.add(haloInst);
+      this._updateTrafficLights3D(eng, 0);
+    }
+  }
+
+  _updateTrafficLights3D(eng, night) {
+    if (!this.trafficLensInst || !this.trafficLightSlots.length || !eng.getTrafficLightState) return;
+    const LIT = ['#FF2B20', '#FFD400', '#00F260'];
+    const OFF = ['#330D10', '#332608', '#082614'];
+    const haloScale = 0.088 + night * 0.068;
+
+    for (const slot of this.trafficLightSlots) {
+      const sig = eng.getTrafficLightState(slot.gx, slot.gy)[slot.axis];
+      const activeK = sig === 'green' ? 2 : sig === 'yellow' ? 1 : 0;
+      for (let k = 0; k < 3; k++) {
+        const lit = k === activeK;
+        _col.set(lit ? LIT[k] : OFF[k]);
+        for (let face = 0; face < 2; face++) {
+          const idx = slot.baseIdx + k * 2 + face;
+          this.trafficLensInst.setColorAt(idx, _col);
+          if (this.trafficHaloInst) {
+            const [hx, hy, hz] = this._trafficHaloMeta[idx];
+            _dummy.position.set(hx, hy, hz);
+            _dummy.rotation.set(0, 0, 0);
+            const sc = lit ? haloScale : 0.0001;
+            _dummy.scale.set(sc, sc, sc);
+            _dummy.updateMatrix();
+            this.trafficHaloInst.setMatrixAt(idx, _dummy.matrix);
+            if (lit) this.trafficHaloInst.setColorAt(idx, _col);
+          }
+        }
+      }
+    }
+    if (this.trafficLensInst.instanceColor) this.trafficLensInst.instanceColor.needsUpdate = true;
+    if (this.trafficHaloInst) {
+      this.trafficHaloInst.instanceMatrix.needsUpdate = true;
+      if (this.trafficHaloInst.instanceColor) this.trafficHaloInst.instanceColor.needsUpdate = true;
+    }
   }
 
   syncOverlay(eng, bpMode, overlayKey) {
@@ -1351,5 +1517,8 @@ export class WorldLayer3D {
         cg.lamps[i].emissiveIntensity = active ? 1.8 : 0.12;
       }
     }
+
+    // Animate 3D intersection traffic lights (红绿灯) in lockstep with engine signal phases
+    this._updateTrafficLights3D(eng, night);
   }
 }
