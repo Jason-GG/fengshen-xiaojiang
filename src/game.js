@@ -27,7 +27,7 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-// 面板名 -> 可建建筑 ID 列表（全 34 项可建市政与轨交设施 100% 覆盖；市政厅开局自带且唯一，不占位地标建造栏）
+// 面板名 -> 可建建筑 ID 列表（全 40 项可建市政、轨交与世界著名奇观设施 100% 覆盖；市政厅开局自带且唯一，不占位地标建造栏）
 export const PANEL_FACILITIES = {
   road: ['road', 'avenue', 'highway'],
   transit: ['bus_stop', 'metro_track', 'metro_station', 'rail_track', 'rail_hub'],
@@ -36,7 +36,18 @@ export const PANEL_FACILITIES = {
   water: ['water_tower', 'water_pump', 'water_plant'],
   services: ['fire_station', 'police_station', 'school', 'hospital', 'university'],
   leisure: ['park', 'plaza', 'water_park', 'sports_arena', 'stadium'],
-  landmarks: ['aquarium', 'grand_hotel', 'central_park', 'tower'],
+  landmarks: [
+    'aquarium',
+    'grand_hotel',
+    'central_park',
+    'tower',
+    'eiffel_tower',
+    'tokyo_tower',
+    'big_ben',
+    'opera_house',
+    'statue_liberty',
+    'burj_khalifa',
+  ],
 };
 
 export class Game {
@@ -831,24 +842,33 @@ export class Game {
     }
   }
 
+  getTrayPaging(panelId = this.buildPanel) {
+    const list = PANEL_FACILITIES[panelId] || [];
+    if (this.isLandscape) {
+      const usePager = list.length > 6;
+      const visible = usePager ? 6 : list.length;
+      return { usePager, visible, maxOff: usePager ? Math.max(0, list.length - visible) : 0, step: 4 };
+    }
+    const usePager = list.length > 4;
+    const visible = usePager ? 3 : list.length;
+    return { usePager, visible, maxOff: usePager ? Math.max(0, list.length - visible) : 0, step: 2 };
+  }
+
   _ensureTrayShows(panelId, facId) {
     const list = PANEL_FACILITIES[panelId] || [];
     const idx = list.indexOf(facId);
-    if (idx < 0 || list.length <= 4) {
+    const { usePager, visible, maxOff } = this.getTrayPaging(panelId);
+    if (idx < 0 || !usePager) {
       this.trayOffset = 0;
       return;
     }
-    const visible = 3;
-    const maxOff = Math.max(0, list.length - visible);
     if (idx < this.trayOffset) this.trayOffset = idx;
     else if (idx >= this.trayOffset + visible) this.trayOffset = Math.min(maxOff, idx - visible + 1);
   }
 
   scrollTray(delta) {
-    const list = PANEL_FACILITIES[this.buildPanel] || [];
-    if (list.length <= 4) return;
-    const visible = 3;
-    const maxOff = Math.max(0, list.length - visible);
+    const { usePager, maxOff } = this.getTrayPaging(this.buildPanel);
+    if (!usePager) return;
     const next = clamp(this.trayOffset + delta, 0, maxOff);
     if (next !== this.trayOffset) {
       this.sound.playClick();

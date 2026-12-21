@@ -423,7 +423,20 @@ export class Scene3D {
     }
 
     // Unroaded landmarks stay upright toward default camera; unroaded zones/parks get gentle deterministic variation
-    if (id === 'city_hall' || id === 'tower' || id === 'police_station' || id === 'fire_station' || id === 'school' || id === 'hospital') {
+    if (
+      id === 'city_hall' ||
+      id === 'tower' ||
+      id === 'eiffel_tower' ||
+      id === 'tokyo_tower' ||
+      id === 'big_ben' ||
+      id === 'opera_house' ||
+      id === 'statue_liberty' ||
+      id === 'burj_khalifa' ||
+      id === 'police_station' ||
+      id === 'fire_station' ||
+      id === 'school' ||
+      id === 'hospital'
+    ) {
       return 0;
     }
     return (((x * 3 + y * 5) & 3) * Math.PI) / 2;

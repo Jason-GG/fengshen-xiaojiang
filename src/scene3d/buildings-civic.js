@@ -6,6 +6,7 @@ import {
   UNIT_CYL_12,
   UNIT_SPHERE_12,
   UNIT_ICO,
+  UNIT_CONE_4,
   gableRoofGeo,
   pedimentGeo,
   mansardFrustumGeo,
@@ -71,6 +72,23 @@ function getRailHubRoofGeos() {
   _railHubArchFillGeo.computeVertexNormals();
 
   return { wingGeo: _railHubWingGeo, archFillGeo: _railHubArchFillGeo };
+}
+
+let _operaSailCache = new Map();
+function getOperaSailGeo(w, h, d) {
+  const key = `${w.toFixed(3)}:${h.toFixed(3)}:${d.toFixed(3)}`;
+  if (_operaSailCache.has(key)) return _operaSailCache.get(key);
+  const s = new Shape();
+  // Graceful curving pointed Opera House ceramic sail profile (base Y=0, crest Y=h)
+  s.moveTo(-w * 0.5, 0);
+  s.quadraticCurveTo(-w * 0.42, h * 0.68, w * 0.34, h);
+  s.quadraticCurveTo(w * 0.52, h * 0.46, w * 0.42, 0);
+  s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 14 });
+  g.translate(0, 0, -d / 2);
+  g.computeVertexNormals();
+  _operaSailCache.set(key, g);
+  return g;
 }
 
 function addAnimatedFountainSpray(b, fx, fy, fz, radius = 0.04, height = 0.11) {
@@ -1033,6 +1051,444 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
         const m = makeMesh(UNIT_BOX, totemMat, 0.19, 0.152, 0.412, 0.04, 0.132, 0.024, 0, 0, 0, false, false);
         group.add(m);
         animated.push({ type: 'beacon', mesh: m });
+      });
+      break;
+    }
+
+    // =========================================================================
+    // 31. EIFFEL TOWER (Paris: Curved 4-Leg Wrought-Iron Lattice + Base Arches + 2 Decks + Golden Beacon!)
+    // =========================================================================
+    case 'eiffel_tower': {
+      const ironMat = pal.std('#8F6A47', 0.44, 0.52, {
+        emissive: '#D97706',
+        emissiveIntensity: 0.02,
+        nightWindow: true,
+        nightScale: 0.28,
+      });
+      const darkIron = pal.std('#5C4330', 0.52, 0.48, {
+        emissive: '#B45309',
+        emissiveIntensity: 0.01,
+        nightWindow: true,
+        nightScale: 0.16,
+      });
+      const warmGlow = pal.std('#FDE68A', 0.22, 0.18, {
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.1,
+        nightWindow: true,
+        nightScale: 0.96,
+      });
+
+      // Landscaped Champ-de-Mars park plinth with cross walkways & manicured trees
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.box(creamMat, 0, 0.064, 0, 0.86, 0.008, 0.11, 0, 0, 0, false, true);
+      b.box(creamMat, 0, 0.064, 0, 0.11, 0.008, 0.86, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.066, 0, 0.68, 0.012, 0.68, 0, 0, 0, false, true);
+      for (const [tx, tz] of [[-0.37, -0.37], [0.37, -0.37], [-0.37, 0.37], [0.37, 0.37]]) {
+        b.addMiniTree(tx, 0.062, tz, 0.62, 'oak');
+      }
+
+      // 4 masonry pier pedestals at leg bases
+      const baseR = 0.29;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        b.box(stoneMat, sx * baseR, 0.095, sz * baseR, 0.11, 0.06, 0.11);
+      }
+
+      // Concave Eiffel silhouette profile with full 4-face steel cross-bracing
+      const eiffelLevels = [
+        { y: 0.12, hw: 0.285 },
+        { y: 0.35, hw: 0.23 },
+        { y: 0.6, hw: 0.18 },
+        { y: 0.88, hw: 0.135 },
+        { y: 1.16, hw: 0.105 },
+        { y: 1.52, hw: 0.072 },
+        { y: 1.9, hw: 0.048 },
+        { y: 2.26, hw: 0.036 },
+      ];
+      for (let i = 0; i < eiffelLevels.length - 1; i++) {
+        const a = eiffelLevels[i];
+        const c = eiffelLevels[i + 1];
+        const ptsA = [[-a.hw, a.y, -a.hw], [a.hw, a.y, -a.hw], [a.hw, a.y, a.hw], [-a.hw, a.y, a.hw]];
+        const ptsC = [[-c.hw, c.y, -c.hw], [c.hw, c.y, -c.hw], [c.hw, c.y, c.hw], [-c.hw, c.y, c.hw]];
+        const legRad = i < 2 ? 0.022 : i < 4 ? 0.016 : 0.011;
+        const braceRad = i < 2 ? 0.01 : 0.007;
+        for (let k = 0; k < 4; k++) {
+          const nk = (k + 1) % 4;
+          b.strut(ironMat, ptsA[k], ptsC[k], legRad);
+          if (i >= 1) {
+            b.strut(darkIron, ptsA[k], ptsC[nk], braceRad);
+            b.strut(darkIron, ptsA[nk], ptsC[k], braceRad);
+            b.strut(ironMat, ptsC[k], ptsC[nk], braceRad * 1.15);
+          }
+        }
+      }
+
+      // 4 decorative wrought-iron semicircular base arches spanning the 4 faces
+      b.addGeo(archVaultGeo(0.22, 0.24, 0.032, 0.022, 16), ironMat, 0, 0.12, 0.24, 1, 1, 1, Math.PI / 2);
+      b.addGeo(archVaultGeo(0.22, 0.24, 0.032, 0.022, 16), ironMat, 0, 0.12, -0.24, 1, 1, 1, Math.PI / 2);
+      b.addGeo(archVaultGeo(0.22, 0.24, 0.032, 0.022, 16), ironMat, 0.24, 0.12, 0);
+      b.addGeo(archVaultGeo(0.22, 0.24, 0.032, 0.022, 16), ironMat, -0.24, 0.12, 0);
+
+      // 1st cantilevered viewing deck (y=0.60) & 2nd deck (y=1.16) with warm champagne glow
+      b.box(ironMat, 0, 0.595, 0, 0.44, 0.045, 0.44);
+      b.box(warmGlow, 0, 0.635, 0, 0.37, 0.04, 0.37);
+      b.box(darkIron, 0, 0.662, 0, 0.42, 0.018, 0.42);
+
+      b.box(ironMat, 0, 1.155, 0, 0.28, 0.042, 0.28);
+      b.box(warmGlow, 0, 1.192, 0, 0.23, 0.036, 0.23);
+      b.box(darkIron, 0, 1.218, 0, 0.265, 0.016, 0.265);
+
+      // Summit viewing gallery, golden cupola & slender broadcast spire
+      b.box(ironMat, 0, 2.255, 0, 0.115, 0.045, 0.115);
+      b.cyl(warmGlow, 0, 2.31, 0, 0.048, 0.068, 12);
+      b.sphere(goldMat, 0, 2.365, 0, 0.072, 0.055, 0.072);
+      b.cyl(darkIron, 0, 2.52, 0, 0.01, 0.28, 8);
+
+      // Animated golden summit beacon
+      b.addAnimated((group, p, animated) => {
+        const bMat = p.std('#FEF08A', 0.16, 0.1, { emissive: '#FBBF24', emissiveIntensity: 1.0, beacon: true });
+        const tip = makeMesh(UNIT_SPHERE_12, bMat, 0, 2.66, 0, 0.068, 0.068, 0.068, 0, 0, 0, false, false);
+        group.add(tip);
+        animated.push({ type: 'beacon', mesh: tip });
+      });
+      break;
+    }
+
+    // =========================================================================
+    // 32. TOKYO TOWER (Tokyo: Iconic International Orange-Red & White Banded Lattice + FootTown + Twin Decks!)
+    // =========================================================================
+    case 'tokyo_tower': {
+      const tokyoRed = pal.std('#EE3E2B', 0.36, 0.36);
+      const tokyoWhite = pal.std('#F8FAFC', 0.38, 0.24);
+      const redGlow = pal.std('#FB923C', 0.22, 0.18, {
+        emissive: '#F97316',
+        emissiveIntensity: 0.08,
+        nightWindow: true,
+        nightScale: 0.65,
+      });
+
+      // Light-granite Shiba Park plaza & FootTown 2-story visitor pavilion
+      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.box(tokyoWhite, 0, 0.135, 0, 0.44, 0.145, 0.44);
+      b.box(warmWin, 0, 0.13, 0, 0.452, 0.075, 0.36);
+      b.box(tokyoRed, 0, 0.218, 0, 0.46, 0.026, 0.46);
+      for (const [tx, tz] of [[-0.37, -0.37], [0.37, -0.37], [-0.37, 0.37], [0.37, 0.37]]) {
+        b.addMiniTree(tx, 0.062, tz, 0.56, 'oak');
+      }
+
+      // 7 classic alternating international-orange & crisp-white steel lattice bands
+      const bands = [
+        { y0: 0.07, y1: 0.42, hw0: 0.31, hw1: 0.23, mat: tokyoRed, legR: 0.022 },
+        { y0: 0.42, y1: 0.74, hw0: 0.23, hw1: 0.165, mat: tokyoWhite, legR: 0.019 },
+        { y0: 0.74, y1: 1.08, hw0: 0.165, hw1: 0.118, mat: tokyoRed, legR: 0.016 },
+        { y0: 1.24, y1: 1.56, hw0: 0.104, hw1: 0.072, mat: tokyoWhite, legR: 0.013 },
+        { y0: 1.56, y1: 1.88, hw0: 0.072, hw1: 0.048, mat: tokyoRed, legR: 0.011 },
+        { y0: 2.02, y1: 2.26, hw0: 0.036, hw1: 0.022, mat: tokyoWhite, legR: 0.009 },
+        { y0: 2.26, y1: 2.58, hw0: 0.022, hw1: 0.01, mat: tokyoRed, legR: 0.008 },
+      ];
+      for (let bi = 0; bi < bands.length; bi++) {
+        const s = bands[bi];
+        const p0 = [[-s.hw0, s.y0, -s.hw0], [s.hw0, s.y0, -s.hw0], [s.hw0, s.y0, s.hw0], [-s.hw0, s.y0, s.hw0]];
+        const p1 = [[-s.hw1, s.y1, -s.hw1], [s.hw1, s.y1, -s.hw1], [s.hw1, s.y1, s.hw1], [-s.hw1, s.y1, s.hw1]];
+        const br = s.legR * 0.56;
+        for (let k = 0; k < 4; k++) {
+          const nk = (k + 1) % 4;
+          b.strut(s.mat, p0[k], p1[k], s.legR);
+          if (bi > 0) {
+            b.strut(s.mat, p0[k], p1[nk], br);
+            b.strut(s.mat, p0[nk], p1[k], br);
+          }
+          b.strut(s.mat, p1[k], p1[nk], br * 1.15);
+        }
+      }
+
+      // Main Observation Deck (2-tier glazed deck at y=1.08..1.24)
+      b.box(tokyoWhite, 0, 1.1, 0, 0.275, 0.04, 0.275);
+      b.box(coolWin, 0, 1.16, 0, 0.26, 0.088, 0.26);
+      b.box(tokyoRed, 0, 1.16, 0, 0.272, 0.02, 0.272);
+      b.box(tokyoWhite, 0, 1.22, 0, 0.285, 0.036, 0.285);
+
+      // Top Observation Deck (y=1.88..2.02) & warm tower night accent
+      b.box(tokyoWhite, 0, 1.9, 0, 0.145, 0.032, 0.145);
+      b.box(redGlow, 0, 1.95, 0, 0.132, 0.07, 0.132);
+      b.box(tokyoRed, 0, 2.0, 0, 0.148, 0.03, 0.148);
+
+      // Broadcast needle tip + pulsing red aviation beacon
+      b.cyl(tokyoWhite, 0, 2.63, 0, 0.008, 0.12, 8);
+      b.addAnimated((group, p, animated) => {
+        const bMat = p.std('#F43F5E', 0.16, 0.1, { emissive: '#EF4444', emissiveIntensity: 1.0, beacon: true });
+        const tip = makeMesh(UNIT_SPHERE_12, bMat, 0, 2.7, 0, 0.064, 0.064, 0.064, 0, 0, 0, false, false);
+        group.add(tip);
+        animated.push({ type: 'beacon', mesh: tip });
+      });
+      break;
+    }
+
+    // =========================================================================
+    // 33. BIG BEN (London: Neo-Gothic Elizabeth Tower + 4 Illuminated Clock Faces + Parliament Wing!)
+    // =========================================================================
+    case 'big_ben': {
+      const limestone = pal.std('#E5C585', 0.68, 0.06);
+      const sandDark = pal.std('#B99252', 0.72, 0.08);
+      const slateMat = pal.std('#354152', 0.54, 0.24);
+      const clockGlow = pal.std('#FEFCE8', 0.2, 0.1, {
+        emissive: '#FDE047',
+        emissiveIntensity: 0.16,
+        nightWindow: true,
+        nightScale: 0.78,
+      });
+      const handMat = pal.std('#1E293B', 0.4, 0.3);
+
+      // Westminster riverside stone & lawn terrace
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.box(stoneMat, 0, 0.068, 0, 0.82, 0.022, 0.78, 0, 0, 0, false, true);
+
+      // Attached Palace of Westminster Neo-Gothic wing (-X side)
+      b.box(limestone, -0.22, 0.29, 0.02, 0.38, 0.42, 0.46);
+      b.box(warmWin, -0.22, 0.3, 0.02, 0.39, 0.24, 0.36);
+      b.addGeo(gableRoofGeo(0.4, 0.16, 0.48), slateMat, -0.22, 0.5, 0.02);
+      for (const [px, pz] of [[-0.4, -0.19], [-0.4, 0.23]]) {
+        b.cyl(sandDark, px, 0.42, pz, 0.022, 0.68, 6);
+        b.cone(goldMat, px, 0.8, pz, 0.026, 0.09, true);
+      }
+
+      // Main square Elizabeth Tower Gothic shaft (+X center-right)
+      const tx = 0.12;
+      b.box(limestone, tx, 0.72, 0, 0.32, 1.3, 0.32);
+      for (const ox of [-0.155, -0.06, 0.06, 0.155]) {
+        b.box(sandDark, tx + ox, 0.72, 0.162, 0.022, 1.28, 0.018);
+        b.box(sandDark, tx + ox, 0.72, -0.162, 0.022, 1.28, 0.018);
+      }
+      for (const oz of [-0.155, -0.06, 0.06, 0.155]) {
+        b.box(sandDark, tx + 0.162, 0.72, oz, 0.018, 1.28, 0.022);
+        b.box(sandDark, tx - 0.162, 0.72, oz, 0.018, 1.28, 0.022);
+      }
+
+      // Cantilevered gilded Clock Stage housing 4 luminous circular clock dials
+      b.box(sandDark, tx, 1.385, 0, 0.37, 0.04, 0.37);
+      b.box(limestone, tx, 1.56, 0, 0.35, 0.31, 0.35);
+      b.box(goldMat, tx, 1.725, 0, 0.38, 0.032, 0.38);
+
+      for (const side of [-1, 1]) {
+        b.cyl(goldMat, tx, 1.56, side * 0.18, 0.112, 0.016, 16, 0, Math.PI / 2);
+        b.cyl(clockGlow, tx, 1.56, side * 0.185, 0.095, 0.012, 16, 0, Math.PI / 2);
+        b.box(handMat, tx, 1.59, side * 0.193, 0.012, 0.068, 0.008);
+        b.box(handMat, tx + side * 0.025, 1.56, side * 0.193, 0.052, 0.012, 0.008);
+
+        b.cyl(goldMat, tx + side * 0.18, 1.56, 0, 0.112, 0.016, 16, 0, 0, Math.PI / 2);
+        b.cyl(clockGlow, tx + side * 0.185, 1.56, 0, 0.095, 0.012, 16, 0, 0, Math.PI / 2);
+        b.box(handMat, tx + side * 0.193, 1.59, 0, 0.008, 0.068, 0.012);
+        b.box(handMat, tx + side * 0.193, 1.56, side * 0.025, 0.008, 0.012, 0.052);
+      }
+
+      // Open arched belfry lantern, steep charcoal-slate pyramidal roof spire & golden crown finial
+      b.box(clockGlow, tx, 1.815, 0, 0.22, 0.15, 0.22);
+      for (const [cx, cz] of [[-0.125, -0.125], [0.125, -0.125], [0.125, 0.125], [-0.125, 0.125]]) {
+        b.box(sandDark, tx + cx, 1.82, cz, 0.04, 0.17, 0.04);
+      }
+      b.cone(slateMat, tx, 2.08, 0, 0.22, 0.36, true, Math.PI / 4);
+      b.cyl(goldMat, tx, 2.31, 0, 0.014, 0.12, 8);
+      b.sphere(goldMat, tx, 2.37, 0, 0.042, 0.042, 0.042);
+      break;
+    }
+
+    // =========================================================================
+    // 34. SYDNEY OPERA HOUSE (Sydney: Sculptural Curving White Ceramic Sail Shells + Harbor Sandstone Podium!)
+    // =========================================================================
+    case 'opera_house': {
+      const podiumMat = pal.std('#DFC7A0', 0.72, 0.04);
+      const podiumDark = pal.std('#C2A67C', 0.76, 0.04);
+      const ceramicWhite = pal.std('#F8FAFC', 0.24, 0.14, {
+        emissive: '#FEF3C7',
+        emissiveIntensity: 0.02,
+        nightWindow: true,
+        nightScale: 0.24,
+      });
+      const ceramicIvory = pal.std('#DCE4EE', 0.32, 0.12, {
+        emissive: '#FDE68A',
+        emissiveIntensity: 0.015,
+        nightWindow: true,
+        nightScale: 0.18,
+      });
+      const bronzeGlass = pal.glass('#8B5E34', '#FBBF24', 0.92);
+
+      // Harbor turquoise water perimeter & monumental terraced Bennelong sandstone podium
+      b.box(poolCyan, 0, 0.052, 0, 0.9, 0.02, 0.9, 0, 0, 0, false, true);
+      b.box(podiumDark, 0, 0.095, -0.02, 0.84, 0.075, 0.78, 0, 0, 0, true, true);
+      b.box(podiumMat, 0, 0.155, -0.05, 0.76, 0.055, 0.68, 0, 0, 0, true, true);
+      for (let st = 0; st < 4; st++) {
+        b.box(podiumMat, 0, 0.075 + st * 0.024, 0.39 - st * 0.03, 0.56, 0.024, 0.036, 0, 0, 0, false, true);
+      }
+
+      // Cluster A: Grand Concert Hall (left wing, crisp separated overlapping white ceramic sail shells)
+      const clusterA = [
+        { x: -0.19, z: -0.22, w: 0.3, h: 0.58, d: 0.18, ry: 0.12, mat: ceramicWhite },
+        { x: -0.15, z: -0.03, w: 0.28, h: 0.46, d: 0.17, ry: 0.12, mat: ceramicIvory },
+        { x: -0.12, z: 0.15, w: 0.24, h: 0.34, d: 0.16, ry: 0.12, mat: ceramicWhite },
+        { x: -0.21, z: -0.31, w: 0.2, h: 0.32, d: 0.14, ry: Math.PI + 0.12, mat: ceramicIvory },
+      ];
+      for (const sh of clusterA) {
+        b.addGeo(getOperaSailGeo(sh.w, sh.h, sh.d), sh.mat, sh.x, 0.18, sh.z, 1, 1, 1, sh.ry);
+      }
+      // Illuminated warm bronze theatre curtain walls proud of open vaulted sail mouths
+      b.box(bronzeGlass, -0.055, 0.34, -0.22, 0.055, 0.28, 0.15, 0.12);
+      b.box(bronzeGlass, -0.025, 0.3, -0.03, 0.055, 0.22, 0.14, 0.12);
+      b.box(bronzeGlass, -0.01, 0.26, 0.15, 0.055, 0.16, 0.13, 0.12);
+      b.box(bronzeGlass, -0.12, 0.25, 0.24, 0.15, 0.13, 0.035, 0.12);
+
+      // Cluster B: Joan Sutherland Theatre (right wing, separated curving sail shells)
+      const clusterB = [
+        { x: 0.18, z: -0.16, w: 0.27, h: 0.48, d: 0.17, ry: -0.14, mat: ceramicWhite },
+        { x: 0.2, z: 0.03, w: 0.24, h: 0.37, d: 0.16, ry: -0.14, mat: ceramicIvory },
+        { x: 0.15, z: -0.28, w: 0.19, h: 0.29, d: 0.14, ry: Math.PI - 0.14, mat: ceramicWhite },
+      ];
+      for (const sh of clusterB) {
+        b.addGeo(getOperaSailGeo(sh.w, sh.h, sh.d), sh.mat, sh.x, 0.18, sh.z, 1, 1, 1, sh.ry);
+      }
+      b.box(bronzeGlass, 0.3, 0.31, -0.16, 0.05, 0.23, 0.14, -0.14);
+      b.box(bronzeGlass, 0.31, 0.27, 0.03, 0.05, 0.17, 0.13, -0.14);
+      b.box(bronzeGlass, 0.2, 0.24, 0.13, 0.14, 0.12, 0.035, -0.14);
+
+      // Cluster C: Bennelong Pavilion front mini sail shell with warm amber foyer glass
+      b.addGeo(getOperaSailGeo(0.18, 0.23, 0.13), ceramicWhite, 0.21, 0.18, 0.24, 1, 1, 1, -0.35);
+      b.box(bronzeGlass, 0.29, 0.23, 0.27, 0.045, 0.095, 0.1, -0.35);
+      break;
+    }
+
+    // =========================================================================
+    // 35. STATUE OF LIBERTY (New York: Star Fort Wood Bastion + Classical Granite Pedestal + Copper Lady & Glowing Torch!)
+    // =========================================================================
+    case 'statue_liberty': {
+      const patina = pal.std('#52B69A', 0.42, 0.34);
+      const patinaLight = pal.std('#76C8B1', 0.38, 0.32);
+      const granite = pal.std('#D6CEBF', 0.72, 0.06);
+      const graniteDark = pal.std('#B3AA9B', 0.76, 0.06);
+
+      // Emerald Liberty Island park plinth & trees
+      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      for (const [tx, tz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
+        b.addMiniTree(tx, 0.062, tz, 0.56, 'oak');
+      }
+
+      // Star-shaped Fort Wood stone bastion (3 rotated overlapping masonry stars)
+      for (let k = 0; k < 3; k++) {
+        b.box(graniteDark, 0, 0.125, 0, 0.58, 0.13, 0.58, (k * Math.PI) / 6);
+      }
+      b.box(granite, 0, 0.215, 0, 0.48, 0.06, 0.48, Math.PI / 4);
+
+      // Tiered classical granite pedestal with recessed colonnade arches
+      b.box(granite, 0, 0.42, 0, 0.34, 0.38, 0.34);
+      b.box(graniteDark, 0, 0.52, 0, 0.356, 0.065, 0.356);
+      b.box(granite, 0, 0.68, 0, 0.28, 0.16, 0.28);
+      b.box(graniteDark, 0, 0.775, 0, 0.31, 0.036, 0.31);
+      b.box(warmWin, 0, 0.68, 0, 0.292, 0.065, 0.22);
+      b.box(warmWin, 0, 0.68, 0, 0.22, 0.065, 0.292);
+
+      // Oxidized verdigris copper Lady Liberty sculpture (taperedCylGeo takes rTop first, rBot second, centered at Y=0)
+      b.addGeo(taperedCylGeo(0.076, 0.118, 0.5, 12), patina, 0, 1.04, 0); // solid draped skirt y=0.79..1.29
+      b.addGeo(taperedCylGeo(0.064, 0.082, 0.29, 10), patinaLight, 0.005, 1.41, 0.005); // upper bodice & sash y=1.265..1.555
+      b.sphere(patina, 0, 1.545, 0, 0.16, 0.1, 0.12);
+      b.cyl(patina, 0, 1.605, 0, 0.036, 0.07, 8); // neck seamlessly connecting shoulders to head
+      b.box(patinaLight, -0.095, 1.46, 0.045, 0.07, 0.14, 0.035, 0.25, 0, 0.18);
+      b.sphere(patinaLight, 0, 1.665, 0, 0.115, 0.125, 0.115);
+      b.cyl(patina, 0, 1.71, 0, 0.062, 0.025, 10);
+      for (let i = 0; i < 7; i++) {
+        const a = -0.95 + (i / 6) * 1.9;
+        b.strut(patinaLight, [Math.sin(a) * 0.045, 1.715, 0.02], [Math.sin(a) * 0.125, 1.815, 0.03], 0.008);
+      }
+      b.strut(patina, [0.068, 1.56, 0.01], [0.108, 1.96, 0.02], 0.024);
+      b.cyl(goldMat, 0.112, 2.02, 0.02, 0.038, 0.08, 10);
+      b.cyl(goldMat, 0.112, 2.065, 0.02, 0.052, 0.022, 10);
+
+      // Animated flickering golden freedom torch flame
+      b.addAnimated((group, p, animated) => {
+        const flameMat = p.std('#FDE047', 0.14, 0.1, { emissive: '#F59E0B', emissiveIntensity: 1.05, beacon: true });
+        const flame = makeMesh(UNIT_CONE_4, flameMat, 0.112, 2.135, 0.02, 0.072, 0.13, 0.072, 0, 0, 0, false, false);
+        group.add(flame);
+        animated.push({ type: 'beacon', mesh: flame });
+      });
+      break;
+    }
+
+    // =========================================================================
+    // 36. BURJ KHALIFA (Dubai: Y-Shaped 3-Wing Spiraling Setback Supertall + Fountain Plaza + Telescoping Spire!)
+    // =========================================================================
+    case 'burj_khalifa': {
+      const glassFacade = pal.textured('curtainGlass', {
+        roughness: 0.14,
+        metalness: 0.36,
+        emissiveTex: 'glassEmissive',
+        emissiveColor: '#BAE6FD',
+        nightScale: 0.78,
+      });
+      const silverFin = pal.std('#E2E8F0', 0.24, 0.68);
+      const cyanRibbon = pal.std('#38BDF8', 0.18, 0.3, {
+        emissive: '#0EA5E9',
+        emissiveIntensity: 0.12,
+        nightWindow: true,
+        nightScale: 0.85,
+      });
+
+      // Sleek white-marble Downtown Dubai plaza with turquoise reflecting fountain pool & animated sprays (strictly inside 0.90 plinth)
+      b.box(whiteMat, 0, 0.052, 0, 0.9, 0.024, 0.9, 0, 0, 0, false, true);
+      b.cyl(poolCyan, 0, 0.068, 0.13, 0.29, 0.012, 20, 0, 0, 0, false, true);
+      addAnimatedFountainSpray(b, -0.13, 0.076, 0.28, 0.024, 0.085);
+      addAnimatedFountainSpray(b, 0.13, 0.076, 0.28, 0.024, 0.085);
+      for (const [tx, tz] of [[-0.37, -0.37], [0.37, -0.37], [-0.37, 0.37], [0.37, 0.37]]) {
+        b.addMiniTree(tx, 0.064, tz, 0.52, 'oak');
+      }
+
+      // Central hexagonal spire core rising smoothly to y = 2.86
+      b.cyl(glassFacade, 0, 1.38, 0, 0.088, 2.64, 6);
+      b.cyl(silverFin, 0, 2.55, 0, 0.056, 0.58, 6);
+
+      // Iconic Y-shaped 3-wing spiraling setbacks (9 staggered heights across 3 wings at 120° intervals)
+      const wingAngles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
+      const tiersPerWing = [
+        [
+          { len: 0.3, w: 0.145, h: 0.55 },
+          { len: 0.225, w: 0.125, h: 1.15 },
+          { len: 0.155, w: 0.105, h: 1.82 },
+          { len: 0.105, w: 0.082, h: 2.38 },
+        ],
+        [
+          { len: 0.3, w: 0.145, h: 0.75 },
+          { len: 0.225, w: 0.125, h: 1.38 },
+          { len: 0.155, w: 0.105, h: 2.02 },
+          { len: 0.105, w: 0.082, h: 2.54 },
+        ],
+        [
+          { len: 0.3, w: 0.145, h: 0.95 },
+          { len: 0.225, w: 0.125, h: 1.6 },
+          { len: 0.155, w: 0.105, h: 2.2 },
+        ],
+      ];
+
+      for (let wi = 0; wi < 3; wi++) {
+        const ang = wingAngles[wi] + Math.PI / 6;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        for (const seg of tiersPerWing[wi]) {
+          const dist = seg.len * 0.5;
+          const cx = ca * dist;
+          const cz = sa * dist;
+          b.box(glassFacade, cx, 0.065 + seg.h * 0.5, cz, seg.len, seg.h, seg.w, -ang);
+          const tipX = ca * seg.len;
+          const tipZ = sa * seg.len;
+          b.cyl(glassFacade, tipX, 0.065 + seg.h * 0.5, tipZ, seg.w * 0.5, seg.h, 10);
+          b.cyl(silverFin, tipX, 0.065 + seg.h + 0.012, tipZ, seg.w * 0.51, 0.022, 10);
+          b.box(silverFin, cx, 0.065 + seg.h + 0.012, cz, seg.len, 0.022, seg.w * 1.02, -ang);
+          b.cyl(cyanRibbon, tipX * 1.04, 0.065 + seg.h * 0.5, tipZ * 1.04, 0.011, seg.h * 0.96, 6);
+        }
+      }
+
+      // Telescoping stainless-steel pinnacle spire (reaches y = 3.36) + pulsing aviation beacon
+      b.cyl(silverFin, 0, 2.95, 0, 0.032, 0.32, 8);
+      b.cyl(silverFin, 0, 3.22, 0, 0.014, 0.3, 8);
+      b.addAnimated((group, p, animated) => {
+        const bMat = p.std('#F43F5E', 0.16, 0.1, { emissive: '#F43F5E', emissiveIntensity: 1.05, beacon: true });
+        const tip = makeMesh(UNIT_SPHERE_12, bMat, 0, 3.38, 0, 0.062, 0.062, 0.062, 0, 0, 0, false, false);
+        group.add(tip);
+        animated.push({ type: 'beacon', mesh: tip });
       });
       break;
     }

@@ -3277,6 +3277,100 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(sx, dy + drawH * 0.12, safeR(2.4 * s), 0, Math.PI * 2);
       ctx.fill();
+    } else if (id === 'eiffel_tower') {
+      // 埃菲尔铁塔：塔顶旋转金光探照灯 + 暮夜香槟星光闪烁
+      const tipY = dy + drawH * 0.08;
+      const sweep = Math.sin(t * 1.9 + phase) * 26 * s;
+      if (night > 0.2) {
+        ctx.fillStyle = `rgba(254, 240, 138, ${night * 0.3})`;
+        ctx.beginPath();
+        ctx.moveTo(sx, tipY);
+        ctx.lineTo(sx + sweep - 10 * s, tipY - 14 * s);
+        ctx.lineTo(sx + sweep + 10 * s, tipY - 6 * s);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const beacon = 0.5 + 0.5 * Math.sin(t * 4.0 + phase);
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.48 + beacon * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(sx, tipY, safeR(2.6 * s), 0, Math.PI * 2);
+      ctx.fill();
+      if (night > 0.25) {
+        for (let k = 0; k < 5; k++) {
+          const spk = 0.35 + 0.65 * Math.sin(t * 6.5 + phase + k * 1.7);
+          ctx.fillStyle = `rgba(254, 249, 195, ${night * spk * 0.85})`;
+          const ox = ((k % 2 === 0 ? -1 : 1) * (3 + (k % 3) * 2.5)) * s;
+          const oy = dy + drawH * (0.24 + k * 0.12);
+          ctx.beginPath();
+          ctx.arc(sx + ox, oy, safeR(1.6 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (id === 'tokyo_tower') {
+      // 东京铁塔：红白航空信标脉冲 + 夜景温暖灯带光晕
+      const blink = 0.45 + 0.55 * Math.sin(t * 4.6 + phase);
+      ctx.fillStyle = `rgba(248, 113, 113, ${0.5 + blink * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(sx, dy + drawH * 0.06, safeR(2.8 * s), 0, Math.PI * 2);
+      ctx.fill();
+      if (night > 0.25) {
+        ctx.fillStyle = `rgba(251, 146, 60, ${night * 0.65})`;
+        ctx.fillRect(sx - 5 * s, dy + drawH * 0.52, 10 * s, 2.6 * s);
+        ctx.fillStyle = `rgba(254, 240, 138, ${night * 0.72})`;
+        ctx.fillRect(sx - 3.2 * s, dy + drawH * 0.29, 6.4 * s, 2.2 * s);
+      }
+    } else if (id === 'big_ben') {
+      // 伦敦大本钟：四面鎏金夜光钟盘与柔和报时光晕
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.2 + phase);
+      const clockY = dy + drawH * 0.34;
+      ctx.fillStyle = `rgba(254, 240, 138, ${night > 0.2 ? night * 0.78 : 0.28 + pulse * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(sx - 3.5 * s, clockY, safeR(3.1 * s), 0, Math.PI * 2);
+      ctx.arc(sx + 4.2 * s, clockY + 1.2 * s, safeR(3.0 * s), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'opera_house') {
+      // 悉尼歌剧院：白瓷贝壳日间流光 + 夜景琥珀剧场幕墙微光
+      const shimmer = posMod(t * 0.55 + phase, 2.8);
+      if (shimmer < 0.75) {
+        const p = shimmer / 0.75;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.sin(p * Math.PI) * 0.52})`;
+        ctx.beginPath();
+        ctx.ellipse(sx + (p - 0.5) * 26 * s, dy + drawH * 0.38, safeR(7 * s), safeR(2.8 * s), -0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (night > 0.25) {
+        ctx.fillStyle = `rgba(251, 191, 36, ${night * 0.65})`;
+        ctx.fillRect(sx - 9 * s, dy + drawH * 0.56, 5 * s, 3.2 * s);
+        ctx.fillRect(sx + 3 * s, dy + drawH * 0.58, 5 * s, 3.2 * s);
+      }
+    } else if (id === 'statue_liberty') {
+      // 自由女神像：火炬金焰摇曳闪烁光晕
+      const flick = 0.55 + 0.45 * Math.sin(t * 6.2 + phase);
+      const fy = dy + drawH * 0.11;
+      const fx = sx + 2.5 * s;
+      ctx.fillStyle = `rgba(251, 191, 36, ${0.42 + flick * 0.48})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, safeR((night > 0.25 ? 4.4 : 2.9) * s), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(254, 249, 195, ${0.7 + flick * 0.3})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy - 0.5 * s, safeR(1.6 * s), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'burj_khalifa') {
+      // 哈利法塔：超级摩天塔顶红色信标 + 夜景垂直流光灯带与音乐喷泉水雾
+      const blink = 0.45 + 0.55 * Math.sin(t * 4.2 + phase);
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.5 + blink * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(sx, dy + drawH * 0.04, safeR(2.6 * s), 0, Math.PI * 2);
+      ctx.fill();
+      const wave = posMod(t * 0.85 + phase, 1);
+      ctx.fillStyle = night > 0.25 ? `rgba(56, 189, 248, ${night * 0.88})` : `rgba(186, 230, 253, 0.55)`;
+      ctx.fillRect(sx - 1.6 * s, dy + drawH * (0.14 + (1 - wave) * 0.6), 3.2 * s, 9 * s);
+      const fp = posMod(t * 1.45 + phase, 1);
+      ctx.fillStyle = `rgba(186, 230, 253, ${(1 - fp) * 0.8})`;
+      ctx.beginPath();
+      ctx.arc(sx + 8 * s, sy - 4 * s - Math.sin(fp * Math.PI) * 8 * s, safeR(1.8 * s), 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // 暮光/夜景：住宅、别墅、商业与酒店亮起温暖窗灯
@@ -3294,6 +3388,61 @@ export class Renderer {
 
   _drawFacilityFallback(ctx, sx, sy, tw, th, b, s) {
     const def = FACILITY_MAP[b.id] || { color: '#94A3B8', accent: '#E2E8F0' };
+    if (b.id === 'eiffel_tower' || b.id === 'tokyo_tower') {
+      const col = b.id === 'tokyo_tower' ? '#EF4444' : '#926239';
+      const trim = b.id === 'tokyo_tower' ? '#FFFFFF' : '#FDE68A';
+      isoBox(ctx, sx, sy + 2 * s, tw * 0.72, th * 0.72, 4 * s, '#86EFAC', '#4ADE80', '#16A34A');
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(1.5, 3 * s);
+      ctx.beginPath();
+      ctx.moveTo(sx - 12 * s, sy - 2 * s);
+      ctx.quadraticCurveTo(sx - 3 * s, sy - 26 * s, sx, sy - 64 * s);
+      ctx.moveTo(sx + 12 * s, sy - 2 * s);
+      ctx.quadraticCurveTo(sx + 3 * s, sy - 26 * s, sx, sy - 64 * s);
+      ctx.stroke();
+      ctx.fillStyle = trim;
+      ctx.fillRect(sx - 9 * s, sy - 24 * s, 18 * s, 3 * s);
+      ctx.fillRect(sx - 6 * s, sy - 40 * s, 12 * s, 2.5 * s);
+      ctx.restore();
+      return;
+    }
+    if (b.id === 'big_ben') {
+      isoBox(ctx, sx, sy + 2 * s, tw * 0.56, th * 0.56, 42 * s, '#FDE68A', '#D97706', '#92400E');
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(sx - 4 * s, sy - 30 * s, Math.max(1.5, 3.2 * s), 0, Math.PI * 2);
+      ctx.arc(sx + 4 * s, sy - 29 * s, Math.max(1.5, 3.2 * s), 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    if (b.id === 'opera_house') {
+      isoBox(ctx, sx, sy + 2 * s, tw * 0.86, th * 0.82, 6 * s, '#F5E6CC', '#DEC49A', '#B89B6A');
+      ctx.fillStyle = '#F8FAFC';
+      for (const [ox, h] of [[-8, 22], [-1, 28], [7, 20]]) {
+        ctx.beginPath();
+        ctx.moveTo(sx + (ox - 6) * s, sy - 4 * s);
+        ctx.quadraticCurveTo(sx + (ox - 2) * s, sy - (4 + h) * s, sx + (ox + 7) * s, sy - 4 * s);
+        ctx.closePath();
+        ctx.fill();
+      }
+      return;
+    }
+    if (b.id === 'statue_liberty') {
+      isoBox(ctx, sx, sy + 2 * s, tw * 0.64, th * 0.64, 14 * s, '#E7E5E4', '#D6D3D1', '#A8A29E');
+      isoBox(ctx, sx, sy - 12 * s, tw * 0.24, th * 0.24, 26 * s, '#6EE7B7', '#34D399', '#059669');
+      ctx.fillStyle = '#FBBF24';
+      ctx.beginPath();
+      ctx.arc(sx + 3 * s, sy - 42 * s, Math.max(1.5, 3 * s), 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    if (b.id === 'burj_khalifa') {
+      isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.66, 20 * s, '#E0F2FE', '#38BDF8', '#0284C7');
+      isoBox(ctx, sx, sy - 18 * s, tw * 0.44, th * 0.44, 28 * s, '#F0F9FF', '#7DD3FC', '#0369A1');
+      isoBox(ctx, sx, sy - 46 * s, tw * 0.22, th * 0.22, 30 * s, '#FFFFFF', '#BAE6FD', '#0284C7');
+      return;
+    }
     const lv = b.level || 1;
     const h = (14 + lv * 10) * s;
     isoBox(ctx, sx, sy + 2 * s, tw * 0.68, th * 0.64, h, def.accent || '#F8FAFC', def.color || '#64748B', '#334155');
@@ -6136,29 +6285,68 @@ export class Renderer {
       shelfX = drawerX + optW + 18;
     }
 
-    // 右侧全横向建筑资产货架（宽屏下完整展示本分类全部建筑卡片，零拥挤！）
-    const shelfW = drawerX + drawerW - shelfX - 46;
-    const gap = 8;
-    const cardW = Math.min(126, Math.floor((shelfW - gap * Math.max(0, listIds.length - 1)) / Math.max(1, listIds.length)));
+    // 右侧横向建筑资产货架（<=6 项完整平铺；>6 项如世界地标奇观自动启用平滑分页翻页，宽大清晰绝不挤压！）
+    const paging = game.getTrayPaging(panel);
+    const usePager = paging.usePager;
+    const offset = usePager ? Math.max(0, Math.min(paging.maxOff, game.trayOffset || 0)) : 0;
+    const shownIds = usePager ? listIds.slice(offset, offset + paging.visible) : listIds;
 
-    listIds.forEach((facId, idx) => {
+    let cardsStartX = shelfX;
+    let cardsEndX = drawerX + drawerW - 46;
+    if (usePager) {
+      const pTxt = `${offset + 1}-${offset + shownIds.length} / ${listIds.length}`;
+      roundRect(ctx, drawerX + drawerW - 118, drawerY - 24, 72, 20, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#E9D5FF';
+      ctx.font = `800 10px ${FONT}`;
+      ctx.fillText(pTxt, drawerX + drawerW - 82, drawerY - 13.5);
+
+      const drawNav = (nx, sym, canClick, label, delta) => {
+        roundRect(ctx, nx, drawerY + 14, 28, drawerH - 28, 9);
+        ctx.fillStyle = canClick ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.45)';
+        ctx.fill();
+        ctx.strokeStyle = canClick ? '#38BDF8' : 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = canClick ? '#F8FAFC' : '#64748B';
+        ctx.font = `900 17px ${FONT}`;
+        ctx.fillText(sym, nx + 14, drawerY + drawerH / 2 + 1);
+        this._addBtn(nx, drawerY + 10, 28, drawerH - 20, label, () => game.scrollTray(delta), !canClick);
+      };
+      drawNav(cardsStartX, '‹', offset > 0, '托盘左翻', -paging.step);
+      drawNav(cardsEndX - 30, '›', offset < paging.maxOff, '托盘右翻', paging.step);
+      cardsStartX += 34;
+      cardsEndX -= 36;
+    }
+
+    const shelfW = cardsEndX - cardsStartX;
+    const gap = 8;
+    const cardW = Math.min(138, Math.floor((shelfW - gap * Math.max(0, shownIds.length - 1)) / Math.max(1, shownIds.length)));
+
+    shownIds.forEach((facId, idx) => {
       const fac = FACILITY_MAP[facId];
       if (!fac) return;
-      const x = shelfX + idx * (cardW + gap);
+      const x = cardsStartX + idx * (cardW + gap);
       const locked = fac.tier > eng.mayorTier;
       const selected = game.selectedFacility === facId;
 
       roundRect(ctx, x, drawerY + 7, cardW, drawerH - 14, 10);
-      ctx.fillStyle = selected ? 'rgba(14, 165, 233, 0.28)' : 'rgba(30, 41, 59, 0.9)';
+      ctx.fillStyle = selected ? 'rgba(14, 165, 233, 0.28)' : fac.worldWonder ? 'rgba(49, 32, 76, 0.88)' : 'rgba(30, 41, 59, 0.9)';
       ctx.fill();
-      ctx.strokeStyle = selected ? '#38BDF8' : 'rgba(148, 163, 184, 0.28)';
+      ctx.strokeStyle = selected ? '#38BDF8' : fac.worldWonder ? 'rgba(251, 191, 36, 0.45)' : 'rgba(148, 163, 184, 0.28)';
       ctx.lineWidth = selected ? 2.2 : 1;
       ctx.stroke();
 
       this._drawFacilityCardThumb(ctx, facId, x + cardW / 2, drawerY + 30, cardW - 14, 40, locked);
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = locked ? '#94A3B8' : '#F8FAFC';
+      ctx.fillStyle = locked ? '#94A3B8' : fac.worldWonder ? '#FEF08A' : '#F8FAFC';
       ctx.font = `800 10.5px ${FONT}`;
       ctx.fillText(
         locked ? `🔒Lv.${fac.tier} ${fac.short}` : `${fac.short} $${fac.cost}`,
@@ -8585,11 +8773,11 @@ export class Renderer {
       rankY + 17.5
     );
 
-    // 两大模式切换：35 建筑知识卡 | 互动规划知识小考
+    // 两大模式切换：41 建筑与奇观知识卡 | 互动规划知识小考
     const modeY = rankY + 42;
     const halfW = (mw - 36) / 2;
     const modes = [
-      { id: 'cards', label: '📖 35 建筑与轨交知识卡' },
+      { id: 'cards', label: `📖 ${KNOWLEDGE_ORDER.length} 建筑与奇观知识卡` },
       { id: 'quiz', label: '🧠 规划知识小考 (+$200)' },
     ];
     modes.forEach((md, idx) => {
@@ -8635,9 +8823,9 @@ export class Renderer {
       game.almanacCardId = filtered[0];
     }
 
-    // 紧凑建筑选择矩阵（自适应全部 35 项清晰展示，宽屏 7 列/竖屏 7 列）
+    // 紧凑建筑选择矩阵（自适应全部 41 项清晰展示：>35 项自动 9 列 5 行，绝不挤压底部详情卡！）
     const gridY = catY + 30;
-    const cols = filtered.length <= 7 ? Math.max(3, filtered.length) : 7;
+    const cols = filtered.length > 35 ? 9 : filtered.length <= 7 ? Math.max(3, filtered.length) : filtered.length <= 12 ? 6 : 7;
     const tileGap = filtered.length > 24 ? 4 : 5;
     const tileW = Math.floor((mw - 28 - (cols - 1) * tileGap) / cols);
     const tileH = filtered.length > 24 ? (mh < 590 ? 28 : 32) : filtered.length > 12 ? 40 : 48;
@@ -8740,7 +8928,7 @@ export class Renderer {
       ctx.fillStyle = '#CBD5E1';
       ctx.font = `700 10.5px ${FONT}`;
       ctx.fillText(`🔍 城规现象图鉴（${scholar.discoveries}/${scholar.totalDiscoveries} 已在城中触发）`, mx + 24, discY + 7);
-      const dCols = URBAN_DISCOVERIES.length > 8 ? 5 : 4;
+      const dCols = URBAN_DISCOVERIES.length > 10 ? 6 : URBAN_DISCOVERIES.length > 8 ? 5 : 4;
       const dw = Math.floor((mw - 48 - (dCols - 1) * 5) / dCols);
       URBAN_DISCOVERIES.forEach((d, i) => {
         const col = i % dCols;

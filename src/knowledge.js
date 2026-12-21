@@ -15,7 +15,7 @@ export function getScholarRank(unlockedCount) {
   return pick;
 }
 
-// 35 张「一建筑一城规知识卡」—— 每一栋建筑与轨交设施都对应真实的现代城市规划与工程原理
+// 41 张「一建筑一城规知识卡」—— 每一栋建筑、轨交设施与国际奇观地标都对应真实的现代城市规划与工程原理
 export const CITY_KNOWLEDGE = {
   road: {
     id: 'road',
@@ -332,6 +332,60 @@ export const CITY_KNOWLEDGE = {
     summary: '亲生物城市将热带生态温室、雨水循环与垂直森林嵌入高密度都市中心，既为全城固碳降污，又成为享誉全球的生态文旅地标。',
     ruleTip: '全城降污 -12、局部吸污 -36，与高密度住宅和商业完美互补，轻松冲击五维全 S 评级！',
   },
+  eiffel_tower: {
+    id: 'eiffel_tower',
+    cat: 'landmarks',
+    concept: '世博会建筑与钢结构天际线革命',
+    en: 'World Expo Architecture & Wrought-Iron Lattice',
+    city: '法国巴黎 · 战神广场',
+    summary: '1889 年巴黎世博会落成的埃菲尔铁塔以精准抗风曲率与镂空锻铁桁架突破人类建筑高度极限，将工程美学升华为跨越世纪的全球都市浪漫象征。',
+    ruleTip: 'Lv.3 即可建造的国际奇观！赋予全城 +12 幸福与每日 $265 文旅创收，还可点击举办「国际灯光盛会」！',
+  },
+  tokyo_tower: {
+    id: 'tokyo_tower',
+    cat: 'landmarks',
+    concept: '都市广播通信地标与夜景灯光经济',
+    en: 'Broadcast Landmarks & Nighttime Skyline Economy',
+    city: '日本东京 · 港区芝公园',
+    summary: '红白相间的国际航空警示涂装让东京铁塔在白昼与夜幕下皆具备极高辨识度；集广电发射、观光展望与四季主题亮灯于一体，激活周边夜经济商圈。',
+    ruleTip: '兼具 5.8 格科教广播覆盖与每日 $275 观光收入，建在商业核心区旁既提地价又能举办铁塔亮灯盛会！',
+  },
+  big_ben: {
+    id: 'big_ben',
+    cat: 'landmarks',
+    concept: '公民时序地标与历史视线走廊保护',
+    en: 'Civic Clock Towers & Protected View Corridors',
+    city: '英国伦敦 · 威斯敏斯特宫',
+    summary: '伦敦规划法划定多条「圣保罗与威斯敏斯特视线保护廊道」，严禁高楼遮挡标志性历史钟楼的天际轮廓，让公共时间秩序与历史风貌长存城市记忆。',
+    ruleTip: 'Lv.4 现代都会解锁！带来全城 +13 幸福、6.0 格人文科教覆盖与每日 $295 文旅营收。',
+  },
+  opera_house: {
+    id: 'opera_house',
+    cat: 'landmarks',
+    concept: '滨水文化锚点与全球城市品牌重塑',
+    en: 'Waterfront Cultural Anchors & Global Branding',
+    city: '澳大利亚悉尼 · 贝尼朗角',
+    summary: '丹麦建筑师约恩·乌松将预制混凝土球面肋壳化作海湾扬帆，证明一座大胆前卫的滨水表演艺术中心可令整座港口城市跃升世界文化版图。',
+    ruleTip: '紧邻河流或海湾建造直接激活「滨水奇观」+18% 文旅加成与 +12 地价，且自带 6.0 格绿地文化光环与盛会功能！',
+  },
+  statue_liberty: {
+    id: 'statue_liberty',
+    cat: 'landmarks',
+    concept: '海港门户纪念碑与开放包容都市认同',
+    en: 'Harbor Gateway Monuments & Civic Identity',
+    city: '美国纽约 · 自由岛海港',
+    summary: '屹立于海港航道入口的巨型纪念碑赋予远航者与新移民强烈的第一视觉记忆，将港口地缘优势与开放包容的城市文化凝聚为永恒的公共精神象征。',
+    ruleTip: 'Lv.4 滨海奇观首选！紧邻水域触发 +18% 文旅与 +12 地价，并赋予全城 +15 幸福与 6.2 格生态净绿！',
+  },
+  burj_khalifa: {
+    id: 'burj_khalifa',
+    cat: 'landmarks',
+    concept: '垂直城市主义与螺旋抗风超高层集群',
+    en: 'Vertical Urbanism & Spiraling Setback Supertalls',
+    city: '阿联酋迪拜 · 迪拜市中心',
+    summary: '采用 Y 形三翼与 27 级螺旋退台巧妙打散高空卡门涡街风振，将酒店、办公、观景与巨型音乐喷泉广场垂直折叠于高密 TOD 核心，成就现代工程巅峰。',
+    ruleTip: 'Lv.5 国际名城终极冠冕！全城 +18 幸福、7.0 格超级辐射与每日 $440 巅峰文旅，支持举办国际庆典盛会！',
+  },
 };
 
 export const KNOWLEDGE_ORDER = Object.keys(CITY_KNOWLEDGE);
@@ -400,7 +454,7 @@ export const URBAN_DISCOVERIES = [
     short: '天际线地标',
     reward: 300,
     color: '#C084FC',
-    tip: '凯文·林奇《城市意象》中的地标锚点已树立，城市文旅声望大涨！',
+    tip: '城市意象地标锚点落成，文旅声望大涨！',
   },
   {
     id: 'disc_expansion',
@@ -417,6 +471,14 @@ export const URBAN_DISCOVERIES = [
     reward: 320,
     color: '#0EA5E9',
     tip: '以市中心火车站与高架轻轨串联各行政区，实现低碳高效的超大都市圈立体通勤！',
+  },
+  {
+    id: 'disc_world_wonders',
+    title: '国际名城：世界奇观群落成！',
+    short: '世界奇观群',
+    reward: 500,
+    color: '#FBBF24',
+    tip: '汇聚多座国际著名奇观，荣膺世界文旅名城！',
   },
 ];
 
@@ -591,7 +653,7 @@ export const MAYOR_RULEBOOK_TABS = [
       },
       {
         head: '🎓 边玩边学真实城市知识',
-        body: '建造 35 种市政与轨交设施解锁对应真实城规知识卡，触发 10 大城市现象获规划奖金，还可在《城市百科》答题冲击「联合国人居导师」！',
+        body: '建造 41 种市政、轨交与世界著名奇观设施解锁对应城规知识卡，触发 11 大城市现象获规划奖金，还可在《城市百科》答题冲击「联合国人居导师」！',
       },
     ],
   },

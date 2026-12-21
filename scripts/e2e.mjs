@@ -170,6 +170,26 @@ function makeHelpers(page) {
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.expandedSectors), 1);
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.unlockedTiles), 320);
 
+  // 世界著名地标奇观抽屉分页、建造埃菲尔铁塔 / 东京铁塔 / 哈利法塔并校验 3D WebGL 渲染零报错
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.engine.mayorTier = 5;
+    g.engine.cash = 80000;
+    g.resetCamera();
+  });
+  await tapButton('分类:城市地标');
+  await tapButton('设施:埃菲尔塔');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.eiffel_tower), 1, '应成功建造埃菲尔铁塔');
+  await tapButton('设施:东京铁塔');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.tokyo_tower), 1, '应成功建造东京铁塔');
+  await tapButton('托盘右翻');
+  await tapButton('设施:哈利法塔');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.burj_khalifa), 1, '分页后应成功建造 Lv.5 终极奇观哈利法塔');
+  await tapButton('关闭');
+
   // 2.5D <-> 3D 分段切换、3D 360° 轨道旋转、倾角切换与射线拾取回环精度校验
   await tapButton('切换3D');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '点击 3D 分段钮应平滑切入 3D 视图');

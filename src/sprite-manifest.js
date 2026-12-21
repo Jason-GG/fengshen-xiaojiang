@@ -466,6 +466,66 @@ export const SPRITE_MANIFEST = {
       "anchorX": 0.504,
       "anchorY": 0.96,
       "tileSpan": 1.2
+    },
+    "opera_house": {
+      "sheet": "buildings",
+      "x": 400,
+      "y": 1306,
+      "w": 209,
+      "h": 158,
+      "anchorX": 0.456,
+      "anchorY": 0.96,
+      "tileSpan": 1.38
+    },
+    "eiffel_tower": {
+      "sheet": "buildings",
+      "x": 4,
+      "y": 1473,
+      "w": 177,
+      "h": 256,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.32
+    },
+    "tokyo_tower": {
+      "sheet": "buildings",
+      "x": 185,
+      "y": 1473,
+      "w": 157,
+      "h": 256,
+      "anchorX": 0.499,
+      "anchorY": 0.96,
+      "tileSpan": 1.3
+    },
+    "big_ben": {
+      "sheet": "buildings",
+      "x": 346,
+      "y": 1473,
+      "w": 184,
+      "h": 244,
+      "anchorX": 0.495,
+      "anchorY": 0.96,
+      "tileSpan": 1.3
+    },
+    "statue_liberty": {
+      "sheet": "buildings",
+      "x": 534,
+      "y": 1473,
+      "w": 186,
+      "h": 194,
+      "anchorX": 0.499,
+      "anchorY": 0.96,
+      "tileSpan": 1.28
+    },
+    "burj_khalifa": {
+      "sheet": "buildings",
+      "x": 724,
+      "y": 1473,
+      "w": 176,
+      "h": 288,
+      "anchorX": 0.499,
+      "anchorY": 0.96,
+      "tileSpan": 1.34
     }
   }
 };

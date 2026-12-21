@@ -36,11 +36,11 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
   const tpl = pal.getTemplate(tplKey, (builder) => {
     const shared = getSharedMaterials(pal);
     const plinthColor =
-      id === 'park' || id === 'central_park' || id === 'wind_turbine' || id === 'water_tower'
+      id === 'park' || id === 'central_park' || id === 'wind_turbine' || id === 'water_tower' || id === 'eiffel_tower' || id === 'statue_liberty' || id === 'big_ben'
         ? '#69B646'
-        : id === 'plaza' || id === 'city_hall' || id === 'commercial' || id === 'grand_hotel' || id === 'tower'
+        : id === 'plaza' || id === 'city_hall' || id === 'commercial' || id === 'grand_hotel' || id === 'tower' || id === 'tokyo_tower' || id === 'burj_khalifa'
           ? '#E6E9EE'
-          : id === 'water_park' || id === 'aquarium'
+          : id === 'water_park' || id === 'aquarium' || id === 'opera_house'
             ? '#DCEAF2'
             : '#DCD8CE';
     builder.box(pal.std(plinthColor, 0.82, 0.03), 0, 0.022, 0, 0.92, 0.044, 0.92, 0, 0, 0, false, true);

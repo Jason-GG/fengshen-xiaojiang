@@ -13,6 +13,7 @@ import {
   OVERLAY_MODES,
   FACILITIES,
   FACILITY_MAP,
+  WORLD_WONDER_IDS,
   BUILDING_STYLES,
   MAPS,
   MAYOR_TIERS,
@@ -35,7 +36,7 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：7大类35项设施、48×48版图(36区)、8大视图、全34项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：7大类41项设施(含6座世界著名奇观)、48×48版图(36区)、8大视图、全40项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
@@ -43,19 +44,20 @@ test('配置完整性：7大类35项设施、48×48版图(36区)、8大视图、
   assert.equal(LAND_SECTORS.length, 32);
   assert.equal(CATEGORIES.length, 7);
   assert.equal(OVERLAY_MODES.length, 8);
-  assert.equal(FACILITIES.length, 35);
+  assert.equal(FACILITIES.length, 41);
+  assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
-  assert.equal(MAYOR_QUESTS.length, 10);
+  assert.equal(MAYOR_QUESTS.length, 11);
   assert.equal(POLICIES.length, 5);
   assert.equal(CITY_EVENTS.length, 10);
   assert.equal(MAYOR_RULEBOOK_TABS.length, 5);
-  assert.equal(URBAN_DISCOVERIES.length, 10);
+  assert.equal(URBAN_DISCOVERIES.length, 11);
   assert.equal(KNOWLEDGE_QUIZZES.length, 10);
 
   for (const cat of CATEGORIES) {
     const count = FACILITIES.filter((f) => f.cat === cat.id).length;
-    assert.ok(count >= 3 && count <= 8, `分类 ${cat.id} 应有 3~8 项设施，实测 ${count}`);
+    assert.ok(count >= 3 && count <= 12, `分类 ${cat.id} 应有 3~12 项设施，实测 ${count}`);
   }
   for (const fac of FACILITIES) {
     assert.ok(BUILDING_STYLES[fac.id], `设施 ${fac.id} 应拥有专属建筑风格配置`);
@@ -65,7 +67,7 @@ test('配置完整性：7大类35项设施、48×48版图(36区)、8大视图、
   const panelAll = Object.values(PANEL_FACILITIES).flat();
   const buildableIds = FACILITIES.filter((f) => f.id !== 'city_hall').map((f) => f.id);
   assert.equal(panelAll.includes('city_hall'), false, '预建唯一的市政厅不应占坑地标建造托盘');
-  assert.equal(new Set(panelAll).size, buildableIds.length, '建造托盘不应重复且必须覆盖全部 34 项可建建筑');
+  assert.equal(new Set(panelAll).size, buildableIds.length, '建造托盘不应重复且必须覆盖全部 40 项可建建筑');
   for (const id of buildableIds) {
     assert.ok(panelAll.includes(id), `设施 ${id} 必须存在于 PANEL_FACILITIES 建造托盘中`);
   }
@@ -84,7 +86,22 @@ test('配置完整性：7大类35项设施、48×48版图(36区)、8大视图、
   assert.equal(resolveBuildingSpriteKey({ id: 'city_hall', level: 3 }), 'city_hall_3');
   assert.ok(SPRITE_MANIFEST.sprites.industrial_2 && SPRITE_MANIFEST.sprites.industrial_tech);
   assert.ok(SPRITE_MANIFEST.sprites.city_hall_2 && SPRITE_MANIFEST.sprites.city_hall_3);
-  for (const newId of ['villa', 'substation', 'fusion_dome', 'water_plant', 'water_park', 'sports_arena', 'aquarium', 'grand_hotel']) {
+  for (const newId of [
+    'villa',
+    'substation',
+    'fusion_dome',
+    'water_plant',
+    'water_park',
+    'sports_arena',
+    'aquarium',
+    'grand_hotel',
+    'eiffel_tower',
+    'tokyo_tower',
+    'big_ben',
+    'opera_house',
+    'statue_liberty',
+    'burj_khalifa',
+  ]) {
     assert.equal(resolveBuildingSpriteKey({ id: newId, level: 1 }), newId);
     assert.ok(SPRITE_MANIFEST.sprites[newId], `新建筑 ${newId} 应存在独立 2.5D 图集精灵`);
   }
@@ -298,6 +315,9 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
   assert.ok(showcase.stats.railTiles >= 10, '示范大都会应建有跨河双向铁路干线');
   assert.ok(showcase.stats.metroTiles >= 15, '示范大都会应建有地上高架轻轨环线');
   assert.ok(showcase.trains.length >= 1 && showcase.metros.length >= 1, '示范大都会应有城际列车与高架轻轨在运行');
+  for (const wid of WORLD_WONDER_IDS) {
+    assert.equal(showcase.stats.counts[wid], 1, `示范大都会应成功陈列世界奇观 ${wid}`);
+  }
 });
 
 test('六大空间协同、蓝图实时预览、五维城市评级、建筑特化交互与财政纾困法则', () => {
@@ -962,4 +982,68 @@ test('三层立体交通立交（道路/林荫道/高速 + 地面铁路 + 高架
   assert.equal(revStackTile.trackOverlay.id, 'rail_track', '首次拆除应优先移除 +10m 轻轨并将剩余 0m 铁路压缩至 trackOverlay');
   assert.equal(revStackTile.trackOverlay2, null);
   assert.equal(revStackTile.building.id, 'road');
+});
+
+test('6座世界著名奇观建筑（埃菲尔铁塔/东京铁塔/大本钟/悉尼歌剧院/自由女神/哈利法塔）：分级解锁、唯一约束、滨水加成、盛会、奇观发现与存档恢复', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(20261229) });
+  eng.cash = 100000;
+  const [hx, hy] = eng.stats.cityHallPos;
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'power_plant');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'power_plant');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 3, 'water_pump');
+  for (let x = hx - 4; x <= hx + 6; x++) eng.build(x, hy + 1, 'road');
+
+  // 1) 分级解锁检查：Lv.2 禁止 Lv.3 埃菲尔铁塔；Lv.3 解锁埃菲尔与东京铁塔但禁止 Lv.4 歌剧院；Lv.4 解锁大本钟/歌剧院/自由女神但禁止 Lv.5 哈利法塔
+  eng.mayorTier = 2;
+  assert.equal(eng.canBuild(hx - 1, hy, 'eiffel_tower').ok, false);
+  eng.mayorTier = 3;
+  assert.equal(eng.canBuild(hx - 1, hy, 'eiffel_tower').ok, true);
+  assert.equal(eng.canBuild(hx + 1, hy, 'tokyo_tower').ok, true);
+  assert.equal(eng.canBuild(hx + 2, hy, 'opera_house').ok, false);
+
+  // 建造埃菲尔铁塔 + 唯一性校验 + 举办国际灯光盛会
+  assert.equal(eng.build(hx - 1, hy, 'eiffel_tower').ok, true);
+  assert.equal(eng.canBuild(hx - 2, hy, 'eiffel_tower').ok, false, '世界奇观应严格遵循全城唯一性');
+  assert.ok(eng.unlockedKnowledge.includes('eiffel_tower'));
+  assert.ok(eng.discoveries.includes('disc_landmark'));
+  const eiffelInsp = eng.getBuildingInspectorData(hx - 1, hy);
+  assert.ok(eiffelInsp.specialAction && eiffelInsp.specialAction.kind === 'festival');
+  assert.equal(eng.hostFestival(hx - 1, hy).ok, true, '埃菲尔铁塔应支持举办国际盛会');
+
+  // 建造东京铁塔 -> 达成 ≥2 座世界奇观，触发 disc_world_wonders 现象发现与 world_wonders 任务可领奖
+  assert.equal(eng.build(hx + 1, hy, 'tokyo_tower').ok, true);
+  assert.ok(eng.discoveries.includes('disc_world_wonders'), '建成 2 座世界奇观应自动触发世界奇观群发现');
+  const qWonder = eng.claimQuest('world_wonders');
+  assert.equal(qWonder.ok, true);
+  assert.equal(qWonder.reward, 5000);
+
+  // 2) Lv.4 解锁大本钟、悉尼歌剧院、自由女神像，并验证临水滨水奇观加成
+  eng.mayorTier = 4;
+  assert.equal(eng.canBuild(hx + 3, hy, 'burj_khalifa').ok, false, 'Lv.4 尚不可建 Lv.5 终极奇观哈利法塔');
+  assert.equal(eng.build(hx - 2, hy, 'big_ben').ok, true);
+
+  // 在晴湾中心区内湾泻湖 (29..30, 29..30) 旁铺路并临水建造悉尼歌剧院与自由女神像
+  for (let y = hy + 1; y <= 28; y++) eng.build(28, y, 'road');
+  eng.build(29, 27, 'road');
+  eng.build(28, 29, 'road');
+  const operaPrev = eng.previewPlacementSynergies(29, 28, 'opera_house');
+  assert.ok(operaPrev.tags.some((t) => t.text.includes('滨水奇观')), '临水预览悉尼歌剧院应提示滨水奇观加成');
+  assert.equal(eng.build(29, 28, 'opera_house').ok, true);
+  assert.ok(eng.tileAt(29, 28).building.synergies.includes('waterfront'), '临水悉尼歌剧院应激活 waterfront 协同');
+
+  assert.equal(eng.build(28, 30, 'statue_liberty').ok, true);
+  assert.ok(eng.tileAt(28, 30).building.synergies.includes('waterfront'), '临水自由女神像应激活 waterfront 协同');
+
+  // 3) Lv.5 解锁终极奇观哈利法塔，并验证所有 6 座世界奇观存档无损往返恢复
+  eng.mayorTier = 5;
+  const revBeforeBurj = eng.stats.revenue;
+  assert.equal(eng.build(hx + 3, hy, 'burj_khalifa').ok, true);
+  assert.ok(eng.stats.revenue > revBeforeBurj + 350, '哈利法塔通水电路后应带来巨额文旅收入');
+
+  const snap = eng.exportState();
+  const restored = new CityEngine({ savedCity: snap, rng: makeRng(20261229) });
+  for (const wid of WORLD_WONDER_IDS) {
+    assert.equal(restored.stats.counts[wid], 1, `读档后应完整保留世界奇观 ${wid}`);
+  }
+  assert.ok(restored.discoveries.includes('disc_world_wonders'));
 });

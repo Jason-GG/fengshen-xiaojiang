@@ -12,6 +12,8 @@ import {
   DAY_DURATION,
   FACILITIES,
   FACILITY_MAP,
+  WORLD_WONDER_IDS,
+  LANDMARK_BUILD_IDS,
   BUILDING_STYLES,
   CITY_GRADES,
   MAYOR_TIERS,
@@ -1225,9 +1227,9 @@ export class CityEngine {
 
   hostFestival(x, y) {
     const tile = this.tileAt(x, y);
-    const festIds = ['stadium', 'plaza', 'water_park', 'sports_arena'];
+    const festIds = ['stadium', 'plaza', 'water_park', 'sports_arena', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'];
     if (!tile || !tile.building || !festIds.includes(tile.building.id)) {
-      return { ok: false, reason: '仅市民广场、水上乐园、竞技场与体育中心支持举办城市盛会' };
+      return { ok: false, reason: '仅市民广场、文体场馆及部分世界奇观地标支持举办城市盛会' };
     }
     if (this.festivalCooldown > 0) {
       return { ok: false, reason: `盛会筹备冷却中（还剩 ${this.festivalCooldown} 日）` };
@@ -1311,10 +1313,25 @@ export class CityEngine {
     if (def.waterfrontBonusGen && this.isAdjacentToWater(x, y)) {
       tags.push({ text: `🌊 滨水海绵取水 +${def.waterfrontBonusGen} kL`, color: '#38BDF8', kind: 'good', tx: x, ty: y });
     } else if (
-      ['residential', 'villa', 'park', 'plaza', 'water_park', 'aquarium', 'grand_hotel'].includes(facilityId) &&
+      ['residential', 'villa', 'park', 'plaza', 'water_park', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty'].includes(facilityId) &&
       this.isAdjacentToWater(x, y)
     ) {
-      tags.push({ text: '🌊 滨水景观 +12地价', color: '#38BDF8', kind: 'good', tx: x, ty: y });
+      tags.push({
+        text: def.worldWonder ? '🌊 滨水奇观 +18%文旅 · +12地价' : '🌊 滨水景观 +12地价',
+        color: '#38BDF8',
+        kind: 'good',
+        tx: x,
+        ty: y,
+      });
+    }
+    if (def.worldWonder) {
+      tags.push({
+        text: `🌍 国际奇观 · 全城+${def.globalHappy || 0}☺ · 文旅+$${def.tourism || 0}/日`,
+        color: '#FBBF24',
+        kind: 'good',
+        tx: x,
+        ty: y,
+      });
     }
 
     const idx = y * GRID_SIZE + x;
@@ -1507,6 +1524,22 @@ export class CityEngine {
       quote = `「${def.name}（${eTxt}${b.isBridge ? ' · 跨河大桥' : ''}）：联动车站自动发车，构建立体轨交网络！」`;
     } else if (b.id === 'highway') {
       quote = `「城市高速（${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '地面快速路'}）：承担 48×48 跨区物流与通勤干线！」`;
+    } else if (b.id === 'eiffel_tower') {
+      quote = '「巴黎锻铁镂空奇迹点亮天际线！夜幕降临香槟星光闪烁，随时可举办国际灯光盛会！」';
+    } else if (b.id === 'tokyo_tower') {
+      quote = '「国际橙白钢架广播塔俯瞰全城！兼顾 5.8 格科教广播活力与超高国际观光客流！」';
+    } else if (b.id === 'big_ben') {
+      quote = '「威斯敏斯特鎏金钟声回荡全城！四面夜光钟盘为周边 6.0 格注入浓郁人文底蕴！」';
+    } else if (b.id === 'opera_house') {
+      quote = this.isAdjacentToWater(x, y)
+        ? '「白瓷风帆映照碧水海湾！滨水奇观 +18% 文旅加成已激活，世界乐团齐聚献演！」'
+        : '「绝美风帆艺术殿堂日夜满座！若建在河岸或海湾旁还可再享 +18% 滨水文旅溢价！」';
+    } else if (b.id === 'statue_liberty') {
+      quote = this.isAdjacentToWater(x, y)
+        ? '「金色火炬守望碧海港湾！滨水奇观 +18% 文旅溢价激活，全城迎宾幸福度大涨 +15！」'
+        : '「自由火炬屹立城市门户！全城 +15 幸福；若临水布局更能额外激活 +18% 海港观光加成！」';
+    } else if (b.id === 'burj_khalifa') {
+      quote = '「世界第一云霄奇观封顶！Y 形银翼直破云层，携音乐喷泉与每日 $440 巅峰文旅傲视全球！」';
     }
     const overlays = getTrackOverlays(tile);
     if (overlays.length && def.isRoad) {
@@ -1547,10 +1580,11 @@ export class CityEngine {
         canRun: this.cash >= 120,
         desc: '永久减污 40%',
       };
-    } else if (['stadium', 'plaza', 'water_park', 'sports_arena'].includes(b.id)) {
+    } else if (['stadium', 'plaza', 'water_park', 'sports_arena', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'].includes(b.id)) {
+      const festTitle = def.worldWonder ? '🎆 国际盛会 $180' : '🎆 市民盛会 $180';
       specialAction = {
         kind: 'festival',
-        label: this.festivalCooldown > 0 ? `🎆 冷却 ${this.festivalCooldown}日` : '🎆 市民盛会 $180',
+        label: this.festivalCooldown > 0 ? `🎆 冷却 ${this.festivalCooldown}日` : festTitle,
         canRun: this.festivalCooldown <= 0 && this.cash >= 180,
         desc: '全城幸福+8 · 文旅+25% (3日)',
       };
@@ -1608,10 +1642,11 @@ export class CityEngine {
     ) {
       unlock('disc_cleangrid');
     }
-    if (
-      (s.counts.tower || 0) + (s.counts.central_park || 0) + (s.counts.aquarium || 0) + (s.counts.grand_hotel || 0) >= 1
-    ) {
+    if (LANDMARK_BUILD_IDS.reduce((acc, id) => acc + (s.counts[id] || 0), 0) >= 1) {
       unlock('disc_landmark');
+    }
+    if (WORLD_WONDER_IDS.reduce((acc, id) => acc + (s.counts[id] || 0), 0) >= 2) {
+      unlock('disc_world_wonders');
     }
     if ((s.expandedSectors || 0) >= 1) {
       unlock('disc_expansion');
@@ -2106,7 +2141,7 @@ export class CityEngine {
         }
         if (
           isWaterfront &&
-          ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel'].includes(b.id)
+          ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty'].includes(b.id)
         ) {
           b.synergies.push('waterfront');
           synergyCounts.waterfront += 1;
@@ -2294,6 +2329,8 @@ export class CityEngine {
       (counts.water_park || 0) * 1.1 +
       (counts.water_plant || 0) * 0.9 +
       (counts.central_park || 0) * 3 +
+      (counts.opera_house || 0) * 1.5 +
+      (counts.statue_liberty || 0) * 1.8 +
       (counts.avenue || 0) * 0.35;
     const ecoScore = clamp(
       Math.round(
@@ -2319,7 +2356,12 @@ export class CityEngine {
       ecology: ecoScore,
       traffic: trafficScore,
       innovation: clamp(
-        Math.round(28 + eduCoveragePct * 0.36 + (hasUniversity ? 22 : 0) + Math.min(18, (this.unlockedKnowledge.length / 22) * 18)),
+        Math.round(
+          28 +
+            eduCoveragePct * 0.36 +
+            (hasUniversity ? 22 : 0) +
+            Math.min(18, (this.unlockedKnowledge.length / Math.max(22, Object.keys(CITY_KNOWLEDGE).length * 0.65)) * 18)
+        ),
         15,
         100
       ),
@@ -3358,6 +3400,12 @@ export class CityEngine {
       ['stadium', 3, 1],
       ['central_park', 3, 1],
       ['tower', 3, 1],
+      ['eiffel_tower', 3, 1],
+      ['tokyo_tower', 3, 1],
+      ['big_ben', 4, 1],
+      ['opera_house', 4, 1],
+      ['statue_liberty', 4, 1],
+      ['burj_khalifa', 5, 1],
     ];
     for (const [id, tier, minCount] of svcPlan) {
       if (this.mayorTier >= tier && (this.stats.counts[id] || 0) < minCount) {

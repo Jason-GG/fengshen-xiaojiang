@@ -515,7 +515,13 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
     [O + 9, O + 12, 'villa'],
     [O + 10, O + 12, 'park'],
 
-    // 跨河东岸新城 CBD 组团
+    // 跨河东岸新城 CBD 组团与世界著名地标天际线（埃菲尔铁塔 / 东京铁塔 / 大本钟 / 悉尼歌剧院 / 自由女神 / 哈利法塔）
+    [O + 13, O + 3, 'eiffel_tower'],
+    [O + 15, O + 5, 'tokyo_tower'],
+    [O + 22, O + 5, 'big_ben'],
+    [O + 13, O + 12, 'opera_house'],
+    [O + 12, O + 14, 'statue_liberty'],
+    [O + 20, O + 5, 'burj_khalifa'],
     [O + 20, O + 6, 'commercial'],
     [O + 22, O + 6, 'grand_hotel'],
     [O + 20, O + 9, 'residential'],
