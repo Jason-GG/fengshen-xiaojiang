@@ -423,7 +423,7 @@ export class CityEngine {
         const t = this.tileAt(nx, ny);
         if (!t || !t.unlocked) continue;
         const def = FACILITY_MAP[ov.id];
-        const elev = Number.isFinite(ov.elevation) ? ov.elevation : def.defaultElevation || 10;
+        const elev = Number.isFinite(ov.elevation) ? ov.elevation : def.defaultElevation ?? 0;
         const tb = this._makeBuilding(ov.id, 1, elev);
         tb.isBridge = t.terrain === 'water' || !!ov.isBridge;
         t.trackOverlay = tb;
@@ -458,7 +458,7 @@ export class CityEngine {
           x: t.x,
           y: t.y,
           id: t.trackOverlay.id,
-          elevation: t.trackOverlay.elevation || 10,
+          elevation: Number.isFinite(t.trackOverlay.elevation) ? t.trackOverlay.elevation : 0,
           isBridge: !!t.trackOverlay.isBridge,
         });
       }
@@ -795,11 +795,13 @@ export class CityEngine {
     if (!tile) return { ok: false, reason: '超出城市范围' };
     if (!tile.unlocked) return { ok: false, reason: '该地块尚未扩建解锁，请先扩建领土' };
 
-    const elevation =
-      opts && Number.isFinite(opts.elevation)
+    const rawElevation = def.supportsElevation
+      ? opts && Number.isFinite(opts.elevation)
         ? clamp(Math.round(opts.elevation), -10, 10)
-        : def.defaultElevation || 0;
+        : def.defaultElevation || 0
+      : 0;
     const isBridge = tile.terrain === 'water';
+    const elevation = isBridge && rawElevation < 0 ? 0 : rawElevation;
     if (isBridge && !def.canBridgeWater) {
       return { ok: false, reason: '水域不可直接建造（道路/高速/轨交可架桥跨越）' };
     }
@@ -818,27 +820,64 @@ export class CityEngine {
 
     let useTrackOverlay = false;
     let promoteTrackToOverlay = false;
+    let updateTrackOverlayElevation = false;
+    let isLevelCrossing = false;
 
     if (tile.building) {
       const curDef = FACILITY_MAP[tile.building.id];
-      // 1) 道路无缝升级：柏油路 -> 林荫道 / 城市高速；林荫道 -> 城市高速
+      // 1) 道路无缝升级：柏油路 -> 林荫道 / 城市高速；林荫道 -> 城市高速（保留既有轨交交叉层）
       if (tile.building.id === 'road' && (facilityId === 'avenue' || facilityId === 'highway')) {
         cost = Math.max(10, def.cost - FACILITY_MAP.road.cost) + (isBridge ? 10 : 0);
       } else if (tile.building.id === 'avenue' && facilityId === 'highway') {
         cost = Math.max(15, def.cost - FACILITY_MAP.avenue.cost);
-      } else if (def.isTrack && curDef?.isRoad && elevation !== 0) {
-        // 2) 高架 (+10m) 或地下 (-10m) 轻轨/铁路立体跨越既有道路与高速！
+      } else if (def.isTrack && curDef?.isRoad) {
+        // 2) 轻轨/铁路跨越既有道路与高速：支持 0m 铁路平交道口、+10m 高架上跨与 -10m 地下隧道下穿！
         if (tile.trackOverlay) {
-          return { ok: false, reason: '该路段已有立体轨交穿越' };
+          if (tile.trackOverlay.id === facilityId) {
+            if (isBridge && rawElevation < 0) {
+              return { ok: false, reason: '跨河大桥段不可切换为地下隧道' };
+            }
+            if ((tile.trackOverlay.elevation || 0) === elevation) {
+              return { ok: false, reason: '该地块已是相同设施' };
+            }
+            cost = 20;
+            updateTrackOverlayElevation = true;
+          } else {
+            return { ok: false, reason: '该路段已有轨交交叉跨越' };
+          }
+        } else {
+          useTrackOverlay = true;
         }
-        useTrackOverlay = true;
-      } else if (def.isRoad && curDef?.isTrack && (tile.building.elevation || 0) !== 0 && !tile.trackOverlay) {
-        // 3) 允许在已建好的高架轻轨下方或地下隧道上方铺设地面道路！
+        isLevelCrossing = (tile.building.elevation || 0) === 0 && elevation === 0;
+      } else if (def.isRoad && curDef?.isTrack && !tile.trackOverlay) {
+        // 3) 允许在已建好的任意标高轨道（0m 地面铁路 / +10m 高架轻轨 / -10m 地下隧道）直接铺设道路连通！
         promoteTrackToOverlay = true;
+        isLevelCrossing = elevation === 0 && (tile.building.elevation || 0) === 0;
+      } else if (def.isTrack && curDef?.isTrack && def.trackType !== curDef.trackType) {
+        // 4) 允许双向铁路与高架/地下轻轨交叉互通（平交或立体跨线）！
+        if (tile.trackOverlay) {
+          if (tile.trackOverlay.id === facilityId) {
+            if (isBridge && rawElevation < 0) {
+              return { ok: false, reason: '跨河大桥段不可切换为地下隧道' };
+            }
+            if ((tile.trackOverlay.elevation || 0) === elevation) {
+              return { ok: false, reason: '该地块已是相同设施' };
+            }
+            cost = 20;
+            updateTrackOverlayElevation = true;
+          } else {
+            return { ok: false, reason: '该地块已有双轨交汇' };
+          }
+        } else {
+          useTrackOverlay = true;
+        }
       } else if (tile.building.id === facilityId && (!def.supportsElevation || (tile.building.elevation || 0) === elevation)) {
         return { ok: false, reason: '该地块已是相同设施' };
       } else if (tile.building.id === facilityId && def.supportsElevation && (tile.building.elevation || 0) !== elevation) {
         // 允许对同类型轨道/高速原地调整标高（如地面变高架/隧道）
+        if (isBridge && rawElevation < 0) {
+          return { ok: false, reason: '跨河大桥段不可切换为地下隧道' };
+        }
         cost = 20;
       } else {
         return { ok: false, reason: '地块已有建筑，请先拆除' };
@@ -855,9 +894,11 @@ export class CityEngine {
       cost,
       waterfrontBonus,
       isBridge,
-      elevation: isBridge && elevation < 0 ? 0 : elevation,
+      elevation,
       useTrackOverlay,
       promoteTrackToOverlay,
+      updateTrackOverlayElevation,
+      isLevelCrossing,
     };
   }
 
@@ -868,7 +909,9 @@ export class CityEngine {
     const def = FACILITY_MAP[facilityId];
     const tile = this.tileAt(x, y);
     this.cash -= check.cost;
-    this.totalBuilt += 1;
+    if (!check.updateTrackOverlayElevation) {
+      this.totalBuilt += 1;
+    }
 
     const popBefore = this.stats.population;
     const builtObj = this._makeBuilding(facilityId, 1, check.elevation);
@@ -876,7 +919,9 @@ export class CityEngine {
     if (def.zone === 'R') builtObj.pop = def.popCap ? def.popCap[0] : 30;
     if (def.zone === 'C' || def.zone === 'I') builtObj.jobs = 12;
 
-    if (check.useTrackOverlay) {
+    if (check.updateTrackOverlayElevation && tile.trackOverlay) {
+      tile.trackOverlay.elevation = check.elevation;
+    } else if (check.useTrackOverlay) {
       tile.trackOverlay = builtObj;
     } else {
       if (check.promoteTrackToOverlay && tile.building) {
@@ -901,6 +946,7 @@ export class CityEngine {
       isRoad: !!(def.isRoad || def.isTrack),
       isTrack: !!def.isTrack,
       isBridge: !!check.isBridge,
+      isLevelCrossing: !!check.isLevelCrossing,
       elevation: check.elevation || 0,
       popDelta,
       powerGen: def.powerGen || 0,
@@ -930,6 +976,7 @@ export class CityEngine {
       cost: check.cost,
       waterfrontBonus: check.waterfrontBonus,
       isBridge: !!check.isBridge,
+      isLevelCrossing: !!check.isLevelCrossing,
       elevation: check.elevation || 0,
       firstKnowledgeUnlock,
     };
@@ -1045,20 +1092,27 @@ export class CityEngine {
     return { ok: true, level: b.level, cost: info.cost };
   }
 
-  // 直接调整已铺设轨道的标高（-10m 地下隧道 / 0m 地面线 / +10m 高架桥）
+  // 直接调整已铺设轨道的标高（-10m 地下隧道 / 0m 地面线·平交道口 / +10m 高架桥），支持单层轨道与公铁交叉道口！
   setTrackElevation(x, y, elevation) {
     const tile = this.tileAt(x, y);
-    if (!tile || !tile.building) return { ok: false, reason: '该地块没有轨道' };
-    const b = tile.building;
-    const def = FACILITY_MAP[b.id];
-    if (!def || !def.isTrack || !def.supportsElevation) {
+    if (!tile || (!tile.building && !tile.trackOverlay)) return { ok: false, reason: '该地块没有轨道' };
+    const bDef = tile.building ? FACILITY_MAP[tile.building.id] : null;
+    const oDef = tile.trackOverlay ? FACILITY_MAP[tile.trackOverlay.id] : null;
+    const target =
+      bDef?.isTrack && bDef.supportsElevation
+        ? tile.building
+        : oDef?.isTrack && oDef.supportsElevation
+          ? tile.trackOverlay
+          : null;
+    if (!target) {
       return { ok: false, reason: '仅轨道设施支持标高切换' };
     }
+    const def = FACILITY_MAP[target.id];
     const targetElev = elevation > 0 ? 10 : elevation < 0 ? -10 : 0;
-    if ((tile.terrain === 'water' || b.isBridge) && targetElev < 0) {
+    if ((tile.terrain === 'water' || target.isBridge) && targetElev < 0) {
       return { ok: false, reason: '跨河大桥段不可切换为地下隧道' };
     }
-    if ((b.elevation || 0) === targetElev) {
+    if ((target.elevation || 0) === targetElev) {
       return { ok: false, reason: '当前已处于该标高' };
     }
     const cost = 20;
@@ -1066,7 +1120,7 @@ export class CityEngine {
       return { ok: false, reason: `资金不足（改建标高需 $${cost}）` };
     }
     this.cash -= cost;
-    b.elevation = targetElev;
+    target.elevation = targetElev;
     this.recompute();
     this._syncAmbientEntities();
     this.events.push({
@@ -1074,12 +1128,12 @@ export class CityEngine {
       x,
       y,
       idx: tile.idx,
-      facilityId: b.id,
+      facilityId: target.id,
       cost,
       color: def.color,
       isRoad: true,
       isTrack: true,
-      isBridge: !!b.isBridge,
+      isBridge: !!target.isBridge,
       elevation: targetElev,
       soundKind: 'road',
     });
@@ -1390,6 +1444,20 @@ export class CityEngine {
     } else if (b.id === 'highway') {
       quote = `「城市高速（${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '地面快速路'}）：承担 48×48 跨区物流与通勤干线！」`;
     }
+    if (tile.trackOverlay && def.isRoad) {
+      const ovDef = FACILITY_MAP[tile.trackOverlay.id];
+      const ovElev = tile.trackOverlay.elevation || 0;
+      const roadElev = b.elevation || 0;
+      if (ovElev === 0 && roadElev === 0) {
+        quote = `「🚧 ${ovDef?.name || '铁路'}平交道口：公路与轨交同层安全互通，列车通过时自动落杆示警，亦可一键升为高架/隧道！」`;
+      } else if (ovElev > 0) {
+        quote = `「🌉 ${ovDef?.name || '高架轻轨'} (+${ovElev}m) 凌空跨越本路段，地面车流与轨道交通互不干扰！」`;
+      } else if (ovElev < 0) {
+        quote = `「🚇 ${ovDef?.name || '地下轨交'} (${ovElev}m) 下穿本路段隧道通行，释放宝贵地面空间！」`;
+      } else {
+        quote = `「🌉 高架快速路 (+${roadElev}m) 立体上跨 ${ovDef?.name || '地面铁路'}，公铁双线全速通行！」`;
+      }
+    }
 
     // 建筑专属互动动作
     let specialAction = null;
@@ -1412,6 +1480,7 @@ export class CityEngine {
     return {
       tile,
       b,
+      trackOverlay: tile.trackOverlay || null,
       def,
       style,
       archName,
@@ -2811,7 +2880,7 @@ export class CityEngine {
     const t = this.tileAt(gx, gy);
     if (!t) return 0;
     if (t.trackOverlay && FACILITY_MAP[t.trackOverlay.id]?.trackType === trackType) {
-      return t.trackOverlay.elevation || 10;
+      return Number.isFinite(t.trackOverlay.elevation) ? t.trackOverlay.elevation : 0;
     }
     if (t.building) {
       const d = FACILITY_MAP[t.building.id];
@@ -2824,7 +2893,7 @@ export class CityEngine {
           const nb = this.tileAt(gx + dx, gy + dy);
           if (!nb) continue;
           if (nb.trackOverlay && FACILITY_MAP[nb.trackOverlay.id]?.trackType === trackType) {
-            return nb.trackOverlay.elevation || 10;
+            return Number.isFinite(nb.trackOverlay.elevation) ? nb.trackOverlay.elevation : 0;
           }
           if (nb.building && FACILITY_MAP[nb.building.id]?.trackType === trackType) {
             return nb.building.elevation || 0;
@@ -2834,6 +2903,33 @@ export class CityEngine {
       }
     }
     return 0;
+  }
+
+  _isGroundLevelCrossing(tile) {
+    if (!tile || !tile.building || !tile.trackOverlay) return false;
+    const bDef = FACILITY_MAP[tile.building.id];
+    const oDef = FACILITY_MAP[tile.trackOverlay.id];
+    return !!(
+      bDef?.isRoad &&
+      (tile.building.elevation || 0) === 0 &&
+      oDef?.isTrack &&
+      (tile.trackOverlay.elevation || 0) === 0
+    );
+  }
+
+  _hasGroundTrainNear(gx, gy, radius = 1.85) {
+    const r2 = radius * radius;
+    const checkList = (list) => {
+      for (const tr of list || []) {
+        const dx = tr.x - gx;
+        const dy = tr.y - gy;
+        if (dx * dx + dy * dy > r2) continue;
+        const elev = this._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType);
+        if (elev === 0) return true;
+      }
+      return false;
+    };
+    return checkList(this.trains) || checkList(this.metros);
   }
 
   _pickNextTrack(gx, gy, prevX, prevY, trackType) {
@@ -2970,6 +3066,13 @@ export class CityEngine {
         }
         if (minGap < 0.38) {
           spacingMult = minGap < 0.22 ? 0.14 : (minGap - 0.18) / 0.2;
+        }
+      }
+
+      if (spacingMult > 0 && c.t >= 0.35 && c.t <= 0.72) {
+        const nextTile = this.tileAt(c.toX, c.toY);
+        if (this._isGroundLevelCrossing(nextTile) && this._hasGroundTrainNear(c.toX, c.toY, 1.85)) {
+          spacingMult = 0;
         }
       }
 

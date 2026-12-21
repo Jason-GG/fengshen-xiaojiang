@@ -185,7 +185,7 @@
       color: "#475569",
       accent: "#CBD5E1",
       tag: "\u8054\u901A\u6C34\u7535\xB7\u53EF\u67B6\u6865",
-      desc: "\u57CE\u5E02\u52A8\u8109\uFF1A\u8FDE\u63A5\u5EFA\u7B51\u4E0E\u5E02\u653F\u5385\uFF0C\u81EA\u52A8\u751F\u6210\u8DEF\u53E3\u3001\u6591\u9A6C\u7EBF\u4E0E\u8DE8\u6CB3\u516C\u8DEF\u6865\u3002"
+      desc: "\u57CE\u5E02\u52A8\u8109\uFF1A\u8FDE\u63A5\u5EFA\u7B51\u4E0E\u5E02\u653F\u5385\uFF0C\u81EA\u52A8\u751F\u6210\u8DEF\u53E3\u3001\u6591\u9A6C\u7EBF\u3001\u8DE8\u6CB3\u516C\u8DEF\u6865\u4E0E\u94C1\u8DEF\u5E73\u4EA4\u9053\u53E3\u3002"
     },
     {
       id: "avenue",
@@ -207,7 +207,7 @@
       color: "#334155",
       accent: "#34D399",
       tag: "+\u5E78\u798F \u51CF\u566A\u53EF\u67B6\u6865",
-      desc: "\u4E2D\u592E\u7EFF\u5316\u5E26\u4E3B\u5E72\u9053\uFF0C\u63D0\u5347\u6CBF\u7EBF\u5E78\u798F\u5EA6\u5E76\u51C0\u5316\u6C61\u67D3\uFF0C\u652F\u6301\u76F4\u7EBF/\u66F2\u7EBF\u94FA\u8BBE\u4E0E\u8DE8\u6CB3\u666F\u89C2\u6865\u3002"
+      desc: "\u4E2D\u592E\u7EFF\u5316\u5E26\u4E3B\u5E72\u9053\uFF0C\u63D0\u5347\u6CBF\u7EBF\u5E78\u798F\u5EA6\u5E76\u51C0\u5316\u6C61\u67D3\uFF0C\u652F\u6301\u76F4\u7EBF/\u66F2\u7EBF\u94FA\u8BBE\u3001\u94C1\u8DEF\u5E73\u4EA4\u9053\u53E3\u4E0E\u8DE8\u6CB3\u666F\u89C2\u6865\u3002"
     },
     {
       id: "highway",
@@ -271,7 +271,7 @@
       color: "#06B6D4",
       accent: "#67E8F9",
       tag: "+10m\u9AD8\u67B6 / -10m\u5730\u94C1",
-      desc: "\u5929\u9645\u7EBF\u5F0F\u300C\u5730\u4E0A\u5730\u94C1 / \u9AD8\u67B6\u8F7B\u8F68\u300D\uFF1A\u652F\u6301 +10m \u51CC\u7A7A\u8DE8\u8D8A\u9053\u8DEF\u6CB3\u6D41\uFF0C\u4E5F\u53EF\u5207\u6362 -10m \u8F6C\u5165\u5730\u4E0B\u96A7\u9053\uFF01"
+      desc: "\u5929\u9645\u7EBF\u5F0F\u300C\u5730\u4E0A\u5730\u94C1 / \u9AD8\u67B6\u8F7B\u8F68\u300D\uFF1A\u652F\u6301 +10m \u51CC\u7A7A\u8DE8\u8D8A\u9053\u8DEF\u6CB3\u6D41\u30010m \u5730\u9762\u5E73\u4EA4\u9053\u53E3\uFF0C\u4EA6\u53EF\u5207\u6362 -10m \u8F6C\u5165\u5730\u4E0B\u96A7\u9053\uFF01"
     },
     {
       id: "rail_track",
@@ -293,7 +293,7 @@
       color: "#3B82F6",
       accent: "#BFDBFE",
       tag: "\u66F2\u7EBF\u8DE8\u6CB3\xB7\u9AD8\u67B6\u96A7\u9053",
-      desc: "\u57CE\u9645\u53CC\u7EBF\u7535\u6C14\u5316\u94C1\u8DEF\uFF1A\u652F\u6301\u76F4\u7EBF\u4E0E\u66F2\u7EBF\u62C9\u7EBF\u3001\u81EA\u52A8\u67B6\u8BBE\u62F1\u5F62\u8DE8\u6CB3\u94C1\u8DEF\u5927\u6865\uFF0C\u4EA6\u652F\u6301\u9AD8\u67B6\u4E0E\u4E0B\u7A7F\u96A7\u9053\uFF01"
+      desc: "\u57CE\u9645\u53CC\u7EBF\u7535\u6C14\u5316\u94C1\u8DEF\uFF1A\u652F\u6301\u76F4\u7EBF\u4E0E\u66F2\u7EBF\u62C9\u7EBF\u3001\u81EA\u52A8\u751F\u6210\u516C\u94C1\u5E73\u4EA4\u9053\u53E3\u4E0E\u62F1\u5F62\u8DE8\u6CB3\u94C1\u8DEF\u5927\u6865\uFF0C\u4EA6\u652F\u6301\u9AD8\u67B6\u4E0E\u4E0B\u7A7F\u96A7\u9053\uFF01"
     },
     {
       id: "metro_station",
@@ -2072,6 +2072,7 @@
       };
     }
     _loadFromSaved(s) {
+      var _a;
       this.mapDef = MAP_BY_ID[s.mapId] || MAPS[0];
       this.mapId = this.mapDef.id;
       this.cityName = s.cityName || this.mapDef.name;
@@ -2196,7 +2197,7 @@
           const t = this.tileAt(nx, ny);
           if (!t || !t.unlocked) continue;
           const def = FACILITY_MAP[ov.id];
-          const elev = Number.isFinite(ov.elevation) ? ov.elevation : def.defaultElevation || 10;
+          const elev = Number.isFinite(ov.elevation) ? ov.elevation : (_a = def.defaultElevation) != null ? _a : 0;
           const tb = this._makeBuilding(ov.id, 1, elev);
           tb.isBridge = t.terrain === "water" || !!ov.isBridge;
           t.trackOverlay = tb;
@@ -2230,7 +2231,7 @@
             x: t.x,
             y: t.y,
             id: t.trackOverlay.id,
-            elevation: t.trackOverlay.elevation || 10,
+            elevation: Number.isFinite(t.trackOverlay.elevation) ? t.trackOverlay.elevation : 0,
             isBridge: !!t.trackOverlay.isBridge
           });
         }
@@ -2545,8 +2546,9 @@
       const tile = this.tileAt(x, y);
       if (!tile) return { ok: false, reason: "\u8D85\u51FA\u57CE\u5E02\u8303\u56F4" };
       if (!tile.unlocked) return { ok: false, reason: "\u8BE5\u5730\u5757\u5C1A\u672A\u6269\u5EFA\u89E3\u9501\uFF0C\u8BF7\u5148\u6269\u5EFA\u9886\u571F" };
-      const elevation = opts && Number.isFinite(opts.elevation) ? clamp(Math.round(opts.elevation), -10, 10) : def.defaultElevation || 0;
+      const rawElevation = def.supportsElevation ? opts && Number.isFinite(opts.elevation) ? clamp(Math.round(opts.elevation), -10, 10) : def.defaultElevation || 0 : 0;
       const isBridge = tile.terrain === "water";
+      const elevation = isBridge && rawElevation < 0 ? 0 : rawElevation;
       if (isBridge && !def.canBridgeWater) {
         return { ok: false, reason: "\u6C34\u57DF\u4E0D\u53EF\u76F4\u63A5\u5EFA\u9020\uFF08\u9053\u8DEF/\u9AD8\u901F/\u8F68\u4EA4\u53EF\u67B6\u6865\u8DE8\u8D8A\uFF09" };
       }
@@ -2563,22 +2565,58 @@
       }
       let useTrackOverlay = false;
       let promoteTrackToOverlay = false;
+      let updateTrackOverlayElevation = false;
+      let isLevelCrossing = false;
       if (tile.building) {
         const curDef = FACILITY_MAP[tile.building.id];
         if (tile.building.id === "road" && (facilityId === "avenue" || facilityId === "highway")) {
           cost = Math.max(10, def.cost - FACILITY_MAP.road.cost) + (isBridge ? 10 : 0);
         } else if (tile.building.id === "avenue" && facilityId === "highway") {
           cost = Math.max(15, def.cost - FACILITY_MAP.avenue.cost);
-        } else if (def.isTrack && (curDef == null ? void 0 : curDef.isRoad) && elevation !== 0) {
+        } else if (def.isTrack && (curDef == null ? void 0 : curDef.isRoad)) {
           if (tile.trackOverlay) {
-            return { ok: false, reason: "\u8BE5\u8DEF\u6BB5\u5DF2\u6709\u7ACB\u4F53\u8F68\u4EA4\u7A7F\u8D8A" };
+            if (tile.trackOverlay.id === facilityId) {
+              if (isBridge && rawElevation < 0) {
+                return { ok: false, reason: "\u8DE8\u6CB3\u5927\u6865\u6BB5\u4E0D\u53EF\u5207\u6362\u4E3A\u5730\u4E0B\u96A7\u9053" };
+              }
+              if ((tile.trackOverlay.elevation || 0) === elevation) {
+                return { ok: false, reason: "\u8BE5\u5730\u5757\u5DF2\u662F\u76F8\u540C\u8BBE\u65BD" };
+              }
+              cost = 20;
+              updateTrackOverlayElevation = true;
+            } else {
+              return { ok: false, reason: "\u8BE5\u8DEF\u6BB5\u5DF2\u6709\u8F68\u4EA4\u4EA4\u53C9\u8DE8\u8D8A" };
+            }
+          } else {
+            useTrackOverlay = true;
           }
-          useTrackOverlay = true;
-        } else if (def.isRoad && (curDef == null ? void 0 : curDef.isTrack) && (tile.building.elevation || 0) !== 0 && !tile.trackOverlay) {
+          isLevelCrossing = (tile.building.elevation || 0) === 0 && elevation === 0;
+        } else if (def.isRoad && (curDef == null ? void 0 : curDef.isTrack) && !tile.trackOverlay) {
           promoteTrackToOverlay = true;
+          isLevelCrossing = elevation === 0 && (tile.building.elevation || 0) === 0;
+        } else if (def.isTrack && (curDef == null ? void 0 : curDef.isTrack) && def.trackType !== curDef.trackType) {
+          if (tile.trackOverlay) {
+            if (tile.trackOverlay.id === facilityId) {
+              if (isBridge && rawElevation < 0) {
+                return { ok: false, reason: "\u8DE8\u6CB3\u5927\u6865\u6BB5\u4E0D\u53EF\u5207\u6362\u4E3A\u5730\u4E0B\u96A7\u9053" };
+              }
+              if ((tile.trackOverlay.elevation || 0) === elevation) {
+                return { ok: false, reason: "\u8BE5\u5730\u5757\u5DF2\u662F\u76F8\u540C\u8BBE\u65BD" };
+              }
+              cost = 20;
+              updateTrackOverlayElevation = true;
+            } else {
+              return { ok: false, reason: "\u8BE5\u5730\u5757\u5DF2\u6709\u53CC\u8F68\u4EA4\u6C47" };
+            }
+          } else {
+            useTrackOverlay = true;
+          }
         } else if (tile.building.id === facilityId && (!def.supportsElevation || (tile.building.elevation || 0) === elevation)) {
           return { ok: false, reason: "\u8BE5\u5730\u5757\u5DF2\u662F\u76F8\u540C\u8BBE\u65BD" };
         } else if (tile.building.id === facilityId && def.supportsElevation && (tile.building.elevation || 0) !== elevation) {
+          if (isBridge && rawElevation < 0) {
+            return { ok: false, reason: "\u8DE8\u6CB3\u5927\u6865\u6BB5\u4E0D\u53EF\u5207\u6362\u4E3A\u5730\u4E0B\u96A7\u9053" };
+          }
           cost = 20;
         } else {
           return { ok: false, reason: "\u5730\u5757\u5DF2\u6709\u5EFA\u7B51\uFF0C\u8BF7\u5148\u62C6\u9664" };
@@ -2593,9 +2631,11 @@
         cost,
         waterfrontBonus,
         isBridge,
-        elevation: isBridge && elevation < 0 ? 0 : elevation,
+        elevation,
         useTrackOverlay,
-        promoteTrackToOverlay
+        promoteTrackToOverlay,
+        updateTrackOverlayElevation,
+        isLevelCrossing
       };
     }
     build(x, y, facilityId, opts = {}) {
@@ -2604,13 +2644,17 @@
       const def = FACILITY_MAP[facilityId];
       const tile = this.tileAt(x, y);
       this.cash -= check.cost;
-      this.totalBuilt += 1;
+      if (!check.updateTrackOverlayElevation) {
+        this.totalBuilt += 1;
+      }
       const popBefore = this.stats.population;
       const builtObj = this._makeBuilding(facilityId, 1, check.elevation);
       builtObj.isBridge = !!check.isBridge;
       if (def.zone === "R") builtObj.pop = def.popCap ? def.popCap[0] : 30;
       if (def.zone === "C" || def.zone === "I") builtObj.jobs = 12;
-      if (check.useTrackOverlay) {
+      if (check.updateTrackOverlayElevation && tile.trackOverlay) {
+        tile.trackOverlay.elevation = check.elevation;
+      } else if (check.useTrackOverlay) {
         tile.trackOverlay = builtObj;
       } else {
         if (check.promoteTrackToOverlay && tile.building) {
@@ -2634,6 +2678,7 @@
         isRoad: !!(def.isRoad || def.isTrack),
         isTrack: !!def.isTrack,
         isBridge: !!check.isBridge,
+        isLevelCrossing: !!check.isLevelCrossing,
         elevation: check.elevation || 0,
         popDelta,
         powerGen: def.powerGen || 0,
@@ -2663,6 +2708,7 @@
         cost: check.cost,
         waterfrontBonus: check.waterfrontBonus,
         isBridge: !!check.isBridge,
+        isLevelCrossing: !!check.isLevelCrossing,
         elevation: check.elevation || 0,
         firstKnowledgeUnlock
       };
@@ -2766,20 +2812,22 @@
       this._checkTierUps();
       return { ok: true, level: b.level, cost: info.cost };
     }
-    // 直接调整已铺设轨道的标高（-10m 地下隧道 / 0m 地面线 / +10m 高架桥）
+    // 直接调整已铺设轨道的标高（-10m 地下隧道 / 0m 地面线·平交道口 / +10m 高架桥），支持单层轨道与公铁交叉道口！
     setTrackElevation(x, y, elevation) {
       const tile = this.tileAt(x, y);
-      if (!tile || !tile.building) return { ok: false, reason: "\u8BE5\u5730\u5757\u6CA1\u6709\u8F68\u9053" };
-      const b = tile.building;
-      const def = FACILITY_MAP[b.id];
-      if (!def || !def.isTrack || !def.supportsElevation) {
+      if (!tile || !tile.building && !tile.trackOverlay) return { ok: false, reason: "\u8BE5\u5730\u5757\u6CA1\u6709\u8F68\u9053" };
+      const bDef = tile.building ? FACILITY_MAP[tile.building.id] : null;
+      const oDef = tile.trackOverlay ? FACILITY_MAP[tile.trackOverlay.id] : null;
+      const target = (bDef == null ? void 0 : bDef.isTrack) && bDef.supportsElevation ? tile.building : (oDef == null ? void 0 : oDef.isTrack) && oDef.supportsElevation ? tile.trackOverlay : null;
+      if (!target) {
         return { ok: false, reason: "\u4EC5\u8F68\u9053\u8BBE\u65BD\u652F\u6301\u6807\u9AD8\u5207\u6362" };
       }
+      const def = FACILITY_MAP[target.id];
       const targetElev = elevation > 0 ? 10 : elevation < 0 ? -10 : 0;
-      if ((tile.terrain === "water" || b.isBridge) && targetElev < 0) {
+      if ((tile.terrain === "water" || target.isBridge) && targetElev < 0) {
         return { ok: false, reason: "\u8DE8\u6CB3\u5927\u6865\u6BB5\u4E0D\u53EF\u5207\u6362\u4E3A\u5730\u4E0B\u96A7\u9053" };
       }
-      if ((b.elevation || 0) === targetElev) {
+      if ((target.elevation || 0) === targetElev) {
         return { ok: false, reason: "\u5F53\u524D\u5DF2\u5904\u4E8E\u8BE5\u6807\u9AD8" };
       }
       const cost = 20;
@@ -2787,7 +2835,7 @@
         return { ok: false, reason: `\u8D44\u91D1\u4E0D\u8DB3\uFF08\u6539\u5EFA\u6807\u9AD8\u9700 $${cost}\uFF09` };
       }
       this.cash -= cost;
-      b.elevation = targetElev;
+      target.elevation = targetElev;
       this.recompute();
       this._syncAmbientEntities();
       this.events.push({
@@ -2795,12 +2843,12 @@
         x,
         y,
         idx: tile.idx,
-        facilityId: b.id,
+        facilityId: target.id,
         cost,
         color: def.color,
         isRoad: true,
         isTrack: true,
-        isBridge: !!b.isBridge,
+        isBridge: !!target.isBridge,
         elevation: targetElev,
         soundKind: "road"
       });
@@ -3074,6 +3122,20 @@
       } else if (b.id === "highway") {
         quote = `\u300C\u57CE\u5E02\u9AD8\u901F\uFF08${b.isBridge ? "\u8DE8\u6CB3\u9AD8\u901F\u5927\u6865" : (b.elevation || 0) > 0 ? "\u9AD8\u67B6\u5FEB\u901F\u8DEF" : "\u5730\u9762\u5FEB\u901F\u8DEF"}\uFF09\uFF1A\u627F\u62C5 48\xD748 \u8DE8\u533A\u7269\u6D41\u4E0E\u901A\u52E4\u5E72\u7EBF\uFF01\u300D`;
       }
+      if (tile.trackOverlay && def.isRoad) {
+        const ovDef = FACILITY_MAP[tile.trackOverlay.id];
+        const ovElev = tile.trackOverlay.elevation || 0;
+        const roadElev = b.elevation || 0;
+        if (ovElev === 0 && roadElev === 0) {
+          quote = `\u300C\u{1F6A7} ${(ovDef == null ? void 0 : ovDef.name) || "\u94C1\u8DEF"}\u5E73\u4EA4\u9053\u53E3\uFF1A\u516C\u8DEF\u4E0E\u8F68\u4EA4\u540C\u5C42\u5B89\u5168\u4E92\u901A\uFF0C\u5217\u8F66\u901A\u8FC7\u65F6\u81EA\u52A8\u843D\u6746\u793A\u8B66\uFF0C\u4EA6\u53EF\u4E00\u952E\u5347\u4E3A\u9AD8\u67B6/\u96A7\u9053\uFF01\u300D`;
+        } else if (ovElev > 0) {
+          quote = `\u300C\u{1F309} ${(ovDef == null ? void 0 : ovDef.name) || "\u9AD8\u67B6\u8F7B\u8F68"} (+${ovElev}m) \u51CC\u7A7A\u8DE8\u8D8A\u672C\u8DEF\u6BB5\uFF0C\u5730\u9762\u8F66\u6D41\u4E0E\u8F68\u9053\u4EA4\u901A\u4E92\u4E0D\u5E72\u6270\uFF01\u300D`;
+        } else if (ovElev < 0) {
+          quote = `\u300C\u{1F687} ${(ovDef == null ? void 0 : ovDef.name) || "\u5730\u4E0B\u8F68\u4EA4"} (${ovElev}m) \u4E0B\u7A7F\u672C\u8DEF\u6BB5\u96A7\u9053\u901A\u884C\uFF0C\u91CA\u653E\u5B9D\u8D35\u5730\u9762\u7A7A\u95F4\uFF01\u300D`;
+        } else {
+          quote = `\u300C\u{1F309} \u9AD8\u67B6\u5FEB\u901F\u8DEF (+${roadElev}m) \u7ACB\u4F53\u4E0A\u8DE8 ${(ovDef == null ? void 0 : ovDef.name) || "\u5730\u9762\u94C1\u8DEF"}\uFF0C\u516C\u94C1\u53CC\u7EBF\u5168\u901F\u901A\u884C\uFF01\u300D`;
+        }
+      }
       let specialAction = null;
       if (b.id === "industrial" && !b.ecoFilter && !b.cleanTech) {
         specialAction = {
@@ -3093,6 +3155,7 @@
       return {
         tile,
         b,
+        trackOverlay: tile.trackOverlay || null,
         def,
         style,
         archName,
@@ -4321,7 +4384,7 @@
       const t = this.tileAt(gx, gy);
       if (!t) return 0;
       if (t.trackOverlay && ((_a = FACILITY_MAP[t.trackOverlay.id]) == null ? void 0 : _a.trackType) === trackType) {
-        return t.trackOverlay.elevation || 10;
+        return Number.isFinite(t.trackOverlay.elevation) ? t.trackOverlay.elevation : 0;
       }
       if (t.building) {
         const d = FACILITY_MAP[t.building.id];
@@ -4333,7 +4396,7 @@
             const nb = this.tileAt(gx + dx, gy + dy);
             if (!nb) continue;
             if (nb.trackOverlay && ((_b = FACILITY_MAP[nb.trackOverlay.id]) == null ? void 0 : _b.trackType) === trackType) {
-              return nb.trackOverlay.elevation || 10;
+              return Number.isFinite(nb.trackOverlay.elevation) ? nb.trackOverlay.elevation : 0;
             }
             if (nb.building && ((_c = FACILITY_MAP[nb.building.id]) == null ? void 0 : _c.trackType) === trackType) {
               return nb.building.elevation || 0;
@@ -4343,6 +4406,26 @@
         }
       }
       return 0;
+    }
+    _isGroundLevelCrossing(tile) {
+      if (!tile || !tile.building || !tile.trackOverlay) return false;
+      const bDef = FACILITY_MAP[tile.building.id];
+      const oDef = FACILITY_MAP[tile.trackOverlay.id];
+      return !!((bDef == null ? void 0 : bDef.isRoad) && (tile.building.elevation || 0) === 0 && (oDef == null ? void 0 : oDef.isTrack) && (tile.trackOverlay.elevation || 0) === 0);
+    }
+    _hasGroundTrainNear(gx, gy, radius = 1.85) {
+      const r2 = radius * radius;
+      const checkList = (list) => {
+        for (const tr of list || []) {
+          const dx = tr.x - gx;
+          const dy = tr.y - gy;
+          if (dx * dx + dy * dy > r2) continue;
+          const elev = this._getTrackElevation(Math.round(tr.x), Math.round(tr.y), tr.trackType);
+          if (elev === 0) return true;
+        }
+        return false;
+      };
+      return checkList(this.trains) || checkList(this.metros);
     }
     _pickNextTrack(gx, gy, prevX, prevY, trackType) {
       const opts = [];
@@ -4461,6 +4544,12 @@
           }
           if (minGap < 0.38) {
             spacingMult = minGap < 0.22 ? 0.14 : (minGap - 0.18) / 0.2;
+          }
+        }
+        if (spacingMult > 0 && c.t >= 0.35 && c.t <= 0.72) {
+          const nextTile = this.tileAt(c.toX, c.toY);
+          if (this._isGroundLevelCrossing(nextTile) && this._hasGroundTrainNear(c.toX, c.toY, 1.85)) {
+            spacingMult = 0;
           }
         }
         c.t += c.speed * roadMult * spacingMult * dt;
@@ -6700,28 +6789,41 @@
         for (let gx = gxStart; gx <= gxEnd; gx++) {
           const gy = s - gx;
           const tile = eng.tileAt(gx, gy);
-          if (!tile.building) continue;
-          const def = FACILITY_MAP[tile.building.id];
-          if (!def || !def.isRoad && !(def.isTrack && (tile.building.elevation || 0) === 0)) continue;
+          const b = tile.building;
+          const ov = tile.trackOverlay;
+          const bDef = b ? FACILITY_MAP[b.id] : null;
+          const oDef = ov ? FACILITY_MAP[ov.id] : null;
+          const drawGroundRoad = !!((bDef == null ? void 0 : bDef.isRoad) && (b.elevation || 0) === 0);
+          const drawGroundTrack = !!((bDef == null ? void 0 : bDef.isTrack) && (b.elevation || 0) === 0);
+          const drawGroundOverlay = !!((oDef == null ? void 0 : oDef.isTrack) && (ov.elevation || 0) === 0);
+          if (!drawGroundRoad && !drawGroundTrack && !drawGroundOverlay) continue;
           const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
           if (sx < -tw * 2.5 || sx > W + tw * 2.5 || sy < -th * 4 || sy > H + th * 5) continue;
-          if (def.isRoad) {
+          if (drawGroundRoad) {
             this._drawRoad(
               ctx,
               sx,
               sy,
               tw,
               th,
-              tile.building.roadMask || 0,
-              tile.building.id,
+              b.roadMask || 0,
+              b.id,
               night,
               isBlueprint,
-              tile.terrain === "water" || !!tile.building.isBridge,
-              tile.building.elevation || 0,
+              tile.terrain === "water" || !!b.isBridge,
+              b.elevation || 0,
               isMacroLOD
             );
-          } else {
-            this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === "water", night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+            if (drawGroundOverlay) {
+              this._drawLevelCrossing(ctx, sx, sy, tw, th, ov, oDef, b, eng, tile.terrain === "water", night, isBlueprint, bpMode, gx, gy, t, isMacroLOD);
+            }
+          } else if (drawGroundTrack) {
+            this._drawTrack(ctx, sx, sy, tw, th, b, bDef, tile.terrain === "water", night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+            if (drawGroundOverlay) {
+              this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === "water", night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+            }
+          } else if (drawGroundOverlay) {
+            this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === "water", night, isBlueprint, bpMode, gx, gy, isMacroLOD);
           }
         }
       }
@@ -6731,11 +6833,12 @@
       if (bpMode === "power" || bpMode === "water" || inspectUtility || game2.vfx.networkPulses.length > 0) {
         this._drawUtilityRoadLines(ctx, game2, eng, cam, H, inspectUtility || bpMode, t, vis);
       }
-      const { groundBuckets, elevatedBuckets } = this._collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD);
+      const { groundBuckets, elevatedRoadBuckets, elevatedBuckets } = this._collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD);
       const entityAlpha = isUnderground ? 0.32 : isBlueprint ? 0.58 : 1;
       for (let s = minS; s <= maxS; s++) {
         const gxStart = Math.max(vis.minGx, s - vis.maxGy);
         const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+        const elevatedRoadDraws = [];
         const elevatedTrackDraws = [];
         for (let gx = gxStart; gx <= gxEnd; gx++) {
           const gy = s - gx;
@@ -6744,7 +6847,9 @@
           if (sx < -tw * 3 || sx > W + tw * 3 || sy < -th * 6 || sy > H + th * 6) continue;
           if (tile.building) {
             const def = FACILITY_MAP[tile.building.id];
-            if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
+            if (def && def.isRoad && (tile.building.elevation || 0) > 0) {
+              elevatedRoadDraws.push([sx, sy, tile.building, tile.terrain === "water"]);
+            } else if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
               elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === "water", gx, gy]);
             } else if (def && !def.isRoad && !def.isTrack) {
               const bScale = game2.visitingShowcase ? 1 : game2.vfx.getTileScale(tile.idx);
@@ -6793,6 +6898,32 @@
             } else if (item.type === "train") {
               this._drawIsoTrain(ctx, eng, item.ref, item.lift, item.isMetro, cam, H, night, isMacroLOD);
             }
+          }
+          ctx.restore();
+        }
+        for (const [rsx, rsy, rObj, rWater] of elevatedRoadDraws) {
+          this._drawRoad(
+            ctx,
+            rsx,
+            rsy,
+            tw,
+            th,
+            rObj.roadMask || 0,
+            rObj.id,
+            night,
+            isBlueprint,
+            rWater || !!rObj.isBridge,
+            rObj.elevation || 0,
+            isMacroLOD
+          );
+        }
+        const erBucket = elevatedRoadBuckets.get(s);
+        if (erBucket) {
+          if (erBucket.length > 1) erBucket.sort((a, b) => a.depth - b.depth);
+          ctx.save();
+          if (entityAlpha < 1) ctx.globalAlpha = entityAlpha;
+          for (const item of erBucket) {
+            this._drawCityCar(ctx, eng, item.ref, cam, H, tw, th, night, isMacroLOD);
           }
           ctx.restore();
         }
@@ -8372,6 +8503,7 @@
     }
     // 道路/高速/轨交拖拽预览（天际线电青 3D 蓝图走廊 + 直线/曲线 + 高架/桥墩预览 + 实时长度/倾角/标高/跨河/预算浮标 + 光泽 ✓/✕）
     _drawPendingRoad(ctx, game2, cam, H, t) {
+      var _a, _b, _c, _d;
       const pr = game2.pendingRoad;
       if (!pr || !pr.cells.length) return;
       const W = this.W;
@@ -8384,16 +8516,18 @@
       let validCount = 0;
       let totalCost = 0;
       let bridgeCount = 0;
+      let crossingCount = 0;
       for (let ci = 0; ci < pr.cells.length; ci++) {
         const c = pr.cells[ci];
         const chk = game2.engine.canBuild(c.x, c.y, facId, { elevation: elev });
         const tileHere = game2.engine.tileAt(c.x, c.y);
-        const isConnectAnchor = !chk.ok && pr.cells.length > 1 && (ci === 0 || ci === pr.cells.length - 1) && tileHere && (tileHere.building && tileHere.building.id === facId || tileHere.trackOverlay && tileHere.trackOverlay.id === facId);
+        const isConnectAnchor = !chk.ok && pr.cells.length > 1 && (ci === 0 || ci === pr.cells.length - 1) && tileHere && (def.isRoad && tileHere.building && ((_a = FACILITY_MAP[tileHere.building.id]) == null ? void 0 : _a.isRoad) || def.isTrack && (tileHere.building && (((_b = FACILITY_MAP[tileHere.building.id]) == null ? void 0 : _b.trackType) === def.trackType || ((_c = FACILITY_MAP[tileHere.building.id]) == null ? void 0 : _c.isTransitStation)) || tileHere.trackOverlay && ((_d = FACILITY_MAP[tileHere.trackOverlay.id]) == null ? void 0 : _d.trackType) === def.trackType));
         const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
         if (chk.ok) {
           validCount += 1;
           totalCost += chk.cost || 0;
           if (chk.isBridge) bridgeCount += 1;
+          if (chk.isLevelCrossing) crossingCount += 1;
         }
         if (chk.ok && (liftY > 0 || chk.isBridge)) {
           ctx.strokeStyle = "rgba(186, 230, 253, 0.72)";
@@ -8404,11 +8538,11 @@
           ctx.stroke();
         }
         isoDiamond(ctx, sx, sy - liftY, tw * 0.96, th * 0.96);
-        ctx.fillStyle = chk.ok ? elev < 0 ? "rgba(99, 102, 241, 0.42)" : def.isTrack || def.isHighway ? "rgba(56, 189, 248, 0.38)" : "rgba(74, 222, 128, 0.34)" : isConnectAnchor ? "rgba(56, 189, 248, 0.28)" : "rgba(248, 113, 113, 0.46)";
+        ctx.fillStyle = chk.ok ? chk.isLevelCrossing ? "rgba(250, 204, 21, 0.44)" : elev < 0 ? "rgba(99, 102, 241, 0.42)" : def.isTrack || def.isHighway ? "rgba(56, 189, 248, 0.38)" : "rgba(74, 222, 128, 0.34)" : isConnectAnchor ? "rgba(56, 189, 248, 0.28)" : "rgba(248, 113, 113, 0.46)";
         ctx.fill();
         ctx.save();
         ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = chk.ok || isConnectAnchor ? def.isTrack ? "#7DD3FC" : "#FEF08A" : "#EF4444";
+        ctx.strokeStyle = chk.ok && chk.isLevelCrossing ? "#FDE047" : chk.ok || isConnectAnchor ? def.isTrack ? "#7DD3FC" : "#FEF08A" : "#EF4444";
         ctx.lineWidth = 2.1;
         ctx.stroke();
         ctx.restore();
@@ -8438,7 +8572,7 @@
       const angleDeg = dx === 0 && dy === 0 ? 0 : Math.round(Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI);
       const elevLbl = elev > 0 ? `+${elev}m\u9AD8\u67B6` : elev < 0 ? `${elev}m\u96A7\u9053` : "0m\u5730\u9762";
       const modeLbl = game2.networkToolMode === "curve" && dx !== 0 && dy !== 0 ? "\u66F2\u7EBF" : "\u76F4\u7EBF";
-      const teleText = `${def.short || "\u9053\u8DEF"} \xB7 ${lenM}m \xB7 ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}\xB0` : ""} \xB7 ${elevLbl}${bridgeCount > 0 ? ` \xB7 \u{1F309}\xD7${bridgeCount}` : ""} \xB7 $${totalCost}`;
+      const teleText = `${def.short || "\u9053\u8DEF"} \xB7 ${lenM}m \xB7 ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}\xB0` : ""} \xB7 ${elevLbl}${crossingCount > 0 ? ` \xB7 \u{1F6A7}\u5E73\u4EA4\xD7${crossingCount}` : ""}${bridgeCount > 0 ? ` \xB7 \u{1F309}\xD7${bridgeCount}` : ""} \xB7 $${totalCost}`;
       ctx.save();
       ctx.font = `800 11px ${FONT}`;
       const tipW = Math.min(W - 40, ctx.measureText(teleText).width + 24);
@@ -9372,6 +9506,268 @@
       }
       ctx.restore();
     }
+    // 绘制公铁平交道口（齐平混凝土道口护板 + 平行双股嵌装钢轨 + 黄色安全边线 + 公路白色停止线 + 列车联动红白栏杆与双闪警示红灯！）
+    _drawLevelCrossing(ctx, sx, sy, tw, th, trackObj, trackDef, roadObj, eng, overWater, night, isBlueprint, bpMode, gx = 0, gy = 0, t = 0, isMacroLOD = false) {
+      const s = tw / ISO_TW;
+      const isMetro = trackDef.trackType === "metro";
+      const lift = overWater ? 4 * s : 0;
+      const ry = sy - lift;
+      const trackMask = trackObj.trackMask || 0;
+      const roadMask = roadObj.roadMask || 0;
+      const dirs = [
+        [1, 0.5, -0.5],
+        [2, 0.5, 0.5],
+        [4, -0.5, 0.5],
+        [8, -0.5, -0.5]
+      ];
+      const tSegs = [];
+      const tExtSegs = [];
+      const roadApproachDirs = [];
+      for (const [bit, dx, dy] of dirs) {
+        if (trackMask & bit) {
+          tSegs.push([sx + dx * tw, ry + dy * th]);
+          tExtSegs.push([sx + dx * tw * 1.14, ry + dy * th * 1.14]);
+        } else if (roadMask & bit) {
+          roadApproachDirs.push([bit, dx, dy]);
+        }
+      }
+      if (!tSegs.length) {
+        tSegs.push([sx - tw * 0.44, ry + th * 0.44], [sx + tw * 0.44, ry - th * 0.44]);
+        tExtSegs.push([sx - tw * 0.46, ry + th * 0.46], [sx + tw * 0.46, ry - th * 0.46]);
+      }
+      if (!roadApproachDirs.length) {
+        const hasNS = (trackMask & 5) !== 0;
+        if (hasNS) {
+          roadApproachDirs.push([2, 0.5, 0.5], [8, -0.5, -0.5]);
+        } else {
+          roadApproachDirs.push([1, 0.5, -0.5], [4, -0.5, 0.5]);
+        }
+      }
+      ctx.save();
+      ctx.save();
+      isoDiamond(ctx, sx, ry, tw + 0.8, th + 0.8);
+      ctx.clip();
+      ctx.lineJoin = "round";
+      const strokeArms = (pts, col, lw, cap = "round") => {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        ctx.lineCap = cap;
+        for (const [ex, ey] of pts) {
+          ctx.beginPath();
+          ctx.moveTo(sx, ry);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      };
+      const apronOuter = isBlueprint ? "#93C5FD" : lerpColor("#64748B", "#1E293B", night * 0.65);
+      const apronDeck = isBlueprint ? "#DBEAFE" : lerpColor(isMetro ? "#94A3B8" : "#A8A29E", "#334155", night * 0.65);
+      const apronCenter = isBlueprint ? "#EFF6FF" : lerpColor(isMetro ? "#64748B" : "#78716C", "#1E293B", night * 0.65);
+      strokeArms(tExtSegs, apronOuter, Math.max(3.6, 12.6 * s));
+      strokeArms(tExtSegs, apronDeck, Math.max(3, 10.6 * s));
+      strokeArms(tExtSegs, apronCenter, Math.max(2, 6.2 * s));
+      const railOff = (isMetro ? 2.65 : 3.25) * s;
+      const railCol = isBlueprint ? "#1D4ED8" : lerpColor("#F8FAFC", "#CBD5E1", night * 0.45);
+      const grooveCol = "rgba(15, 23, 42, 0.78)";
+      if (!isMacroLOD) {
+        ctx.lineCap = "butt";
+        const seamStep = Math.max(3, 4.4 * s);
+        const seamHalf = 4.9 * s;
+        const warnOff = 5.9 * s;
+        for (const [ex, ey] of tExtSegs) {
+          const vx = ex - sx;
+          const vy = ey - ry;
+          const L = Math.hypot(vx, vy);
+          if (L < 2) continue;
+          const fx = vx / L;
+          const fy = vy / L;
+          const px = -fy;
+          const py = fx;
+          if (!isBlueprint) {
+            ctx.strokeStyle = lerpColor("#475569", "#1E293B", night * 0.65);
+            ctx.lineWidth = Math.max(0.6, 0.85 * s);
+            const steps = Math.max(1, Math.floor(L / seamStep));
+            for (let k = 1; k <= steps; k++) {
+              const d = k * seamStep;
+              if (d > L) break;
+              const cx = sx + fx * d;
+              const cy = ry + fy * d;
+              ctx.beginPath();
+              ctx.moveTo(cx - px * seamHalf, cy - py * seamHalf);
+              ctx.lineTo(cx + px * seamHalf, cy + py * seamHalf);
+              ctx.stroke();
+            }
+            ctx.save();
+            ctx.strokeStyle = lerpColor("#FACC15", "#CA8A04", night * 0.55);
+            ctx.lineWidth = Math.max(0.85, 1.15 * s);
+            ctx.setLineDash([2.8 * s, 2 * s]);
+            for (const side of [-1, 1]) {
+              const ox = px * warnOff * side;
+              const oy = py * warnOff * side;
+              ctx.beginPath();
+              ctx.moveTo(sx + ox, ry + oy);
+              ctx.lineTo(ex + ox, ey + oy);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+        if (!isBlueprint) {
+          const stopHalf = (roadObj.id === "highway" ? 9.4 : roadObj.id === "avenue" ? 7.8 : 6.6) * s;
+          ctx.strokeStyle = lerpColor("#F8FAFC", "#94A3B8", night * 0.45);
+          ctx.lineWidth = Math.max(1, 1.55 * s);
+          ctx.lineCap = "butt";
+          for (const [, rdx, rdy] of roadApproachDirs) {
+            const vx = rdx * tw;
+            const vy = rdy * th;
+            const L = Math.hypot(vx, vy);
+            if (L < 4) continue;
+            const fx = vx / L;
+            const fy = vy / L;
+            const cvx = -rdy * tw;
+            const cvy = rdx * th;
+            const cL = Math.hypot(cvx, cvy) || 1;
+            const cx = cvx / cL;
+            const cy = cvy / cL;
+            const stopDist = L * 0.64;
+            const bx = sx + fx * stopDist;
+            const by = ry + fy * stopDist;
+            ctx.beginPath();
+            ctx.moveTo(bx - cx * stopHalf, by - cy * stopHalf);
+            ctx.lineTo(bx + cx * stopHalf, by + cy * stopHalf);
+            ctx.stroke();
+          }
+        }
+        ctx.lineCap = "round";
+        for (const [ex, ey] of tExtSegs) {
+          const vx = ex - sx;
+          const vy = ey - ry;
+          const L = Math.hypot(vx, vy);
+          if (L < 2) continue;
+          const px = -vy / L;
+          const py = vx / L;
+          for (const side of [-1, 1]) {
+            const ox = px * railOff * side;
+            const oy = py * railOff * side;
+            ctx.strokeStyle = grooveCol;
+            ctx.lineWidth = Math.max(1.3, 2 * s);
+            ctx.beginPath();
+            ctx.moveTo(sx + ox, ry + oy + 0.4 * s);
+            ctx.lineTo(ex + ox, ey + oy + 0.4 * s);
+            ctx.stroke();
+            ctx.strokeStyle = railCol;
+            ctx.lineWidth = Math.max(0.85, 1.25 * s);
+            ctx.beginPath();
+            ctx.moveTo(sx + ox, ry + oy);
+            ctx.lineTo(ex + ox, ey + oy);
+            ctx.stroke();
+          }
+          if (isMetro) {
+            ctx.strokeStyle = night > 0.35 ? "#67E8F9" : "#22D3EE";
+            ctx.lineWidth = Math.max(0.65, 0.9 * s);
+            ctx.beginPath();
+            ctx.moveTo(sx, ry);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+          }
+        }
+        if (tSegs.length >= 3) {
+          ctx.strokeStyle = railCol;
+          ctx.lineWidth = Math.max(0.85, 1.15 * s);
+          isoDiamond(ctx, sx, ry, railOff * 1.65, railOff * 0.95);
+          ctx.stroke();
+        }
+      } else {
+        strokeArms(tExtSegs, isMetro ? "#22D3EE" : "#F8FAFC", Math.max(1.3, 2.2 * s));
+      }
+      ctx.restore();
+      if (!overWater && !isMacroLOD && !isBlueprint && s >= 0.48) {
+        const trainNear = !!(eng._hasGroundTrainNear && eng._hasGroundTrainNear(gx, gy, 2.35));
+        const flashA = trainNear && Math.sin(t * 14) >= 0;
+        const flashB = trainNear && !flashA;
+        const postDirs = roadApproachDirs.slice(0, 2);
+        for (const [, rdx, rdy] of postDirs) {
+          const vx = rdx * tw;
+          const vy = rdy * th;
+          const L = Math.hypot(vx, vy);
+          if (L < 4) continue;
+          const fx = vx / L;
+          const fy = vy / L;
+          const cvx = -rdy * tw;
+          const cvy = rdx * th;
+          const cL = Math.hypot(cvx, cvy) || 1;
+          const cx = cvx / cL;
+          const cy = cvy / cL;
+          const postX = sx + fx * (L * 0.62) - cx * (7.8 * s);
+          const postY = ry + fy * (L * 0.62) - cy * (7.8 * s);
+          const pivotY = postY - 3.6 * s;
+          ctx.fillStyle = "#334155";
+          ctx.beginPath();
+          ctx.ellipse(postX, postY + 0.4 * s, Math.max(1, 1.8 * s), Math.max(0.6, 1 * s), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = lerpColor("#E2E8F0", "#94A3B8", night * 0.45);
+          ctx.lineWidth = Math.max(1.1, 1.45 * s);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(postX, postY);
+          ctx.lineTo(postX, postY - 10.6 * s);
+          ctx.stroke();
+          const armLen = (trainNear ? 15.2 : 10) * s;
+          const dirX = trainNear ? cx : cx * 0.28;
+          const dirY = trainNear ? cy : cy * 0.28 - 0.96;
+          const norm = Math.hypot(dirX, dirY) || 1;
+          const ax = dirX / norm;
+          const ay = dirY / norm;
+          const segCount = 4;
+          ctx.lineWidth = Math.max(1.35, 1.85 * s);
+          ctx.lineCap = "butt";
+          for (let k = 0; k < segCount; k++) {
+            const d0 = k / segCount * armLen;
+            const d1 = (k + 1) / segCount * armLen;
+            ctx.strokeStyle = k % 2 === 0 ? "#EF4444" : "#F8FAFC";
+            ctx.beginPath();
+            ctx.moveTo(postX + ax * d0, pivotY + ay * d0);
+            ctx.lineTo(postX + ax * d1, pivotY + ay * d1);
+            ctx.stroke();
+          }
+          if (trainNear) {
+            ctx.fillStyle = "#FF3B30";
+            ctx.beginPath();
+            ctx.arc(postX + ax * (armLen * 0.65), pivotY + ay * (armLen * 0.65), Math.max(0.8, 1.15 * s), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const crossY = postY - 9.4 * s;
+          const xr = 2 * s;
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = Math.max(0.85, 1.1 * s);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(postX - xr, crossY - xr * 0.72);
+          ctx.lineTo(postX + xr, crossY + xr * 0.72);
+          ctx.moveTo(postX + xr, crossY - xr * 0.72);
+          ctx.lineTo(postX - xr, crossY + xr * 0.72);
+          ctx.stroke();
+          const lampY = postY - 6.8 * s;
+          const lampGap = 1.65 * s;
+          const lamps = [
+            [postX - lampGap, lampY, flashA],
+            [postX + lampGap, lampY, flashB]
+          ];
+          for (const [lx, ly, lit] of lamps) {
+            if (lit) {
+              ctx.fillStyle = "rgba(239, 68, 68, 0.42)";
+              ctx.beginPath();
+              ctx.arc(lx, ly, Math.max(1.8, 2.7 * s), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = lit ? "#FF4D4F" : "#7F1D1D";
+            ctx.beginPath();
+            ctx.arc(lx, ly, Math.max(0.75, 1.05 * s), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
     _getTileRoadLift(tile) {
       if (!tile || !tile.building) return 0;
       if (tile.terrain === "water" || tile.building.isBridge) return 4;
@@ -9381,6 +9777,7 @@
     _collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD) {
       var _a, _b;
       const groundBuckets = /* @__PURE__ */ new Map();
+      const elevatedRoadBuckets = /* @__PURE__ */ new Map();
       const elevatedBuckets = /* @__PURE__ */ new Map();
       const pushBucket = (map, key, item) => {
         const k = Math.max(minS, Math.min(maxS, key));
@@ -9396,7 +9793,10 @@
         const ry = (_b = car.renderY) != null ? _b : car.y;
         if (rx < vis.minGx - 1 || rx > vis.maxGx + 1 || ry < vis.minGy - 1 || ry > vis.maxGy + 1) continue;
         const bucketS = Math.floor(car.x + car.y + 0.35);
-        pushBucket(groundBuckets, bucketS, { type: "car", ref: car, depth: rx + ry });
+        const l0 = this._getTileRoadLift(eng.tileAt(car.fromX, car.fromY));
+        const l1 = this._getTileRoadLift(eng.tileAt(car.toX, car.toY));
+        const targetMap = l0 > 4 || l1 > 4 ? elevatedRoadBuckets : groundBuckets;
+        pushBucket(targetMap, bucketS, { type: "car", ref: car, depth: rx + ry });
       }
       if (!isMacroLOD) {
         for (const wk of eng.walkers || []) {
@@ -9429,7 +9829,7 @@
       };
       collectTrains(eng.trains, false);
       collectTrains(eng.metros, true);
-      return { groundBuckets, elevatedBuckets };
+      return { groundBuckets, elevatedRoadBuckets, elevatedBuckets };
     }
     _drawUndergroundTrains(ctx, eng, cam, H, night = 0, bpMode = "normal", isMacroLOD = false) {
       const showVivid = bpMode === "underground" || bpMode === "transit";
@@ -10690,6 +11090,7 @@
     }
     // 右上角交互式 48×48 菱形战术小地图（点击/拖拽秒飞全图 + 相机视口框 + 缩放/全览钮）
     _renderMinimap(ctx, game2, x, y, w, h) {
+      var _a;
       const eng = game2.activeEngine;
       const st = eng.stats;
       ctx.save();
@@ -10739,7 +11140,7 @@
           const tile = eng.tileAt(gx, gy);
           let col = null;
           if (tile.trackOverlay) {
-            col = "#22D3EE";
+            col = ((_a = FACILITY_MAP[tile.trackOverlay.id]) == null ? void 0 : _a.trackType) === "metro" ? "#22D3EE" : "#93C5FD";
           } else if (tile.building) {
             const def = FACILITY_MAP[tile.building.id];
             if (def == null ? void 0 : def.isTrack) col = def.trackType === "metro" ? "#22D3EE" : "#93C5FD";
@@ -12020,7 +12421,7 @@
     }
     // ============ 7. 9 大领域定制化特化建筑检视工作室面板（专属建筑风格主题 + 实时指标 + 特色交互 + 城规知识卡！） ============
     _renderFloatingInspector(ctx, game2, H) {
-      var _a, _b;
+      var _a, _b, _c, _d;
       const eng = game2.engine;
       const sel = game2.selectedTile;
       const info = sel ? eng.getBuildingInspectorData(sel.x, sel.y) : null;
@@ -12240,18 +12641,29 @@
             cardW - 104
           );
         } else if (b.id === "highway") {
+          const ov = tile.trackOverlay;
+          const ovDef = ov ? FACILITY_MAP[ov.id] : null;
+          const crossTxt = ov ? (ov.elevation || 0) === 0 && (b.elevation || 0) === 0 ? ` \xB7 \u{1F6A7}${(ovDef == null ? void 0 : ovDef.short) || "\u94C1\u8DEF"}\u5E73\u4EA4\u9053\u53E3` : (ov.elevation || 0) > 0 ? ` \xB7 \u{1F309}${(ovDef == null ? void 0 : ovDef.short) || "\u8F68\u4EA4"}+${ov.elevation}m\u4E0A\u8DE8` : (ov.elevation || 0) < 0 ? ` \xB7 \u{1F687}${(ovDef == null ? void 0 : ovDef.short) || "\u8F68\u4EA4"}${ov.elevation}m\u96A7\u9053` : ` \xB7 \u{1F309}\u4E0A\u8DE8${(ovDef == null ? void 0 : ovDef.short) || "\u94C1\u8DEF"}` : "";
           ctx.fillText(
-            `\u{1F6E3} ${b.isBridge ? "\u8DE8\u6CB3\u9AD8\u901F\u5927\u6865" : (b.elevation || 0) > 0 ? "\u9AD8\u67B6\u5FEB\u901F\u8DEF" : "\u53CC\u5411\u57CE\u5E02\u5FEB\u901F\u8DEF"} \xB7 \u5168\u57CE\u4EA4\u901A ${eng.stats.trafficScore || 85}%`,
+            `\u{1F6E3} ${b.isBridge ? "\u8DE8\u6CB3\u9AD8\u901F\u5927\u6865" : (b.elevation || 0) > 0 ? "\u9AD8\u67B6\u5FEB\u901F\u8DEF" : "\u53CC\u5411\u57CE\u5E02\u5FEB\u901F\u8DEF"}${crossTxt} \xB7 \u4EA4\u901A ${eng.stats.trafficScore || 85}%`,
             tx,
             midY,
             cardW - 104
           );
           ctx.fillStyle = "#CBD5E1";
           ctx.font = `600 10px ${FONT}`;
-          ctx.fillText("\u26A1 48\xD748 \u8DE8\u533A\u7269\u6D41\u4E0E\u901A\u52E4\u52A8\u8109\uFF0C\u663E\u8457\u5206\u6D41\u4E2D\u5FC3\u57CE\u533A\u8F66\u6D41\u5E76\u63D0\u5347\u5546\u4E1A\u6548\u7387", tx, midY + 21, cardW - 104);
+          ctx.fillText(
+            ov ? "\u2728 \u516C\u94C1\u5DF2\u8FDE\u901A\uFF01\u53EF\u70B9\u51FB\u4E0B\u65B9\u6309\u94AE\u4E00\u952E\u5207\u6362\u8F68\u4EA4\u6807\u9AD8\uFF08\u9AD8\u67B6/\u5E73\u4EA4/\u96A7\u9053\uFF09" : "\u26A1 48\xD748 \u8DE8\u533A\u7269\u6D41\u4E0E\u901A\u52E4\u52A8\u8109\uFF0C\u663E\u8457\u5206\u6D41\u4E2D\u5FC3\u57CE\u533A\u8F66\u6D41\u5E76\u63D0\u5347\u5546\u4E1A\u6548\u7387",
+            tx,
+            midY + 21,
+            cardW - 104
+          );
         } else {
+          const ov = tile.trackOverlay;
+          const ovDef = ov ? FACILITY_MAP[ov.id] : null;
+          const crossTxt = ov ? (ov.elevation || 0) === 0 ? `\u{1F6A7} ${(ovDef == null ? void 0 : ovDef.short) || "\u94C1\u8DEF"}\u5E73\u4EA4\u9053\u53E3 \xB7 ` : (ov.elevation || 0) > 0 ? `\u{1F309} ${(ovDef == null ? void 0 : ovDef.short) || "\u8F68\u4EA4"}+${ov.elevation}m\u4E0A\u8DE8 \xB7 ` : `\u{1F687} ${(ovDef == null ? void 0 : ovDef.short) || "\u8F68\u4EA4"}${ov.elevation}m\u4E0B\u7A7F \xB7 ` : "";
           ctx.fillText(
-            `\u{1F6E3} ${b.roadConnected ? "\u5DF2\u5E76\u5165\u5E02\u653F\u5385\u4E3B\u5E72\u7F51 (+8%\u7A0E)" : "\u26A0 \u5B64\u7ACB\u8DEF\u6BB5\uFF08\u8BF7\u8FDE\u901A\u4E3B\u8DEF\uFF09"} \xB7 \u5168\u57CE\u4EA4\u901A ${eng.stats.trafficScore || 85}%`,
+            `\u{1F6E3} ${crossTxt}${b.roadConnected ? "\u5DF2\u5E76\u5165\u5E02\u653F\u5385\u4E3B\u5E72\u7F51 (+8%\u7A0E)" : "\u26A0 \u5B64\u7ACB\u8DEF\u6BB5\uFF08\u8BF7\u8FDE\u901A\u4E3B\u8DEF\uFF09"} \xB7 \u4EA4\u901A ${eng.stats.trafficScore || 85}%`,
             tx,
             midY,
             cardW - 104
@@ -12259,7 +12671,7 @@
           ctx.fillStyle = "#CBD5E1";
           ctx.font = `600 10px ${FONT}`;
           ctx.fillText(
-            b.id === "bus_stop" ? `\u{1F68C} TOD \u8F90\u5C04 ${def.radius} \u683C \xB7 \u5DF2\u670D\u52A1 ${b.coveredBuildings || 0} \u5904\u5546\u4F4F\u5EFA\u7B51` : b.id === "avenue" ? "\u{1F33F} \u6797\u836B\u9053\u81EA\u5E26 1.8 \u683C\u5438\u6C61\u51C0\u5316\u5E76\u7F13\u89E3\u4EA4\u901A\u62E5\u5835" : "\u{1F4A1} \u5E02\u957F Lv.2 \u8D77\u53EF\u4E00\u952E\u5347\u7EA7\u4E3A\u6CD5\u5F0F\u6797\u836B\u5927\u9053\uFF0C\u5927\u5E45\u51CF\u566A\u63D0\u901F",
+            ov ? "\u2728 \u516C\u94C1\u53CC\u5411\u5B89\u5168\u4E92\u901A\uFF0C\u5217\u8F66\u7ECF\u8FC7\u81EA\u52A8\u843D\u6746\u793A\u8B66 \xB7 \u53EF\u4E00\u952E\u8C03\u6574\u8F68\u4EA4\u6807\u9AD8" : b.id === "bus_stop" ? `\u{1F68C} TOD \u8F90\u5C04 ${def.radius} \u683C \xB7 \u5DF2\u670D\u52A1 ${b.coveredBuildings || 0} \u5904\u5546\u4F4F\u5EFA\u7B51` : b.id === "avenue" ? "\u{1F33F} \u6797\u836B\u9053\u81EA\u5E26 1.8 \u683C\u5438\u6C61\u51C0\u5316\u5E76\u7F13\u89E3\u4EA4\u901A\u62E5\u5835" : "\u{1F4A1} \u5E02\u957F Lv.2 \u8D77\u53EF\u4E00\u952E\u5347\u7EA7\u4E3A\u6CD5\u5F0F\u6797\u836B\u5927\u9053\uFF0C\u5927\u5E45\u51CF\u566A\u63D0\u901F",
             tx,
             midY + 21,
             cardW - 104
@@ -12298,12 +12710,14 @@
           fn: () => game2.upgradeSelected()
         });
       }
-      if (def.isTrack && def.supportsElevation) {
-        const curElev = b.elevation || 0;
-        const isWaterTile = tile.terrain === "water" || !!b.isBridge;
+      const elevTarget = def.isTrack && def.supportsElevation ? b : tile.trackOverlay && ((_c = FACILITY_MAP[tile.trackOverlay.id]) == null ? void 0 : _c.isTrack) && ((_d = FACILITY_MAP[tile.trackOverlay.id]) == null ? void 0 : _d.supportsElevation) ? tile.trackOverlay : null;
+      if (elevTarget) {
+        const curElev = elevTarget.elevation || 0;
+        const isWaterTile = tile.terrain === "water" || !!elevTarget.isBridge;
+        const isCrossing = elevTarget === tile.trackOverlay;
         if (curElev !== 10) {
           actionBtns.push({
-            label: "\u2B06 \u9AD8\u67B6 $20",
+            label: isCrossing ? "\u2B06\u8F68\u9AD8\u67B6 $20" : "\u2B06 \u9AD8\u67B6 $20",
             btnId: "\u8F68\u9053\u9AD8\u67B6",
             col: eng.cash >= 20 ? "#0284C7" : "#334155",
             disabled: eng.cash < 20,
@@ -12312,7 +12726,7 @@
         }
         if (curElev !== 0) {
           actionBtns.push({
-            label: "\u2501 \u5730\u9762 $20",
+            label: isCrossing ? "\u2501\u5E73\u4EA4 $20" : "\u2501 \u5730\u9762 $20",
             btnId: "\u8F68\u9053\u5730\u9762",
             col: eng.cash >= 20 ? "#0EA5E9" : "#334155",
             disabled: eng.cash < 20,
@@ -12321,7 +12735,7 @@
         }
         if (curElev !== -10 && !isWaterTile) {
           actionBtns.push({
-            label: "\u2B07 \u96A7\u9053 $20",
+            label: isCrossing ? "\u2B07\u8F68\u96A7\u9053 $20" : "\u2B07 \u96A7\u9053 $20",
             btnId: "\u8F68\u9053\u96A7\u9053",
             col: eng.cash >= 20 ? "#4F46E5" : "#334155",
             disabled: eng.cash < 20,
@@ -12362,9 +12776,11 @@
         disabled: false,
         fn: () => game2.openKnowledgeForSelected()
       });
-      if (!def.indestructible) {
+      if (!def.indestructible || tile.trackOverlay) {
+        const ovDef = tile.trackOverlay ? FACILITY_MAP[tile.trackOverlay.id] : null;
+        const refund = ovDef ? Math.round((ovDef.cost || 60) * 0.5) : Math.round(def.cost * 0.5);
         actionBtns.push({
-          label: `\u62C6\u9664 +$${Math.round(def.cost * 0.5)}`,
+          label: ovDef ? `\u62C6\u8F68 +$${refund}` : `\u62C6\u9664 +$${refund}`,
           btnId: "\u62C6\u9664\u5F53\u524D",
           col: "#DC2626",
           disabled: false,

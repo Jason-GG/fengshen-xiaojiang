@@ -688,3 +688,121 @@ test('双向铁路与地铁即刻发车（>=2格连通）、孤立轨抗断流�
   assert.equal(eng.build(waterTile.x, waterTile.y, 'rail_track', { elevation: 0 }).ok, true);
   assert.equal(eng.setTrackElevation(waterTile.x, waterTile.y, -10).ok, false, '跨河铁路桥不可切换为地下隧道');
 });
+
+test('公铁平交道口（双向铺设互通）、双轨交叉、存档标高保真、道口一键改建高架与列车优先礼让', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(20261225) });
+  eng.mayorTier = 3;
+  eng.cash = 80000;
+  const [hx, hy] = eng.stats.cityHallPos;
+
+  // 1) 先在市政厅东侧铺设南北向 0m 地面双向铁路（复现截图场景：道路试图跨越已有地面铁路）
+  const crossX = hx + 3;
+  const crossY = hy + 1;
+  for (let y = crossY - 2; y <= crossY + 2; y++) {
+    assert.equal(eng.build(crossX, y, 'rail_track', { elevation: 0 }).ok, true, `应在 (${crossX},${y}) 铺设地面铁路`);
+  }
+
+  // 2) 使用 buildRoadLine 从市政厅初始路网直接拖拽横跨地面铁路，并在铁轨另一侧建住宅区！
+  const corridor = [];
+  for (let x = hx; x <= crossX + 2; x++) corridor.push({ x, y: crossY });
+  const lineRes = eng.buildRoadLine(corridor, 'road');
+  assert.equal(lineRes.ok, true, '拖拽道路跨越地面铁路必须成功');
+
+  const crossTile = eng.tileAt(crossX, crossY);
+  assert.equal(crossTile.building.id, 'road', '平交道口底层应为连通道路');
+  assert.equal(crossTile.building.elevation, 0);
+  assert.equal(crossTile.trackOverlay.id, 'rail_track', '原有地面铁路应自动转入 trackOverlay');
+  assert.equal(crossTile.trackOverlay.elevation, 0, '平交道口轨交标高必须严格保持 0m');
+  assert.equal(eng._getTrackElevation(crossX, crossY, 'rail'), 0, '_getTrackElevation 不可将 0m 误判为 +10m');
+  assert.ok((crossTile.building.roadMask & 2) !== 0 && (crossTile.building.roadMask & 8) !== 0, '道路掩码应东西贯通');
+  assert.ok((crossTile.trackOverlay.trackMask & 1) !== 0 && (crossTile.trackOverlay.trackMask & 4) !== 0, '铁路掩码应南北贯通');
+
+  // 铁路另一侧住宅区必须通过平交道口与市政厅主路连通！
+  assert.equal(eng.build(crossX + 2, crossY - 1, 'residential').ok, true);
+  assert.equal(eng.tileAt(crossX + 2, crossY - 1).building.roadConnected, true, '铁轨对岸建筑应通过平交道口直连市政厅');
+
+  // 3) 反向建造顺序：先铺林荫大道，再在其上铺设 0m 地面铁路
+  const revX = hx - 3;
+  const revY = hy + 1;
+  assert.equal(eng.build(revX, revY, 'avenue').ok, true);
+  const revRail = eng.build(revX, revY, 'rail_track', { elevation: 0 });
+  assert.equal(revRail.ok, true, '0m 地面铁路应可直接跨越既有林荫大道形成平交道口');
+  assert.equal(revRail.isLevelCrossing, true);
+  assert.equal(eng.tileAt(revX, revY).building.id, 'avenue');
+  assert.equal(eng.tileAt(revX, revY).trackOverlay.id, 'rail_track');
+  assert.equal(eng.tileAt(revX, revY).trackOverlay.elevation, 0);
+
+  // 4) 存档导出再读档，验证 0m 平交道口 trackOverlay 标高保真（绝不跳变为 10m）
+  const exported = eng.exportState();
+  const savedOv = exported.trackOverlays.find((o) => o.x === crossX && o.y === crossY);
+  assert.ok(savedOv, '导出存档应包含平交道口 trackOverlay');
+  assert.equal(savedOv.elevation, 0, '导出存档中平交道口标高应为 0');
+  const reloaded = new CityEngine({ savedCity: exported, rng: makeRng(20261225) });
+  const rCross = reloaded.tileAt(crossX, crossY);
+  assert.equal(rCross.building.id, 'road');
+  assert.equal(rCross.trackOverlay.id, 'rail_track');
+  assert.equal(rCross.trackOverlay.elevation, 0, '读档后平交道口标高应仍为 0m');
+  assert.equal(reloaded.tileAt(crossX + 2, crossY - 1).building.roadConnected, true);
+
+  // 5) 列车优先礼让：当有地面列车经过平交道口时，即将进入道口的车辆应暂停等待，列车驶离后恢复通行
+  assert.ok(eng.trains.length >= 1, '贯通 5 格地面铁路应已有列车运行');
+  eng.trains[0].x = crossX;
+  eng.trains[0].y = crossY;
+  eng.trains[0].fromX = crossX;
+  eng.trains[0].fromY = crossY;
+  eng.trains[0].toX = crossX;
+  eng.trains[0].toY = crossY + 1;
+  eng.trains[0].trackType = 'rail';
+  assert.equal(eng._hasGroundTrainNear(crossX, crossY, 1.85), true);
+  const testCar = {
+    fromX: crossX - 1,
+    fromY: crossY,
+    toX: crossX,
+    toY: crossY,
+    x: crossX - 0.5,
+    y: crossY,
+    nx: crossX,
+    ny: crossY,
+    dx: 1,
+    dy: 0,
+    visDx: 1,
+    visDy: 0,
+    laneOffX: 0,
+    laneOffY: 0.14,
+    renderX: crossX - 0.5,
+    renderY: crossY + 0.14,
+    t: 0.5,
+    speed: 1.5,
+    kind: 'sedan',
+    color: '#3B82F6',
+  };
+  eng.cars = [testCar];
+  eng._stepEntities(0.05);
+  assert.equal(testCar.t, 0.5, '列车通过平交道口时，接近道口的车辆应在停止线前礼让等待');
+
+  // 6) 平交道口检视数据与一键升级为高架桥 (+10m) / 隧道 (-10m) / 恢复平交 (0m)
+  const insp = eng.getBuildingInspectorData(crossX, crossY);
+  assert.equal(insp.trackOverlay.id, 'rail_track');
+  assert.match(insp.quote, /平交道口/);
+  assert.equal(eng.setTrackElevation(crossX, crossY, 10).ok, true, '道口应支持一键将轨交升级为 +10m 高架');
+  assert.equal(eng.tileAt(crossX, crossY).trackOverlay.elevation, 10);
+  assert.equal(eng.setTrackElevation(crossX, crossY, -10).ok, true, '道口应支持一键切换为 -10m 地下隧道');
+  assert.equal(eng.tileAt(crossX, crossY).trackOverlay.elevation, -10);
+  assert.equal(eng.setTrackElevation(crossX, crossY, 0).ok, true, '道口应支持切回 0m 平交道口');
+  assert.equal(eng.tileAt(crossX, crossY).trackOverlay.elevation, 0);
+
+  // 7) 道路升级保留轨交层 + 异种双轨（双向铁路 × 高架轻轨）交叉互通 + 分层拆除
+  assert.equal(eng.build(crossX, crossY, 'avenue').ok, true, '道口地面道路升级林荫道应保留轨交层');
+  assert.equal(eng.tileAt(crossX, crossY).building.id, 'avenue');
+  assert.equal(eng.tileAt(crossX, crossY).trackOverlay.id, 'rail_track');
+
+  const dualX = crossX;
+  const dualY = crossY - 2;
+  const dualRes = eng.build(dualX, dualY, 'metro_track', { elevation: 10 });
+  assert.equal(dualRes.ok, true, '高架轻轨应可立体跨越已有地面双向铁路');
+  assert.equal(eng.tileAt(dualX, dualY).building.id, 'rail_track');
+  assert.equal(eng.tileAt(dualX, dualY).trackOverlay.id, 'metro_track');
+  assert.equal(eng.bulldoze(dualX, dualY).ok, true);
+  assert.equal(eng.tileAt(dualX, dualY).trackOverlay, null, '首次拆除应先移除上层轻轨');
+  assert.equal(eng.tileAt(dualX, dualY).building.id, 'rail_track', '底层双向铁路应完好保留');
+});

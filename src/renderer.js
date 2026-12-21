@@ -540,35 +540,49 @@ export class Renderer {
     }
     this._drawUndergroundTrains(ctx, eng, cam, H, night, bpMode, isMacroLOD);
 
-    // 5) 地面道路、城市高速、跨河大桥与地面轨道层（elevation === 0）
+    // 5) 地面道路、跨河大桥、地面轨道与公铁平交道口层（elevation === 0）
     for (let s = minS; s <= maxS; s++) {
       const gxStart = Math.max(vis.minGx, s - vis.maxGy);
       const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
       for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
-        if (!tile.building) continue;
-        const def = FACILITY_MAP[tile.building.id];
-        if (!def || (!def.isRoad && !(def.isTrack && (tile.building.elevation || 0) === 0))) continue;
+        const b = tile.building;
+        const ov = tile.trackOverlay;
+        const bDef = b ? FACILITY_MAP[b.id] : null;
+        const oDef = ov ? FACILITY_MAP[ov.id] : null;
+        const drawGroundRoad = !!(bDef?.isRoad && (b.elevation || 0) === 0);
+        const drawGroundTrack = !!(bDef?.isTrack && (b.elevation || 0) === 0);
+        const drawGroundOverlay = !!(oDef?.isTrack && (ov.elevation || 0) === 0);
+        if (!drawGroundRoad && !drawGroundTrack && !drawGroundOverlay) continue;
         const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
         if (sx < -tw * 2.5 || sx > W + tw * 2.5 || sy < -th * 4 || sy > H + th * 5) continue;
-        if (def.isRoad) {
+        if (drawGroundRoad) {
           this._drawRoad(
             ctx,
             sx,
             sy,
             tw,
             th,
-            tile.building.roadMask || 0,
-            tile.building.id,
+            b.roadMask || 0,
+            b.id,
             night,
             isBlueprint,
-            tile.terrain === 'water' || !!tile.building.isBridge,
-            tile.building.elevation || 0,
+            tile.terrain === 'water' || !!b.isBridge,
+            b.elevation || 0,
             isMacroLOD
           );
-        } else {
-          this._drawTrack(ctx, sx, sy, tw, th, tile.building, def, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+          if (drawGroundOverlay) {
+            this._drawLevelCrossing(ctx, sx, sy, tw, th, ov, oDef, b, eng, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, t, isMacroLOD);
+          }
+        } else if (drawGroundTrack) {
+          this._drawTrack(ctx, sx, sy, tw, th, b, bDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+          if (drawGroundOverlay) {
+            this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
+          }
+        } else if (drawGroundOverlay) {
+          // 地面轨道穿过高架城市高速下方（高架高速在 Pass B 绘于地面列车之上！）
+          this._drawTrack(ctx, sx, sy, tw, th, ov, oDef, tile.terrain === 'water', night, isBlueprint, bpMode, gx, gy, isMacroLOD);
         }
       }
     }
@@ -581,14 +595,15 @@ export class Renderer {
       this._drawUtilityRoadLines(ctx, game, eng, cam, H, inspectUtility || bpMode, t, vis);
     }
 
-    // 预分桶视口内可见的地面车辆、人行道市民、公园散步市民、地面/高架列车（按等距画家深度序与建筑严格遮挡！）
-    const { groundBuckets, elevatedBuckets } = this._collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD);
+    // 预分桶视口内可见的地面车辆、人行道市民、公园散步市民、高架高速车辆、地面/高架列车（按等距画家深度序与建筑严格遮挡！）
+    const { groundBuckets, elevatedRoadBuckets, elevatedBuckets } = this._collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD);
     const entityAlpha = isUnderground ? 0.32 : isBlueprint ? 0.58 : 1;
 
-    // Pass B: 严格按等距画家深度序绘制所有立体建筑、山丘树木、未解锁拓荒森林、地面车流与行人、高架轨道 (+10m) 及高架列车！
+    // Pass B: 严格按等距画家深度序绘制所有立体建筑、山丘树木、未解锁拓荒森林、地面车流与行人、高架高速 (+10m)、高架轨道 (+10m) 及高架列车！
     for (let s = minS; s <= maxS; s++) {
       const gxStart = Math.max(vis.minGx, s - vis.maxGy);
       const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      const elevatedRoadDraws = [];
       const elevatedTrackDraws = [];
       for (let gx = gxStart; gx <= gxEnd; gx++) {
         const gy = s - gx;
@@ -598,7 +613,9 @@ export class Renderer {
 
         if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
-          if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
+          if (def && def.isRoad && (tile.building.elevation || 0) > 0) {
+            elevatedRoadDraws.push([sx, sy, tile.building, tile.terrain === 'water']);
+          } else if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
             elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === 'water', gx, gy]);
           } else if (def && !def.isRoad && !def.isTrack) {
             const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
@@ -638,7 +655,7 @@ export class Renderer {
         }
       }
 
-      // 6a) 地面道路车流、人行道市民、公园行人、地面列车（精准被前景高楼与上跨高架轨交自然遮挡！）
+      // 6a) 地面道路车流、人行道市民、公园行人、地面列车（精准被前景高楼、高架高速与上跨高架轨交自然遮挡！）
       const gBucket = groundBuckets.get(s);
       if (gBucket) {
         if (gBucket.length > 1) gBucket.sort((a, b) => a.depth - b.depth);
@@ -656,7 +673,35 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 6b) 高架轨交 (+10m) 上跨地面道路与车辆
+      // 6a.5) 高架城市高速 (+10m) 上跨地面铁路与道路，及其桥面行驶车流
+      for (const [rsx, rsy, rObj, rWater] of elevatedRoadDraws) {
+        this._drawRoad(
+          ctx,
+          rsx,
+          rsy,
+          tw,
+          th,
+          rObj.roadMask || 0,
+          rObj.id,
+          night,
+          isBlueprint,
+          rWater || !!rObj.isBridge,
+          rObj.elevation || 0,
+          isMacroLOD
+        );
+      }
+      const erBucket = elevatedRoadBuckets.get(s);
+      if (erBucket) {
+        if (erBucket.length > 1) erBucket.sort((a, b) => a.depth - b.depth);
+        ctx.save();
+        if (entityAlpha < 1) ctx.globalAlpha = entityAlpha;
+        for (const item of erBucket) {
+          this._drawCityCar(ctx, eng, item.ref, cam, H, tw, th, night, isMacroLOD);
+        }
+        ctx.restore();
+      }
+
+      // 6b) 高架轨交 (+10m) 上跨地面道路、车流与高架高速
       for (const [esx, esy, eObj, eDef, eWater, egx, egy] of elevatedTrackDraws) {
         this._drawTrack(ctx, esx, esy, tw, th, eObj, eDef, eWater, night, isBlueprint, bpMode, egx, egy, isMacroLOD);
       }
@@ -2421,6 +2466,7 @@ export class Renderer {
     let validCount = 0;
     let totalCost = 0;
     let bridgeCount = 0;
+    let crossingCount = 0;
     for (let ci = 0; ci < pr.cells.length; ci++) {
       const c = pr.cells[ci];
       const chk = game.engine.canBuild(c.x, c.y, facId, { elevation: elev });
@@ -2430,12 +2476,18 @@ export class Renderer {
         pr.cells.length > 1 &&
         (ci === 0 || ci === pr.cells.length - 1) &&
         tileHere &&
-        ((tileHere.building && tileHere.building.id === facId) || (tileHere.trackOverlay && tileHere.trackOverlay.id === facId));
+        ((def.isRoad && tileHere.building && FACILITY_MAP[tileHere.building.id]?.isRoad) ||
+          (def.isTrack &&
+            ((tileHere.building &&
+              (FACILITY_MAP[tileHere.building.id]?.trackType === def.trackType ||
+                FACILITY_MAP[tileHere.building.id]?.isTransitStation)) ||
+              (tileHere.trackOverlay && FACILITY_MAP[tileHere.trackOverlay.id]?.trackType === def.trackType))));
       const [sx, sy] = this.gridToScreen(c.x, c.y, cam, H);
       if (chk.ok) {
         validCount += 1;
         totalCost += chk.cost || 0;
         if (chk.isBridge) bridgeCount += 1;
+        if (chk.isLevelCrossing) crossingCount += 1;
       }
       if (chk.ok && (liftY > 0 || chk.isBridge)) {
         ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
@@ -2447,18 +2499,26 @@ export class Renderer {
       }
       isoDiamond(ctx, sx, sy - liftY, tw * 0.96, th * 0.96);
       ctx.fillStyle = chk.ok
-        ? elev < 0
-          ? 'rgba(99, 102, 241, 0.42)'
-          : def.isTrack || def.isHighway
-            ? 'rgba(56, 189, 248, 0.38)'
-            : 'rgba(74, 222, 128, 0.34)'
+        ? chk.isLevelCrossing
+          ? 'rgba(250, 204, 21, 0.44)'
+          : elev < 0
+            ? 'rgba(99, 102, 241, 0.42)'
+            : def.isTrack || def.isHighway
+              ? 'rgba(56, 189, 248, 0.38)'
+              : 'rgba(74, 222, 128, 0.34)'
         : isConnectAnchor
           ? 'rgba(56, 189, 248, 0.28)'
           : 'rgba(248, 113, 113, 0.46)';
       ctx.fill();
       ctx.save();
       ctx.setLineDash([5, 4]);
-      ctx.strokeStyle = chk.ok || isConnectAnchor ? (def.isTrack ? '#7DD3FC' : '#FEF08A') : '#EF4444';
+      ctx.strokeStyle = chk.ok && chk.isLevelCrossing
+        ? '#FDE047'
+        : chk.ok || isConnectAnchor
+          ? def.isTrack
+            ? '#7DD3FC'
+            : '#FEF08A'
+          : '#EF4444';
       ctx.lineWidth = 2.1;
       ctx.stroke();
       ctx.restore();
@@ -2494,7 +2554,7 @@ export class Renderer {
     const angleDeg = dx === 0 && dy === 0 ? 0 : Math.round((Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI);
     const elevLbl = elev > 0 ? `+${elev}m高架` : elev < 0 ? `${elev}m隧道` : '0m地面';
     const modeLbl = game.networkToolMode === 'curve' && dx !== 0 && dy !== 0 ? '曲线' : '直线';
-    const teleText = `${def.short || '道路'} · ${lenM}m · ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}°` : ''} · ${elevLbl}${bridgeCount > 0 ? ` · 🌉×${bridgeCount}` : ''} · $${totalCost}`;
+    const teleText = `${def.short || '道路'} · ${lenM}m · ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}°` : ''} · ${elevLbl}${crossingCount > 0 ? ` · 🚧平交×${crossingCount}` : ''}${bridgeCount > 0 ? ` · 🌉×${bridgeCount}` : ''} · $${totalCost}`;
     ctx.save();
     ctx.font = `800 11px ${FONT}`;
     const tipW = Math.min(W - 40, ctx.measureText(teleText).width + 24);
@@ -3615,6 +3675,310 @@ export class Renderer {
     ctx.restore();
   }
 
+  // 绘制公铁平交道口（齐平混凝土道口护板 + 平行双股嵌装钢轨 + 黄色安全边线 + 公路白色停止线 + 列车联动红白栏杆与双闪警示红灯！）
+  _drawLevelCrossing(ctx, sx, sy, tw, th, trackObj, trackDef, roadObj, eng, overWater, night, isBlueprint, bpMode, gx = 0, gy = 0, t = 0, isMacroLOD = false) {
+    const s = tw / ISO_TW;
+    const isMetro = trackDef.trackType === 'metro';
+    const lift = overWater ? 4 * s : 0;
+    const ry = sy - lift;
+    const trackMask = trackObj.trackMask || 0;
+    const roadMask = roadObj.roadMask || 0;
+
+    const dirs = [
+      [1, 0.5, -0.5],
+      [2, 0.5, 0.5],
+      [4, -0.5, 0.5],
+      [8, -0.5, -0.5],
+    ];
+    const tSegs = [];
+    const tExtSegs = [];
+    const roadApproachDirs = [];
+    for (const [bit, dx, dy] of dirs) {
+      if (trackMask & bit) {
+        tSegs.push([sx + dx * tw, ry + dy * th]);
+        tExtSegs.push([sx + dx * tw * 1.14, ry + dy * th * 1.14]);
+      } else if (roadMask & bit) {
+        roadApproachDirs.push([bit, dx, dy]);
+      }
+    }
+    if (!tSegs.length) {
+      tSegs.push([sx - tw * 0.44, ry + th * 0.44], [sx + tw * 0.44, ry - th * 0.44]);
+      tExtSegs.push([sx - tw * 0.46, ry + th * 0.46], [sx + tw * 0.46, ry - th * 0.46]);
+    }
+    if (!roadApproachDirs.length) {
+      const hasNS = (trackMask & 5) !== 0;
+      if (hasNS) {
+        roadApproachDirs.push([2, 0.5, 0.5], [8, -0.5, -0.5]);
+      } else {
+        roadApproachDirs.push([1, 0.5, -0.5], [4, -0.5, 0.5]);
+      }
+    }
+
+    ctx.save();
+    // 1) 在菱形格内绘制齐平混凝土道口板、黄色警示边线、白色公路停止线与无缝嵌装双股钢轨
+    ctx.save();
+    isoDiamond(ctx, sx, ry, tw + 0.8, th + 0.8);
+    ctx.clip();
+    ctx.lineJoin = 'round';
+
+    const strokeArms = (pts, col, lw, cap = 'round') => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.lineCap = cap;
+      for (const [ex, ey] of pts) {
+        ctx.beginPath();
+        ctx.moveTo(sx, ry);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+    };
+
+    const apronOuter = isBlueprint
+      ? '#93C5FD'
+      : lerpColor('#64748B', '#1E293B', night * 0.65);
+    const apronDeck = isBlueprint
+      ? '#DBEAFE'
+      : lerpColor(isMetro ? '#94A3B8' : '#A8A29E', '#334155', night * 0.65);
+    const apronCenter = isBlueprint
+      ? '#EFF6FF'
+      : lerpColor(isMetro ? '#64748B' : '#78716C', '#1E293B', night * 0.65);
+
+    // 混凝土齐平道口板
+    strokeArms(tExtSegs, apronOuter, Math.max(3.6, 12.6 * s));
+    strokeArms(tExtSegs, apronDeck, Math.max(3.0, 10.6 * s));
+    strokeArms(tExtSegs, apronCenter, Math.max(2.0, 6.2 * s));
+
+    const railOff = (isMetro ? 2.65 : 3.25) * s;
+    const railCol = isBlueprint ? '#1D4ED8' : lerpColor('#F8FAFC', '#CBD5E1', night * 0.45);
+    const grooveCol = 'rgba(15, 23, 42, 0.78)';
+
+    if (!isMacroLOD) {
+      // 预制混凝土道口护板拼缝 + 外缘黄色警示标线
+      ctx.lineCap = 'butt';
+      const seamStep = Math.max(3.0, 4.4 * s);
+      const seamHalf = 4.9 * s;
+      const warnOff = 5.9 * s;
+      for (const [ex, ey] of tExtSegs) {
+        const vx = ex - sx;
+        const vy = ey - ry;
+        const L = Math.hypot(vx, vy);
+        if (L < 2) continue;
+        const fx = vx / L;
+        const fy = vy / L;
+        const px = -fy;
+        const py = fx;
+
+        if (!isBlueprint) {
+          ctx.strokeStyle = lerpColor('#475569', '#1E293B', night * 0.65);
+          ctx.lineWidth = Math.max(0.6, 0.85 * s);
+          const steps = Math.max(1, Math.floor(L / seamStep));
+          for (let k = 1; k <= steps; k++) {
+            const d = k * seamStep;
+            if (d > L) break;
+            const cx = sx + fx * d;
+            const cy = ry + fy * d;
+            ctx.beginPath();
+            ctx.moveTo(cx - px * seamHalf, cy - py * seamHalf);
+            ctx.lineTo(cx + px * seamHalf, cy + py * seamHalf);
+            ctx.stroke();
+          }
+
+          // 道口护板外侧黄色安全提示边线
+          ctx.save();
+          ctx.strokeStyle = lerpColor('#FACC15', '#CA8A04', night * 0.55);
+          ctx.lineWidth = Math.max(0.85, 1.15 * s);
+          ctx.setLineDash([2.8 * s, 2.0 * s]);
+          for (const side of [-1, 1]) {
+            const ox = px * warnOff * side;
+            const oy = py * warnOff * side;
+            ctx.beginPath();
+            ctx.moveTo(sx + ox, ry + oy);
+            ctx.lineTo(ex + ox, ey + oy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 公路接近侧白色道口停止线（严格沿等距轨道平行轴绘制，与铁轨和车道完美对齐！）
+      if (!isBlueprint) {
+        const stopHalf = (roadObj.id === 'highway' ? 9.4 : roadObj.id === 'avenue' ? 7.8 : 6.6) * s;
+        ctx.strokeStyle = lerpColor('#F8FAFC', '#94A3B8', night * 0.45);
+        ctx.lineWidth = Math.max(1.0, 1.55 * s);
+        ctx.lineCap = 'butt';
+        for (const [, rdx, rdy] of roadApproachDirs) {
+          const vx = rdx * tw;
+          const vy = rdy * th;
+          const L = Math.hypot(vx, vy);
+          if (L < 4) continue;
+          const fx = vx / L;
+          const fy = vy / L;
+          const cvx = -rdy * tw;
+          const cvy = rdx * th;
+          const cL = Math.hypot(cvx, cvy) || 1;
+          const cx = cvx / cL;
+          const cy = cvy / cL;
+          const stopDist = L * 0.64;
+          const bx = sx + fx * stopDist;
+          const by = ry + fy * stopDist;
+          ctx.beginPath();
+          ctx.moveTo(bx - cx * stopHalf, by - cy * stopHalf);
+          ctx.lineTo(bx + cx * stopHalf, by + cy * stopHalf);
+          ctx.stroke();
+        }
+      }
+
+      // 嵌装轮缘槽 + 平行双股亮银钢轨（与相邻轨道精准对齐！）
+      ctx.lineCap = 'round';
+      for (const [ex, ey] of tExtSegs) {
+        const vx = ex - sx;
+        const vy = ey - ry;
+        const L = Math.hypot(vx, vy);
+        if (L < 2) continue;
+        const px = -vy / L;
+        const py = vx / L;
+        for (const side of [-1, 1]) {
+          const ox = px * railOff * side;
+          const oy = py * railOff * side;
+          ctx.strokeStyle = grooveCol;
+          ctx.lineWidth = Math.max(1.3, 2.0 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx + ox, ry + oy + 0.4 * s);
+          ctx.lineTo(ex + ox, ey + oy + 0.4 * s);
+          ctx.stroke();
+
+          ctx.strokeStyle = railCol;
+          ctx.lineWidth = Math.max(0.85, 1.25 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx + ox, ry + oy);
+          ctx.lineTo(ex + ox, ey + oy);
+          ctx.stroke();
+        }
+        if (isMetro) {
+          ctx.strokeStyle = night > 0.35 ? '#67E8F9' : '#22D3EE';
+          ctx.lineWidth = Math.max(0.65, 0.9 * s);
+          ctx.beginPath();
+          ctx.moveTo(sx, ry);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      }
+
+      if (tSegs.length >= 3) {
+        ctx.strokeStyle = railCol;
+        ctx.lineWidth = Math.max(0.85, 1.15 * s);
+        isoDiamond(ctx, sx, ry, railOff * 1.65, railOff * 0.95);
+        ctx.stroke();
+      }
+    } else {
+      strokeArms(tExtSegs, isMetro ? '#22D3EE' : '#F8FAFC', Math.max(1.3, 2.2 * s));
+    }
+    ctx.restore();
+
+    // 2) 2.5D 道口信号柱、X 形铁路警示叉牌、列车联动红白栏杆与双闪红灯
+    if (!overWater && !isMacroLOD && !isBlueprint && s >= 0.48) {
+      const trainNear = !!(eng._hasGroundTrainNear && eng._hasGroundTrainNear(gx, gy, 2.35));
+      const flashA = trainNear && Math.sin(t * 14) >= 0;
+      const flashB = trainNear && !flashA;
+      const postDirs = roadApproachDirs.slice(0, 2);
+
+      for (const [, rdx, rdy] of postDirs) {
+        const vx = rdx * tw;
+        const vy = rdy * th;
+        const L = Math.hypot(vx, vy);
+        if (L < 4) continue;
+        const fx = vx / L;
+        const fy = vy / L;
+        const cvx = -rdy * tw;
+        const cvy = rdx * th;
+        const cL = Math.hypot(cvx, cvy) || 1;
+        const cx = cvx / cL;
+        const cy = cvy / cL;
+
+        // 信号柱坐落于公路接近侧右缘路肩（严格沿等距轨道平行轴排布，绝不侵入轨道净空）
+        const postX = sx + fx * (L * 0.62) - cx * (7.8 * s);
+        const postY = ry + fy * (L * 0.62) - cy * (7.8 * s);
+        const pivotY = postY - 3.6 * s;
+
+        // 底座与银灰立柱
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.ellipse(postX, postY + 0.4 * s, Math.max(1.0, 1.8 * s), Math.max(0.6, 1.0 * s), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = lerpColor('#E2E8F0', '#94A3B8', night * 0.45);
+        ctx.lineWidth = Math.max(1.1, 1.45 * s);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(postX, postY);
+        ctx.lineTo(postX, postY - 10.6 * s);
+        ctx.stroke();
+
+        // 红白相间自动道口栏杆（列车逼近时沿等距平行轨轴水平落杆拦停，安全时斜向上方抬起放行！）
+        const armLen = (trainNear ? 15.2 : 10.0) * s;
+        const dirX = trainNear ? cx : cx * 0.28;
+        const dirY = trainNear ? cy : cy * 0.28 - 0.96;
+        const norm = Math.hypot(dirX, dirY) || 1;
+        const ax = dirX / norm;
+        const ay = dirY / norm;
+        const segCount = 4;
+        ctx.lineWidth = Math.max(1.35, 1.85 * s);
+        ctx.lineCap = 'butt';
+        for (let k = 0; k < segCount; k++) {
+          const d0 = (k / segCount) * armLen;
+          const d1 = ((k + 1) / segCount) * armLen;
+          ctx.strokeStyle = k % 2 === 0 ? '#EF4444' : '#F8FAFC';
+          ctx.beginPath();
+          ctx.moveTo(postX + ax * d0, pivotY + ay * d0);
+          ctx.lineTo(postX + ax * d1, pivotY + ay * d1);
+          ctx.stroke();
+        }
+        // 栏杆警示小红灯珠
+        if (trainNear) {
+          ctx.fillStyle = '#FF3B30';
+          ctx.beginPath();
+          ctx.arc(postX + ax * (armLen * 0.65), pivotY + ay * (armLen * 0.65), Math.max(0.8, 1.15 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // X 形铁路平交道口警示叉牌
+        const crossY = postY - 9.4 * s;
+        const xr = 2.0 * s;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = Math.max(0.85, 1.1 * s);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(postX - xr, crossY - xr * 0.72);
+        ctx.lineTo(postX + xr, crossY + xr * 0.72);
+        ctx.moveTo(postX + xr, crossY - xr * 0.72);
+        ctx.lineTo(postX - xr, crossY + xr * 0.72);
+        ctx.stroke();
+
+        // 双红交替闪烁信号灯
+        const lampY = postY - 6.8 * s;
+        const lampGap = 1.65 * s;
+        const lamps = [
+          [postX - lampGap, lampY, flashA],
+          [postX + lampGap, lampY, flashB],
+        ];
+        for (const [lx, ly, lit] of lamps) {
+          if (lit) {
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
+            ctx.beginPath();
+            ctx.arc(lx, ly, Math.max(1.8, 2.7 * s), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = lit ? '#FF4D4F' : '#7F1D1D';
+          ctx.beginPath();
+          ctx.arc(lx, ly, Math.max(0.75, 1.05 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
   _getTileRoadLift(tile) {
     if (!tile || !tile.building) return 0;
     if (tile.terrain === 'water' || tile.building.isBridge) return 4;
@@ -3624,6 +3988,7 @@ export class Renderer {
 
   _collectVisibleTrafficBuckets(eng, vis, minS, maxS, isMacroLOD) {
     const groundBuckets = new Map();
+    const elevatedRoadBuckets = new Map();
     const elevatedBuckets = new Map();
     const pushBucket = (map, key, item) => {
       const k = Math.max(minS, Math.min(maxS, key));
@@ -3640,7 +4005,10 @@ export class Renderer {
       const ry = car.renderY ?? car.y;
       if (rx < vis.minGx - 1 || rx > vis.maxGx + 1 || ry < vis.minGy - 1 || ry > vis.maxGy + 1) continue;
       const bucketS = Math.floor(car.x + car.y + 0.35);
-      pushBucket(groundBuckets, bucketS, { type: 'car', ref: car, depth: rx + ry });
+      const l0 = this._getTileRoadLift(eng.tileAt(car.fromX, car.fromY));
+      const l1 = this._getTileRoadLift(eng.tileAt(car.toX, car.toY));
+      const targetMap = l0 > 4 || l1 > 4 ? elevatedRoadBuckets : groundBuckets;
+      pushBucket(targetMap, bucketS, { type: 'car', ref: car, depth: rx + ry });
     }
 
     if (!isMacroLOD) {
@@ -3680,7 +4048,7 @@ export class Renderer {
     collectTrains(eng.trains, false);
     collectTrains(eng.metros, true);
 
-    return { groundBuckets, elevatedBuckets };
+    return { groundBuckets, elevatedRoadBuckets, elevatedBuckets };
   }
 
   _drawUndergroundTrains(ctx, eng, cam, H, night = 0, bpMode = 'normal', isMacroLOD = false) {
@@ -5181,7 +5549,7 @@ export class Renderer {
         const tile = eng.tileAt(gx, gy);
         let col = null;
         if (tile.trackOverlay) {
-          col = '#22D3EE';
+          col = FACILITY_MAP[tile.trackOverlay.id]?.trackType === 'metro' ? '#22D3EE' : '#93C5FD';
         } else if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
           if (def?.isTrack) col = def.trackType === 'metro' ? '#22D3EE' : '#93C5FD';
@@ -6898,18 +7266,43 @@ export class Renderer {
           cardW - 104
         );
       } else if (b.id === 'highway') {
+        const ov = tile.trackOverlay;
+        const ovDef = ov ? FACILITY_MAP[ov.id] : null;
+        const crossTxt = ov
+          ? (ov.elevation || 0) === 0 && (b.elevation || 0) === 0
+            ? ` · 🚧${ovDef?.short || '铁路'}平交道口`
+            : (ov.elevation || 0) > 0
+              ? ` · 🌉${ovDef?.short || '轨交'}+${ov.elevation}m上跨`
+              : (ov.elevation || 0) < 0
+                ? ` · 🚇${ovDef?.short || '轨交'}${ov.elevation}m隧道`
+                : ` · 🌉上跨${ovDef?.short || '铁路'}`
+          : '';
         ctx.fillText(
-          `🛣 ${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '双向城市快速路'} · 全城交通 ${eng.stats.trafficScore || 85}%`,
+          `🛣 ${b.isBridge ? '跨河高速大桥' : (b.elevation || 0) > 0 ? '高架快速路' : '双向城市快速路'}${crossTxt} · 交通 ${eng.stats.trafficScore || 85}%`,
           tx,
           midY,
           cardW - 104
         );
         ctx.fillStyle = '#CBD5E1';
         ctx.font = `600 10px ${FONT}`;
-        ctx.fillText('⚡ 48×48 跨区物流与通勤动脉，显著分流中心城区车流并提升商业效率', tx, midY + 21, cardW - 104);
+        ctx.fillText(
+          ov ? '✨ 公铁已连通！可点击下方按钮一键切换轨交标高（高架/平交/隧道）' : '⚡ 48×48 跨区物流与通勤动脉，显著分流中心城区车流并提升商业效率',
+          tx,
+          midY + 21,
+          cardW - 104
+        );
       } else {
+        const ov = tile.trackOverlay;
+        const ovDef = ov ? FACILITY_MAP[ov.id] : null;
+        const crossTxt = ov
+          ? (ov.elevation || 0) === 0
+            ? `🚧 ${ovDef?.short || '铁路'}平交道口 · `
+            : (ov.elevation || 0) > 0
+              ? `🌉 ${ovDef?.short || '轨交'}+${ov.elevation}m上跨 · `
+              : `🚇 ${ovDef?.short || '轨交'}${ov.elevation}m下穿 · `
+          : '';
         ctx.fillText(
-          `🛣 ${b.roadConnected ? '已并入市政厅主干网 (+8%税)' : '⚠ 孤立路段（请连通主路）'} · 全城交通 ${eng.stats.trafficScore || 85}%`,
+          `🛣 ${crossTxt}${b.roadConnected ? '已并入市政厅主干网 (+8%税)' : '⚠ 孤立路段（请连通主路）'} · 交通 ${eng.stats.trafficScore || 85}%`,
           tx,
           midY,
           cardW - 104
@@ -6917,11 +7310,13 @@ export class Renderer {
         ctx.fillStyle = '#CBD5E1';
         ctx.font = `600 10px ${FONT}`;
         ctx.fillText(
-          b.id === 'bus_stop'
-            ? `🚌 TOD 辐射 ${def.radius} 格 · 已服务 ${b.coveredBuildings || 0} 处商住建筑`
-            : b.id === 'avenue'
-              ? '🌿 林荫道自带 1.8 格吸污净化并缓解交通拥堵'
-              : '💡 市长 Lv.2 起可一键升级为法式林荫大道，大幅减噪提速',
+          ov
+            ? '✨ 公铁双向安全互通，列车经过自动落杆示警 · 可一键调整轨交标高'
+            : b.id === 'bus_stop'
+              ? `🚌 TOD 辐射 ${def.radius} 格 · 已服务 ${b.coveredBuildings || 0} 处商住建筑`
+              : b.id === 'avenue'
+                ? '🌿 林荫道自带 1.8 格吸污净化并缓解交通拥堵'
+                : '💡 市长 Lv.2 起可一键升级为法式林荫大道，大幅减噪提速',
           tx,
           midY + 21,
           cardW - 104
@@ -6970,12 +7365,19 @@ export class Renderer {
         fn: () => game.upgradeSelected(),
       });
     }
-    if (def.isTrack && def.supportsElevation) {
-      const curElev = b.elevation || 0;
-      const isWaterTile = tile.terrain === 'water' || !!b.isBridge;
+    const elevTarget =
+      def.isTrack && def.supportsElevation
+        ? b
+        : tile.trackOverlay && FACILITY_MAP[tile.trackOverlay.id]?.isTrack && FACILITY_MAP[tile.trackOverlay.id]?.supportsElevation
+          ? tile.trackOverlay
+          : null;
+    if (elevTarget) {
+      const curElev = elevTarget.elevation || 0;
+      const isWaterTile = tile.terrain === 'water' || !!elevTarget.isBridge;
+      const isCrossing = elevTarget === tile.trackOverlay;
       if (curElev !== 10) {
         actionBtns.push({
-          label: '⬆ 高架 $20',
+          label: isCrossing ? '⬆轨高架 $20' : '⬆ 高架 $20',
           btnId: '轨道高架',
           col: eng.cash >= 20 ? '#0284C7' : '#334155',
           disabled: eng.cash < 20,
@@ -6984,7 +7386,7 @@ export class Renderer {
       }
       if (curElev !== 0) {
         actionBtns.push({
-          label: '━ 地面 $20',
+          label: isCrossing ? '━平交 $20' : '━ 地面 $20',
           btnId: '轨道地面',
           col: eng.cash >= 20 ? '#0EA5E9' : '#334155',
           disabled: eng.cash < 20,
@@ -6993,7 +7395,7 @@ export class Renderer {
       }
       if (curElev !== -10 && !isWaterTile) {
         actionBtns.push({
-          label: '⬇ 隧道 $20',
+          label: isCrossing ? '⬇轨隧道 $20' : '⬇ 隧道 $20',
           btnId: '轨道隧道',
           col: eng.cash >= 20 ? '#4F46E5' : '#334155',
           disabled: eng.cash < 20,
@@ -7039,9 +7441,11 @@ export class Renderer {
       disabled: false,
       fn: () => game.openKnowledgeForSelected(),
     });
-    if (!def.indestructible) {
+    if (!def.indestructible || tile.trackOverlay) {
+      const ovDef = tile.trackOverlay ? FACILITY_MAP[tile.trackOverlay.id] : null;
+      const refund = ovDef ? Math.round((ovDef.cost || 60) * 0.5) : Math.round(def.cost * 0.5);
       actionBtns.push({
-        label: `拆除 +$${Math.round(def.cost * 0.5)}`,
+        label: ovDef ? `拆轨 +$${refund}` : `拆除 +$${refund}`,
         btnId: '拆除当前',
         col: '#DC2626',
         disabled: false,
