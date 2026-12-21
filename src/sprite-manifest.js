@@ -377,6 +377,16 @@ export const SPRITE_MANIFEST = {
       "anchorY": 0.96,
       "tileSpan": 1.2
     },
+    "rail_hub": {
+      "sheet": "buildings",
+      "x": 188,
+      "y": 1306,
+      "w": 208,
+      "h": 159,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.34
+    },
     "adv_secretary": {
       "sheet": "ui",
       "x": 4,

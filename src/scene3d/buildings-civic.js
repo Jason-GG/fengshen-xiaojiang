@@ -1,6 +1,6 @@
 // True-3D architectural builders for Services, Leisure, Landmarks & Transit (18 building types / 20 variants)
 // Modeled 1-to-1 after assets/buildings-atlas.png with real 3D architectural relief
-import { Group } from 'three';
+import { Group, Shape, ExtrudeGeometry } from 'three';
 import {
   UNIT_BOX,
   UNIT_CYL_12,
@@ -20,6 +20,58 @@ import {
   taperedCylGeo,
   makeMesh,
 } from './primitives.js';
+
+let _railHubWingGeo = null;
+let _railHubArchFillGeo = null;
+function getRailHubRoofGeos() {
+  if (_railHubWingGeo && _railHubArchFillGeo) {
+    return { wingGeo: _railHubWingGeo, archFillGeo: _railHubArchFillGeo };
+  }
+  const N = 24;
+  const waveY = (u) => 0.358 + 0.058 * Math.pow(Math.cos(u * Math.PI * 0.5), 1.55);
+
+  // Symmetric sweeping white wing canopy shell (width 0.88 along X, depth 0.19 along Z)
+  const wWing = 0.88;
+  const dWing = 0.19;
+  const thick = 0.036;
+  const sWing = new Shape();
+  for (let i = 0; i <= N; i++) {
+    const u = -1 + (2 * i) / N;
+    const x = (u * wWing) / 2;
+    const y = waveY(u) + thick;
+    if (i === 0) sWing.moveTo(x, y);
+    else sWing.lineTo(x, y);
+  }
+  for (let i = N; i >= 0; i--) {
+    const u = -1 + (2 * i) / N;
+    const x = (u * wWing) / 2;
+    const y = waveY(u);
+    sWing.lineTo(x, y);
+  }
+  sWing.closePath();
+  _railHubWingGeo = new ExtrudeGeometry(sWing, { depth: dWing, bevelEnabled: false });
+  _railHubWingGeo.translate(0, 0, -dWing / 2);
+  _railHubWingGeo.computeVertexNormals();
+
+  // Matching symmetric glazed upper curtain-wall arch fill (zero gap under wing crest!)
+  const wFill = 0.78;
+  const dFill = 0.14;
+  const sFill = new Shape();
+  sFill.moveTo(-wFill / 2, 0.335);
+  sFill.lineTo(wFill / 2, 0.335);
+  for (let i = N; i >= 0; i--) {
+    const u = -1 + (2 * i) / N;
+    const x = (u * wFill) / 2;
+    const y = waveY(u) + 0.004;
+    sFill.lineTo(x, y);
+  }
+  sFill.closePath();
+  _railHubArchFillGeo = new ExtrudeGeometry(sFill, { depth: dFill, bevelEnabled: false });
+  _railHubArchFillGeo.translate(0, 0, -dFill / 2);
+  _railHubArchFillGeo.computeVertexNormals();
+
+  return { wingGeo: _railHubWingGeo, archFillGeo: _railHubArchFillGeo };
+}
 
 function addAnimatedFountainSpray(b, fx, fy, fz, radius = 0.04, height = 0.11) {
   b.addAnimated((group, p, animated, gx, gy) => {
@@ -860,44 +912,128 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 30. RAIL HUB (Grand Intercity Central Station: Neoclassical Clock Concourse + Vaulted Glass Train Shed!)
+    // 30. RAIL HUB (Modern High-Speed Multimodal Terminal: Sculpted White Wave Canopy + Curved Diagrid Cyan Skylight + Clear Through-Rail Portals + Glowing Transit Totem!)
     // =========================================================================
     case 'rail_hub': {
-      const stone = pal.textured('ashlarStone', { roughness: 0.66 });
-      const clockMat = pal.textured('clockFace', { roughness: 0.34 });
-      const shedGlass = pal.std('#68BCE2', 0.2, 0.26, {
+      const granite = pal.std('#E5E9F0', 0.72, 0.04);
+      const darkTrack = pal.std('#475569', 0.84, 0.12);
+      const railSilver = pal.std('#CBD5E1', 0.35, 0.58);
+      const tactile = pal.std('#FACC15', 0.62);
+      const curtainGlass = pal.textured('curtainGlass', {
+        roughness: 0.16,
+        metalness: 0.28,
+        emissiveTex: 'glassEmissive',
+        emissiveColor: '#DDF6FF',
+        nightScale: 0.56,
+      });
+      const diagridGlass = pal.std('#5AC8FA', 0.18, 0.26, {
         transparent: true,
-        opacity: 0.66,
-        emissive: '#0284C7',
-        emissiveIntensity: 0.06,
+        opacity: 0.72,
+        emissive: '#0EA5E9',
+        emissiveIntensity: 0.08,
         nightWindow: true,
-        nightScale: 0.22,
+        nightScale: 0.32,
         doubleSide: true,
       });
+      const cyanAccent = pal.std('#22D3EE', 0.22, 0.25, {
+        emissive: '#06B6D4',
+        emissiveIntensity: 0.22,
+        nightWindow: true,
+        nightScale: 0.45,
+      });
 
-      b.box(concrete, 0, 0.056, 0, 0.92, 0.036, 0.92, 0, 0, 0, false, true);
-      // Neoclassical stone front concourse headhouse
-      b.box(stone, 0, 0.26, 0.25, 0.86, 0.38, 0.3);
-      b.box(creamMat, 0, 0.46, 0.25, 0.89, 0.03, 0.33);
-      // Recessed arched grand entrance portals & pilasters
-      for (const px of [-0.36, -0.18, 0.18, 0.36]) {
-        b.box(whiteMat, px, 0.26, 0.405, 0.036, 0.37, 0.022);
+      // 1) Stepped light-granite arrival forecourt plinth & recessed through-track corridor (z = 0 clear for live trains!)
+      b.box(granite, 0, 0.054, 0, 0.92, 0.032, 0.92, 0, 0, 0, false, true);
+      b.box(darkTrack, 0, 0.071, 0, 0.9, 0.008, 0.23, 0, 0, 0, false, true);
+      for (const rz of [-0.068, 0.068]) {
+        b.box(railSilver, 0, 0.078, rz, 0.9, 0.01, 0.012, 0, 0, 0, false, false);
       }
-      for (const wx of [-0.27, 0, 0.27]) {
-        b.box(warmWin, wx, 0.2, 0.404, 0.12, 0.21, 0.014);
-      }
-      // Projecting central clock pavilion with true ExtrudeGeometry classical triangular pediment & golden clock!
-      b.box(creamMat, 0, 0.54, 0.27, 0.28, 0.14, 0.18);
-      b.addGeo(pedimentGeo(0.32, 0.11, 0.2), creamMat, 0, 0.61, 0.27);
-      b.cyl(clockMat, 0, 0.555, 0.365, 0.062, 0.016, 14, 0, Math.PI / 2);
 
-      // Rear true vaulted glass-and-steel curved train shed welcoming ground-level railway tracks!
-      b.box(stoneMat, 0, 0.11, -0.34, 0.88, 0.07, 0.12);
-      b.box(stoneMat, 0, 0.11, 0.05, 0.88, 0.07, 0.1);
-      b.addGeo(archVaultGeo(0.28, 0.36, 0.82, 0.016, 18), shedGlass, 0, 0.13, -0.15);
-      for (const sx of [-0.4, -0.2, 0, 0.2, 0.4]) {
-        b.addGeo(archVaultGeo(0.295, 0.375, 0.028, 0.026, 18), steelMat, sx, 0.13, -0.15);
+      // Twin high-speed boarding platforms flanking the unobstructed central train channel (z in [-0.115, +0.115])
+      for (const side of [-1, 1]) {
+        b.box(granite, 0, 0.092, side * 0.185, 0.84, 0.044, 0.115);
+        b.box(tactile, 0, 0.116, side * 0.134, 0.82, 0.006, 0.014, 0, 0, 0, false, false);
       }
+
+      // 2) Front (+Z) & Rear (-Z) luminous sky-blue glass curtain-wall concourse pavilions + symmetric arch transom fill (watertight to canopy!)
+      const { wingGeo, archFillGeo } = getRailHubRoofGeos();
+      for (const side of [-1, 1]) {
+        const wallZ = side * 0.27;
+        b.box(curtainGlass, 0, 0.215, wallZ, 0.78, 0.26, 0.14);
+        b.addGeo(archFillGeo, curtainGlass, 0, 0, wallZ);
+        // Crisp horizontal white spandrel & vertical curtain-wall mullions
+        b.box(whiteMat, 0, 0.225, wallZ + side * 0.072, 0.79, 0.018, 0.014);
+        for (const mx of [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36]) {
+          const u = mx / 0.39;
+          const mTop = 0.358 + 0.056 * Math.pow(Math.cos(u * Math.PI * 0.5), 1.55);
+          const mH = mTop - 0.085;
+          b.box(whiteMat, mx, 0.085 + mH * 0.5, wallZ + side * 0.073, 0.014, mH, 0.016);
+        }
+        // Sculpted curved white structural buttress ribs framing facade ends (matches 2.5D atlas sprite!)
+        for (const rx of [-0.33, 0.33]) {
+          b.strut(whiteMat, [rx, 0.072, wallZ + side * 0.095], [rx * 0.9, 0.37, wallZ + side * 0.042], 0.018);
+        }
+      }
+
+      // 3) East & West (+X / -X) sculptural white arched high-speed rail portals welcoming live ground trains cleanly!
+      for (const px of [-0.385, 0.385]) {
+        b.addGeo(archVaultGeo(0.175, 0.255, 0.052, 0.028, 16), whiteMat, px, 0.072, 0);
+        b.addGeo(archVaultGeo(0.148, 0.228, 0.058, 0.01, 14), steelMat, px, 0.072, 0);
+        // Glazed spandrel wall above rail portal tying portal smoothly into curved roof collar
+        b.box(curtainGlass, px, 0.35, 0, 0.032, 0.06, 0.42);
+        // Warm overhead concourse glow strip inside portal
+        b.box(warmWin, px * 0.88, 0.315, 0, 0.04, 0.016, 0.18);
+      }
+
+      // 4) Iconic overarching curved cyan-blue steel-diagrid skylight dome + symmetric sculpted pure-white ring canopy!
+      b.addGeo(archVaultGeo(0.255, 0.215, 0.72, 0.016, 20, 0.16, Math.PI - 0.16), diagridGlass, 0, 0.372, 0);
+      // Transverse curved white-steel arch ribs over skylight dome
+      for (const rx of [-0.34, -0.17, 0, 0.17, 0.34]) {
+        b.addGeo(archVaultGeo(0.266, 0.226, 0.018, 0.018, 18, 0.14, Math.PI - 0.14), whiteMat, rx, 0.372, 0);
+      }
+      // Longitudinal skylight purlins + diagonal lattice cross-bracing (true 3D steel diagrid dome!)
+      b.box(whiteMat, 0, 0.594, 0, 0.72, 0.015, 0.018);
+      b.box(cyanAccent, 0, 0.606, 0, 0.68, 0.01, 0.014);
+      for (const side of [-1, 1]) {
+        b.box(whiteMat, 0, 0.542, side * 0.132, 0.72, 0.013, 0.015);
+        for (const x0 of [-0.34, -0.17, 0, 0.17]) {
+          const x1 = x0 + 0.17;
+          b.strut(whiteMat, [x0, 0.592, 0], [x1, 0.542, side * 0.132], 0.007);
+          b.strut(whiteMat, [x1, 0.592, 0], [x0, 0.542, side * 0.132], 0.007);
+        }
+      }
+
+      // Twin symmetric sculpted pure-white sweeping wing canopies framing front & rear eaves seamlessly!
+      b.addGeo(wingGeo, whiteMat, 0, 0, 0.325);
+      b.addGeo(wingGeo, whiteMat, 0, 0, -0.325);
+      // Curved white sculptural arch collars framing east & west ends of the skylight dome (zero boxy ledges!)
+      for (const ex of [-0.385, 0.385]) {
+        b.addGeo(archVaultGeo(0.272, 0.228, 0.072, 0.036, 18, 0.08, Math.PI - 0.08), whiteMat, ex, 0.365, 0);
+      }
+
+      // 5) Front (+Z) cantilevered glass arrival porte-cochère canopy + stepped granite plaza stairs
+      b.addGeo(pillSlabGeo(0.32, 0.145, 0.022), whiteMat, -0.02, 0.185, 0.39);
+      b.addGeo(pillSlabGeo(0.27, 0.1, 0.016), diagridGlass, -0.02, 0.193, 0.39);
+      for (const cx of [-0.12, 0.08]) {
+        b.cyl(steelMat, cx, 0.132, 0.425, 0.009, 0.11, 6);
+      }
+      for (let st = 0; st < 3; st++) {
+        b.box(whiteMat, -0.02, 0.072 + st * 0.011, 0.42 - st * 0.028, 0.22, 0.011, 0.032, 0, 0, 0, false, true);
+      }
+
+      // 6) Landscaped plaza hedge planters, miniature trees & animated glowing cyan transit totem!
+      for (const [tx, tz, sc] of [[-0.36, 0.36, 0.56], [0.35, 0.36, 0.52], [-0.36, -0.37, 0.48], [0.36, -0.37, 0.48]]) {
+        b.box(hedge, tx, 0.078, tz, 0.12, 0.032, 0.1, 0, 0, 0, false, true);
+        b.addMiniTree(tx, 0.065, tz, sc, 'oak');
+      }
+      // Sleek glowing cyan vertical transit totem pylon by the entrance steps
+      b.box(steelMat, 0.19, 0.145, 0.405, 0.056, 0.16, 0.032);
+      b.addAnimated((group, p, animated) => {
+        const totemMat = p.std('#22D3EE', 0.16, 0.15, { emissive: '#06B6D4', emissiveIntensity: 0.85, beacon: true });
+        const m = makeMesh(UNIT_BOX, totemMat, 0.19, 0.152, 0.412, 0.04, 0.132, 0.024, 0, 0, 0, false, false);
+        group.add(m);
+        animated.push({ type: 'beacon', mesh: m });
+      });
       break;
     }
 

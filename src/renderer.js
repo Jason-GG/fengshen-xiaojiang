@@ -2826,10 +2826,6 @@ export class Renderer {
       this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id, night, isBlueprint, !!b.isBridge, b.elevation || 0, isMacroLOD);
       return;
     }
-    if (id === 'rail_hub') {
-      this._drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
-      return;
-    }
     if (id === 'metro_station') {
       this._drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
       return;
@@ -2871,146 +2867,141 @@ export class Renderer {
       return;
     }
 
+    if (id === 'rail_hub') {
+      this._drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
+      return;
+    }
+
     this._drawFacilityFallback(ctx, sx, sy, tw, th, b, s);
   }
 
-  // 写实建筑风「市中心火车站」2.5D 矢量枢纽（石材广场 + 古典石构候车大厅 + 钢构拱形玻璃站棚 + 站前钟楼山花！）
+  // 现代高铁综合枢纽「市中心火车站」2.5D 矢量兜底（图集尚未加载完成时启用：雕塑白浪雨棚 + 青蓝菱格采光穹顶 + 发光青色枢纽柱）
   _drawRailHub25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint) {
     ctx.save();
     if (isBlueprint) ctx.globalAlpha = 0.85;
     const isNight = night > 0.3;
 
-    // 1) 柔和投影与花岗岩站前广场台基
-    ctx.fillStyle = 'rgba(12, 24, 38, 0.26)';
+    // 1) 柔和投影与浅灰花岗岩站前广场台基
+    ctx.fillStyle = 'rgba(12, 24, 38, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(sx, sy + 4.5 * s, Math.max(0.5, tw * 1.06), Math.max(0.5, th * 1.04), 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy + 4 * s, Math.max(0.5, tw * 1.02), Math.max(0.5, th * 0.98), 0, 0, Math.PI * 2);
     ctx.fill();
     isoBox(
       ctx,
       sx,
       sy + 2.5 * s,
-      tw * 0.98,
-      th * 0.98,
-      4.5 * s,
-      lerpColor('#E5E7EB', '#334155', night * 0.65),
+      tw * 0.96,
+      th * 0.96,
+      4.2 * s,
+      lerpColor('#F1F5F9', '#334155', night * 0.65),
       lerpColor('#CBD5E1', '#1E293B', night * 0.65),
       lerpColor('#94A3B8', '#0F172A', night * 0.65)
     );
 
-    // 2) 站台内部贯通微缩轨道线提示（一眼看出火车从这里进出站！）
-    ctx.strokeStyle = lerpColor('#64748B', '#334155', night * 0.5);
-    ctx.lineWidth = Math.max(1.2, 2.2 * s);
-    ctx.beginPath();
-    ctx.moveTo(sx - tw * 0.82, sy - th * 0.14);
-    ctx.lineTo(sx + tw * 0.82, sy - th * 0.14);
-    ctx.stroke();
-
-    // 3) 后侧大跨度拱形钢构玻璃火车站棚（Barrel-Vaulted Train Shed）
-    const hallBaseY = sy - 2 * s;
-    const hallH = 16 * s;
+    // 2) 通透天蓝玻璃幕墙中庭主体
+    const hallBaseY = sy - 1.5 * s;
+    const hallH = 15 * s;
     isoBox(
       ctx,
       sx,
       hallBaseY,
-      tw * 0.84,
-      th * 0.76,
+      tw * 0.82,
+      th * 0.74,
       hallH,
-      lerpColor('#CBD5E1', '#1E293B', night * 0.65),
-      lerpColor('#E2DDD2', '#334155', night * 0.68),
-      lerpColor('#B8B2A6', '#1E293B', night * 0.68),
-      lerpColor('#64748B', '#0F172A', night * 0.5)
+      lerpColor('#E0F2FE', '#0C4A6E', night * 0.6),
+      lerpColor('#7DD3FC', '#0369A1', night * 0.62),
+      lerpColor('#38BDF8', '#075985', night * 0.65),
+      lerpColor('#F8FAFC', '#38BDF8', night * 0.45)
     );
 
-    // 暖色拱窗与玻璃幕墙灯火（左侧迎光石墙 + 右侧背光主立面）
-    const winCol = isNight ? '#FDE68A' : '#38BDF8';
-    const winStroke = isNight ? '#F59E0B' : '#0369A1';
-    for (let k = -1; k <= 1; k++) {
-      // 左立面高窗
-      const wxL = sx - tw * 0.56 + k * tw * 0.16;
-      const wyL = hallBaseY - 4 * s + k * th * 0.15;
-      ctx.fillStyle = winCol;
-      ctx.fillRect(wxL - 2.3 * s, wyL - 7.5 * s, 4.6 * s, 7.2 * s);
-      ctx.strokeStyle = winStroke;
-      ctx.lineWidth = Math.max(0.5, 0.7 * s);
-      ctx.strokeRect(wxL - 2.3 * s, wyL - 7.5 * s, 4.6 * s, 7.2 * s);
-
-      // 右立面高窗
-      const wxR = sx + tw * 0.24 + k * tw * 0.16;
-      const wyR = hallBaseY + th * 0.16 - 4 * s - k * th * 0.15;
-      ctx.fillStyle = isNight ? '#FEF08A' : '#7DD3FC';
-      ctx.fillRect(wxR - 2.3 * s, wyR - 7.5 * s, 4.6 * s, 7.2 * s);
-      ctx.strokeStyle = winStroke;
-      ctx.strokeRect(wxR - 2.3 * s, wyR - 7.5 * s, 4.6 * s, 7.2 * s);
+    // 细密白色钢构竖梃 + 右立面双拱高铁进站口
+    ctx.strokeStyle = isNight ? 'rgba(186, 230, 253, 0.48)' : 'rgba(248, 250, 252, 0.72)';
+    ctx.lineWidth = Math.max(0.6, 0.95 * s);
+    for (let k = -2; k <= 2; k++) {
+      const lx = sx - tw * 0.44 + k * tw * 0.14;
+      const ly = hallBaseY - 1 * s + k * th * 0.13;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(lx, ly - hallH + 2 * s);
+      ctx.stroke();
+    }
+    for (const pOff of [0.16, 0.48]) {
+      const px = sx + tw * pOff;
+      const py = hallBaseY + th * (0.58 - pOff * 0.78);
+      ctx.fillStyle = isNight ? '#0F172A' : '#1E293B';
+      ctx.beginPath();
+      ctx.arc(px, py - 3.5 * s, Math.max(1.8, 3.6 * s), Math.PI, 0);
+      ctx.lineTo(px + 3.6 * s, py + 1.5 * s);
+      ctx.lineTo(px - 3.6 * s, py + 1.5 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = lerpColor('#F8FAFC', '#94A3B8', night * 0.5);
+      ctx.lineWidth = Math.max(0.8, 1.3 * s);
+      ctx.stroke();
+      // 高铁流线银白车头微缩提示
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.ellipse(px + 1.4 * s, py - 0.8 * s, Math.max(1.2, 2.4 * s), Math.max(0.8, 1.5 * s), 0.35, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // 4) 标志性钢肋弧形玻璃穹顶（多道弧形钢架 + 透亮天窗）
+    // 3) 雕塑级纯白双翼波浪顶盖 + 弧形青蓝菱格钢构采光穹顶
     const roofY = hallBaseY - hallH;
-    const vaultG = ctx.createLinearGradient(sx - tw * 0.7, roofY - 12 * s, sx + tw * 0.7, roofY + 6 * s);
-    vaultG.addColorStop(0, isNight ? '#1E3A5F' : '#E0F2FE');
-    vaultG.addColorStop(0.5, isNight ? '#0284C7' : '#7DD3FC');
-    vaultG.addColorStop(1, isNight ? '#0C4A6E' : '#38BDF8');
-    ctx.fillStyle = vaultG;
+    const canopyW = tw * 0.94;
+    const canopyH = th * 0.88;
+    ctx.fillStyle = lerpColor('#FFFFFF', '#CBD5E1', night * 0.55);
+    ctx.strokeStyle = lerpColor('#CBD5E1', '#38BDF8', night * 0.5);
+    ctx.lineWidth = Math.max(0.9, 1.3 * s);
     ctx.beginPath();
-    ctx.moveTo(sx - tw * 0.8, roofY - 1 * s);
-    ctx.quadraticCurveTo(sx - tw * 0.12, roofY - th * 1.15 - 10 * s, sx + tw * 0.8, roofY - 1 * s);
-    ctx.lineTo(sx, roofY + th * 0.72);
+    ctx.moveTo(sx - canopyW, roofY + 1 * s);
+    ctx.quadraticCurveTo(sx - canopyW * 0.45, roofY - canopyH * 0.95 - 7 * s, sx, roofY - canopyH * 0.92 - 4 * s);
+    ctx.quadraticCurveTo(sx + canopyW * 0.48, roofY - canopyH * 0.95 - 7 * s, sx + canopyW, roofY + 1 * s);
+    ctx.quadraticCurveTo(sx + canopyW * 0.42, roofY + canopyH * 0.55 - 2 * s, sx, roofY + canopyH * 0.88);
+    ctx.quadraticCurveTo(sx - canopyW * 0.42, roofY + canopyH * 0.55 - 2 * s, sx - canopyW, roofY + 1 * s);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = isNight ? '#38BDF8' : '#1E3A5F';
-    ctx.lineWidth = Math.max(0.9, 1.3 * s);
     ctx.stroke();
 
-    // 穹顶钢结构拱肋（4 道清晰深灰钢梁，瞬间呈现真实火车站玻璃站棚！）
-    ctx.strokeStyle = isNight ? 'rgba(186, 230, 253, 0.55)' : 'rgba(30, 58, 95, 0.52)';
-    ctx.lineWidth = Math.max(0.8, 1.15 * s);
+    // 中央青蓝玻璃菱格采光穹顶
+    const domeG = ctx.createLinearGradient(sx - tw * 0.55, roofY - 12 * s, sx + tw * 0.55, roofY + 6 * s);
+    domeG.addColorStop(0, isNight ? '#0369A1' : '#BAE6FD');
+    domeG.addColorStop(0.5, isNight ? '#0EA5E9' : '#38BDF8');
+    domeG.addColorStop(1, isNight ? '#075985' : '#0284C7');
+    ctx.fillStyle = domeG;
+    ctx.beginPath();
+    ctx.moveTo(sx - tw * 0.54, roofY - 1 * s);
+    ctx.quadraticCurveTo(sx, roofY - th * 1.02 - 8 * s, sx + tw * 0.54, roofY - 1 * s);
+    ctx.quadraticCurveTo(sx, roofY + th * 0.62, sx - tw * 0.54, roofY - 1 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // 菱格钢构网格线
+    ctx.strokeStyle = isNight ? 'rgba(224, 242, 254, 0.58)' : 'rgba(255, 255, 255, 0.68)';
+    ctx.lineWidth = Math.max(0.6, 0.9 * s);
     for (let r = -2; r <= 2; r++) {
-      const rx = sx + r * tw * 0.24;
-      const ryBase = roofY + Math.abs(r) * th * 0.16;
+      const rx = sx + r * tw * 0.16;
       ctx.beginPath();
-      ctx.moveTo(rx - tw * 0.18, ryBase + th * 0.15);
-      ctx.quadraticCurveTo(rx, ryBase - 9.5 * s, rx + tw * 0.18, ryBase - th * 0.08);
+      ctx.moveTo(rx - tw * 0.14, roofY + th * 0.12);
+      ctx.quadraticCurveTo(rx, roofY - 8.5 * s, rx + tw * 0.14, roofY - th * 0.12);
       ctx.stroke();
     }
 
-    // 5) 站前古典石质钟楼山花门廊 + 鎏金大钟
-    const gableY = roofY - 5 * s;
-    ctx.fillStyle = lerpColor('#F8FAFC', '#334155', night * 0.65);
-    ctx.strokeStyle = '#1E3A5F';
-    ctx.lineWidth = Math.max(0.8, 1.1 * s);
+    // 4) 前广场悬挑玻璃雨棚入口 + 发光青色交通枢纽指示柱
+    ctx.fillStyle = isNight ? '#38BDF8' : '#E0F2FE';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(0.7, 1.1 * s);
     ctx.beginPath();
-    ctx.moveTo(sx, gableY - 9.5 * s);
-    ctx.lineTo(sx + 9.5 * s, gableY + 2 * s);
-    ctx.lineTo(sx - 9.5 * s, gableY + 2 * s);
+    ctx.moveTo(sx - tw * 0.56, hallBaseY + th * 0.08 - 5 * s);
+    ctx.lineTo(sx - tw * 0.24, hallBaseY + th * 0.28 - 5 * s);
+    ctx.lineTo(sx - tw * 0.12, hallBaseY + th * 0.2 - 5 * s);
+    ctx.lineTo(sx - tw * 0.44, hallBaseY - 5 * s);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // 火车站大钟表盘（雪白表盘 + 金框 + 时分针）
-    const clockR = Math.max(2.4, 3.8 * s);
-    ctx.fillStyle = isNight ? '#FEF9C3' : '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(sx, gableY - 2.6 * s, clockR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#D97706';
-    ctx.lineWidth = Math.max(0.8, 1.1 * s);
-    ctx.stroke();
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = Math.max(0.6, 0.85 * s);
-    ctx.beginPath();
-    ctx.moveTo(sx, gableY - 2.6 * s);
-    ctx.lineTo(sx, gableY - 2.6 * s - clockR * 0.58);
-    ctx.moveTo(sx, gableY - 2.6 * s);
-    ctx.lineTo(sx + clockR * 0.45, gableY - 2.6 * s + clockR * 0.15);
-    ctx.stroke();
-
-    // 穹顶天窗夜光流彩灯带
-    const glow = 0.65 + 0.35 * Math.sin(t * 3.2);
-    ctx.strokeStyle = `rgba(254, 240, 138, ${isNight ? 0.92 : 0.35 + glow * 0.25})`;
-    ctx.lineWidth = Math.max(1.0, 1.7 * s);
-    ctx.beginPath();
-    ctx.moveTo(sx - tw * 0.48, roofY - 6 * s);
-    ctx.quadraticCurveTo(sx, roofY - 12 * s, sx + tw * 0.48, roofY - 6 * s);
-    ctx.stroke();
+    const pulse = 0.65 + 0.35 * Math.sin(t * 3.4);
+    ctx.fillStyle = `rgba(34, 211, 238, ${isNight ? 0.96 : 0.72 + pulse * 0.25})`;
+    ctx.fillRect(sx - tw * 0.24, hallBaseY + th * 0.32 - 8 * s, Math.max(2, 3.2 * s), Math.max(4.5, 7.5 * s));
     ctx.restore();
   }
 
@@ -3216,14 +3207,21 @@ export class Renderer {
         ctx.arc(sx + (i === 0 ? -5 : 6) * s, sy - 6 * s - Math.sin(p * Math.PI) * 10 * s, safeR(2.2 * s), 0, Math.PI * 2);
         ctx.fill();
       }
-    } else if (id === 'aquarium') {
-      // 科技海洋馆波浪玻璃屋顶海蓝流光
+    } else if (id === 'aquarium' || id === 'rail_hub') {
+      // 科技海洋馆 / 市中心高铁枢纽：菱格采光玻璃穹顶流光 + 枢纽青光指示柱微脉冲
       const shimmer = posMod(t * 0.6 + phase, 2.4);
       if (shimmer < 0.8) {
         const p = shimmer / 0.8;
-        ctx.fillStyle = `rgba(186, 230, 253, ${Math.sin(p * Math.PI) * 0.5})`;
+        ctx.fillStyle = `rgba(186, 230, 253, ${Math.sin(p * Math.PI) * (night > 0.25 ? 0.62 : 0.46)})`;
         ctx.beginPath();
-        ctx.ellipse(sx + (p - 0.5) * 24 * s, dy + drawH * 0.34, safeR(8 * s), safeR(3 * s), -0.35, 0, Math.PI * 2);
+        ctx.ellipse(sx + (p - 0.5) * 24 * s, dy + drawH * (id === 'rail_hub' ? 0.28 : 0.34), safeR(8 * s), safeR(3 * s), -0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (id === 'rail_hub' && night > 0.25) {
+        const pulse = 0.55 + 0.45 * Math.sin(t * 3.4 + phase);
+        ctx.fillStyle = `rgba(56, 189, 248, ${night * (0.45 + pulse * 0.45)})`;
+        ctx.beginPath();
+        ctx.arc(sx - drawW * 0.145, dy + drawH * 0.72, safeR(3.0 * s), 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (id === 'grand_hotel') {
@@ -6259,7 +6257,7 @@ export class Renderer {
       this._drawMiniRoadIcon(ctx, cx, cy, true);
     } else if (facId === 'highway') {
       this._drawMiniTransitIcon(ctx, cx, cy, 'highway');
-    } else if (facId === 'metro_track' || facId === 'rail_track' || facId === 'metro_station' || facId === 'rail_hub') {
+    } else if (facId === 'metro_track' || facId === 'rail_track' || facId === 'metro_station') {
       this._drawMiniTransitIcon(ctx, cx, cy, facId);
     } else {
       const spKey = facId === 'road' ? 'icon_road' : resolveBuildingSpriteKey({ id: facId, level: 1 });
@@ -6271,6 +6269,8 @@ export class Renderer {
         ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, cx - iw / 2, cy - ih / 2, iw, ih);
       } else if (facId === 'road') {
         this._drawMiniRoadIcon(ctx, cx, cy, false);
+      } else if (facId === 'rail_hub') {
+        this._drawMiniTransitIcon(ctx, cx, cy, 'rail_hub');
       }
     }
     ctx.restore();
@@ -6407,25 +6407,40 @@ export class Renderer {
       ctx.font = `900 6px ${FONT}`;
       ctx.fillText('M', cx + 14, cy - 5.8);
     } else if (kind === 'rail_hub') {
-      isoBox(ctx, cx, cy + 13, 22, 11, 5, '#E2E8F0', '#94A3B8', '#64748B');
-      isoBox(ctx, cx, cy + 7, 19, 9, 8, '#CBD5E1', '#E2DDD2', '#B8B2A6', '#475569');
-      ctx.fillStyle = '#7DD3FC';
+      // 现代双翼波浪顶盖 + 青蓝菱格玻璃中庭 + 发光青色枢纽柱（图集兜底微缩图标）
+      isoBox(ctx, cx, cy + 13, 22, 11, 4.5, '#F1F5F9', '#CBD5E1', '#94A3B8');
+      isoBox(ctx, cx, cy + 7.5, 18.5, 9, 7.5, '#E0F2FE', '#7DD3FC', '#38BDF8', '#F8FAFC');
+      // 雕塑纯白波浪顶盖
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(cx - 19, cy - 1);
-      ctx.quadraticCurveTo(cx, cy - 15, cx + 19, cy - 1);
-      ctx.lineTo(cx, cy + 8);
+      ctx.moveTo(cx - 21, cy - 1);
+      ctx.quadraticCurveTo(cx - 9, cy - 14, cx, cy - 12);
+      ctx.quadraticCurveTo(cx + 9, cy - 14, cx + 21, cy - 1);
+      ctx.quadraticCurveTo(cx + 8, cy + 6, cx, cy + 8);
+      ctx.quadraticCurveTo(cx - 8, cy + 6, cx - 21, cy - 1);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#1E3A5F';
-      ctx.lineWidth = 1.3;
       ctx.stroke();
-      ctx.fillStyle = '#FEF9C3';
+      // 青蓝菱格采光穹顶
+      ctx.fillStyle = '#38BDF8';
       ctx.beginPath();
-      ctx.arc(cx, cy - 6, 3.2, 0, Math.PI * 2);
+      ctx.moveTo(cx - 12, cy - 2);
+      ctx.quadraticCurveTo(cx, cy - 13, cx + 12, cy - 2);
+      ctx.quadraticCurveTo(cx, cy + 5, cx - 12, cy - 2);
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#D97706';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, cy - 1);
+      ctx.lineTo(cx, cy - 7);
+      ctx.lineTo(cx + 6, cy - 1);
       ctx.stroke();
+      // 发光青色枢纽柱
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(cx - 6.5, cy + 5, 2.6, 6.5);
     }
     ctx.restore();
   }
