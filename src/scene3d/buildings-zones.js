@@ -326,10 +326,24 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         const umbrellaMat = pal.std(umbrellaCol, 0.52, 0.06);
 
         b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Travertine ground plaza, wide entry steps & double-height glazed lobby/retail colonnade
+        // Travertine ground plaza, wide entry steps & double-height SEE-THROUGH glazed lobby/retail colonnade with 3D residents inside!
+        const lobbyRoom = pal.std('#F6E8CC', 0.72, 0.04, { emissive: '#FFE8B0', emissiveIntensity: 0.24, nightWindow: true, baseEmissive: 0.24, nightScale: 0.52 });
+        const lobbyGlass = pal.std('#7DD3FC', 0.1, 0.34, { transparent: true, opacity: 0.32, depthWrite: false });
+        const deskWood = pal.std('#8A5532', 0.68, 0.06);
         b.box(paverMat || stoneMat, 0, 0.072, 0, 0.84, 0.036, 0.82, 0, 0, 0, false, true);
         b.box(res3Mats.slabEdge, 0, 0.078, 0.4, 0.34, 0.018, 0.06, 0, 0, 0, false, true);
-        b.box(res3Mats.warmWin, 0, 0.145, -0.02, 0.7, 0.115, 0.66);
+        // Warm illuminated recessed lobby interior back core + reception counter + real 3D residents visible through front glass!
+        b.box(lobbyRoom, 0, 0.145, -0.07, 0.54, 0.105, 0.44);
+        b.box(lobbyRoom, 0, 0.095, -0.01, 0.66, 0.01, 0.62, 0, 0, 0, false, true);
+        b.box(deskWood, 0.08, 0.112, 0.16, 0.16, 0.032, 0.042);
+        b.addPerson(0.08, 0.096, 0.125, 0, '#1E3A8A', '#0F172A', '#F5CBA7', '#0F172A', 0.74, 'stand');
+        b.addPerson(-0.15, 0.096, 0.23, 0.4, '#EF4444', '#1E293B', '#FDE2C4', '#3B2314', 0.78, 'stand');
+        b.addPerson(-0.05, 0.096, 0.24, -0.55, '#10B981', '#334155', '#E8B894', '#0F172A', 0.76, 'wave');
+        b.addPerson(0.26, 0.096, 0.06, Math.PI / 2, '#F59E0B', '#1D4ED8', '#F5CBA7', '#1E293B', 0.76, 'walk');
+        // Translucent perimeter glass curtain panes so opaque interior & 3D people read clearly from outside
+        b.box(lobbyGlass, 0, 0.145, 0.305, 0.68, 0.112, 0.012, 0, 0, 0, false, false);
+        b.box(lobbyGlass, 0.34, 0.145, -0.02, 0.012, 0.112, 0.64, 0, 0, 0, false, false);
+        b.box(lobbyGlass, -0.34, 0.145, -0.02, 0.012, 0.112, 0.64, 0, 0, 0, false, false);
         // Structural perimeter retail colonnade piers around ground lobby
         for (const cx of [-0.35, -0.17, 0.17, 0.35]) {
           b.box(res3Mats.cream, cx, 0.145, 0.325, 0.036, 0.12, 0.036);
@@ -339,9 +353,10 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           b.box(res3Mats.cream, 0.35, 0.145, cz, 0.036, 0.12, 0.036);
           b.box(res3Mats.cream, -0.35, 0.145, cz, 0.036, 0.12, 0.036);
         }
-        // Cantilevered bronze-and-glass entrance marquee canopy
+        // Cantilevered bronze-and-glass entrance marquee canopy + illuminated ground retail storefront sign!
         b.box(bronzeMat, 0, 0.198, 0.375, 0.36, 0.02, 0.1);
         b.box(res3Mats.balcGlass, 0, 0.208, 0.375, 0.32, 0.008, 0.08, 0, 0, 0, false, false);
+        b.addWallBillboard(0, 0.228, 0.422, 0.31, 0.072, 0, vIdx === 0 ? 'adCoffee' : vIdx === 1 ? 'adMall' : 'adAuto', 0.28);
         b.addPlanterBox(-0.26, 0.09, 0.38, 0.11, 0.04, 0.03, flowerCol);
         b.addPlanterBox(0.26, 0.09, 0.38, 0.11, 0.04, 0.03, flowerCol);
         b.addBollardLamp(-0.18, 0.09, 0.41, 0.9);
@@ -349,12 +364,14 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
 
         // Tier 1: Lower 4-floor terraced podium block
         const y1 = addRes3Tier(b, res3Mats, 0.0, 0.205, -0.02, 0.68, 0.64, 4, 0.142);
-        // Setback terrace 1: stone deck border, glass safety balustrade, loungers, umbrella & lush garden
+        // Setback terrace 1: stone deck border, glass safety balustrade, loungers, umbrella, lush garden & 3D residents!
         b.box(deckWood, 0.06, y1 + 0.01, 0.19, 0.56, 0.018, 0.22);
         b.box(sunLawn, 0.23, y1 + 0.012, -0.04, 0.17, 0.02, 0.46);
         b.box(sunShrub, 0.25, y1 + 0.034, -0.04, 0.12, 0.042, 0.4);
         b.box(res3Mats.balcGlass, 0.06, y1 + 0.042, 0.305, 0.56, 0.048, 0.01, 0, 0, 0, false, false);
         b.box(res3Mats.railWhite, 0.06, y1 + 0.068, 0.305, 0.57, 0.01, 0.014, 0, 0, 0, false, false);
+        b.addPerson(-0.07, y1 + 0.019, 0.245, 0.15, '#EC4899', '#1E293B', '#F5CBA7', '#3B2314', 0.82, 'wave');
+        b.addPerson(0.16, y1 + 0.019, 0.23, -0.35, '#3B82F6', '#334155', '#FDE2C4', '#0F172A', 0.8, 'stand');
         // Patio loungers + umbrella on sunlit terrace
         for (const lx of [0.02, 0.09]) {
           b.box(whiteMat, lx, y1 + 0.025, 0.22, 0.038, 0.012, 0.09);
@@ -382,27 +399,33 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.box(res3Mats.railWhite, 0.034, y3 + 0.06, -0.15, 0.014, 0.01, 0.34, 0, 0, 0, false, false);
 
         if (vIdx === 0) {
-          // Variant 0: Warm Sandstone Sky-Garden + Teak Pergola + HVAC penthouse
+          // Variant 0: Warm Sandstone Sky-Garden + Teak Pergola + Resident + Vertical Boutique Blade Sign
           b.box(sunLawn, -0.15, y3 + 0.012, -0.15, 0.32, 0.022, 0.3);
           b.addPergola(-0.08, y3 + 0.022, -0.09, 0.16, 0.12, 0.082, '#A46A3D');
           b.addBench(-0.08, y3 + 0.022, -0.09, 0, 0.9);
+          b.addPerson(-0.14, y3 + 0.022, -0.04, 0.4, '#F97316', '#1E293B', '#F5CBA7', '#0F172A', 0.8, 'stand');
           b.addRooftopHvac(-0.25, y3 + 0.02, -0.24, 0.85, 0);
           b.addMiniTree(-0.24, y3 + 0.022, -0.06, 0.38, 'oak');
+          b.addVerticalBanner(0.39, 0.5, 0.24, 0.095, 0.32, 0, 'adFashion');
         } else if (vIdx === 1) {
-          // Variant 1: Pearl Limestone Rooftop Plunge Pool + Timber Sun-Deck + HVAC
+          // Variant 1: Pearl Limestone Rooftop Plunge Pool + Rooftop EV Billboard + Poolside Resident
           b.box(deckWood, -0.15, y3 + 0.012, -0.15, 0.32, 0.02, 0.3);
           b.box(whiteMat, -0.1, y3 + 0.024, -0.1, 0.18, 0.018, 0.14);
           b.box(poolCyan, -0.1, y3 + 0.03, -0.1, 0.15, 0.012, 0.11);
+          b.addPerson(-0.21, y3 + 0.022, -0.09, Math.PI / 2, '#06B6D4', '#1E293B', '#FDE2C4', '#3B2314', 0.8, 'stand');
           b.addRooftopHvac(-0.25, y3 + 0.02, -0.24, 0.82, Math.PI / 2);
           b.addMiniTree(-0.24, y3 + 0.02, -0.05, 0.36, 'palm');
+          b.addRooftopBillboard(-0.14, y3 + 0.02, -0.02, 0.3, 0.15, 0, 'adAuto');
         } else {
-          // Variant 2: Champagne Crown + Glazed Conservatory Skylight + Solar PV Canopy
+          // Variant 2: Champagne Crown + Glazed Conservatory + Rooftop Travel Billboard
           const solarMat = pal.textured('solarGrid', { roughness: 0.22, metalness: 0.42 });
           b.box(paverMat || stoneMat, -0.15, y3 + 0.012, -0.15, 0.32, 0.02, 0.3);
           b.box(res3Mats.balcGlass, -0.1, y3 + 0.062, -0.1, 0.16, 0.08, 0.14, 0, 0, 0, false, false);
+          b.addPerson(-0.1, y3 + 0.022, -0.1, 0.2, '#8B5CF6', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'stand');
           b.box(goldMat, -0.1, y3 + 0.104, -0.1, 0.17, 0.012, 0.15);
           b.box(solarMat, -0.24, y3 + 0.056, -0.21, 0.12, 0.012, 0.15, 0, 0, 0.24);
           b.addRooftopHvac(-0.24, y3 + 0.02, -0.05, 0.78, 0);
+          b.addRooftopBillboard(-0.14, y3 + 0.02, -0.02, 0.3, 0.15, 0, 'adTravel');
         }
 
         // Ground sidewalk trees, bench & warm shrub border
@@ -524,12 +547,21 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.box(facade, -0.06, 0.568, -0.06, 0.65, 0.045, 0.61);
         b.box(roofMat, -0.06, 0.578, -0.06, 0.58, 0.02, 0.54);
 
-        // Glowing ground shop display windows (front & right street corner)
-        b.box(wood, -0.06, 0.15, 0.245, 0.58, 0.17, 0.016);
-        b.box(shopGlow, -0.21, 0.15, 0.252, 0.22, 0.13, 0.01);
-        b.box(shopGlow, 0.09, 0.15, 0.252, 0.22, 0.13, 0.01);
-        b.box(wood, 0.265, 0.15, -0.06, 0.016, 0.17, 0.52);
-        b.box(shopGlow, 0.272, 0.15, -0.06, 0.01, 0.13, 0.44);
+        // See-through warm café display shopfronts showing barista & customers inside + illuminated café signboards!
+        const cafeRoom = pal.std('#FCEFD5', 0.7, 0.04, { emissive: '#FDE68A', emissiveIntensity: 0.28, nightWindow: true, baseEmissive: 0.28, nightScale: 0.56 });
+        const cafeGlass = pal.std('#7DD3FC', 0.1, 0.32, { transparent: true, opacity: 0.3, depthWrite: false });
+        b.box(cafeRoom, -0.06, 0.145, 0.205, 0.56, 0.145, 0.06);
+        b.box(cafeRoom, 0.225, 0.145, -0.06, 0.06, 0.145, 0.46);
+        b.addPerson(-0.18, 0.072, 0.215, 0.1, '#7C3AED', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
+        b.addPerson(0.08, 0.072, 0.215, -0.2, '#EF4444', '#334155', '#FDE2C4', '#3B2314', 0.76, 'wave');
+        b.addPerson(0.23, 0.072, -0.04, Math.PI / 2, '#0D9488', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
+        b.box(wood, -0.06, 0.15, 0.245, 0.58, 0.17, 0.012);
+        b.box(cafeGlass, -0.21, 0.15, 0.252, 0.22, 0.13, 0.008, 0, 0, 0, false, false);
+        b.box(cafeGlass, 0.09, 0.15, 0.252, 0.22, 0.13, 0.008, 0, 0, 0, false, false);
+        b.box(cafeGlass, 0.268, 0.15, -0.06, 0.008, 0.13, 0.44, 0, 0, 0, false, false);
+        // Illuminated café fascia signs above front & side street awnings
+        b.addWallBillboard(-0.06, 0.292, 0.254, 0.34, 0.072, 0, 'adCoffee', 0.28);
+        b.addWallBillboard(0.274, 0.292, -0.06, 0.3, 0.068, Math.PI / 2, 'adCoffee', 0.28);
 
         // 3D angled striped green & orange Parisian fabric awnings!
         b.box(awnG, -0.21, 0.235, 0.305, 0.27, 0.018, 0.12, 0, 0.42, 0);
@@ -551,12 +583,14 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           b.box(warmWin, -0.392, 0.4, wz, 0.008, 0.105, 0.084);
         }
 
-        // Sidewalk outdoor café umbrella tables & flower planters
+        // Sidewalk outdoor café umbrella tables, seated guests & flower planters
         for (const [ux, uz, col] of [[0.32, 0.32, '#EAB308'], [-0.14, 0.36, '#16A34A']]) {
           b.cyl(wood, ux, 0.11, uz, 0.009, 0.1, 6);
           b.cyl(whiteMat, ux, 0.09, uz, 0.036, 0.01, 8);
           b.cone(pal.std(col, 0.55), ux, 0.165, uz, 0.075, 0.035, false);
         }
+        b.addPerson(0.26, 0.062, 0.33, Math.PI / 2, '#3B82F6', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'sit');
+        b.addPerson(-0.2, 0.062, 0.36, Math.PI / 2, '#EC4899', '#334155', '#FDE2C4', '#3B2314', 0.78, 'sit');
         b.box(hedge, -0.34, 0.09, 0.34, 0.1, 0.05, 0.06);
       } else if (lv === 2) {
         // Atlas Row 1 Col 4: Contemporary terracotta-pier & recessed sky-blue curtain-glass office tower!
@@ -569,14 +603,24 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           emissiveColor: '#BAE6FD',
           nightScale: 0.58,
         });
-        const darkLobby = pal.std('#334E68', 0.35, 0.25);
+        const lobbyRoom = pal.std('#F3E8D4', 0.7, 0.04, { emissive: '#FFE8B0', emissiveIntensity: 0.22, nightWindow: true, baseEmissive: 0.22, nightScale: 0.54 });
+        const lobbyGlass = pal.std('#7DD3FC', 0.1, 0.34, { transparent: true, opacity: 0.32, depthWrite: false });
 
         b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Recessed sky-blue curtain-wall glass inner core
-        b.box(glass, 0, 0.54, 0, 0.62, 0.94, 0.58);
-        // Ground-floor double-height recessed lobby & terracotta colonnade
-        b.box(darkLobby, 0, 0.125, 0, 0.64, 0.13, 0.6);
-        b.box(warmWin, 0, 0.12, 0.305, 0.22, 0.1, 0.012);
+        // Recessed sky-blue curtain-wall glass inner core (starts above see-through ground lobby!)
+        b.box(glass, 0, 0.605, 0, 0.62, 0.81, 0.58);
+        // Ground-floor double-height SEE-THROUGH glass atrium lobby with office workers inside!
+        b.box(lobbyRoom, 0, 0.13, -0.04, 0.5, 0.125, 0.42);
+        b.box(lobbyRoom, 0, 0.068, 0, 0.62, 0.012, 0.58, 0, 0, 0, false, true);
+        b.addPerson(-0.14, 0.072, 0.22, 0.3, '#1E3A8A', '#0F172A', '#F5CBA7', '#0F172A', 0.78, 'stand');
+        b.addPerson(0.02, 0.072, 0.23, -0.4, '#0D9488', '#334155', '#FDE2C4', '#3B2314', 0.78, 'walk');
+        b.addPerson(0.18, 0.072, 0.2, 0.1, '#DC2626', '#1E293B', '#E8B894', '#0F172A', 0.76, 'stand');
+        b.box(lobbyGlass, 0, 0.13, 0.295, 0.62, 0.13, 0.012, 0, 0, 0, false, false);
+        b.box(lobbyGlass, 0.315, 0.13, 0, 0.012, 0.13, 0.58, 0, 0, 0, false, false);
+        b.box(lobbyGlass, -0.315, 0.13, 0, 0.012, 0.13, 0.58, 0, 0, 0, false, false);
+        // Illuminated ground retail fascia + vertical corner blade banner + rooftop steel billboard!
+        b.addWallBillboard(0, 0.225, 0.345, 0.36, 0.075, 0, 'adMall', 0.28);
+        b.addVerticalBanner(0.39, 0.64, 0.24, 0.105, 0.36, 0, 'adFashion');
 
         // Bold 3D protruding vertical terracotta corner piers & bay pilasters!
         const pierX = [-0.33, -0.11, 0.11, 0.33];
@@ -602,12 +646,13 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.box(terraSmooth, 0.335, 1.045, 0, 0.04, 0.06, 0.66);
         b.box(terraSmooth, -0.335, 1.045, 0, 0.04, 0.06, 0.66);
         b.box(creamMat, 0, 1.022, 0, 0.64, 0.02, 0.6);
-        // Mechanical HVAC units + green roof planter
+        // Mechanical HVAC units + green roof planter + rooftop steel-framed advertisement billboard!
         b.box(concrete, -0.14, 1.075, -0.12, 0.19, 0.085, 0.16);
         b.box(steelMat, -0.14, 1.12, -0.12, 0.14, 0.015, 0.12);
         b.box(concrete, 0.14, 1.065, -0.14, 0.13, 0.065, 0.12);
         b.box(hedge, 0.12, 1.055, 0.14, 0.22, 0.055, 0.14);
         b.addMiniTree(0.14, 1.06, 0.14, 0.32, 'oak');
+        b.addRooftopBillboard(-0.04, 1.06, 0.26, 0.42, 0.2, 0, 'adTech');
       } else {
         // Lv.3: Atlas Row 1 Col 1 — Iconic Curved Sail Turquoise-Glass Skyscraper + Golden-Ribbed Helipad Cylinder!
         const sailGlass = pal.textured('comm3Glass', {
@@ -625,14 +670,27 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.box(paverMat || plazaStep, 0, 0.068, 0, 0.88, 0.048, 0.88, 0, 0, 0, false, true);
         b.box(trimWhite, 0, 0.11, 0, 0.8, 0.042, 0.8);
         b.box(plazaStep, 0, 0.148, 0, 0.72, 0.036, 0.72);
-        // Recessed double-height glazed lobby entrance + cantilevered glass marquee + plaza planters & bollards
-        b.box(warmWin, -0.06, 0.195, 0.34, 0.3, 0.08, 0.04);
+        // Recessed double-height SEE-THROUGH glazed lobby entrance with 3D office workers inside + cantilevered glass marquee!
+        const lobbyRoom = pal.std('#F5EAD4', 0.7, 0.04, { emissive: '#FFE8B0', emissiveIntensity: 0.24, nightWindow: true, baseEmissive: 0.24, nightScale: 0.56 });
+        const canopyGlass = pal.std('#7DD3FC', 0.12, 0.3, { transparent: true, opacity: 0.36, depthWrite: false });
+        b.box(lobbyRoom, -0.06, 0.205, 0.31, 0.34, 0.09, 0.05);
+        b.addPerson(-0.15, 0.166, 0.335, 0.25, '#1D4ED8', '#0F172A', '#F5CBA7', '#0F172A', 0.76, 'stand');
+        b.addPerson(-0.04, 0.166, 0.34, -0.35, '#EC4899', '#334155', '#FDE2C4', '#3B2314', 0.76, 'walk');
+        b.addPerson(0.08, 0.166, 0.335, 0.15, '#10B981', '#1E293B', '#E8B894', '#0F172A', 0.76, 'stand');
+        b.box(canopyGlass, -0.06, 0.205, 0.362, 0.36, 0.088, 0.01, 0, 0, 0, false, false);
         for (const cx of [-0.21, -0.07, 0.07, 0.21]) {
           b.box(trimWhite, cx, 0.195, 0.365, 0.022, 0.09, 0.022);
         }
-        const canopyGlass = pal.std('#7DD3FC', 0.12, 0.3, { transparent: true, opacity: 0.52, depthWrite: false });
         b.box(steelMat, -0.06, 0.242, 0.39, 0.34, 0.012, 0.09);
         b.box(canopyGlass, -0.06, 0.248, 0.39, 0.31, 0.008, 0.076, 0, 0, 0, false, false);
+        // Vibrant skyscraper advertisements: plaza marquee, giant podium LED screen, flank LED ad & tall glowing vertical banner!
+        b.addWallBillboard(-0.06, 0.264, 0.435, 0.31, 0.064, 0, 'adMall', 0.3);
+        b.addWallBillboard(-0.14, 0.56, 0.125, 0.38, 0.19, 0, 'adTech', 0.34);
+        b.addWallBillboard(-0.368, 0.94, -0.06, 0.3, 0.155, -Math.PI / 2, 'adTravel', 0.32);
+        b.addVerticalBanner(0.12, 1.04, 0.115, 0.105, 0.38, 0, 'adDrink');
+        // Visitors on the stepped travertine plaza
+        b.addPerson(-0.28, 0.092, 0.28, 0.5, '#F59E0B', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'walk');
+        b.addPerson(0.28, 0.092, 0.33, -0.4, '#8B5CF6', '#334155', '#FDE2C4', '#3B2314', 0.78, 'stand');
         b.addPlanterBox(-0.34, 0.092, 0.36, 0.12, 0.048, 0.036, '#38BDF8');
         b.addPlanterBox(0.34, 0.092, 0.36, 0.12, 0.048, 0.036, '#38BDF8');
         b.addBollardLamp(-0.24, 0.092, 0.41, 0.9);
@@ -781,28 +839,37 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           return y + 0.044;
         };
 
-        // Twin elongated rounded wings + ground entrance atrium + elevated skybridge with steel V-trusses!
+        // Twin elongated rounded wings + SEE-THROUGH curved ground entrance atrium + elevated transparent skybridge with 3D engineers inside!
         const top1 = buildCurvedWing(-0.12, -0.22, 0.56, 0.25, 3, -0.28);
         const top2 = buildCurvedWing(0.12, 0.2, 0.56, 0.25, 2, -0.28);
-        // Ground-floor curved glazed entrance atrium under Wing 2
-        b.addGeo(pillSlabGeo(0.22, 0.14, 0.09), ecoGlass, 0.14, 0.064, 0.33, 1, 1, 1, -0.28);
+        const atriumRoom = pal.std('#ECFDF5', 0.68, 0.04, { emissive: '#D1FAE5', emissiveIntensity: 0.22, nightWindow: true, baseEmissive: 0.22, nightScale: 0.48 });
+        // Ground-floor curved SEE-THROUGH glazed entrance atrium under Wing 2 with 2 engineers inside
+        b.box(atriumRoom, 0.14, 0.072, 0.33, 0.18, 0.012, 0.1, -0.28, 0, 0, false, true);
+        b.addPerson(0.11, 0.076, 0.335, 0.3, '#0EA5E9', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
+        b.addPerson(0.18, 0.076, 0.32, -0.5, '#10B981', '#334155', '#FDE2C4', '#3B2314', 0.72, 'walk');
+        b.addGeo(pillSlabGeo(0.22, 0.14, 0.09), roofGlass, 0.14, 0.064, 0.33, 1, 1, 1, -0.28);
         b.addGeo(pillSlabGeo(0.25, 0.16, 0.018), slabW, 0.14, 0.154, 0.33, 1, 1, 1, -0.28);
 
-        // Elevated connecting skybridge with angled steel V-trusses & structural under-ribs
+        // Elevated connecting SEE-THROUGH glass skybridge with angled steel V-trusses & 3D engineers walking across!
         b.cyl(steelMat, -0.06, 0.13, -0.03, 0.015, 0.14, 8, 0, 0.28, 0);
         b.cyl(steelMat, 0.0, 0.13, -0.01, 0.015, 0.14, 8, 0, -0.28, 0);
         b.cyl(steelMat, 0.06, 0.13, 0.02, 0.015, 0.14, 8, 0, 0.28, 0);
         b.box(steelMat, 0.0, 0.19, -0.01, 0.42, 0.016, 0.09, -1.05);
         b.addGeo(pillSlabGeo(0.46, 0.19, 0.02), slabW, 0.0, 0.195, -0.01, 1, 1, 1, -1.05);
-        b.addGeo(pillSlabGeo(0.43, 0.16, 0.08), ecoGlass, 0.0, 0.215, -0.01, 1, 1, 1, -1.05);
+        b.addPerson(-0.02, 0.215, -0.06, 0.5, '#F97316', '#1E293B', '#F5CBA7', '#0F172A', 0.68, 'walk');
+        b.addPerson(0.03, 0.215, 0.05, -2.5, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.68, 'walk');
+        b.addGeo(pillSlabGeo(0.43, 0.16, 0.08), roofGlass, 0.0, 0.215, -0.01, 1, 1, 1, -1.05);
         b.addGeo(pillSlabGeo(0.48, 0.2, 0.022), slabW, 0.0, 0.295, -0.01, 1, 1, 1, -1.05);
         b.addGeo(pillSlabGeo(0.4, 0.14, 0.018), roofGrass, 0.0, 0.316, -0.01, 1, 1, 1, -1.05);
 
-        // Teak sky-deck + café umbrella + HVAC pod on Wing 2 roof
+        // Teak sky-deck + café umbrella + people on rooftop deck + modern eco-tech rooftop billboard on Wing 2!
         b.box(teakDeck, 0.04, top2 + 0.006, 0.18, 0.15, 0.012, 0.11, -0.28);
         b.cyl(steelMat, 0.04, top2 + 0.045, 0.18, 0.006, 0.075, 6);
         b.cone(cafeUmb, 0.04, top2 + 0.09, 0.18, 0.058, 0.028, false);
+        b.addPerson(-0.01, top2 + 0.012, 0.19, 0.4, '#EC4899', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
+        b.addPerson(0.11, top2 + 0.012, 0.16, -0.6, '#22C55E', '#334155', '#FDE2C4', '#3B2314', 0.72, 'stand');
         b.addRooftopHvac(0.24, top2, 0.22, 0.72, -0.28);
+        b.addRooftopBillboard(0.12, top2, 0.29, 0.28, 0.135, -0.28, vIdx === 1 ? 'adTech' : 'adAuto');
 
         // 3 deterministic eco-roof signature variants on Wing 1!
         if (vIdx === 0) {
@@ -856,10 +923,11 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         // Horizontal recessed factory ribbon windows
         b.box(glass, -0.02, 0.26, 0.215, 0.68, 0.072, 0.012);
         b.box(glass, 0.365, 0.26, -0.06, 0.012, 0.072, 0.44);
-        // Clean glass office entrance vestibule + loading dock canopy
+        // Clean glass office entrance vestibule + loading dock canopy + factory brand billboard
         b.box(wall, -0.22, 0.14, 0.26, 0.24, 0.16, 0.12);
         b.box(glass, -0.22, 0.14, 0.322, 0.18, 0.11, 0.01);
         b.box(steelMat, 0.18, 0.19, 0.25, 0.24, 0.018, 0.09);
+        b.addRooftopBillboard(-0.14, 0.365, 0.19, 0.32, 0.14, 0, 'adAuto');
         // Parked blue delivery van
         b.addVehicle(0.18, 0.062, 0.35, 0.0, '#0284C7', 'van');
       } else {

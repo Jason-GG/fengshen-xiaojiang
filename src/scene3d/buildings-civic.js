@@ -641,14 +641,14 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const crossRed = pal.std('#E11D48', 0.36, 0.12, { emissive: '#E11D48', emissiveIntensity: 0.35, nightWindow: true });
       const padBeacon = pal.std('#FBBF24', 0.22, 0.1, { emissive: '#F59E0B', emissiveIntensity: 0.9, nightWindow: true });
       const crossPad = pal.textured('redCrossPad', { roughness: 0.5 });
-      const hospWin = pal.textured('curtainGlass', {
+      const hospWin = pal.textured('hospitalGlass', {
         roughness: 0.16,
-        metalness: 0.28,
-        emissiveTex: 'glassEmissive',
-        emissiveColor: '#FFEFA8',
-        nightScale: 0.62,
+        metalness: 0.26,
+        emissiveTex: 'hospitalEmissive',
+        emissiveColor: '#E0F9FF',
+        nightScale: 0.66,
       });
-      const elevGlass = pal.std('#67E8F9', 0.14, 0.32, { transparent: true, opacity: 0.58, emissive: '#A5F3FC', emissiveIntensity: 0.12, nightWindow: true });
+      const elevGlass = pal.std('#67E8F9', 0.12, 0.32, { transparent: true, opacity: 0.36, depthWrite: false, emissive: '#A5F3FC', emissiveIntensity: 0.12, nightWindow: true });
 
       b.box(shared.paverMat || concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Marked ambulance apron parking bays in front of ER portico
@@ -698,10 +698,30 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const yMain = buildWardBlock(-0.11, -0.15, 0.62, 0.42, 5, 0.145);
       const yWing = buildWardBlock(0.18, 0.11, 0.36, 0.42, 4, 0.145);
 
-      // Protruding panoramic glazed exterior elevator shaft connecting main ward & east wing
+      // Protruding panoramic glazed exterior elevator shaft with LIVE animated lit glass elevator cab & passengers!
       b.box(clinWhite, 0.01, 0.44, 0.075, 0.095, 0.74, 0.075);
-      b.box(elevGlass, 0.01, 0.44, 0.112, 0.066, 0.68, 0.028);
+      b.box(elevGlass, 0.01, 0.44, 0.112, 0.066, 0.68, 0.028, 0, 0, 0, false, false);
       b.box(mint, 0.01, 0.82, 0.085, 0.105, 0.035, 0.088);
+      b.addAnimated((group, p, animated, gx, gy) => {
+        const cabGlow = p.std('#FFFBEB', 0.3, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.55, nightWindow: true, baseEmissive: 0.45, nightScale: 0.6 });
+        const cabFrame = p.std('#334155', 0.4, 0.5);
+        const figDark = p.std('#1E293B', 0.75);
+        const figCoat = p.std('#E0F2FE', 0.65);
+        const cab = new Group();
+        cab.position.set(0.01, 0.32, 0.106);
+        cab.add(makeMesh(UNIT_BOX, cabGlow, 0, 0, -0.006, 0.056, 0.078, 0.02, 0, 0, 0, false, false));
+        cab.add(makeMesh(UNIT_BOX, cabFrame, 0, 0.04, 0, 0.06, 0.008, 0.026, 0, 0, 0, false, false));
+        cab.add(makeMesh(UNIT_BOX, cabFrame, 0, -0.04, 0, 0.06, 0.008, 0.026, 0, 0, 0, false, false));
+        // Two tiny silhouettes riding inside the glowing panoramic elevator!
+        cab.add(makeMesh(UNIT_BOX, figCoat, -0.014, -0.008, 0.004, 0.016, 0.042, 0.012, 0, 0, 0, false, false));
+        cab.add(makeMesh(UNIT_SPHERE_12, figDark, -0.014, 0.02, 0.004, 0.014, 0.014, 0.014, 0, 0, 0, false, false));
+        cab.add(makeMesh(UNIT_BOX, figDark, 0.014, -0.01, 0.004, 0.016, 0.038, 0.012, 0, 0, 0, false, false));
+        cab.add(makeMesh(UNIT_SPHERE_12, figDark, 0.014, 0.016, 0.004, 0.014, 0.014, 0.014, 0, 0, 0, false, false));
+        group.add(cab);
+        animated.push({ type: 'elevator', mesh: cab, yMin: 0.16, yMax: 0.72, speed: 0.55, phase: (gx + gy) * 0.7 });
+      });
+      // Illuminated hospital main facade & ER signage
+      b.addWallBillboard(-0.11, yMain + 0.045, 0.072, 0.36, 0.082, 0, 'signHospital', 0.28);
 
       // Mint vertical stairwell core accent + Red Cross emblems on FRONT (+Z), REAR (-Z), AND LEFT (-X)
       b.box(mint, -0.22, 0.43, 0.07, 0.09, 0.72, 0.024);
@@ -740,12 +760,17 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       addHelipadDetails(0.04, yMain, -0.15, 0.138);
       addHelipadDetails(0.18, yWing, 0.11, 0.165);
 
-      // Ground-floor covered ER ambulance portico + illuminated 3D Red-Cross canopy fascia + glazed sliding doors!
-      b.box(clinWhite, -0.15, 0.15, 0.22, 0.32, 0.18, 0.24);
-      b.box(elevGlass, -0.15, 0.115, 0.342, 0.14, 0.09, 0.012);
-      b.box(darkWinFrame, -0.15, 0.115, 0.347, 0.012, 0.09, 0.008);
+      // Ground-floor covered ER ambulance portico + SEE-THROUGH ER lobby with medical staff & visitors inside!
+      const erRoom = pal.std('#ECFEFF', 0.65, 0.04, { emissive: '#E0F9FF', emissiveIntensity: 0.28, nightWindow: true, baseEmissive: 0.28, nightScale: 0.55 });
+      b.box(clinWhite, -0.15, 0.15, 0.2, 0.32, 0.18, 0.2);
+      b.box(erRoom, -0.15, 0.115, 0.315, 0.22, 0.095, 0.045);
+      b.addPerson(-0.2, 0.072, 0.325, 0.2, '#F8FAFC', '#0F766E', '#F5CBA7', '#0F172A', 0.74, 'stand');
+      b.addPerson(-0.1, 0.072, 0.325, -0.3, '#38BDF8', '#1E293B', '#FDE2C4', '#3B2314', 0.74, 'stand');
+      b.box(elevGlass, -0.15, 0.115, 0.344, 0.22, 0.092, 0.01, 0, 0, 0, false, false);
+      b.box(darkWinFrame, -0.15, 0.115, 0.348, 0.012, 0.092, 0.008);
       b.box(mint, -0.15, 0.245, 0.22, 0.34, 0.022, 0.26);
       b.cyl(crossPad, -0.15, 0.264, 0.22, 0.105, 0.012, 16);
+      b.addWallBillboard(-0.15, 0.23, 0.356, 0.26, 0.06, 0, 'signHospital', 0.26);
       // ER portico overhang with illuminated crimson signage fascia + white cross
       b.box(clinWhite, -0.15, 0.19, 0.365, 0.26, 0.028, 0.115);
       b.box(crossRed, -0.15, 0.194, 0.425, 0.18, 0.026, 0.012);
@@ -895,11 +920,14 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
         animated.push({ type: 'fountain', mesh: cubeWrap });
       });
 
-      // Plaza stone/timber benches + architectural bollard lamps + corner raised planter beds & trees
+      // Plaza stone/timber benches + architectural bollard lamps + strolling visitors + corner raised planter beds & trees
       b.addBench(0.22, 0.07, 0.37, 0, 0.9);
       b.addBench(-0.22, 0.07, -0.37, Math.PI, 0.9);
       b.addBench(0.37, 0.07, -0.22, Math.PI / 2, 0.9);
       b.addBench(-0.37, 0.07, 0.22, -Math.PI / 2, 0.9);
+      b.addPerson(0.22, 0.072, 0.365, 0, '#EF4444', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'sit');
+      b.addPerson(-0.04, 0.098, 0.26, 0.3, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      b.addPerson(0.24, 0.098, -0.02, -1.2, '#EC4899', '#1E293B', '#E8B894', '#0F172A', 0.8, 'stand');
       for (const [lx, lz] of [[-0.12, 0.38], [0.12, 0.38], [0.38, 0.12], [-0.38, -0.12]]) {
         b.addBollardLamp(lx, 0.07, lz, 0.92);
       }
@@ -1102,11 +1130,15 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
         b.box(floodGlow, fx * 0.955, 0.462, fz * 0.955, 0.082, 0.02, 0.016, ang);
       }
 
-      // Perimeter ticket kiosks, flagpoles, trees & bollard lamps
+      // Perimeter ticket kiosks, flagpoles, sponsor ad boards, fans, trees & bollard lamps
       b.box(whiteMat, -0.26, 0.09, 0.395, 0.075, 0.056, 0.045);
       b.box(bannerBlue, -0.26, 0.12, 0.395, 0.082, 0.014, 0.052);
       b.box(whiteMat, 0.26, 0.09, 0.395, 0.075, 0.056, 0.045);
       b.box(bannerRed, 0.26, 0.12, 0.395, 0.082, 0.014, 0.052);
+      b.addWallBillboard(-0.22, 0.26, 0.37, 0.24, 0.095, -0.32, 'adAuto', 0.3);
+      b.addWallBillboard(0.22, 0.26, 0.37, 0.24, 0.095, 0.32, 'adTech', 0.3);
+      b.addPerson(-0.08, 0.064, 0.41, 0.2, '#2563EB', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'walk');
+      b.addPerson(0.08, 0.064, 0.41, -0.3, '#EF4444', '#334155', '#FDE2C4', '#3B2314', 0.78, 'wave');
       for (const [fx, fz, fc] of [[-0.14, 0.415, bannerBlue], [0.14, 0.415, bannerRed]]) {
         b.cyl(steelMat, fx, 0.12, fz, 0.005, 0.12, 6);
         b.box(fc, fx + 0.018, 0.165, fz, 0.032, 0.02, 0.005);
@@ -1255,20 +1287,27 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const hGlass = pal.textured('hotelGlass', {
         roughness: 0.2,
         metalness: 0.28,
-        emissiveTex: 'glassEmissive',
+        emissiveTex: 'hotelEmissive',
         emissiveColor: '#FFF0B3',
-        nightScale: 0.64,
+        nightScale: 0.68,
       });
-      const crownGlass = pal.glass('#7ADAF7', '#FEF08A', 0.65);
+      const crownGlass = pal.std('#7ADAF7', 0.12, 0.32, { transparent: true, opacity: 0.36, depthWrite: false });
+      const lobbyRoom = pal.std('#FEF3C7', 0.64, 0.06, { emissive: '#FDE68A', emissiveIntensity: 0.3, nightWindow: true, baseEmissive: 0.3, nightScale: 0.6 });
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       b.box(stoneMat, 0, 0.068, 0, 0.78, 0.036, 0.78, 0, 0, 0, false, true);
-      // Grand curved white porte-cochère entrance canopy on columns
+      // Grand curved white porte-cochère entrance canopy + SEE-THROUGH gilded hotel lobby with bellhop & arriving guests!
       b.addGeo(pillSlabGeo(0.38, 0.22, 0.032), whiteMat, 0, 0.195, 0.28);
       for (const cx of [-0.13, 0.13]) {
         b.cyl(whiteMat, cx, 0.13, 0.34, 0.016, 0.13, 8);
       }
-      b.box(warmWin, 0, 0.14, 0.22, 0.24, 0.12, 0.02);
+      b.box(lobbyRoom, 0, 0.135, 0.2, 0.26, 0.11, 0.045);
+      b.addPerson(-0.07, 0.086, 0.225, 0.2, '#9F1239', '#0F172A', '#F5CBA7', '#0F172A', 0.76, 'stand');
+      b.addPerson(0.06, 0.086, 0.225, -0.3, '#1E3A8A', '#1E293B', '#FDE2C4', '#3B2314', 0.76, 'stand');
+      b.addPerson(0.0, 0.086, 0.32, 0, '#F59E0B', '#334155', '#E8B894', '#0F172A', 0.78, 'walk');
+      b.box(crownGlass, 0, 0.14, 0.245, 0.26, 0.112, 0.012, 0, 0, 0, false, false);
+      // Classy illuminated GRAND HOTEL entrance & crown branding!
+      b.addWallBillboard(0, 0.232, 0.39, 0.3, 0.068, 0, 'adHotel', 0.32);
 
       // Sleek oval sky-blue glass landmark tower + 16 protruding 3D vertical structural mullions!
       const rx = 0.31, rz = 0.22, h = 1.62;
@@ -1283,10 +1322,15 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       for (const gy of [0.22, 0.58, 0.94, 1.3, 1.68]) {
         b.ellCyl(goldMat, 0, gy, -0.02, (rx + 0.018) * 2, 0.032, (rz + 0.018) * 2, 24);
       }
-      // Recessed glowing sky-lounge glass crown + rooftop terrace parapet & rooftop lounge pool
+      // Recessed SEE-THROUGH glowing sky-lounge glass crown with visible 3D guests + rooftop lounge pool & crown sign!
+      b.ellCyl(lobbyRoom, 0, 1.755, -0.02, (rx - 0.11) * 2, 0.098, (rz - 0.09) * 2, 16);
+      b.addPerson(-0.14, 1.702, 0.06, 0.3, '#EC4899', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
+      b.addPerson(0.14, 1.702, 0.06, -0.4, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.72, 'wave');
+      b.addPerson(0.0, 1.702, 0.1, 0, '#FACC15', '#1E293B', '#E8B894', '#0F172A', 0.72, 'stand');
       b.ellCyl(crownGlass, 0, 1.755, -0.02, (rx - 0.03) * 2, 0.11, (rz - 0.03) * 2, 20);
       b.ellCyl(whiteMat, 0, 1.815, -0.02, (rx - 0.01) * 2, 0.024, (rz - 0.01) * 2, 20);
       b.ellCyl(poolCyan, 0, 1.83, -0.02, 0.28, 0.01, 0.18, 16, 0, false, false);
+      b.addWallBillboard(0, 1.86, 0.19, 0.32, 0.075, 0, 'adHotel', 0.34);
 
       b.addMiniTree(-0.35, 0.058, 0.32, 0.56, 'oak');
       b.addMiniTree(0.35, 0.058, 0.32, 0.56, 'oak');
@@ -1387,10 +1431,13 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       b.box(asphalt, 0, 0.066, 0.02, 0.82, 0.012, 0.44, 0, 0, 0, false, true);
       b.box(curb, 0, 0.072, -0.21, 0.8, 0.014, 0.024, 0, 0, 0, false, true);
-      // Passenger waiting bench & digital route totem
+      // Passenger waiting bench, backlit transit shelter ad poster & waiting commuters inside curved glass vault!
       b.box(steelMat, -0.1, 0.1, -0.28, 0.24, 0.028, 0.065);
+      b.addPerson(-0.16, 0.072, -0.27, 0, '#EF4444', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'sit');
+      b.addPerson(-0.04, 0.072, -0.27, 0.15, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.78, 'sit');
+      b.addPerson(0.14, 0.072, -0.26, -0.2, '#10B981', '#1D4ED8', '#E8B894', '#0F172A', 0.8, 'stand');
       b.cyl(steelMat, 0.34, 0.19, -0.27, 0.012, 0.26, 6);
-      b.box(pal.std('#0284C7', 0.35), 0.34, 0.28, -0.27, 0.075, 0.095, 0.024);
+      b.addWallBillboard(0.34, 0.22, -0.245, 0.11, 0.18, 0, 'adDrink', 0.32);
 
       // True ExtrudeGeometry curved translucent sky-blue arched glass vault + 6 white steel rib arches!
       b.addGeo(archVaultGeo(0.32, 0.31, 0.72, 0.014, 16), archGlass, 0, 0.07, 0.0);
@@ -1450,9 +1497,16 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       b.addMiniTree(-0.35, 0.068, 0.36, 0.46, 'oak');
       b.addMiniTree(0.22, 0.068, 0.38, 0.42, 'oak');
 
-      // 2) Ground glazed ticket atrium concourse with crisp white mullions
+      // 2) Ground glazed ticket atrium concourse with crisp white mullions, commuters inside & transit ad lightbox!
       b.box(curtainGlass, -0.06, 0.195, -0.02, 0.46, 0.24, 0.42);
       b.box(whiteMat, -0.06, 0.32, -0.02, 0.49, 0.022, 0.45);
+      b.addWallBillboard(-0.06, 0.24, 0.21, 0.26, 0.11, 0, 'adTravel', 0.32);
+      b.addPerson(-0.18, 0.074, 0.26, 0.3, '#F97316', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'walk');
+      b.addPerson(0.06, 0.074, 0.28, -0.2, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.78, 'stand');
+      if (!isCorner) {
+        b.addPerson(-0.22, 0.62, 0.32, 0, '#EC4899', '#1E293B', '#F5CBA7', '#0F172A', 0.74, 'stand');
+        b.addPerson(0.08, 0.62, -0.32, Math.PI, '#10B981', '#334155', '#FDE2C4', '#3B2314', 0.74, 'stand');
+      }
       for (const mx of [-0.28, -0.13, 0.02, 0.16]) {
         b.box(whiteMat, mx, 0.195, 0.192, 0.018, 0.24, 0.016);
         b.box(whiteMat, mx, 0.195, -0.232, 0.018, 0.24, 0.016);

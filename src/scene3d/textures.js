@@ -50,6 +50,199 @@ function buildTex(w, h, drawFn, { repeat = true, repX = 1, repY = 1, srgb = true
   return tex;
 }
 
+function drawInteriorPerson(ctx, px, baseY, unitH, outfitCol, hairCol, skinCol, pose, isEmissive = false) {
+  const headR = unitH * 0.145;
+  const torsoW = unitH * 0.34;
+  const torsoH = unitH * 0.38;
+  const headY = baseY - unitH * 0.72;
+  const shY = headY + headR * 1.15;
+
+  if (isEmissive) {
+    // Crisp dark backlit silhouette against glowing room interior at dusk/night
+    ctx.fillStyle = '#181410';
+    ctx.beginPath();
+    ctx.arc(px, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(px - torsoW * 0.5, shY, torsoW, baseY - shY, headR * 0.5) : ctx.fillRect(px - torsoW * 0.5, shY, torsoW, baseY - shY);
+    ctx.fill();
+    if (pose === 'wave') {
+      ctx.fillRect(px + torsoW * 0.35, headY - headR * 0.4, headR * 0.55, torsoH * 0.85);
+    }
+    return;
+  }
+
+  // Lower body / trousers
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(px - torsoW * 0.36, shY + torsoH * 0.86, torsoW * 0.72, Math.max(2, baseY - (shY + torsoH * 0.86)));
+  // Torso / shirt / jacket / white medical coat
+  ctx.fillStyle = outfitCol;
+  ctx.fillRect(px - torsoW * 0.5, shY, torsoW, torsoH);
+  // Arms
+  ctx.fillRect(px - torsoW * 0.65, shY + 1, torsoW * 0.18, torsoH * 0.82);
+  if (pose === 'wave') {
+    ctx.fillRect(px + torsoW * 0.44, headY - headR * 0.3, torsoW * 0.19, torsoH * 0.78);
+  } else {
+    ctx.fillRect(px + torsoW * 0.47, shY + 1, torsoW * 0.18, torsoH * 0.82);
+  }
+  // Skin-toned head & neck
+  ctx.fillStyle = skinCol;
+  ctx.beginPath();
+  ctx.arc(px, headY, headR, 0, Math.PI * 2);
+  ctx.fill();
+  // Hair cap on top/sides of head
+  ctx.fillStyle = hairCol;
+  ctx.beginPath();
+  ctx.arc(px, headY - headR * 0.15, headR * 1.04, Math.PI * 0.95, Math.PI * 2.05);
+  ctx.fill();
+}
+
+const INTERIOR_OUTFITS = {
+  res: ['#EF4444', '#F59E0B', '#3B82F6', '#EC4899', '#10B981', '#8B5CF6', '#F97316'],
+  office: ['#1E3A8A', '#334155', '#0F766E', '#B91C1C', '#4338CA', '#0369A1', '#475569'],
+  hotel: ['#9F1239', '#1E3A8A', '#B45309', '#374151', '#0F766E', '#7C3AED'],
+  hospital: ['#F8FAFC', '#E0F2FE', '#38BDF8', '#F8FAFC', '#2DD4BF', '#F8FAFC'],
+};
+const INTERIOR_SKINS = ['#F5CBA7', '#FDE2C4', '#E8B894', '#D49A6A'];
+const INTERIOR_HAIRS = ['#0F172A', '#3B2314', '#5C3A21', '#1E293B'];
+
+// Paints a depth-shaded lived-in room with furniture, warm lighting & readable human figures behind architectural glass
+function drawInteriorRoom(ctx, x, y, w, h, kind, seed, isEmissive = false) {
+  const s = Math.abs(seed | 0);
+  const outfits = INTERIOR_OUTFITS[kind] || INTERIOR_OUTFITS.office;
+  const outfit1 = outfits[s % outfits.length];
+  const outfit2 = outfits[(s * 3 + 2) % outfits.length];
+  const skin1 = INTERIOR_SKINS[s % INTERIOR_SKINS.length];
+  const hair1 = INTERIOR_HAIRS[(s + 1) % INTERIOR_HAIRS.length];
+  const hasPeople = (s % 10) < 7; // ~70% of rooms show visible occupants!
+
+  if (isEmissive) {
+    // Some rooms stay dark for authentic nighttime skyline rhythm
+    if ((s % 9) < 2) return;
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    if (kind === 'hospital') {
+      g.addColorStop(0, '#E0F9FF');
+      g.addColorStop(1, '#7DD3FC');
+    } else if (kind === 'office') {
+      g.addColorStop(0, s % 2 === 0 ? '#FEF3C7' : '#DBEAFE');
+      g.addColorStop(1, s % 2 === 0 ? '#F59E0B' : '#60A5FA');
+    } else {
+      g.addColorStop(0, '#FEF3C7');
+      g.addColorStop(0.6, '#FDE047');
+      g.addColorStop(1, '#D97706');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    // Warm ceiling strip glow
+    ctx.fillStyle = '#FFFBEB';
+    ctx.fillRect(x + w * 0.14, y + h * 0.06, w * 0.72, Math.max(2, h * 0.07));
+    if (hasPeople) {
+      const mode = s % 4;
+      if (mode === 0) {
+        drawInteriorPerson(ctx, x + w * 0.38, y + h * 0.96, h * 0.68, outfit1, hair1, skin1, 'stand', true);
+        drawInteriorPerson(ctx, x + w * 0.7, y + h * 0.96, h * 0.64, outfit2, hair1, skin1, 'wave', true);
+      } else if (mode === 1) {
+        // Seated person at desk
+        ctx.fillStyle = '#261C14';
+        ctx.fillRect(x + w * 0.12, y + h * 0.72, w * 0.76, h * 0.12);
+        drawInteriorPerson(ctx, x + w * 0.42, y + h * 0.94, h * 0.62, outfit1, hair1, skin1, 'stand', true);
+      } else {
+        drawInteriorPerson(ctx, x + w * (mode === 2 ? 0.52 : 0.36), y + h * 0.96, h * 0.7, outfit1, hair1, skin1, 'stand', true);
+      }
+    }
+    return;
+  }
+
+  // Daytime interior room depth: sunlit warm/cool interior wall + ceiling light + furniture + clear people + glass sheen!
+  const wallG = ctx.createLinearGradient(x, y, x, y + h);
+  if (kind === 'res' || kind === 'hotel') {
+    const warm = s % 3 !== 2;
+    wallG.addColorStop(0, warm ? '#FBF0D9' : '#DDF0F8');
+    wallG.addColorStop(0.55, warm ? '#ECD7B5' : '#BDDDEE');
+    wallG.addColorStop(1, warm ? '#AE9170' : '#7AA8C2');
+  } else if (kind === 'hospital') {
+    wallG.addColorStop(0, '#F0FDFD');
+    wallG.addColorStop(0.6, '#CDEFF2');
+    wallG.addColorStop(1, '#8EC5D1');
+  } else {
+    const lit = s % 3 !== 1;
+    wallG.addColorStop(0, lit ? '#EEF6FB' : '#D1E4F0');
+    wallG.addColorStop(0.58, lit ? '#C7DFEE' : '#9DC2D8');
+    wallG.addColorStop(1, '#6C93AD');
+  }
+  ctx.fillStyle = wallG;
+  ctx.fillRect(x, y, w, h);
+
+  // Recessed interior ceiling fixture strip
+  ctx.fillStyle = kind === 'res' || kind === 'hotel' ? 'rgba(255, 246, 205, 0.92)' : 'rgba(240, 252, 255, 0.92)';
+  ctx.fillRect(x + w * 0.16, y + h * 0.06, w * 0.68, Math.max(2, h * 0.075));
+
+  // Subtle room furniture (desk & glowing monitor / sofa & warm lamp / hospital bed & green chart)
+  if (kind === 'office') {
+    ctx.fillStyle = '#5C4B3E';
+    ctx.fillRect(x + w * 0.1, y + h * 0.74, w * 0.8, h * 0.1);
+    // Glowing computer monitor on desk
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(x + w * 0.56, y + h * 0.52, w * 0.28, h * 0.22);
+    ctx.fillStyle = '#7DD3FC';
+    ctx.fillRect(x + w * 0.59, y + h * 0.55, w * 0.22, h * 0.15);
+  } else if (kind === 'hospital') {
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x + w * 0.45, y + h * 0.72, w * 0.44, h * 0.18);
+    ctx.fillStyle = '#10B981';
+    ctx.fillRect(x + w * 0.12, y + h * 0.36, w * 0.22, h * 0.18);
+  } else {
+    // Cozy warm floor lamp or indoor plant + sofa
+    if (s % 2 === 0) {
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(x + w * 0.76, y + h * 0.42, w * 0.14, h * 0.14);
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(x + w * 0.82, y + h * 0.56, Math.max(1.5, w * 0.03), h * 0.36);
+    } else {
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.arc(x + w * 0.82, y + h * 0.68, Math.max(3, w * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = s % 2 === 0 ? '#9A6341' : '#5E7C94';
+    ctx.fillRect(x + w * 0.1, y + h * 0.76, w * 0.58, h * 0.18);
+  }
+
+  // Visible people inside the building room!
+  if (hasPeople) {
+    const mode = s % 4;
+    if (mode === 0) {
+      // Two people talking / standing near window
+      drawInteriorPerson(ctx, x + w * 0.34, y + h * 0.96, h * 0.68, outfit1, hair1, skin1, 'stand', false);
+      drawInteriorPerson(ctx, x + w * 0.66, y + h * 0.96, h * 0.64, outfit2, INTERIOR_HAIRS[s % 4], INTERIOR_SKINS[(s + 2) % 4], 'wave', false);
+    } else if (mode === 1) {
+      // Person working at desk / sitting in room
+      drawInteriorPerson(ctx, x + w * 0.36, y + h * 0.96, h * 0.66, outfit1, hair1, skin1, 'stand', false);
+    } else {
+      // Person standing clearly by window looking out
+      drawInteriorPerson(ctx, x + w * (mode === 2 ? 0.52 : 0.44), y + h * 0.96, h * 0.72, outfit1, hair1, skin1, mode === 3 ? 'wave' : 'stand', false);
+    }
+  }
+
+  // Semi-transparent sky-blue architectural glass reflection overlay so it still reads as gleaming glass!
+  const tint = ctx.createLinearGradient(x, y, x + w, y + h);
+  tint.addColorStop(0, 'rgba(38, 148, 212, 0.34)');
+  tint.addColorStop(0.55, 'rgba(110, 206, 245, 0.18)');
+  tint.addColorStop(1, 'rgba(24, 108, 166, 0.28)');
+  ctx.fillStyle = tint;
+  ctx.fillRect(x, y, w, h);
+
+  // Crisp diagonal sky reflection sheen
+  ctx.fillStyle = 'rgba(235, 250, 255, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.08, y);
+  ctx.lineTo(x + w * 0.42, y);
+  ctx.lineTo(x + w * 0.14, y + h);
+  ctx.lineTo(x, y + h);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export class TextureKit {
   constructor() {
     this._cache = new Map();
@@ -126,12 +319,11 @@ export class TextureKit {
           }
         });
 
-      // 2) Lv.2 Haussmann European Apartment: warm terracotta brick + cream stone sills + tall Parisian windows
+      // 2) Lv.2 Haussmann European Apartment: warm terracotta brick + cream stone sills + lived-in Parisian windows with residents
       case 'res2Brick':
         return buildTex(256, 256, (ctx, w, h) => {
           ctx.fillStyle = '#C96E47';
           ctx.fillRect(0, 0, w, h);
-          // Subtle warm masonry courses
           ctx.fillStyle = 'rgba(130, 52, 24, 0.16)';
           for (let y = 0; y < h; y += 8) {
             ctx.fillRect(0, y, w, 1.5);
@@ -140,7 +332,6 @@ export class TextureKit {
           const fh = h / floors;
           const bays = 4;
           const bw = w / bays;
-          // Cream stone corner quoins & floor bands
           ctx.fillStyle = '#EFE5D1';
           ctx.fillRect(0, 0, 8, h);
           ctx.fillRect(w - 8, 0, 8, h);
@@ -152,17 +343,9 @@ export class TextureKit {
               const x0 = c * bw + 14;
               const ww = bw - 28;
               const wh = fh - 20;
-              // Cream stone window surround
               ctx.fillStyle = '#F3E9D6';
               ctx.fillRect(x0 - 3, y0 + 8, ww + 6, wh + 6);
-              // Warm illuminated interior glass
-              const g = ctx.createLinearGradient(x0, y0 + 11, x0, y0 + 11 + wh);
-              g.addColorStop(0, '#3D5E78');
-              g.addColorStop(0.55, '#6893B0');
-              g.addColorStop(1, '#F6C975');
-              ctx.fillStyle = g;
-              ctx.fillRect(x0, y0 + 11, ww, wh);
-              // Mullion cross
+              drawInteriorRoom(ctx, x0, y0 + 11, ww, wh, 'res', r * 7 + c * 11 + 3, false);
               ctx.fillStyle = '#EFE5D1';
               ctx.fillRect(x0 + ww * 0.5 - 1, y0 + 11, 2, wh);
               ctx.fillRect(x0, y0 + 11 + wh * 0.45, ww, 2);
@@ -170,59 +353,52 @@ export class TextureKit {
           }
         });
 
-      // 3) Lv.3 Commercial Skyscraper: deep gleaming emerald-turquoise curtain glass + crisp white-silver architectural mullions
+      // 3) Lv.3 Commercial Skyscraper: gleaming turquoise curtain glass revealing busy office floors & workers inside!
       case 'comm3Glass':
         return buildTex(512, 512, (ctx, w, h) => {
-          const g = ctx.createLinearGradient(0, 0, w, h);
-          g.addColorStop(0, '#166D96');
-          g.addColorStop(0.38, '#2C9AC4');
-          g.addColorStop(0.68, '#5CC7E6');
-          g.addColorStop(1, '#1D7FA8');
-          ctx.fillStyle = g;
+          ctx.fillStyle = '#185E84';
           ctx.fillRect(0, 0, w, h);
-          // Crisp architectural glass reflection diagonal streaks
-          ctx.fillStyle = 'rgba(224, 247, 255, 0.24)';
-          ctx.beginPath();
-          ctx.moveTo(0, h * 0.2);
-          ctx.lineTo(w * 0.54, 0);
-          ctx.lineTo(w * 0.78, 0);
-          ctx.lineTo(0, h * 0.54);
-          ctx.closePath();
-          ctx.fill();
-          // Recessed interior floor depth bands + bright white-silver floor spandrels
-          for (let y = 0; y < h; y += 64) {
-            ctx.fillStyle = 'rgba(10, 42, 66, 0.42)';
-            ctx.fillRect(0, y + 10, w, 12);
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              drawInteriorRoom(ctx, x + 6, y + 11, cell - 10, cell - 14, 'office', row * 13 + col * 7 + 5, false);
+            }
+            // Crisp white-silver floor spandrel & structural shadow
             ctx.fillStyle = '#EDF7FC';
             ctx.fillRect(0, y, w, 7);
-            ctx.fillStyle = 'rgba(14, 54, 82, 0.38)';
+            ctx.fillStyle = 'rgba(14, 54, 82, 0.48)';
             ctx.fillRect(0, y + 7, w, 4);
           }
-          // Crisp vertical structural mullions
-          for (let x = 0; x < w; x += 64) {
+          // Vertical structural mullions
+          for (let x = 0; x < w; x += cell) {
             ctx.fillStyle = 'rgba(240, 250, 255, 0.92)';
             ctx.fillRect(x, 0, 5, h);
-            ctx.fillStyle = 'rgba(12, 46, 72, 0.32)';
-            ctx.fillRect(x + 5, 0, 3, h);
+            ctx.fillStyle = 'rgba(12, 46, 72, 0.35)';
+            ctx.fillRect(x + 5, 0, 2, h);
           }
+          // Subtle overarching skyscraper diagonal sky reflection
+          ctx.fillStyle = 'rgba(224, 247, 255, 0.14)';
+          ctx.beginPath();
+          ctx.moveTo(0, h * 0.22);
+          ctx.lineTo(w * 0.54, 0);
+          ctx.lineTo(w * 0.78, 0);
+          ctx.lineTo(0, h * 0.56);
+          ctx.closePath();
+          ctx.fill();
         });
 
-      // 4) Grand Hotel: gleaming sapphire-sky oval glass facade with deep window contrast & champagne-gold floor bands
+      // 4) Grand Hotel: gleaming sapphire-sky oval glass facade revealing warmly lit hotel suites & guests inside!
       case 'hotelGlass':
         return buildTex(512, 512, (ctx, w, h) => {
-          const g = ctx.createLinearGradient(0, 0, w, 0);
-          g.addColorStop(0, '#186C9E');
-          g.addColorStop(0.32, '#349ED4');
-          g.addColorStop(0.55, '#7DD3F7');
-          g.addColorStop(0.76, '#2A8EC4');
-          g.addColorStop(1, '#186C9E');
-          ctx.fillStyle = g;
+          ctx.fillStyle = '#186C9E';
           ctx.fillRect(0, 0, w, h);
-          // Interior shadowed suite bays + fine reflective vertical mullions
-          for (let y = 0; y < h; y += 64) {
-            for (let x = 0; x < w; x += 32) {
-              ctx.fillStyle = ((x + y) % 64 === 0) ? 'rgba(12, 45, 74, 0.28)' : 'rgba(224, 245, 255, 0.14)';
-              ctx.fillRect(x + 4, y + 14, 24, 42);
+          for (let row = 0; row < 8; row++) {
+            const y = row * 64;
+            for (let col = 0; col < 10; col++) {
+              const bx = col * 51.2;
+              drawInteriorRoom(ctx, bx + 4, y + 14, 43, 48, 'hotel', row * 19 + col * 11 + 2, false);
             }
             // Champagne-gold horizontal architectural bands with highlight & underside shadow
             ctx.fillStyle = '#B8892E';
@@ -232,27 +408,41 @@ export class TextureKit {
             ctx.fillStyle = '#FBE6A6';
             ctx.fillRect(0, y, w, 3.5);
           }
-          for (let x = 0; x < w; x += 32) {
-            ctx.fillStyle = 'rgba(235, 248, 255, 0.56)';
-            ctx.fillRect(x, 0, 3, h);
+          for (let col = 0; col < 10; col++) {
+            const x = col * 51.2;
+            ctx.fillStyle = 'rgba(235, 248, 255, 0.65)';
+            ctx.fillRect(x, 0, 3.5, h);
           }
         });
 
-      case 'glassEmissive':
-        return buildTex(256, 256, (ctx, w, h) => {
+      case 'hotelEmissive':
+        return buildTex(512, 512, (ctx, w, h) => {
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, w, h);
-          for (let y = 6; y < h; y += 32) {
-            for (let x = 4; x < w; x += 32) {
-              const v = (x * 3 + y * 5) % 7;
-              if (v === 0) continue;
-              ctx.fillStyle = v % 2 === 0 ? '#7DD3FC' : '#FEF08A';
-              ctx.fillRect(x, y, 22, 19);
+          for (let row = 0; row < 8; row++) {
+            const y = row * 64;
+            for (let col = 0; col < 10; col++) {
+              const bx = col * 51.2;
+              drawInteriorRoom(ctx, bx + 4, y + 14, 43, 48, 'hotel', row * 19 + col * 11 + 2, true);
             }
           }
         });
 
-      // 5) Lv.2 Commercial Office: warm terracotta pilasters + sky-blue office glass bays
+      case 'glassEmissive':
+        return buildTex(512, 512, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              drawInteriorRoom(ctx, x + 6, y + 11, cell - 10, cell - 14, 'office', row * 13 + col * 7 + 5, true);
+            }
+          }
+        });
+
+      // 5) Lv.2 Commercial Office: warm terracotta pilasters + sky-blue office glass bays showing workers inside
       case 'comm2Facade':
         return buildTex(256, 256, (ctx, w, h) => {
           ctx.fillStyle = '#CE734C';
@@ -269,11 +459,7 @@ export class TextureKit {
               const x0 = c * bw + 8;
               const ww = bw - 16;
               const wh = fh - 14;
-              const g = ctx.createLinearGradient(x0, y0 + 7, x0, y0 + 7 + wh);
-              g.addColorStop(0, '#3C88B8');
-              g.addColorStop(1, '#7EC6E8');
-              ctx.fillStyle = g;
-              ctx.fillRect(x0, y0 + 7, ww, wh);
+              drawInteriorRoom(ctx, x0, y0 + 7, ww, wh, 'office', r * 11 + c * 5 + 1, false);
               ctx.fillStyle = '#E6B293';
               ctx.fillRect(x0 + ww * 0.5 - 1, y0 + 7, 2, wh);
             }
@@ -814,33 +1000,63 @@ export class TextureKit {
           }
         }, { repeat: false });
 
-      // 29) Sleek Curtain-Wall Glass Panel (crisp 512x512 mullions, interior shadow depth & diagonal sky reflection)
+      // 29) Sleek Curtain-Wall Glass Panel revealing bustling modern office/studio interiors & people inside!
       case 'curtainGlass':
         return buildTex(512, 512, (ctx, w, h) => {
-          const g = ctx.createLinearGradient(0, 0, w, h);
-          g.addColorStop(0, '#196C9B');
-          g.addColorStop(0.4, '#36A3D1');
-          g.addColorStop(0.68, '#7ADAF5');
-          g.addColorStop(1, '#1F7FB0');
-          ctx.fillStyle = g;
+          ctx.fillStyle = '#196C9B';
           ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = 'rgba(235, 250, 255, 0.25)';
-          ctx.beginPath();
-          ctx.moveTo(0, h * 0.22);
-          ctx.lineTo(w * 0.52, 0);
-          ctx.lineTo(w * 0.78, 0);
-          ctx.lineTo(0, h * 0.54);
-          ctx.closePath();
-          ctx.fill();
-          for (let x = 0; x < w; x += 64) {
-            ctx.fillStyle = 'rgba(236, 248, 255, 0.74)';
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              drawInteriorRoom(ctx, x + 5, y + 10, cell - 8, cell - 13, 'office', row * 17 + col * 9 + 4, false);
+            }
+            ctx.fillStyle = 'rgba(12, 46, 72, 0.42)';
+            ctx.fillRect(0, y, w, 6);
+            ctx.fillStyle = 'rgba(236, 248, 255, 0.72)';
+            ctx.fillRect(0, y + 6, w, 3);
+          }
+          for (let x = 0; x < w; x += cell) {
+            ctx.fillStyle = 'rgba(236, 248, 255, 0.8)';
             ctx.fillRect(x, 0, 4, h);
           }
-          for (let y = 0; y < h; y += 64) {
-            ctx.fillStyle = 'rgba(12, 46, 72, 0.36)';
-            ctx.fillRect(0, y, w, 6);
-            ctx.fillStyle = 'rgba(236, 248, 255, 0.55)';
-            ctx.fillRect(0, y + 6, w, 3);
+        }, { repeat: true });
+
+      // 29b) Hospital Ward Interior Glass (bright clean medical wards with doctors, nurses & patients visible inside!)
+      case 'hospitalGlass':
+        return buildTex(512, 512, (ctx, w, h) => {
+          ctx.fillStyle = '#1B7B8C';
+          ctx.fillRect(0, 0, w, h);
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              drawInteriorRoom(ctx, x + 5, y + 10, cell - 8, cell - 13, 'hospital', row * 11 + col * 13 + 7, false);
+            }
+            ctx.fillStyle = '#E6F4F7';
+            ctx.fillRect(0, y, w, 7);
+            ctx.fillStyle = 'rgba(15, 76, 92, 0.35)';
+            ctx.fillRect(0, y + 7, w, 3);
+          }
+          for (let x = 0; x < w; x += cell) {
+            ctx.fillStyle = 'rgba(240, 252, 255, 0.85)';
+            ctx.fillRect(x, 0, 4, h);
+          }
+        }, { repeat: true });
+
+      case 'hospitalEmissive':
+        return buildTex(512, 512, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              drawInteriorRoom(ctx, x + 5, y + 10, cell - 8, cell - 13, 'hospital', row * 11 + col * 13 + 7, true);
+            }
           }
         }, { repeat: true });
 
@@ -1410,14 +1626,10 @@ export class TextureKit {
           ctx.fillRect(14, h * 0.48, w - 28, 2);
         }, { repeat: false });
 
-      // 38) Residential Lv.3 Interior Apartment Glazing (512x512 sliding glass doors, sheer curtains, warm room depth & sky sheen)
+      // 38) Residential Lv.3 Interior Apartment Glazing (512x512 sliding glass doors showing lived-in apartments, furniture & people!)
       case 'res3InteriorGlass':
         return buildTex(512, 512, (ctx, w, h) => {
-          const g = ctx.createLinearGradient(0, 0, 0, h);
-          g.addColorStop(0, '#1D4E73');
-          g.addColorStop(0.5, '#25608A');
-          g.addColorStop(1, '#1A4566');
-          ctx.fillStyle = g;
+          ctx.fillStyle = '#18344B';
           ctx.fillRect(0, 0, w, h);
 
           const rows = 4;
@@ -1428,38 +1640,15 @@ export class TextureKit {
             for (let c = 0; c < cols; c++) {
               const x = c * cellW;
               const y = r * cellH;
-              const seed = (r * 13 + c * 29 + 7) % 11;
-              // Warm recessed apartment interior glow / ceiling bounce
-              const roomGrad = ctx.createLinearGradient(x, y, x, y + cellH);
-              roomGrad.addColorStop(0, seed % 3 === 0 ? '#2E6991' : '#21547A');
-              roomGrad.addColorStop(0.55, seed % 2 === 0 ? '#3E7EA6' : '#2B6288');
-              roomGrad.addColorStop(1, seed % 4 === 0 ? '#5C7B8C' : '#1E4666');
-              ctx.fillStyle = roomGrad;
-              ctx.fillRect(x + 6, y + 8, cellW - 12, cellH - 16);
+              const seed = r * 13 + c * 29 + 7;
+              drawInteriorRoom(ctx, x + 6, y + 8, cellW - 12, cellH - 14, 'res', seed, false);
 
-              // Subtle sheer curtain / venetian blind accents on varied apartments
-              if (seed < 5) {
-                ctx.fillStyle = 'rgba(248, 240, 224, 0.24)';
-                ctx.fillRect(x + 8, y + 10, (cellW - 16) * 0.28, cellH - 20);
-                if (seed < 3) {
-                  ctx.fillRect(x + cellW - 8 - (cellW - 16) * 0.22, y + 10, (cellW - 16) * 0.22, cellH - 20);
-                }
-              } else if (seed > 7) {
-                ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
-                for (let by = y + 12; by < y + cellH * 0.52; by += 7) {
-                  ctx.fillRect(x + 8, by, cellW - 16, 3);
-                }
+              // Soft sheer curtain drapery framing apartment sliding-door edges
+              if ((seed % 5) < 3) {
+                ctx.fillStyle = 'rgba(255, 250, 240, 0.38)';
+                ctx.fillRect(x + 7, y + 9, (cellW - 16) * 0.16, cellH - 18);
+                ctx.fillRect(x + cellW - 7 - (cellW - 16) * 0.14, y + 9, (cellW - 16) * 0.14, cellH - 18);
               }
-
-              // Diagonal crisp sky reflection streak across sliding-door pane
-              ctx.fillStyle = 'rgba(224, 242, 254, 0.18)';
-              ctx.beginPath();
-              ctx.moveTo(x + 12, y + 10);
-              ctx.lineTo(x + cellW * 0.56, y + 10);
-              ctx.lineTo(x + cellW * 0.22, y + cellH - 10);
-              ctx.lineTo(x + 12, y + cellH - 10);
-              ctx.closePath();
-              ctx.fill();
 
               // Center sliding-door aluminum stile + bronze frame surround
               ctx.fillStyle = '#18344B';
@@ -1467,7 +1656,6 @@ export class TextureKit {
               ctx.strokeStyle = '#132B40';
               ctx.lineWidth = 6;
               ctx.strokeRect(x + 3, y + 4, cellW - 6, cellH - 8);
-              // Floor spandrel shadow line
               ctx.fillStyle = '#0F2233';
               ctx.fillRect(x, y, cellW, 6);
             }
@@ -1475,7 +1663,7 @@ export class TextureKit {
         }, { repeat: true });
 
       case 'res3Emissive':
-        return buildTex(256, 256, (ctx, w, h) => {
+        return buildTex(512, 512, (ctx, w, h) => {
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, w, h);
           const rows = 4;
@@ -1484,25 +1672,11 @@ export class TextureKit {
           const ch = h / rows;
           for (let r = 0; r < rows; r++) {
             for (let c = 0; c < cols; c++) {
-              const seed = (r * 17 + c * 31 + 5) % 9;
-              if (seed < 2) continue; // Some dark rooms for realistic residential skyline rhythm
               const x = c * cw;
               const y = r * ch;
-              const g = ctx.createLinearGradient(x, y, x, y + ch);
-              if (seed % 3 === 0) {
-                g.addColorStop(0, '#FDE68A');
-                g.addColorStop(1, '#F59E0B');
-              } else if (seed % 3 === 1) {
-                g.addColorStop(0, '#FEF3C7');
-                g.addColorStop(1, '#FBBF24');
-              } else {
-                g.addColorStop(0, '#D97706');
-                g.addColorStop(1, '#78350F');
-              }
-              ctx.fillStyle = g;
-              ctx.fillRect(x + 4, y + 5, cw - 8, ch - 10);
+              drawInteriorRoom(ctx, x + 6, y + 8, cw - 12, ch - 14, 'res', r * 13 + c * 29 + 7, true);
               ctx.fillStyle = '#000000';
-              ctx.fillRect(x + cw * 0.5 - 1.5, y + 4, 3, ch - 8);
+              ctx.fillRect(x + cw * 0.5 - 2, y + 4, 4, ch - 8);
             }
           }
         }, { repeat: true });
@@ -1586,6 +1760,303 @@ export class TextureKit {
         }
         return tex;
       }
+
+      // 42) City Transit Bus Panoramic Side Windows with Visible Passengers Inside
+      case 'busGlass':
+        return buildTex(256, 64, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#0E243B');
+          g.addColorStop(0.55, '#1D496E');
+          g.addColorStop(1, '#0F2A44');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Warm backlit bus interior window panels with seated/standing commuter silhouettes
+          const bays = 6;
+          const bw = w / bays;
+          for (let i = 0; i < bays; i++) {
+            const x = i * bw + 4;
+            const ww = bw - 8;
+            ctx.fillStyle = 'rgba(254, 243, 199, 0.34)';
+            ctx.fillRect(x, 8, ww, h - 16);
+            if (i !== 2) {
+              drawInteriorPerson(ctx, x + ww * 0.52, h - 8, h * 0.72, INTERIOR_OUTFITS.res[i % 6], '#0F172A', '#F5CBA7', 'stand', false);
+            }
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
+            ctx.fillRect(x, 8, ww * 0.35, h - 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(i * bw, 0, 4, h);
+          }
+        }, { repeat: false });
+
+      // 43-51) Crisp Procedural Bilingual Building Advertisements & Architectural Signage (Zero Asset Bloat!)
+      case 'adTech':
+        return buildTex(256, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#0B1230');
+          g.addColorStop(0.55, '#1D4ED8');
+          g.addColorStop(1, '#06B6D4');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Glowing geometric AI ring emblem
+          ctx.strokeStyle = '#38BDF8';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(50, h * 0.5, 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#67E8F9';
+          ctx.beginPath();
+          ctx.arc(50, h * 0.5, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(5, 5, w - 10, h - 10);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('FUTURE AI', 86, 46);
+          ctx.fillStyle = '#A5F3FC';
+          ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('未来科技 · SMART CITY', 86, 84);
+        }, { repeat: false });
+
+      case 'adCoffee':
+        return buildTex(256, 96, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#3B1F11');
+          g.addColorStop(1, '#7C3A16');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(4, 4, w - 8, h - 8);
+          // Steaming coffee cup icon
+          ctx.fillStyle = '#FFFBEB';
+          ctx.fillRect(24, 34, 34, 32);
+          ctx.strokeStyle = '#FFFBEB';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(58, 49, 9, -Math.PI * 0.5, Math.PI * 0.5);
+          ctx.stroke();
+          ctx.fillStyle = '#FDE68A';
+          ctx.fillRect(18, 68, 48, 6);
+          ctx.fillRect(32, 18, 4, 11);
+          ctx.fillRect(44, 14, 4, 15);
+          ctx.fillStyle = '#FFFBEB';
+          ctx.font = 'bold 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('STAR CAFE', 80, 36);
+          ctx.fillStyle = '#FDE68A';
+          ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('城市精品咖啡 · ROAST', 80, 66);
+        }, { repeat: false });
+
+      case 'adAuto':
+        return buildTex(256, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#064E3B');
+          g.addColorStop(0.55, '#0D9488');
+          g.addColorStop(1, '#0F172A');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#34D399';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(5, 5, w - 10, h - 10);
+          // Sleek EV car silhouette + glowing yellow bolt
+          ctx.fillStyle = '#F8FAFC';
+          ctx.beginPath();
+          ctx.moveTo(16, 86);
+          ctx.lineTo(24, 62);
+          ctx.lineTo(54, 48);
+          ctx.lineTo(94, 52);
+          ctx.lineTo(108, 70);
+          ctx.lineTo(108, 86);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath();
+          ctx.arc(36, 88, 10, 0, Math.PI * 2);
+          ctx.arc(88, 88, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.moveTo(64, 18);
+          ctx.lineTo(50, 38);
+          ctx.lineTo(62, 38);
+          ctx.lineTo(56, 52);
+          ctx.lineTo(74, 32);
+          ctx.lineTo(62, 32);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('ECO EV', 120, 46);
+          ctx.fillStyle = '#6EE7B7';
+          ctx.font = 'bold 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('新能源智行', 120, 82);
+        }, { repeat: false });
+
+      case 'adFashion':
+        return buildTex(128, 256, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#BE185D');
+          g.addColorStop(0.55, '#EC4899');
+          g.addColorStop(1, '#7E22CE');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#FDE047';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(5, 5, w - 10, h - 10);
+          // Golden diamond emblem
+          ctx.fillStyle = '#FEF08A';
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5, 22);
+          ctx.lineTo(w * 0.78, 52);
+          ctx.lineTo(w * 0.5, 82);
+          ctx.lineTo(w * 0.22, 52);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('LUXE', w * 0.5, 118);
+          ctx.fillStyle = '#FEF08A';
+          ctx.font = 'bold 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('时尚', w * 0.5, 160);
+          ctx.fillText('百货', w * 0.5, 198);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 14px sans-serif';
+          ctx.fillText('GRAND SALE', w * 0.5, 232);
+        }, { repeat: false });
+
+      case 'adTravel':
+        return buildTex(256, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#0284C7');
+          g.addColorStop(0.6, '#38BDF8');
+          g.addColorStop(1, '#F97316');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(5, 5, w - 10, h - 10);
+          // Stylized jet + globe arc
+          ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(54, 92, 42, Math.PI * 1.1, Math.PI * 1.85);
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.moveTo(26, 62);
+          ctx.lineTo(74, 34);
+          ctx.lineTo(84, 40);
+          ctx.lineTo(54, 62);
+          ctx.lineTo(72, 74);
+          ctx.lineTo(60, 78);
+          ctx.lineTo(44, 66);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 27px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('SKY AIR', 96, 46);
+          ctx.fillStyle = '#FEF08A';
+          ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('环游世界 · FLY NOW', 96, 84);
+        }, { repeat: false });
+
+      case 'adDrink':
+        return buildTex(128, 256, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#DC2626');
+          g.addColorStop(0.6, '#F97316');
+          g.addColorStop(1, '#FACC15');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(5, 5, w - 10, h - 10);
+          // Sparkling soda can/bottle icon
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(44, 24, 40, 68);
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillRect(48, 36, 32, 30);
+          ctx.fillStyle = '#FEF08A';
+          ctx.beginPath();
+          ctx.arc(32, 36, 6, 0, Math.PI * 2);
+          ctx.arc(96, 48, 8, 0, Math.PI * 2);
+          ctx.arc(90, 26, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('FIZZ+', w * 0.5, 130);
+          ctx.fillStyle = '#FFFBEB';
+          ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('畅饮', w * 0.5, 174);
+          ctx.fillText('活力', w * 0.5, 212);
+        }, { repeat: false });
+
+      case 'adMall':
+        return buildTex(256, 80, (ctx, w, h) => {
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(4, 4, w - 8, h - 8);
+          ctx.fillStyle = '#FACC15';
+          ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('CITY MALL · 广场', w * 0.5, 28);
+          ctx.fillStyle = '#E2E8F0';
+          ctx.font = 'bold 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('SHOP · CAFE · CINEMA · MART', w * 0.5, 58);
+        }, { repeat: false });
+
+      case 'adHotel':
+        return buildTex(256, 80, (ctx, w, h) => {
+          ctx.fillStyle = '#10213A';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#EAB308';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(4, 4, w - 8, h - 8);
+          ctx.fillStyle = '#FDE047';
+          ctx.font = 'bold 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('GRAND HOTEL', w * 0.5, 27);
+          ctx.fillStyle = '#FEF08A';
+          ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('★ ★ ★ ★ ★  天际大酒店', w * 0.5, 57);
+        }, { repeat: false });
+
+      case 'signHospital':
+        return buildTex(256, 80, (ctx, w, h) => {
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#0D9488';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(4, 4, w - 8, h - 8);
+          ctx.fillStyle = '#E11D48';
+          ctx.fillRect(24, 18, 12, 44);
+          ctx.fillRect(10, 34, 40, 12);
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 21px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('CITY HOSPITAL', 58, 29);
+          ctx.fillStyle = '#0D9488';
+          ctx.font = 'bold 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('中心医院 · EMERGENCY', 58, 57);
+        }, { repeat: false });
 
       default:
         return null;

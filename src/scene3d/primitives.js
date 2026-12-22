@@ -6,6 +6,7 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   BoxGeometry,
+  PlaneGeometry,
   CylinderGeometry,
   ConeGeometry,
   SphereGeometry,
@@ -32,6 +33,7 @@ import { TextureKit } from './textures.js';
 
 // Shared unit geometries
 export const UNIT_BOX = new BoxGeometry(1, 1, 1);
+export const UNIT_PLANE_Z = new PlaneGeometry(1, 1);
 export const UNIT_CYL_6 = new CylinderGeometry(0.5, 0.5, 1, 6);
 export const UNIT_CYL_8 = new CylinderGeometry(0.5, 0.5, 1, 8);
 export const UNIT_CYL_12 = new CylinderGeometry(0.5, 0.5, 1, 12);
@@ -418,18 +420,19 @@ export class MaterialPalette {
     });
     mat.userData._cacheKey = key;
     this._cache.set(key, mat);
-    if (opts.nightWindow) this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.65 });
+    if (opts.nightWindow) this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.65, baseEmissive: opts.baseEmissive ?? 0.03 });
     if (opts.beacon) this.beacons.push(mat);
     if (opts.water) this.waters.push(mat);
     return mat;
   }
 
   textured(texName, opts = {}) {
-    const key = `t:${texName}:${opts.color || '#FFFFFF'}:${opts.roughness ?? 0.65}:${opts.metalness ?? 0.1}:${opts.emissiveTex || ''}:${opts.emissiveColor || ''}:${opts.nightScale ?? ''}:${!!opts.nightWindow}:${opts.opacity ?? 1}:${!!opts.transparent}`;
+    const key = `t:${texName}:${opts.color || '#FFFFFF'}:${opts.roughness ?? 0.65}:${opts.metalness ?? 0.1}:${opts.emissiveTex || ''}:${opts.emissiveColor || ''}:${opts.nightScale ?? ''}:${opts.baseEmissive ?? ''}:${!!opts.nightWindow}:${opts.opacity ?? 1}:${!!opts.transparent}:${!!opts.doubleSide}`;
     if (this._cache.has(key)) return this._cache.get(key);
     const map = this.tex.get(texName);
-    const emissiveMap = opts.emissiveTex ? this.tex.get(opts.emissiveTex) : null;
+    const emissiveMap = opts.emissiveTex === 'self' ? map : opts.emissiveTex ? this.tex.get(opts.emissiveTex) : null;
     const hasEmissive = !!(emissiveMap || opts.emissiveColor || opts.nightWindow);
+    const baseEm = opts.baseEmissive ?? (emissiveMap ? 0.04 : 0);
     const mat = new MeshStandardMaterial({
       color: new Color(opts.color || '#FFFFFF'),
       map: map || null,
@@ -437,14 +440,15 @@ export class MaterialPalette {
       metalness: opts.metalness ?? 0.1,
       emissive: hasEmissive ? new Color(opts.emissiveColor || '#FFEFA8') : new Color(0x000000),
       emissiveMap: emissiveMap || null,
-      emissiveIntensity: opts.emissiveIntensity ?? (emissiveMap ? 0.04 : 0),
+      emissiveIntensity: opts.emissiveIntensity ?? baseEm,
       transparent: !!opts.transparent,
       opacity: opts.opacity ?? 1,
+      side: opts.doubleSide ? DoubleSide : FrontSide,
     });
     mat.userData._cacheKey = key;
     this._cache.set(key, mat);
     if (emissiveMap || opts.nightWindow) {
-      this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.72 });
+      this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.72, baseEmissive: baseEm });
     }
     return mat;
   }
@@ -478,7 +482,8 @@ export class MaterialPalette {
     for (const item of this.nightWindows) {
       const m = item.mat || item;
       const sc = item.nightScale ?? 0.65;
-      m.emissiveIntensity = 0.03 + night * sc;
+      const base = item.baseEmissive ?? 0.03;
+      m.emissiveIntensity = base + night * sc;
     }
     const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
     for (const m of this.beacons) {
@@ -516,7 +521,7 @@ const _vB = new Vector3();
 const _dir = new Vector3();
 const _mid = new Vector3();
 
-function mergeBucketGeometries(entries) {
+export function mergeBucketGeometries(entries) {
   let totalVerts = 0;
   for (let e = 0; e < entries.length; e++) {
     const geo = entries[e].geo;
@@ -707,70 +712,267 @@ export class MeshBuilder {
     }
   }
 
-  // Detailed miniature 3D vehicle (sedan, ambulance, police, fire_truck, van, bus)
+  // Detailed miniature 3D parked vehicle (sedan, ambulance, police, fire_truck, van, bus)
+  // Includes real tires + alloy wheel rims, tinted glass cabin, chrome grille, headlights & taillights
   addVehicle(x, y, z, ry, bodyHex, kind = 'car') {
     const pal = this.pal;
-    const body = pal.std(bodyHex, 0.36, 0.24);
-    const dark = pal.std('#1E293B', 0.85, 0.08);
-    const win = pal.std('#93C5FD', 0.16, 0.35);
-    const white = pal.std('#F8FAFC', 0.45, 0.08);
+    const body = pal.std(bodyHex, 0.3, 0.28);
+    const tire = pal.std('#18202C', 0.88, 0.08);
+    const rim = pal.std('#E2E8F0', 0.22, 0.76);
+    const win = pal.std('#183654', 0.1, 0.52);
+    const white = pal.std('#F8FAFC', 0.4, 0.12);
+    const head = pal.std('#FFFBEB', 0.15, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.22, nightWindow: true, baseEmissive: 0.22, nightScale: 1.1 });
+    const tail = pal.std('#DC2626', 0.2, 0.1, { emissive: '#FF2D20', emissiveIntensity: 0.22, nightWindow: true, baseEmissive: 0.22, nightScale: 0.9 });
     const cos = Math.cos(ry);
     const sin = Math.sin(ry);
     const pt = (lx, ly, lz) => [x + lx * cos + lz * sin, y + ly, z - lx * sin + lz * cos];
+    const addWheel = (lx, ly, lz, r, w) => {
+      const [tx, ty, tz] = pt(lx, ly, lz);
+      this.cyl(tire, tx, ty, tz, r, w, 10, ry, Math.PI / 2, 0, false, false);
+      this.cyl(rim, tx, ty, tz, r * 0.56, w + 0.004, 8, ry, Math.PI / 2, 0, false, false);
+    };
 
     if (kind === 'bus') {
-      const [bx, by, bz] = pt(0, 0.072, 0);
-      this.box(body, bx, by, bz, 0.36, 0.115, 0.135, ry);
-      const [wx, wy, wz] = pt(0, 0.09, 0);
-      this.box(win, wx, wy, wz, 0.366, 0.045, 0.14, ry);
-      const [ax, ay, az] = pt(-0.04, 0.138, 0);
-      this.box(white, ax, ay, az, 0.14, 0.018, 0.085, ry);
-      for (const lx of [-0.11, 0.11]) {
-        for (const lz of [-0.068, 0.068]) {
-          const [tx, ty, tz] = pt(lx, 0.02, lz);
-          this.cyl(dark, tx, ty, tz, 0.02, 0.016, 8, ry, Math.PI / 2, 0, false, false);
-        }
+      const [bx, by, bz] = pt(0, 0.078, 0);
+      this.box(body, bx, by, bz, 0.38, 0.115, 0.14, ry);
+      const [rx, ry2, rz] = pt(0, 0.138, 0);
+      this.box(white, rx, ry2, rz, 0.365, 0.016, 0.132, ry);
+      const [wx, wy, wz] = pt(0.01, 0.098, 0);
+      this.box(win, wx, wy, wz, 0.372, 0.048, 0.145, ry);
+      const [ax, ay, az] = pt(-0.04, 0.152, 0);
+      this.box(white, ax, ay, az, 0.14, 0.016, 0.085, ry);
+      for (const lz of [-0.045, 0.045]) {
+        const [hx, hy, hz] = pt(0.192, 0.046, lz);
+        this.box(head, hx, hy, hz, 0.008, 0.016, 0.024, ry, 0, 0, false, false);
+        const [tx2, ty2, tz2] = pt(-0.192, 0.048, lz);
+        this.box(tail, tx2, ty2, tz2, 0.008, 0.016, 0.024, ry, 0, 0, false, false);
+      }
+      for (const lx of [-0.115, 0.115]) {
+        for (const lz of [-0.068, 0.068]) addWheel(lx, 0.024, lz, 0.024, 0.016);
       }
       return;
     }
 
     if (kind === 'fire_truck') {
-      const [bx, by, bz] = pt(0, 0.056, 0);
-      this.box(body, bx, by, bz, 0.19, 0.075, 0.088, ry);
-      const [cx, cy, cz] = pt(0.06, 0.072, 0);
-      this.box(win, cx, cy, cz, 0.065, 0.032, 0.092, ry);
-      const [lx, ly, lz] = pt(-0.02, 0.104, 0);
-      this.box(pal.std('#E2E8F0', 0.4, 0.5), lx, ly, lz, 0.14, 0.016, 0.042, ry);
-      const [sx, sy, sz] = pt(0.065, 0.102, 0);
-      this.box(pal.std('#38BDF8', 0.2, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.7 }), sx, sy, sz, 0.018, 0.014, 0.055, ry);
-    } else if (kind === 'ambulance' || kind === 'van') {
-      const [bx, by, bz] = pt(0, 0.052, 0);
-      this.box(body, bx, by, bz, 0.155, 0.072, 0.082, ry);
-      const [wx, wy, wz] = pt(0.045, 0.066, 0);
-      this.box(win, wx, wy, wz, 0.055, 0.028, 0.086, ry);
+      const [bx, by, bz] = pt(0, 0.06, 0);
+      this.box(body, bx, by, bz, 0.21, 0.078, 0.096, ry);
+      const [cx, cy, cz] = pt(0.068, 0.076, 0);
+      this.box(win, cx, cy, cz, 0.068, 0.032, 0.1, ry);
+      const [gx, gy, gz] = pt(0.107, 0.044, 0);
+      this.box(rim, gx, gy, gz, 0.006, 0.026, 0.062, ry, 0, 0, false, false);
+      const [lx, ly, lz] = pt(-0.025, 0.11, 0);
+      this.box(pal.std('#E2E8F0', 0.35, 0.55), lx, ly, lz, 0.15, 0.018, 0.044, ry);
+      const [sx, sy, sz] = pt(0.07, 0.108, 0);
+      this.box(pal.std('#38BDF8', 0.2, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.75 }), sx, sy, sz, 0.018, 0.014, 0.06, ry);
+      for (const oz of [-0.032, 0.032]) {
+        const [hx, hy, hz] = pt(0.107, 0.042, oz);
+        this.box(head, hx, hy, hz, 0.006, 0.014, 0.018, ry, 0, 0, false, false);
+        const [tx2, ty2, tz2] = pt(-0.107, 0.046, oz);
+        this.box(tail, tx2, ty2, tz2, 0.006, 0.014, 0.018, ry, 0, 0, false, false);
+      }
+      for (const lx2 of [-0.062, 0.062]) {
+        for (const oz of [-0.046, 0.046]) addWheel(lx2, 0.02, oz, 0.02, 0.015);
+      }
+      return;
+    }
+
+    if (kind === 'ambulance' || kind === 'van') {
+      const [bx, by, bz] = pt(0, 0.058, 0);
+      this.box(body, bx, by, bz, 0.175, 0.076, 0.09, ry);
+      const [wx, wy, wz] = pt(0.05, 0.072, 0);
+      this.box(win, wx, wy, wz, 0.062, 0.03, 0.094, ry);
       if (kind === 'ambulance') {
-        const [rx, ry2, rz] = pt(-0.015, 0.052, 0);
-        this.box(pal.std('#EF4444', 0.45), rx, ry2, rz, 0.11, 0.016, 0.085, ry);
+        const [rx, ry2, rz] = pt(-0.018, 0.056, 0);
+        this.box(pal.std('#EF4444', 0.42), rx, ry2, rz, 0.12, 0.016, 0.094, ry);
+        const [sx, sy, sz] = pt(0.048, 0.102, 0);
+        this.box(pal.std('#EF4444', 0.2, 0.2, { emissive: '#EF4444', emissiveIntensity: 0.7 }), sx, sy, sz, 0.016, 0.012, 0.046, ry);
       }
-    } else {
-      // Sedan / police cruiser
-      const [bx, by, bz] = pt(0, 0.036, 0);
-      this.box(body, bx, by, bz, 0.135, 0.038, 0.076, ry);
-      const [cx, cy, cz] = pt(-0.008, 0.064, 0);
-      this.box(kind === 'police' ? white : body, cx, cy, cz, 0.074, 0.026, 0.066, ry);
-      const [wx, wy, wz] = pt(-0.008, 0.064, 0);
-      this.box(win, wx, wy, wz, 0.068, 0.02, 0.07, ry);
-      if (kind === 'police') {
-        const [lx, ly, lz] = pt(-0.008, 0.082, 0);
-        this.box(pal.std('#38BDF8', 0.2, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.7 }), lx, ly, lz, 0.014, 0.012, 0.044, ry);
+      for (const oz of [-0.03, 0.03]) {
+        const [hx, hy, hz] = pt(0.089, 0.04, oz);
+        this.box(head, hx, hy, hz, 0.006, 0.013, 0.016, ry, 0, 0, false, false);
+        const [tx2, ty2, tz2] = pt(-0.089, 0.044, oz);
+        this.box(tail, tx2, ty2, tz2, 0.006, 0.013, 0.016, ry, 0, 0, false, false);
+      }
+      for (const lx2 of [-0.052, 0.052]) {
+        for (const oz of [-0.043, 0.043]) addWheel(lx2, 0.019, oz, 0.019, 0.014);
+      }
+      return;
+    }
+
+    // Sedan / police cruiser
+    const [bx, by, bz] = pt(0, 0.04, 0);
+    this.box(body, bx, by, bz, 0.16, 0.04, 0.086, ry);
+    const [cx, cy, cz] = pt(-0.008, 0.072, 0);
+    this.box(kind === 'police' ? white : body, cx, cy, cz, 0.086, 0.03, 0.076, ry);
+    const [wx, wy, wz] = pt(-0.008, 0.071, 0);
+    this.box(win, wx, wy, wz, 0.078, 0.023, 0.08, ry);
+    const [gx, gy, gz] = pt(0.081, 0.036, 0);
+    this.box(rim, gx, gy, gz, 0.006, 0.016, 0.042, ry, 0, 0, false, false);
+    if (kind === 'police') {
+      const [lx, ly, lz] = pt(-0.008, 0.092, 0);
+      this.box(pal.std('#38BDF8', 0.2, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.78 }), lx, ly, lz, 0.016, 0.012, 0.048, ry);
+    }
+    for (const oz of [-0.028, 0.028]) {
+      const [hx, hy, hz] = pt(0.081, 0.04, oz);
+      this.box(head, hx, hy, hz, 0.006, 0.012, 0.016, ry, 0, 0, false, false);
+      const [tx2, ty2, tz2] = pt(-0.081, 0.042, oz);
+      this.box(tail, tx2, ty2, tz2, 0.006, 0.012, 0.016, ry, 0, 0, false, false);
+    }
+    for (const lx2 of [-0.05, 0.05]) {
+      for (const oz of [-0.041, 0.041]) addWheel(lx2, 0.018, oz, 0.018, 0.014);
+    }
+  }
+
+  // Detailed merged 3D human figure for indoor glass lobbies, skybridges, balconies, rooftops & transit shelters
+  addPerson(x, y, z, ry = 0, shirtHex = '#3B82F6', pantsHex = '#1E293B', skinHex = '#F5CBA7', hairHex = '#1E293B', scale = 1, pose = 'stand') {
+    const pal = this.pal;
+    const shirt = pal.std(shirtHex, 0.72, 0.04, { emissive: shirtHex, emissiveIntensity: 0.08 });
+    const pants = pal.std(pantsHex, 0.82, 0.02);
+    const skin = pal.std(skinHex, 0.72, 0.02, { emissive: skinHex, emissiveIntensity: 0.06 });
+    const hair = pal.std(hairHex, 0.85, 0.02);
+    const shoe = pal.std('#111827', 0.85, 0.05);
+    const s = 0.145 * scale;
+    const c = Math.cos(ry);
+    const sn = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + (lx * c + lz * sn) * s, y + ly * s, z + (-lx * sn + lz * c) * s];
+
+    const isSit = pose === 'sit';
+    const isWalk = pose === 'walk';
+    const hipY = isSit ? 0.34 : 0.44;
+
+    // Legs & shoes
+    for (const side of [-1, 1]) {
+      if (isSit) {
+        const [tx, ty, tz] = pt(side * 0.085, 0.31, 0.12);
+        this.box(pants, tx, ty, tz, 0.105 * s, 0.11 * s, 0.24 * s, ry, 0, 0, false, false);
+        const [cx2, cy2, cz2] = pt(side * 0.085, 0.16, 0.22);
+        this.box(pants, cx2, cy2, cz2, 0.095 * s, 0.24 * s, 0.1 * s, ry, 0, 0, false, false);
+        const [sx2, sy2, sz2] = pt(side * 0.085, 0.04, 0.24);
+        this.box(shoe, sx2, sy2, sz2, 0.1 * s, 0.07 * s, 0.15 * s, ry, 0, 0, false, false);
+      } else {
+        const strideZ = isWalk ? side * 0.09 : 0;
+        const [lx, ly, lz] = pt(side * 0.075, 0.23, strideZ);
+        this.cyl(pants, lx, ly, lz, 0.058 * s, 0.4 * s, 6, ry, isWalk ? -side * 0.32 : 0, 0, false, false);
+        const [sx2, sy2, sz2] = pt(side * 0.075, 0.04, strideZ + 0.03);
+        this.box(shoe, sx2, sy2, sz2, 0.105 * s, 0.07 * s, 0.16 * s, ry, 0, 0, false, false);
       }
     }
-    for (const lx of [-0.044, 0.044]) {
-      for (const lz of [-0.038, 0.038]) {
-        const [tx, ty, tz] = pt(lx, 0.016, lz);
-        this.cyl(dark, tx, ty, tz, 0.015, 0.014, 6, ry, Math.PI / 2, 0, false, false);
-      }
+
+    // Sculpted torso (shirt/jacket)
+    const [bx, by, bz] = pt(0, hipY + 0.2, 0);
+    this.box(shirt, bx, by, bz, 0.31 * s, 0.38 * s, 0.18 * s, ry, 0, 0, false, false);
+
+    // Arms & skin-tone hands
+    for (const side of [-1, 1]) {
+      const armPitch = pose === 'wave' && side === 1 ? -2.3 : isWalk ? side * 0.32 : 0.08;
+      const ayOff = pose === 'wave' && side === 1 ? 0.37 : 0.19;
+      const azOff = pose === 'wave' && side === 1 ? 0.06 : isWalk ? -side * 0.06 : 0.02;
+      const [ax, ay, az] = pt(side * 0.2, hipY + ayOff, azOff);
+      this.cyl(shirt, ax, ay, az, 0.048 * s, 0.26 * s, 6, ry, armPitch, side * 0.08, false, false);
+      const [hx, hy, hz] = pt(side * 0.21, hipY + (pose === 'wave' && side === 1 ? 0.5 : 0.04), azOff + 0.02);
+      this.sphere(skin, hx, hy, hz, 0.085 * s, 0.085 * s, 0.085 * s, false, false);
     }
+
+    // Head & sculpted hair cap
+    const [hx, hy, hz] = pt(0, hipY + 0.5, 0.01);
+    this.sphere(skin, hx, hy, hz, 0.24 * s, 0.25 * s, 0.24 * s, false, false);
+    const [hrx, hry, hrz] = pt(0, hipY + 0.54, -0.025);
+    this.sphere(hair, hrx, hry, hrz, 0.255 * s, 0.22 * s, 0.255 * s, false, false);
+  }
+
+  // Steel-framed rooftop advertisement billboard with A-frame struts, dark cabinet back & gooseneck top lamps
+  addRooftopBillboard(x, y, z, w = 0.34, h = 0.17, ry = 0, adTex = 'adTech') {
+    const pal = this.pal;
+    const frame = pal.std('#1E293B', 0.42, 0.58);
+    const trim = pal.std('#94A3B8', 0.34, 0.62);
+    const adMat = pal.textured(adTex, {
+      roughness: 0.28,
+      metalness: 0.06,
+      emissiveTex: 'self',
+      emissiveColor: '#FFFFFF',
+      baseEmissive: 0.26,
+      nightScale: 0.72,
+    });
+    const lampGlow = pal.std('#FFFBEB', 0.2, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.65, nightWindow: true, baseEmissive: 0.35, nightScale: 0.9 });
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    const legH = 0.062;
+    const boardY = legH + h * 0.5;
+    // Vertical steel legs & rear diagonal A-frame braces
+    for (const sx of [-w * 0.34, w * 0.34]) {
+      const [lx, ly, lz] = pt(sx, legH * 0.5 + h * 0.25, -0.006);
+      this.box(frame, lx, ly, lz, 0.015, legH + h * 0.5, 0.015, ry);
+      this.strut(frame, pt(sx, 0, -0.078), pt(sx, legH + h * 0.68, -0.012), 0.007);
+    }
+    // Outer beveled billboard cabinet & crisp silver rim
+    const [bx, by, bz] = pt(0, boardY, 0);
+    this.box(frame, bx, by, bz, w + 0.024, h + 0.024, 0.02, ry);
+    this.box(trim, bx, by + h * 0.5 + 0.012, bz, w + 0.03, 0.008, 0.026, ry, 0, 0, false, false);
+    this.box(trim, bx, by - h * 0.5 - 0.012, bz, w + 0.03, 0.008, 0.026, ry, 0, 0, false, false);
+    // Crisp front advertisement graphic plane (+Z local face)
+    const [px, py, pz] = pt(0, boardY, 0.012);
+    this.addGeo(UNIT_PLANE_Z, adMat, px, py, pz, w, h, 1, ry, 0, 0, false, false);
+    // 3 miniature overhanging gooseneck billboard floodlights
+    for (const gx of [-w * 0.3, 0, w * 0.3]) {
+      const [ax, ay, az] = pt(gx, boardY + h * 0.5 + 0.016, 0.024);
+      this.box(frame, ax, ay, az, 0.008, 0.008, 0.044, ry, 0, 0, false, false);
+      const [fx, fy, fz] = pt(gx, boardY + h * 0.5 + 0.008, 0.044);
+      this.box(lampGlow, fx, fy, fz, 0.024, 0.008, 0.014, ry, 0.35, 0, false, false);
+    }
+  }
+
+  // Flush wall-mounted digital LED billboard / storefront fascia lightbox
+  addWallBillboard(x, y, z, w = 0.28, h = 0.14, ry = 0, adTex = 'adTech', baseEmissive = 0.28) {
+    const pal = this.pal;
+    const frame = pal.std('#1E293B', 0.38, 0.6);
+    const adMat = pal.textured(adTex, {
+      roughness: 0.24,
+      metalness: 0.08,
+      emissiveTex: 'self',
+      emissiveColor: '#FFFFFF',
+      baseEmissive,
+      nightScale: 0.78,
+    });
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    const [bx, by, bz] = pt(0, 0, 0);
+    this.box(frame, bx, by, bz, w + 0.018, h + 0.018, 0.016, ry, 0, 0, false, false);
+    const [px, py, pz] = pt(0, 0, 0.01);
+    this.addGeo(UNIT_PLANE_Z, adMat, px, py, pz, w, h, 1, ry, 0, 0, false, false);
+  }
+
+  // Double-sided vertical glowing blade / neon skyscraper ad banner with steel mounting brackets
+  addVerticalBanner(x, y, z, w = 0.095, h = 0.34, ry = 0, adTex = 'adFashion') {
+    const pal = this.pal;
+    const frame = pal.std('#1E293B', 0.38, 0.62);
+    const adMat = pal.textured(adTex, {
+      roughness: 0.22,
+      metalness: 0.08,
+      emissiveTex: 'self',
+      emissiveColor: '#FFFFFF',
+      baseEmissive: 0.3,
+      nightScale: 0.82,
+    });
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    // Mounting arms extending outward from building wall (local -X -> +X)
+    for (const oy of [-h * 0.36, h * 0.36]) {
+      const [mx, my, mz] = pt(-w * 0.5 - 0.018, oy, 0);
+      this.box(frame, mx, my, mz, 0.036, 0.012, 0.012, ry, 0, 0, false, false);
+    }
+    const [bx, by, bz] = pt(0, 0, 0);
+    this.box(frame, bx, by, bz, w + 0.014, h + 0.016, 0.018, ry);
+    // Front (+Z) & Back (-Z) illuminated faces so vertical blade reads from both directions along the street!
+    const [fx, fy, fz] = pt(0, 0, 0.011);
+    this.addGeo(UNIT_PLANE_Z, adMat, fx, fy, fz, w, h, 1, ry, 0, 0, false, false);
+    const [rx, ry2, rz] = pt(0, 0, -0.011);
+    this.addGeo(UNIT_PLANE_Z, adMat, rx, ry2, rz, w, h, 1, ry + Math.PI, 0, 0, false, false);
   }
 
   // Lush 2.5D-matched miniature trees merged cleanly into static geometry

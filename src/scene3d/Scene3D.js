@@ -515,6 +515,9 @@ export class Scene3D {
           const pulse = 0.86 + 0.18 * Math.sin(time * 5.2 + (a.phase || 0));
           a.mesh.scale.set(0.95 + 0.08 * Math.cos(time * 4.1 + (a.phase || 0)), pulse, 0.95 + 0.08 * Math.cos(time * 4.1 + (a.phase || 0)));
           a.mesh.rotation.y = time * 1.4;
+        } else if (a.type === 'elevator') {
+          const s = 0.5 + 0.5 * Math.sin(time * (a.speed || 0.55) + (a.phase || 0));
+          a.mesh.position.y = a.yMin + (a.yMax - a.yMin) * s;
         }
       }
     }
