@@ -128,6 +128,7 @@ export class Game {
     this.glCanvas = null;
     this.hudCanvas = null;
     this._compositeHud = false;
+    this._blit3dTo2d = false;
     this.scene3d = null;
     this.renderMode = '2d'; // '3d' | '2d'
 
@@ -165,6 +166,7 @@ export class Game {
     }
     this.scene3d = new Scene3D(this.glCanvas, {
       hudCanvas: this._compositeHud ? this.hudCanvas : null,
+      preserveDrawingBuffer: this._blit3dTo2d,
     });
     if (this.scene3d.ready) {
       const want3d = this.save && this.save.renderMode === '3d';
@@ -373,6 +375,7 @@ export class Game {
     this.glCanvas = info.glCanvas || this.glCanvas;
     this.hudCanvas = info.hudCanvas || this.hudCanvas;
     this._compositeHud = !!info.compositeHud;
+    this._blit3dTo2d = !!info.blit3dTo2d;
     this.W = Math.max(480, info.W || LOGICAL_W);
     this.H = Math.max(460, info.H || 844);
     this.isLandscape = typeof info.isLandscape === 'boolean' ? info.isLandscape : this.W > this.H * 1.05;
@@ -1834,7 +1837,7 @@ export class Game {
 
   draw() {
     if (!this.ctx) return;
-    const use3D = this.renderMode === '3d' && !!(this.scene3d && this.scene3d.ready);
+    let use3D = this.renderMode === '3d' && !!(this.scene3d && this.scene3d.ready);
     if (use3D && this.screen === 'playing') {
       this.scene3d.render(this, this._lastDt || 1 / 60);
     }
@@ -1842,7 +1845,19 @@ export class Game {
     ctx.save();
     ctx.setTransform(this.bw / this.W, 0, 0, this.bh / this.H, 0, 0);
     if (use3D && this.screen === 'playing') {
-      ctx.clearRect(0, 0, this.W, this.H);
+      if (this._blit3dTo2d && this.glCanvas) {
+        try {
+          const sw = this.glCanvas.width || this.bw;
+          const sh = this.glCanvas.height || this.bh;
+          ctx.clearRect(0, 0, this.W, this.H);
+          ctx.drawImage(this.glCanvas, 0, 0, sw, sh, 0, 0, this.W, this.H);
+        } catch (err) {
+          use3D = false;
+          this.setRenderMode('2d', { persist: false, silent: true });
+        }
+      } else {
+        ctx.clearRect(0, 0, this.W, this.H);
+      }
     }
     this.renderer.render(ctx, this, this.H, this.W);
     ctx.restore();

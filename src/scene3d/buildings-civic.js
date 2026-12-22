@@ -632,34 +632,47 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 16. HOSPITAL (Atlas Row 3 Col 2: Crisp White & Mint L-Wing + Real Floor Slabs + Twin Red-Cross Helipads + Ambulance!)
+    // 16. HOSPITAL (Atlas Row 3 Col 2: Crisp White & Mint L-Wing + Sun-Breakers + Panoramic Elevator + Twin Helipads + ER!)
     // =========================================================================
     case 'hospital': {
       const clinWhite = pal.std('#F7FBFC', 0.46, 0.08);
       const mint = pal.std('#2FA8A2', 0.42, 0.16);
-      const crossRed = pal.std('#E11D48', 0.42, 0.1);
+      const darkWinFrame = pal.std('#1E3A52', 0.44, 0.28);
+      const crossRed = pal.std('#E11D48', 0.36, 0.12, { emissive: '#E11D48', emissiveIntensity: 0.35, nightWindow: true });
+      const padBeacon = pal.std('#FBBF24', 0.22, 0.1, { emissive: '#F59E0B', emissiveIntensity: 0.9, nightWindow: true });
       const crossPad = pal.textured('redCrossPad', { roughness: 0.5 });
       const hospWin = pal.textured('curtainGlass', {
-        roughness: 0.18,
-        metalness: 0.24,
+        roughness: 0.16,
+        metalness: 0.28,
         emissiveTex: 'glassEmissive',
         emissiveColor: '#FFEFA8',
-        nightScale: 0.58,
+        nightScale: 0.62,
       });
+      const elevGlass = pal.std('#67E8F9', 0.14, 0.32, { transparent: true, opacity: 0.58, emissive: '#A5F3FC', emissiveIntensity: 0.12, nightWindow: true });
 
-      b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.box(shared.paverMat || concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Marked ambulance apron parking bays in front of ER portico
+      const apronDark = pal.std('#475569', 0.84, 0.04);
+      b.box(apronDark, -0.09, 0.064, 0.365, 0.34, 0.008, 0.14, 0, 0, 0, false, true);
+      for (const bx of [-0.24, -0.09, 0.06]) {
+        b.box(clinWhite, bx, 0.069, 0.365, 0.01, 0.004, 0.12, 0, 0, 0, false, false);
+      }
 
       const buildWardBlock = (cx, cz, w, d, floors, floorH = 0.145) => {
         const y0 = 0.06;
         const totH = floors * floorH;
-        // Recessed mullioned hospital ward glazing core (individual lit bays at night, never flat bars!)
+        // Recessed mullioned hospital ward glazing core + dark recessed window frames
         b.box(hospWin, cx, y0 + totH * 0.5, cz, w - 0.036, totH - 0.01, d - 0.036);
-        // Protruding floor slab spandrels on every ward story
         for (let f = 0; f <= floors; f++) {
           const fy = y0 + f * floorH;
-          b.box(clinWhite, cx, fy + 0.026, cz, w + 0.014, 0.05, d + 0.014);
+          b.box(clinWhite, cx, fy + 0.026, cz, w + 0.014, 0.048, d + 0.014);
+          if (f < floors) {
+            // Horizontal architectural sun-breaker eyebrow & recessed dark sill per story
+            b.box(clinWhite, cx, fy + floorH - 0.006, cz, w + 0.038, 0.012, d + 0.038, 0, 0, 0, false, false);
+            b.box(darkWinFrame, cx, fy + 0.052, cz, w - 0.018, 0.01, d - 0.018, 0, 0, 0, false, false);
+          }
         }
-        // Crisp corner pilasters & intermediate vertical window mullions on ALL 4 facades!
+        // Corner pilasters & intermediate vertical mullions + teal accent sun-fins on ALL 4 facades
         for (const sx of [-1, 1]) {
           for (const sz of [-1, 1]) {
             b.box(clinWhite, cx + sx * (w * 0.5 - 0.018), y0 + totH * 0.5, cz + sz * (d * 0.5 - 0.018), 0.044, totH + 0.03, 0.044);
@@ -668,21 +681,29 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
         const baysX = w > 0.5 ? 3 : 2;
         for (let i = 1; i < baysX; i++) {
           const mx = cx - w * 0.5 + (w * i) / baysX;
-          b.box(clinWhite, mx, y0 + totH * 0.5, cz + d * 0.5 - 0.012, 0.022, totH + 0.02, 0.022);
-          b.box(clinWhite, mx, y0 + totH * 0.5, cz - d * 0.5 + 0.012, 0.022, totH + 0.02, 0.022);
+          b.box(clinWhite, mx, y0 + totH * 0.5, cz + d * 0.5 - 0.01, 0.022, totH + 0.02, 0.024);
+          b.box(clinWhite, mx, y0 + totH * 0.5, cz - d * 0.5 + 0.01, 0.022, totH + 0.02, 0.024);
+          b.box(mint, mx, y0 + totH * 0.5, cz + d * 0.5 + 0.01, 0.01, totH - 0.04, 0.02);
         }
         for (const mz of [cz - d * 0.16, cz + d * 0.16]) {
-          b.box(clinWhite, cx + w * 0.5 - 0.012, y0 + totH * 0.5, mz, 0.022, totH + 0.02, 0.022);
-          b.box(clinWhite, cx - w * 0.5 + 0.012, y0 + totH * 0.5, mz, 0.022, totH + 0.02, 0.022);
+          b.box(clinWhite, cx + w * 0.5 - 0.01, y0 + totH * 0.5, mz, 0.024, totH + 0.02, 0.022);
+          b.box(clinWhite, cx - w * 0.5 + 0.01, y0 + totH * 0.5, mz, 0.024, totH + 0.02, 0.022);
+          b.box(mint, cx + w * 0.5 + 0.01, y0 + totH * 0.5, mz, 0.02, totH - 0.04, 0.01);
         }
-        b.box(mint, cx, y0 + totH + 0.058, cz, w + 0.024, 0.03, d + 0.024);
+        b.box(mint, cx, y0 + totH + 0.058, cz, w + 0.026, 0.032, d + 0.026);
         return y0 + totH + 0.072;
       };
 
       // Stepped L-wing main hospital wards
       const yMain = buildWardBlock(-0.11, -0.15, 0.62, 0.42, 5, 0.145);
       const yWing = buildWardBlock(0.18, 0.11, 0.36, 0.42, 4, 0.145);
-      // Mint vertical stairwell core accent + Red Cross emblems on FRONT (+Z), REAR (-Z), AND LEFT (-X) so hospital reads instantly from 360°!
+
+      // Protruding panoramic glazed exterior elevator shaft connecting main ward & east wing
+      b.box(clinWhite, 0.01, 0.44, 0.075, 0.095, 0.74, 0.075);
+      b.box(elevGlass, 0.01, 0.44, 0.112, 0.066, 0.68, 0.028);
+      b.box(mint, 0.01, 0.82, 0.085, 0.105, 0.035, 0.088);
+
+      // Mint vertical stairwell core accent + Red Cross emblems on FRONT (+Z), REAR (-Z), AND LEFT (-X)
       b.box(mint, -0.22, 0.43, 0.07, 0.09, 0.72, 0.024);
       b.box(crossRed, -0.22, 0.72, 0.086, 0.064, 0.02, 0.01);
       b.box(crossRed, -0.22, 0.72, 0.086, 0.02, 0.064, 0.01);
@@ -696,25 +717,51 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       b.box(crossRed, -0.438, 0.69, -0.15, 0.008, 0.022, 0.07);
       b.box(crossRed, -0.438, 0.69, -0.15, 0.008, 0.07, 0.022);
 
-      // Rooftop mechanical penthouse + high-visibility Red-Cross helipad on main upper roof + east wing helipad!
-      b.box(clinWhite, -0.25, yMain + 0.04, -0.18, 0.2, 0.08, 0.18);
-      b.cyl(clinWhite, 0.04, yMain + 0.018, -0.15, 0.135, 0.026, 18);
-      b.cyl(crossPad, 0.04, yMain + 0.036, -0.15, 0.118, 0.012, 18);
-      b.cyl(clinWhite, 0.18, yWing + 0.018, 0.11, 0.165, 0.03, 18);
-      b.cyl(crossPad, 0.18, yWing + 0.038, 0.11, 0.145, 0.012, 18);
+      // Rooftop mechanical penthouse + HVAC chillers/ducting + aviation windsock + hospital comms mast!
+      b.box(clinWhite, -0.28, yMain + 0.04, -0.2, 0.18, 0.08, 0.16);
+      b.addRooftopHvac(-0.16, yMain, -0.24, 0.85, 0);
+      b.addRooftopHvac(-0.28, yMain, -0.05, 0.78, Math.PI / 2);
+      // Aviation windsock & comms mast near main helipad
+      b.cyl(steelMat, -0.36, yMain + 0.075, -0.02, 0.007, 0.15, 6);
+      b.cyl(crossRed, -0.33, yMain + 0.135, -0.02, 0.012, 0.048, 6, 0, 0, Math.PI / 2.2);
+      b.cyl(clinWhite, -0.31, yMain + 0.13, -0.02, 0.009, 0.02, 6, 0, 0, Math.PI / 2.2);
+      b.cyl(steelMat, -0.31, yMain + 0.16, -0.24, 0.008, 0.18, 6);
 
-      // Ground-floor covered ER ambulance portico + second Red-Cross roof pad!
+      // Twin Red-Cross helipads with raised safety-net rims & 4 glowing approach beacons each!
+      const addHelipadDetails = (hx, hy, hz, r) => {
+        b.cyl(clinWhite, hx, hy + 0.018, hz, r, 0.026, 20);
+        b.cyl(crossPad, hx, hy + 0.036, hz, r - 0.016, 0.012, 20);
+        b.torus(steelMat, hx, hy + 0.034, hz, (r + 0.012) * 2, (r + 0.012) * 2, 0.1, 0, Math.PI / 2, 0);
+        for (let i = 0; i < 4; i++) {
+          const ba = (i * Math.PI) / 2 + Math.PI / 4;
+          b.sphere(padBeacon, hx + Math.cos(ba) * (r + 0.012), hy + 0.042, hz + Math.sin(ba) * (r + 0.012), 0.018, 0.014, 0.018, false, false);
+        }
+      };
+      addHelipadDetails(0.04, yMain, -0.15, 0.138);
+      addHelipadDetails(0.18, yWing, 0.11, 0.165);
+
+      // Ground-floor covered ER ambulance portico + illuminated 3D Red-Cross canopy fascia + glazed sliding doors!
       b.box(clinWhite, -0.15, 0.15, 0.22, 0.32, 0.18, 0.24);
+      b.box(elevGlass, -0.15, 0.115, 0.342, 0.14, 0.09, 0.012);
+      b.box(darkWinFrame, -0.15, 0.115, 0.347, 0.012, 0.09, 0.008);
       b.box(mint, -0.15, 0.245, 0.22, 0.34, 0.022, 0.26);
       b.cyl(crossPad, -0.15, 0.264, 0.22, 0.105, 0.012, 16);
-      // ER portico overhang & columns
-      b.box(clinWhite, -0.15, 0.19, 0.36, 0.24, 0.026, 0.11);
-      b.cyl(clinWhite, -0.25, 0.125, 0.4, 0.013, 0.13, 8);
-      b.cyl(clinWhite, -0.05, 0.125, 0.4, 0.013, 0.13, 8);
+      // ER portico overhang with illuminated crimson signage fascia + white cross
+      b.box(clinWhite, -0.15, 0.19, 0.365, 0.26, 0.028, 0.115);
+      b.box(crossRed, -0.15, 0.194, 0.425, 0.18, 0.026, 0.012);
+      b.box(clinWhite, -0.15, 0.194, 0.432, 0.036, 0.01, 0.006);
+      b.box(clinWhite, -0.15, 0.194, 0.432, 0.01, 0.024, 0.006);
+      b.cyl(clinWhite, -0.26, 0.125, 0.405, 0.013, 0.13, 8);
+      b.cyl(clinWhite, -0.04, 0.125, 0.405, 0.013, 0.13, 8);
 
-      // Detailed miniature 3D white ambulance + courtyard oak
-      b.addVehicle(-0.08, 0.062, 0.38, 0.0, '#FFFFFF', 'ambulance');
-      b.addMiniTree(-0.36, 0.058, 0.33, 0.56, 'oak');
+      // Detailed miniature 3D white ambulance + healing-garden planters, bench, bollard lamps & courtyard oak
+      b.addVehicle(-0.15, 0.066, 0.375, 0.0, '#FFFFFF', 'ambulance');
+      b.addMiniTree(-0.37, 0.058, 0.33, 0.54, 'oak');
+      b.addPlanterBox(-0.36, 0.062, 0.19, 0.11, 0.042, 0.032, '#34D399', Math.PI / 2);
+      b.addBench(-0.37, 0.062, 0.05, Math.PI / 2, 0.9);
+      b.addPlanterBox(0.32, 0.062, 0.38, 0.12, 0.042, 0.032, '#F472B6');
+      b.addBollardLamp(0.14, 0.062, 0.41, 0.85);
+      b.addBollardLamp(-0.29, 0.062, 0.41, 0.85);
       break;
     }
 
@@ -772,13 +819,27 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const railWood = pal.std('#C24930', 0.7);
       const boulder = pal.std('#94A3B8', 0.85);
       const lily = pal.std('#38A149', 0.78);
+      const gravel = pal.std('#DDD3C0', 0.88, 0.02);
+      const koiOrange = pal.std('#F97316', 0.4, 0.1);
+      const koiWhite = pal.std('#FFFBEB', 0.4, 0.08);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Multi-lobe recessed turquoise koi pond with natural stone edge & lily pads
+      // Winding gravel garden path & stone stepping stones
+      b.box(gravel, 0.18, 0.063, -0.24, 0.36, 0.008, 0.09, -0.45, 0, 0, false, true);
+      b.box(gravel, -0.18, 0.063, 0.28, 0.38, 0.008, 0.09, -0.45, 0, 0, false, true);
+      for (const [sx, sz] of [[-0.26, 0.16], [-0.21, 0.11], [-0.16, 0.07]]) {
+        b.cyl(stoneMat, sx, 0.066, sz, 0.026, 0.008, 8, 0, 0, 0, false, true);
+      }
+
+      // Multi-lobe recessed turquoise koi pond with natural stone edge, lily pads & koi accents
       b.cyl(stoneMat, -0.11, 0.064, -0.1, 0.22, 0.016, 18, 0, 0, 0, false, true);
       b.cyl(stoneMat, 0.13, 0.064, 0.13, 0.23, 0.016, 18, 0, 0, 0, false, true);
       b.cyl(poolCyan, -0.11, 0.072, -0.1, 0.195, 0.012, 18, 0, 0, 0, false, true);
       b.cyl(poolCyan, 0.13, 0.072, 0.13, 0.205, 0.012, 18, 0, 0, 0, false, true);
+      // Tiny koi gliding in the turquoise pond
+      b.box(koiOrange, -0.14, 0.079, -0.05, 0.032, 0.006, 0.012, 0.5, 0, 0, false, false);
+      b.box(koiWhite, 0.16, 0.079, 0.08, 0.028, 0.006, 0.011, -0.8, 0, 0, false, false);
+      b.box(koiOrange, 0.08, 0.079, 0.19, 0.03, 0.006, 0.011, 0.2, 0, 0, false, false);
       // Shoreline boulders & floating lily pads
       for (const [rx, rz, rs] of [[-0.26, -0.02, 0.065], [0.08, -0.22, 0.055], [0.28, 0.04, 0.06], [-0.04, 0.28, 0.055]]) {
         b.sphere(boulder, rx, 0.08, rz, rs, rs * 0.65, rs * 0.85);
@@ -791,10 +852,11 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       b.addGeo(archVaultGeo(0.148, 0.135, 0.014, 0.012, 12, 0.22, Math.PI - 0.22), railWood, 0.01 + 0.036, 0.056, 0.01 + 0.036, 1, 1, 1, -Math.PI / 4);
       b.addGeo(archVaultGeo(0.148, 0.135, 0.014, 0.012, 12, 0.22, Math.PI - 0.22), railWood, 0.01 - 0.036, 0.056, 0.01 - 0.036, 1, 1, 1, -Math.PI / 4);
 
-      // Garden stone lantern + lush billowing pink sakura cherry blossom trees!
+      // Garden stone lantern, pond-viewing bench & lush billowing pink sakura cherry blossom trees!
       b.cyl(stoneMat, -0.06, 0.11, 0.29, 0.018, 0.08, 6);
       b.box(warmWin, -0.06, 0.16, 0.29, 0.034, 0.034, 0.034);
       b.cone(stoneMat, -0.06, 0.195, 0.29, 0.042, 0.035, true, Math.PI / 4);
+      b.addBench(0.24, 0.062, -0.22, -Math.PI / 4, 0.95);
 
       b.addMiniTree(-0.29, 0.058, -0.28, 0.96, 'cherry');
       b.addMiniTree(0.29, 0.058, -0.24, 0.88, 'cherry');
@@ -807,14 +869,20 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 19. PLAZA (Atlas Row 5 Col 1: Tilted Rotating Rubik's Cube Art Sculpture over Symmetrical Reflecting Pool!)
     // =========================================================================
     case 'plaza': {
-      b.box(stoneMat, 0, 0.055, 0, 0.88, 0.028, 0.88, 0, 0, 0, false, true);
-      // Symmetrical stepped white stone reflecting basin + 4 walkway bridges
+      b.box(shared.paverMat || stoneMat, 0, 0.055, 0, 0.88, 0.028, 0.88, 0, 0, 0, false, true);
+      // Symmetrical stepped white stone reflecting basin + 4 mosaic walkway bridges
       b.box(whiteMat, 0, 0.075, 0, 0.64, 0.028, 0.64, 0, 0, 0, false, true);
       b.box(poolCyan, 0, 0.088, 0, 0.56, 0.016, 0.56, 0, 0, 0, false, true);
-      b.box(stoneMat, 0, 0.095, 0, 0.14, 0.024, 0.68, 0, 0, 0, false, true);
-      b.box(stoneMat, 0, 0.095, 0, 0.68, 0.024, 0.14, 0, 0, 0, false, true);
+      b.box(shared.paverMat || stoneMat, 0, 0.095, 0, 0.14, 0.024, 0.68, 0, 0, 0, false, true);
+      b.box(shared.paverMat || stoneMat, 0, 0.095, 0, 0.68, 0.024, 0.14, 0, 0, 0, false, true);
       // Sleek tapered pedestal
       b.addGeo(mansardFrustumGeo(0.14, 0.14, 0.22, 0.22, 0.06), whiteMat, 0, 0.095, 0);
+
+      // 4 sparkling corner fountain jets in the reflecting pool!
+      for (const [fx, fz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
+        b.cyl(whiteMat, fx, 0.098, fz, 0.024, 0.018, 10);
+        addAnimatedFountainSpray(b, fx, 0.106, fz, 0.02, 0.062);
+      }
 
       // Iconic tilted rotating Rubik's Cube art sculpture!
       b.addAnimated((group, p, animated) => {
@@ -827,7 +895,14 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
         animated.push({ type: 'fountain', mesh: cubeWrap });
       });
 
-      // Corner raised planter beds + lush trees
+      // Plaza stone/timber benches + architectural bollard lamps + corner raised planter beds & trees
+      b.addBench(0.22, 0.07, 0.37, 0, 0.9);
+      b.addBench(-0.22, 0.07, -0.37, Math.PI, 0.9);
+      b.addBench(0.37, 0.07, -0.22, Math.PI / 2, 0.9);
+      b.addBench(-0.37, 0.07, 0.22, -Math.PI / 2, 0.9);
+      for (const [lx, lz] of [[-0.12, 0.38], [0.12, 0.38], [0.38, 0.12], [-0.38, -0.12]]) {
+        b.addBollardLamp(lx, 0.07, lz, 0.92);
+      }
       for (const [tx, tz, kind] of [[-0.36, -0.36, 'oak'], [0.36, 0.36, 'oak'], [0.36, -0.36, 'gold'], [-0.36, 0.36, 'gold']]) {
         b.box(whiteMat, tx, 0.08, tz, 0.14, 0.036, 0.14);
         b.addMiniTree(tx, 0.085, tz, 0.56, kind);
@@ -885,75 +960,161 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 21. SPORTS ARENA (Atlas Row 7 Col 5: True HOLLOW Oval Ribbed Arena Bowl + Sunken Sky-Blue Tennis Court!)
+    // 21. SPORTS ARENA (Atlas Row 7 Col 5: True HOLLOW Oval Ribbed Arena Bowl + Glazed Concourse + Umpire Chair & Scoreboard!)
     // =========================================================================
     case 'sports_arena': {
       const court = pal.textured('tennisCourt', { roughness: 0.52 });
       const bowlOuter = pal.std('#F3F7FB', 0.46, 0.14);
       const seatTier1 = pal.std('#CBD5E1', 0.72);
       const seatTier2 = pal.std('#94A3B8', 0.74);
+      const concourseGlass = pal.glass('#38BDF8', '#BAE6FD', 0.62);
+      const awningBlue = pal.std('#0284C7', 0.42, 0.18);
+      const scoreGlow = pal.std('#38BDF8', 0.2, 0.15, { emissive: '#38BDF8', emissiveIntensity: 0.72, nightWindow: true });
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Sunken sky-blue tennis court sitting right inside the hollow bowl!
+      // Sunken sky-blue tennis court + white center net + umpire chair & courtside LED scoreboard
       b.box(court, 0, 0.072, 0, 0.48, 0.016, 0.34, 0, 0, 0, false, true);
-      // Tiny white center tennis net
       b.box(whiteMat, 0, 0.095, 0, 0.008, 0.032, 0.28, 0, 0, 0, false, false);
+      // Elevated umpire chair beside net
+      b.box(steelMat, 0, 0.105, -0.155, 0.02, 0.05, 0.02);
+      b.box(whiteMat, 0, 0.132, -0.155, 0.026, 0.016, 0.022);
+      // Courtside digital scoreboard on north end
+      b.box(steelMat, -0.23, 0.145, 0, 0.016, 0.055, 0.11);
+      b.box(scoreGlow, -0.22, 0.145, 0, 0.006, 0.04, 0.09, 0, 0, 0, false, false);
 
-      // True HOLLOW ExtrudeGeometry oval bowl — stepped interior spectator tiers + outer shell!
-      b.addGeo(hollowOvalBowlGeo(0.43, 0.36, 0.33, 0.26, 0.24, 30), bowlOuter, 0, 0.06, 0);
+      // True HOLLOW ExtrudeGeometry oval bowl — stepped interior spectator tiers + glazed concourse ribbon + outer shell!
+      b.addGeo(hollowOvalBowlGeo(0.43, 0.36, 0.33, 0.26, 0.13, 30), bowlOuter, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.422, 0.352, 0.335, 0.265, 0.068, 30), concourseGlass, 0, 0.19, 0);
+      b.addGeo(hollowOvalBowlGeo(0.43, 0.36, 0.33, 0.26, 0.042, 30), bowlOuter, 0, 0.258, 0);
       b.addGeo(hollowOvalBowlGeo(0.34, 0.27, 0.28, 0.21, 0.15, 28), seatTier1, 0, 0.06, 0);
       b.addGeo(hollowOvalBowlGeo(0.29, 0.22, 0.24, 0.17, 0.08, 28), seatTier2, 0, 0.06, 0);
       // Crisp overhanging white arena canopy collar rim
-      b.addGeo(hollowOvalBowlGeo(0.445, 0.375, 0.31, 0.24, 0.028, 30), whiteMat, 0, 0.295, 0);
+      b.addGeo(hollowOvalBowlGeo(0.448, 0.378, 0.308, 0.238, 0.028, 30), whiteMat, 0, 0.296, 0);
 
       // 20 crisp vertical exterior structural fin ribs hugging the oval outer facade
       for (let i = 0; i < 20; i++) {
         const a = (i * Math.PI * 2) / 20;
-        const rx = Math.cos(a) * 0.432;
-        const rz = Math.sin(a) * 0.362;
-        b.box(whiteMat, rx, 0.18, rz, 0.018, 0.23, 0.028, -a);
+        const rx = Math.cos(a) * 0.434;
+        const rz = Math.sin(a) * 0.364;
+        b.box(whiteMat, rx, 0.18, rz, 0.018, 0.235, 0.028, -a);
       }
+
+      // Front entrance awning, stairs, plaza lamps & trees
+      b.box(awningBlue, 0, 0.145, 0.39, 0.16, 0.02, 0.07);
+      b.box(stoneMat, 0, 0.072, 0.39, 0.15, 0.022, 0.06);
+      b.addBollardLamp(-0.14, 0.062, 0.41, 0.9);
+      b.addBollardLamp(0.14, 0.062, 0.41, 0.9);
       b.addMiniTree(-0.37, 0.058, 0.36, 0.44, 'oak');
       b.addMiniTree(0.37, 0.058, -0.36, 0.44, 'oak');
       break;
     }
 
     // =========================================================================
-    // 22. STADIUM (Atlas Row 3 Col 3: True HOLLOW Oval Bowl + Sunken Football Pitch + Twin Arched Glass Canopies!)
+    // 22. STADIUM (Atlas Row 3 Col 3: Ribbed Oval Bowl + Glazed Concourse + 4 Portals + 3 Tiers + Jumbotrons + Braced Floodlights!)
     // =========================================================================
     case 'stadium': {
       const pitch = pal.textured('stadiumPitch', { roughness: 0.78 });
-      const archGlass = pal.std('#4FC3F7', 0.22, 0.24, { transparent: true, opacity: 0.78, doubleSide: true });
-      const seatTier = pal.std('#CBD5E1', 0.72);
-      const seatBlue = pal.std('#60A5FA', 0.68);
-      const floodGlow = pal.std('#FEF08A', 0.2, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.85, nightWindow: true });
+      const archGlass = pal.std('#4FC3F7', 0.18, 0.28, { transparent: true, opacity: 0.76, doubleSide: true });
+      const concourseGlass = pal.glass('#38BDF8', '#FEF08A', 0.65);
+      const seatTier1 = pal.std('#CBD5E1', 0.72);
+      const seatBlue = pal.std('#3B82F6', 0.66);
+      const seatGold = pal.std('#F59E0B', 0.64);
+      const adBoard = pal.std('#38BDF8', 0.2, 0.12, { emissive: '#0EA5E9', emissiveIntensity: 0.68, nightWindow: true });
+      const jumboScreen = pal.std('#E0F2FE', 0.18, 0.12, { emissive: '#38BDF8', emissiveIntensity: 0.78, nightWindow: true });
+      const bannerRed = pal.std('#EF4444', 0.56, 0.08);
+      const bannerBlue = pal.std('#2563EB', 0.56, 0.08);
+      const floodGlow = pal.std('#FEF08A', 0.18, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.92, nightWindow: true });
 
-      b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Sunken striped emerald football pitch inside the hollow bowl + tiny white goals!
+      b.box(shared.paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      // Sunken striped emerald football pitch + 3D white goal frames & sideline dugouts
       b.box(pitch, 0, 0.072, 0, 0.56, 0.016, 0.38, 0, 0, 0, false, true);
-      for (const gx of [-0.23, 0.23]) {
-        b.box(whiteMat, gx, 0.095, 0, 0.014, 0.032, 0.09, 0, 0, 0, false, false);
+      for (const gx of [-0.235, 0.235]) {
+        const dir = gx < 0 ? -1 : 1;
+        b.cyl(whiteMat, gx, 0.095, -0.042, 0.004, 0.032, 6, 0, 0, 0, false, false);
+        b.cyl(whiteMat, gx, 0.095, 0.042, 0.004, 0.032, 6, 0, 0, 0, false, false);
+        b.box(whiteMat, gx, 0.111, 0, 0.006, 0.006, 0.088, 0, 0, 0, false, false);
+        b.box(archGlass, gx + dir * 0.012, 0.095, 0, 0.018, 0.028, 0.084, 0, 0, 0, false, false);
+      }
+      // Sideline team dugouts
+      for (const dx of [-0.08, 0.08]) {
+        b.box(steelMat, dx, 0.088, -0.175, 0.055, 0.02, 0.022);
       }
 
-      // True HOLLOW ExtrudeGeometry oval stadium bowl with two stepped seating tiers!
-      b.addGeo(hollowOvalBowlGeo(0.45, 0.38, 0.35, 0.28, 0.23, 32), whiteMat, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.36, 0.29, 0.3, 0.23, 0.145, 28), seatBlue, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.31, 0.24, 0.26, 0.19, 0.075, 28), seatTier, 0, 0.06, 0);
+      // True HOLLOW oval bowl with recessed sky-blue glazed concourse window ribbon + upper cornice ring
+      b.addGeo(hollowOvalBowlGeo(0.45, 0.38, 0.35, 0.28, 0.11, 32), whiteMat, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.442, 0.372, 0.355, 0.285, 0.068, 32), concourseGlass, 0, 0.17, 0);
+      b.addGeo(hollowOvalBowlGeo(0.45, 0.38, 0.35, 0.28, 0.052, 32), whiteMat, 0, 0.238, 0);
+      b.addGeo(hollowOvalBowlGeo(0.464, 0.394, 0.34, 0.27, 0.02, 32), whiteMat, 0, 0.288, 0);
 
-      // Sweeping twin arched translucent sky-blue glass & white steel roof canopies over both grandstands!
+      // 3 colorful stepped seating tiers + inner glowing LED ad-board ring + radial concrete aisle stripes
+      b.addGeo(hollowOvalBowlGeo(0.36, 0.29, 0.315, 0.245, 0.185, 28), seatGold, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.32, 0.25, 0.28, 0.21, 0.125, 28), seatBlue, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.285, 0.215, 0.252, 0.182, 0.068, 28), seatTier1, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.256, 0.186, 0.246, 0.176, 0.032, 28), adBoard, 0, 0.072, 0);
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12;
+        const ax = Math.cos(a) * 0.31;
+        const az = Math.sin(a) * 0.24;
+        b.box(whiteMat, ax, 0.17, az, 0.09, 0.012, 0.016, -a, 0, 0.56);
+      }
+
+      // 24 sculpted exterior structural buttress ribs wrapping the oval outer bowl!
+      for (let i = 0; i < 24; i++) {
+        const a = (i * Math.PI * 2) / 24;
+        const rx = Math.cos(a) * 0.452;
+        const rz = Math.sin(a) * 0.382;
+        b.box(whiteMat, rx, 0.18, rz, 0.016, 0.24, 0.032, -a);
+      }
+
+      // 4 arched entrance portals (N, S, E, W) with colorful banners & concourse steps
+      for (const [px, pz, ry, bMat] of [
+        [0, 0.39, 0, bannerBlue],
+        [0, -0.39, Math.PI, bannerRed],
+        [0.455, 0, Math.PI / 2, bannerRed],
+        [-0.455, 0, -Math.PI / 2, bannerBlue],
+      ]) {
+        b.box(whiteMat, px, 0.12, pz, 0.11, 0.12, 0.036, ry);
+        b.box(concourseGlass, px, 0.105, pz, 0.072, 0.085, 0.042, ry);
+        b.box(bMat, px, 0.185, pz, 0.095, 0.022, 0.042, ry);
+      }
+
+      // Sweeping twin arched sky-blue glass & white steel roof canopies + radial steel ribs + tension cables + twin hanging LED jumbotrons!
       for (const side of [-1, 1]) {
-        // Curved cantilevered blue glass canopy vault along grandstand flank (tilted inward over seating!)
         b.addGeo(archVaultGeo(0.38, 0.22, 0.19, 0.016, 16, 0.32, Math.PI - 0.32), archGlass, 0, 0.22, side * 0.24, 1, 1, 1, Math.PI / 2, -side * 0.36, 0);
-        // Sculptural white arched structural spine beam crowning the roof canopy
         b.addGeo(archVaultGeo(0.395, 0.245, 0.032, 0.024, 16, 0.28, Math.PI - 0.28), whiteMat, 0, 0.22, side * 0.265, 1, 1, 1, Math.PI / 2, -side * 0.36, 0);
+        // Radial steel canopy roof ribs & tension cables
+        for (const rx of [-0.22, -0.11, 0, 0.11, 0.22]) {
+          b.box(whiteMat, rx, 0.355 - Math.abs(rx) * 0.24, side * 0.26, 0.012, 0.014, 0.19, 0, -side * 0.36, 0);
+          b.cyl(steelMat, rx, 0.31 - Math.abs(rx) * 0.16, side * 0.34, 0.004, 0.14, 4, 0, side * 0.42, 0);
+        }
+        // Hanging LED jumbotron scoreboard suspended inside each canopy
+        b.box(steelMat, 0, 0.335, side * 0.195, 0.125, 0.056, 0.022);
+        b.box(jumboScreen, 0, 0.335, side * 0.182, 0.11, 0.044, 0.008, 0, 0, 0, false, false);
       }
 
-      // 4 angled corner LED stadium floodlight pylons
-      for (const [fx, fz] of [[-0.36, -0.34], [0.36, -0.34], [-0.36, 0.34], [0.36, 0.34]]) {
-        b.cyl(steelMat, fx, 0.26, fz, 0.013, 0.38, 6);
-        b.box(steelMat, fx, 0.46, fz, 0.075, 0.055, 0.028, Math.atan2(-fx, -fz));
-        b.box(floodGlow, fx * 0.96, 0.46, fz * 0.96, 0.065, 0.042, 0.016, Math.atan2(-fx, -fz));
+      // 4 braced corner steel LED stadium floodlight towers with multi-lamp light banks
+      for (const [fx, fz] of [[-0.37, -0.35], [0.37, -0.35], [-0.37, 0.35], [0.37, 0.35]]) {
+        const ang = Math.atan2(-fx, -fz);
+        b.cyl(steelMat, fx, 0.27, fz, 0.014, 0.4, 6);
+        b.cyl(steelMat, fx * 1.06, 0.16, fz * 1.06, 0.009, 0.22, 6, 0, fz > 0 ? -0.18 : 0.18, fx > 0 ? 0.18 : -0.18);
+        b.box(steelMat, fx, 0.475, fz, 0.095, 0.064, 0.03, ang);
+        b.box(floodGlow, fx * 0.955, 0.486, fz * 0.955, 0.082, 0.02, 0.016, ang);
+        b.box(floodGlow, fx * 0.955, 0.462, fz * 0.955, 0.082, 0.02, 0.016, ang);
       }
+
+      // Perimeter ticket kiosks, flagpoles, trees & bollard lamps
+      b.box(whiteMat, -0.26, 0.09, 0.395, 0.075, 0.056, 0.045);
+      b.box(bannerBlue, -0.26, 0.12, 0.395, 0.082, 0.014, 0.052);
+      b.box(whiteMat, 0.26, 0.09, 0.395, 0.075, 0.056, 0.045);
+      b.box(bannerRed, 0.26, 0.12, 0.395, 0.082, 0.014, 0.052);
+      for (const [fx, fz, fc] of [[-0.14, 0.415, bannerBlue], [0.14, 0.415, bannerRed]]) {
+        b.cyl(steelMat, fx, 0.12, fz, 0.005, 0.12, 6);
+        b.box(fc, fx + 0.018, 0.165, fz, 0.032, 0.02, 0.005);
+      }
+      b.addBollardLamp(-0.18, 0.062, 0.42, 0.85);
+      b.addBollardLamp(0.18, 0.062, 0.42, 0.85);
+      b.addMiniTree(-0.4, 0.058, 0.18, 0.38, 'oak');
+      b.addMiniTree(0.4, 0.058, -0.18, 0.38, 'oak');
       break;
     }
 

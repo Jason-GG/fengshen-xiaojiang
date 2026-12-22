@@ -1,6 +1,6 @@
 // Procedural CanvasTexture architectural & terrain texture kit calibrated 1-to-1 to the 2.5D sprite atlas
 // Zero external asset bloat; works in both H5 browser and WeChat Mini Game environments
-import { CanvasTexture, RepeatWrapping, ClampToEdgeWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, RepeatWrapping, ClampToEdgeWrapping, EquirectangularReflectionMapping, SRGBColorSpace } from 'three';
 
 function makeCanvas(w, h) {
   if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
@@ -8,6 +8,18 @@ function makeCanvas(w, h) {
     c.width = w;
     c.height = h;
     return c;
+  }
+  if (typeof wx !== 'undefined' && typeof wx.createOffscreenCanvas === 'function') {
+    try {
+      const c = wx.createOffscreenCanvas({ type: '2d', width: w, height: h });
+      if (c) {
+        c.width = w;
+        c.height = h;
+        return c;
+      }
+    } catch (e) {
+      /* fallback to wx.createCanvas */
+    }
   }
   if (typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
     const c = wx.createCanvas();
@@ -110,23 +122,6 @@ export class TextureKit {
               // Slim cream window mullion
               ctx.fillStyle = '#F7EAD2';
               ctx.fillRect(x0 + ww * 0.5 - 1.2, y0 + 3, 2.4, wh);
-            }
-          }
-        });
-
-      case 'res3Emissive':
-        return buildTex(256, 256, (ctx, w, h) => {
-          ctx.fillStyle = '#000000';
-          ctx.fillRect(0, 0, w, h);
-          const floors = 6;
-          const fh = h / floors;
-          const bays = 4;
-          const bw = w / bays;
-          for (let r = 0; r < floors; r++) {
-            for (let c = 0; c < bays; c++) {
-              if (((r * 7 + c * 13) % 5) === 0) continue;
-              ctx.fillStyle = ((r + c) % 3 === 0) ? '#FEF08A' : '#FDE68A';
-              ctx.fillRect(c * bw + 9, r * fh + 6, bw - 18, fh - 21);
             }
           }
         });
@@ -456,18 +451,36 @@ export class TextureKit {
           ctx.fillRect(w * 0.34, h * 0.46, w * 0.32, h * 0.09);
         }, { repeat: false });
 
-      // 14) Hospital Red Cross Pad
+      // 14) Hospital Red Cross Pad (high-contrast safety ring + subtle concrete grain + double-bordered emblem)
       case 'redCrossPad':
         return buildTex(128, 128, (ctx, w, h) => {
-          ctx.fillStyle = '#F8FAFC';
+          ctx.fillStyle = '#E8EEF4';
           ctx.fillRect(0, 0, w, h);
+          // Subtle poured-concrete micro-grain
+          for (let i = 0; i < 180; i++) {
+            const x = (i * 47) % w;
+            const y = (i * 83) % h;
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.12)';
+            ctx.fillRect(x, y, 2, 2);
+          }
+          // Outer yellow/white contrast perimeter safety ring
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, w * 0.46, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, w * 0.425, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = '#E11D48';
           ctx.beginPath();
-          ctx.arc(w / 2, h / 2, w * 0.44, 0, Math.PI * 2);
+          ctx.arc(w / 2, h / 2, w * 0.37, 0, Math.PI * 2);
           ctx.fill();
+          // Crisp bold white medical cross
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(w * 0.41, h * 0.22, w * 0.18, h * 0.56);
-          ctx.fillRect(w * 0.22, h * 0.41, w * 0.56, h * 0.18);
+          ctx.fillRect(w * 0.415, h * 0.24, w * 0.17, h * 0.52);
+          ctx.fillRect(w * 0.24, h * 0.415, w * 0.52, h * 0.17);
         }, { repeat: false });
 
       // 15) Plaza Iconic Rubik's Cube Face
@@ -487,25 +500,65 @@ export class TextureKit {
           }
         }, { repeat: false });
 
-      // 16) Stadium Striped Green Football Pitch
+      // 16) Stadium Striped Green Football Pitch (crisp mowing bands, penalty arcs, center/penalty spots & corner arcs)
       case 'stadiumPitch':
         return buildTex(256, 256, (ctx, w, h) => {
-          for (let i = 0; i < 8; i++) {
-            ctx.fillStyle = i % 2 === 0 ? '#30B848' : '#3DCA54';
-            ctx.fillRect(0, (i * h) / 8, w, h / 8 + 1);
+          for (let i = 0; i < 10; i++) {
+            ctx.fillStyle = i % 2 === 0 ? '#2BB445' : '#3BC954';
+            ctx.fillRect(0, (i * h) / 10, w, h / 10 + 1);
           }
-          ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-          ctx.lineWidth = 5;
-          ctx.strokeRect(20, 18, w - 40, h - 36);
+          // Subtle pitch grass wear texture
+          ctx.fillStyle = 'rgba(255,255,255,0.04)';
+          for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 2);
+
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+          ctx.lineWidth = 4;
+          const padX = 18;
+          const padY = 16;
+          ctx.strokeRect(padX, padY, w - padX * 2, h - padY * 2);
+          // Halfway line, center circle & center spot
           ctx.beginPath();
-          ctx.moveTo(20, h / 2);
-          ctx.lineTo(w - 20, h / 2);
+          ctx.moveTo(padX, h / 2);
+          ctx.lineTo(w - padX, h / 2);
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(w / 2, h / 2, 34, 0, Math.PI * 2);
+          ctx.arc(w / 2, h / 2, 32, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.strokeRect(w * 0.28, 18, w * 0.44, 34);
-          ctx.strokeRect(w * 0.28, h - 52, w * 0.44, 34);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Top & bottom penalty areas, 6-yard goal boxes, penalty spots & penalty arcs
+          ctx.strokeRect(w * 0.25, padY, w * 0.5, 38);
+          ctx.strokeRect(w * 0.37, padY, w * 0.26, 16);
+          ctx.beginPath();
+          ctx.arc(w / 2, padY + 28, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(w / 2, padY + 28, 22, 0.22 * Math.PI, 0.78 * Math.PI);
+          ctx.stroke();
+
+          ctx.strokeRect(w * 0.25, h - padY - 38, w * 0.5, 38);
+          ctx.strokeRect(w * 0.37, h - padY - 16, w * 0.26, 16);
+          ctx.beginPath();
+          ctx.arc(w / 2, h - padY - 28, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(w / 2, h - padY - 28, 22, 1.22 * Math.PI, 1.78 * Math.PI);
+          ctx.stroke();
+
+          // 4 corner quadrant arcs
+          for (const [cx, cy, a0, a1] of [
+            [padX, padY, 0, Math.PI * 0.5],
+            [w - padX, padY, Math.PI * 0.5, Math.PI],
+            [w - padX, h - padY, Math.PI, Math.PI * 1.5],
+            [padX, h - padY, Math.PI * 1.5, Math.PI * 2],
+          ]) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, 10, a0, a1);
+            ctx.stroke();
+          }
         }, { repeat: false });
 
       // 17) Sports Arena Sky-Blue Tennis Court
@@ -1356,6 +1409,183 @@ export class TextureKit {
           ctx.fillText('MDCCLXXVI', w / 2, h * 0.62);
           ctx.fillRect(14, h * 0.48, w - 28, 2);
         }, { repeat: false });
+
+      // 38) Residential Lv.3 Interior Apartment Glazing (512x512 sliding glass doors, sheer curtains, warm room depth & sky sheen)
+      case 'res3InteriorGlass':
+        return buildTex(512, 512, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#1D4E73');
+          g.addColorStop(0.5, '#25608A');
+          g.addColorStop(1, '#1A4566');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          const rows = 4;
+          const cols = 4;
+          const cellW = w / cols;
+          const cellH = h / rows;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = c * cellW;
+              const y = r * cellH;
+              const seed = (r * 13 + c * 29 + 7) % 11;
+              // Warm recessed apartment interior glow / ceiling bounce
+              const roomGrad = ctx.createLinearGradient(x, y, x, y + cellH);
+              roomGrad.addColorStop(0, seed % 3 === 0 ? '#2E6991' : '#21547A');
+              roomGrad.addColorStop(0.55, seed % 2 === 0 ? '#3E7EA6' : '#2B6288');
+              roomGrad.addColorStop(1, seed % 4 === 0 ? '#5C7B8C' : '#1E4666');
+              ctx.fillStyle = roomGrad;
+              ctx.fillRect(x + 6, y + 8, cellW - 12, cellH - 16);
+
+              // Subtle sheer curtain / venetian blind accents on varied apartments
+              if (seed < 5) {
+                ctx.fillStyle = 'rgba(248, 240, 224, 0.24)';
+                ctx.fillRect(x + 8, y + 10, (cellW - 16) * 0.28, cellH - 20);
+                if (seed < 3) {
+                  ctx.fillRect(x + cellW - 8 - (cellW - 16) * 0.22, y + 10, (cellW - 16) * 0.22, cellH - 20);
+                }
+              } else if (seed > 7) {
+                ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
+                for (let by = y + 12; by < y + cellH * 0.52; by += 7) {
+                  ctx.fillRect(x + 8, by, cellW - 16, 3);
+                }
+              }
+
+              // Diagonal crisp sky reflection streak across sliding-door pane
+              ctx.fillStyle = 'rgba(224, 242, 254, 0.18)';
+              ctx.beginPath();
+              ctx.moveTo(x + 12, y + 10);
+              ctx.lineTo(x + cellW * 0.56, y + 10);
+              ctx.lineTo(x + cellW * 0.22, y + cellH - 10);
+              ctx.lineTo(x + 12, y + cellH - 10);
+              ctx.closePath();
+              ctx.fill();
+
+              // Center sliding-door aluminum stile + bronze frame surround
+              ctx.fillStyle = '#18344B';
+              ctx.fillRect(x + cellW * 0.5 - 2, y + 6, 4, cellH - 12);
+              ctx.strokeStyle = '#132B40';
+              ctx.lineWidth = 6;
+              ctx.strokeRect(x + 3, y + 4, cellW - 6, cellH - 8);
+              // Floor spandrel shadow line
+              ctx.fillStyle = '#0F2233';
+              ctx.fillRect(x, y, cellW, 6);
+            }
+          }
+        }, { repeat: true });
+
+      case 'res3Emissive':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 4;
+          const cols = 4;
+          const cw = w / cols;
+          const ch = h / rows;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const seed = (r * 17 + c * 31 + 5) % 9;
+              if (seed < 2) continue; // Some dark rooms for realistic residential skyline rhythm
+              const x = c * cw;
+              const y = r * ch;
+              const g = ctx.createLinearGradient(x, y, x, y + ch);
+              if (seed % 3 === 0) {
+                g.addColorStop(0, '#FDE68A');
+                g.addColorStop(1, '#F59E0B');
+              } else if (seed % 3 === 1) {
+                g.addColorStop(0, '#FEF3C7');
+                g.addColorStop(1, '#FBBF24');
+              } else {
+                g.addColorStop(0, '#D97706');
+                g.addColorStop(1, '#78350F');
+              }
+              ctx.fillStyle = g;
+              ctx.fillRect(x + 4, y + 5, cw - 8, ch - 10);
+              ctx.fillStyle = '#000000';
+              ctx.fillRect(x + cw * 0.5 - 1.5, y + 4, 3, ch - 8);
+            }
+          }
+        }, { repeat: true });
+
+      // 39) Architectural Travertine / Granite Plaza Pavers (256x256)
+      case 'paverPlaza':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#DFDDD6';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 8;
+          const cols = 8;
+          const cw = w / cols;
+          const ch = h / rows;
+          const shades = ['#EAE7E0', '#E2DFD7', '#DCD8CE', '#E6E4DD', '#D8D4CA'];
+          for (let r = 0; r < rows; r++) {
+            const off = (r % 2) * (cw * 0.5);
+            for (let c = -1; c <= cols; c++) {
+              const x = c * cw + off;
+              const y = r * ch;
+              ctx.fillStyle = shades[(r * 7 + c * 11 + 16) % shades.length];
+              ctx.fillRect(x + 1.5, y + 1.5, cw - 3, ch - 3);
+              ctx.fillStyle = 'rgba(255,255,255,0.16)';
+              ctx.fillRect(x + 2, y + 2, cw - 4, 2);
+            }
+          }
+          // Subtle natural granite speckle
+          for (let i = 0; i < 240; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(100,116,139,0.10)';
+            ctx.fillRect((i * 53) % w, (i * 97) % h, 2, 2);
+          }
+        }, { repeat: true, repX: 2, repY: 2 });
+
+      // 40) Organic Site Lawn Plinth Texture (256x256)
+      case 'siteLawn':
+        return buildTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#62B341';
+          ctx.fillRect(0, 0, w, h);
+          // Soft diagonal mowed bands
+          for (let i = 0; i < 8; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 212, 82, 0.14)' : 'rgba(46, 125, 42, 0.10)';
+            ctx.fillRect(0, (i * h) / 8, w, h / 8);
+          }
+          // Fine sunlit grass blades & organic speckle
+          for (let i = 0; i < 480; i++) {
+            const x = (i * 67) % w;
+            const y = (i * 113) % h;
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(163, 230, 95, 0.25)' : i % 3 === 1 ? 'rgba(45, 118, 44, 0.22)' : 'rgba(255, 255, 255, 0.08)';
+            ctx.fillRect(x, y, 2, 4);
+          }
+        }, { repeat: true, repX: 2, repY: 2 });
+
+      // 41) Procedural Sky-to-Horizon Equirectangular Reflection Environment Map (128x64)
+      case 'skyEnvMap': {
+        const tex = buildTex(128, 64, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0.0, '#1D74C8');
+          g.addColorStop(0.28, '#5CC3F2');
+          g.addColorStop(0.47, '#DFF4FF');
+          g.addColorStop(0.51, '#FFF8E7');
+          g.addColorStop(0.58, '#8CB984');
+          g.addColorStop(0.76, '#4B6B5A');
+          g.addColorStop(1.0, '#27384A');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Soft sun specular highlight lobe in upper hemisphere
+          const sg = ctx.createRadialGradient(w * 0.28, h * 0.26, 2, w * 0.28, h * 0.26, 22);
+          sg.addColorStop(0, 'rgba(255, 252, 235, 0.95)');
+          sg.addColorStop(0.45, 'rgba(254, 240, 199, 0.42)');
+          sg.addColorStop(1, 'rgba(254, 240, 199, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(0, 0, w, h * 0.6);
+          // Subtle soft cloud bands for natural glass reflection streaks
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.fillRect(w * 0.08, h * 0.33, w * 0.28, 3);
+          ctx.fillRect(w * 0.56, h * 0.28, w * 0.32, 4);
+          ctx.fillRect(w * 0.68, h * 0.39, w * 0.24, 3);
+        }, { repeat: false, srgb: true });
+        if (tex) {
+          tex.mapping = EquirectangularReflectionMapping;
+          tex.needsUpdate = true;
+        }
+        return tex;
+      }
 
       default:
         return null;

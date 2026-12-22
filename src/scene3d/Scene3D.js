@@ -19,6 +19,7 @@ import {
   Vector3,
   Raycaster,
   Plane,
+  LinearFilter,
   SRGBColorSpace,
   ACESFilmicToneMapping,
   PCFShadowMap,
@@ -70,14 +71,31 @@ export class Scene3D {
     if (!canvas || typeof canvas.getContext !== 'function') return;
 
     try {
+      // Shim missing DOM EventTarget hooks on WeChat offscreen/mini-game canvases before Three.js r188 WebGLRenderer init
+      if (typeof canvas.addEventListener !== 'function') canvas.addEventListener = () => {};
+      if (typeof canvas.removeEventListener !== 'function') canvas.removeEventListener = () => {};
+
       const ctxOpts = {
         alpha: false,
         antialias: true,
         powerPreference: 'high-performance',
         preserveDrawingBuffer: !!options.preserveDrawingBuffer,
       };
-      const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
+      // Request WebGL2 exclusively (Three.js r188 throws on WebGL 1 contexts)
+      const gl = canvas.getContext('webgl2', ctxOpts);
       if (!gl) return;
+
+      const origGetAttrs = typeof gl.getContextAttributes === 'function' ? gl.getContextAttributes.bind(gl) : null;
+      if (!origGetAttrs || !origGetAttrs()) {
+        gl.getContextAttributes = () => ({
+          alpha: false,
+          antialias: true,
+          depth: true,
+          stencil: true,
+          premultipliedAlpha: true,
+          preserveDrawingBuffer: !!options.preserveDrawingBuffer,
+        });
+      }
 
       this.renderer = new WebGLRenderer({
         canvas,
@@ -85,6 +103,7 @@ export class Scene3D {
         antialias: true,
         alpha: false,
         powerPreference: 'high-performance',
+        preserveDrawingBuffer: !!options.preserveDrawingBuffer,
       });
       this.renderer.setPixelRatio(1);
       this.renderer.outputColorSpace = SRGBColorSpace;
@@ -138,6 +157,12 @@ export class Scene3D {
         const hwAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
         this.pal.tex.setMaxAnisotropy(useHighRes ? hwAniso : 1);
       }
+      // Bind lightweight procedural sky-to-horizon equirectangular PBR reflection environment map
+      this._envTex = this.pal.tex ? this.pal.tex.get('skyEnvMap') : null;
+      if (this._envTex) {
+        this.scene.environment = this._envTex;
+        this.scene.environmentIntensity = 0.65;
+      }
       this.world = new WorldLayer3D(this.pal);
       this.buildingsGroup = new Group();
       this.traffic = new TrafficLayer3D(this.pal);
@@ -159,12 +184,21 @@ export class Scene3D {
 
   _initHudCompositor(hudCanvas) {
     this._hudScene = new Scene();
-    this._hudCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this._hudCam = new OrthographicCamera(-1, 1, 1, -1, -1, 1);
     this._hudTex = new CanvasTexture(hudCanvas);
     this._hudTex.colorSpace = SRGBColorSpace;
+    this._hudTex.generateMipmaps = false;
+    this._hudTex.minFilter = LinearFilter;
+    this._hudTex.magFilter = LinearFilter;
     const quad = new Mesh(
       new PlaneGeometry(2, 2),
-      new MeshBasicMaterial({ map: this._hudTex, transparent: true, depthTest: false, depthWrite: false })
+      new MeshBasicMaterial({
+        map: this._hudTex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      })
     );
     this._hudScene.add(quad);
   }
@@ -305,6 +339,7 @@ export class Scene3D {
       this.hemi.groundColor.set('#1E3A5F');
       this.hemi.intensity = 0.48;
       if (this.fill) this.fill.intensity = 0.16;
+      if (this._envTex) this.scene.environmentIntensity = 0.34;
     } else {
       _sunCur.copy(_sunDay).lerp(_sunNight, night);
       this.sun.intensity = 1.85 - night * 1.25;
@@ -313,6 +348,9 @@ export class Scene3D {
       this.hemi.groundColor.set('#7FA862').lerp(new Color('#1E3A5F'), night);
       this.hemi.intensity = 0.78 - night * 0.42;
       if (this.fill) this.fill.intensity = 0.28 - night * 0.18;
+      if (this._envTex) {
+        this.scene.environmentIntensity = bpMode === 'underground' ? 0.16 : 0.66 - night * 0.42;
+      }
     }
     this.sun.color.copy(_sunCur);
   }
@@ -525,6 +563,8 @@ export class Scene3D {
   dispose() {
     if (!this.ready) return;
     this._clearAllBuildings();
+    if (this.scene) this.scene.environment = null;
+    this._envTex = null;
     this.traffic?.dispose();
     this.pal?.dispose();
     this._hudTex?.dispose();

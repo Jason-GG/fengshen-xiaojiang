@@ -192,10 +192,10 @@ export function pillSlabGeo(len, wid, h) {
     s.absarc(halfStraight, 0, r, -Math.PI / 2, Math.PI / 2, false);
     s.lineTo(-halfStraight, r);
     s.absarc(-halfStraight, 0, r, Math.PI / 2, (Math.PI * 3) / 2, false);
-    const g = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 });
+    const g = new ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 14 });
     g.rotateX(-Math.PI / 2);
     g.computeVertexNormals();
-    return scaleUV(g, 2.2);
+    return scaleUV(g, 2.4);
   });
 }
 
@@ -827,6 +827,105 @@ export class MeshBuilder {
       this.sphere(leafMid, x + 0.048 * scale, y + 0.215 * scale, z - 0.032 * scale, 0.145 * scale, 0.12 * scale, 0.145 * scale);
       this.sphere(leafLight, x - 0.048 * scale, y + 0.21 * scale, z + 0.03 * scale, 0.13 * scale, 0.11 * scale, 0.13 * scale);
     }
+  }
+
+  // Merged-geometry architectural detail helpers (zero extra draw calls per building!)
+  addRooftopHvac(x, y, z, scale = 1, ry = 0) {
+    const pal = this.pal;
+    const body = pal.std('#CFD8E3', 0.56, 0.3);
+    const dark = pal.std('#334155', 0.5, 0.45);
+    const duct = pal.std('#94A3B8', 0.46, 0.42);
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    const [bx, by, bz] = pt(0, 0.022 * scale, 0);
+    this.box(body, bx, by, bz, 0.095 * scale, 0.044 * scale, 0.062 * scale, ry);
+    // Louvered dark side vents & twin top fan grilles
+    for (const fx of [-0.024, 0.024]) {
+      const [gx, gy, gz] = pt(fx * scale, 0.045 * scale, 0);
+      this.cyl(dark, gx, gy, gz, 0.017 * scale, 0.008 * scale, 8, ry, 0, 0, false, false);
+    }
+    const [vx, vy, vz] = pt(0, 0.022 * scale, 0.032 * scale);
+    this.box(dark, vx, vy, vz, 0.072 * scale, 0.022 * scale, 0.006 * scale, ry, 0, 0, false, false);
+    // Galvanized supply duct elbow
+    const [dx, dy, dz] = pt(0.058 * scale, 0.018 * scale, -0.008 * scale);
+    this.box(duct, dx, dy, dz, 0.03 * scale, 0.022 * scale, 0.022 * scale, ry);
+  }
+
+  addPergola(x, y, z, w = 0.16, d = 0.12, h = 0.085, woodColor = '#A46A3D', ry = 0) {
+    const pal = this.pal;
+    const timber = pal.std(woodColor, 0.72, 0.06);
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    const hw = w * 0.5 - 0.008;
+    const hd = d * 0.5 - 0.008;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const [px, py, pz] = pt(sx * hw, h * 0.5, sz * hd);
+        this.box(timber, px, py, pz, 0.013, h, 0.013, ry);
+      }
+    }
+    for (const sz of [-1, 1]) {
+      const [bx, by, bz] = pt(0, h, sz * hd);
+      this.box(timber, bx, by, bz, w + 0.016, 0.014, 0.015, ry);
+    }
+    const slats = 5;
+    for (let i = 0; i < slats; i++) {
+      const ox = -hw + (hw * 2 * i) / (slats - 1);
+      const [rx, ry2, rz] = pt(ox, h + 0.008, 0);
+      this.box(timber, rx, ry2, rz, 0.011, 0.009, d + 0.018, ry);
+    }
+  }
+
+  addPlanterBox(x, y, z, w = 0.11, d = 0.042, h = 0.034, flowerColor = '#F472B6', ry = 0) {
+    const pal = this.pal;
+    const pot = pal.std('#EDE6DA', 0.74, 0.04);
+    const bush = pal.std('#47A230', 0.82, 0.02);
+    const bloom = flowerColor ? pal.std(flowerColor, 0.65, 0.05) : null;
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    const [px, py, pz] = pt(0, h * 0.5, 0);
+    this.box(pot, px, py, pz, w, h, d, ry);
+    const [fx, fy, fz] = pt(0, h + 0.014, 0);
+    this.box(bush, fx, fy, fz, w * 0.86, 0.028, d * 0.78, ry, 0, 0, false, false);
+    if (bloom) {
+      for (const ox of [-w * 0.28, 0, w * 0.28]) {
+        const [bx, by, bz] = pt(ox, h + 0.03, 0);
+        this.sphere(bloom, bx, by, bz, 0.016, 0.012, 0.016, false, false);
+      }
+    }
+  }
+
+  addBench(x, y, z, ry = 0, scale = 1) {
+    const pal = this.pal;
+    const timber = pal.std('#B47744', 0.74, 0.05);
+    const leg = pal.std('#334155', 0.45, 0.45);
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const pt = (lx, ly, lz) => [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+
+    const [sx, sy, sz] = pt(0, 0.016 * scale, 0);
+    this.box(timber, sx, sy, sz, 0.068 * scale, 0.008 * scale, 0.026 * scale, ry, 0, 0, false, true);
+    const [bx, by, bz] = pt(0, 0.03 * scale, -0.011 * scale);
+    this.box(timber, bx, by, bz, 0.068 * scale, 0.018 * scale, 0.006 * scale, ry, -0.18, 0, false, false);
+    for (const lx of [-0.026, 0.026]) {
+      const [px, py, pz] = pt(lx * scale, 0.009 * scale, 0);
+      this.box(leg, px, py, pz, 0.007 * scale, 0.018 * scale, 0.024 * scale, ry, 0, 0, false, false);
+    }
+  }
+
+  addBollardLamp(x, y, z, scale = 1) {
+    const pal = this.pal;
+    const post = pal.std('#334155', 0.42, 0.48);
+    const glow = pal.std('#FEF08A', 0.25, 0.08, { emissive: '#FDE047', emissiveIntensity: 0.9, nightWindow: true });
+    this.cyl(post, x, y + 0.022 * scale, z, 0.007 * scale, 0.044 * scale, 6, 0, 0, 0, false, false);
+    this.cyl(glow, x, y + 0.046 * scale, z, 0.0085 * scale, 0.012 * scale, 6, 0, 0, 0, false, false);
+    this.cyl(post, x, y + 0.054 * scale, z, 0.011 * scale, 0.005 * scale, 6, 0, 0, 0, false, false);
   }
 
   // Register a factory `(group, pal, animated, gx, gy)` that builds dynamic animated sub-parts per instance

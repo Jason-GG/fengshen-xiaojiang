@@ -53,19 +53,26 @@ export class AssetStore {
     const img = this.getSheet(key);
     if (!img) return null;
     try {
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      if (!w || !h) return null;
       let c = null;
       if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
         c = document.createElement('canvas');
-      } else if (typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
+      } else if (typeof wx !== 'undefined' && typeof wx.createOffscreenCanvas === 'function') {
+        try {
+          c = wx.createOffscreenCanvas({ type: '2d', width: w, height: h });
+        } catch (e) {
+          c = null;
+        }
+      }
+      if (!c && typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
         c = wx.createCanvas();
       }
       if (!c) {
         this.tintedSheets[cacheKey] = null;
         return null;
       }
-      const w = img.naturalWidth || img.width || 0;
-      const h = img.naturalHeight || img.height || 0;
-      if (!w || !h) return null;
       c.width = w;
       c.height = h;
       const g = c.getContext('2d');

@@ -15,30 +15,146 @@ function computeWxLogicalSize(cssW, cssH, forceMode = 'auto') {
   return { W: LOGICAL_W, H: Math.max(640, (LOGICAL_W * safeH) / safeW), isLandscape: false };
 }
 
+function ensureFinalizationRegistryGuard() {
+  const g = typeof globalThis !== 'undefined' ? globalThis : typeof GameGlobal !== 'undefined' ? GameGlobal : null;
+  if (g && typeof g.FinalizationRegistry === 'undefined') {
+    g.FinalizationRegistry = class NoopFinalizationRegistry {
+      register() {}
+      unregister() {}
+    };
+  }
+}
+
+function shimCanvasAndGl(canvas, gl) {
+  if (canvas) {
+    if (typeof canvas.addEventListener !== 'function') canvas.addEventListener = () => {};
+    if (typeof canvas.removeEventListener !== 'function') canvas.removeEventListener = () => {};
+  }
+  if (gl) {
+    const origGetAttrs = typeof gl.getContextAttributes === 'function' ? gl.getContextAttributes.bind(gl) : null;
+    gl.getContextAttributes = () => {
+      try {
+        const attrs = origGetAttrs ? origGetAttrs() : null;
+        if (attrs && typeof attrs === 'object') return attrs;
+      } catch (e) {
+        /* ignore */
+      }
+      return {
+        alpha: false,
+        antialias: true,
+        depth: true,
+        stencil: true,
+        premultipliedAlpha: true,
+        preserveDrawingBuffer: true,
+      };
+    };
+  }
+}
+
+function createProbe2DCanvas(mainCanvas, glCandidate) {
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.createOffscreenCanvas === 'function') {
+      const c = wx.createOffscreenCanvas({ type: '2d', width: 4, height: 4 });
+      if (c && c !== mainCanvas && c !== glCandidate) {
+        c.width = 4;
+        c.height = 4;
+        return c;
+      }
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
+      const c = wx.createCanvas();
+      if (c && c !== mainCanvas && c !== glCandidate) {
+        c.width = 4;
+        c.height = 4;
+        return c;
+      }
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  return null;
+}
+
+function probeOffscreenWebGL2(mainCanvas) {
+  const candidates = [];
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.createOffscreenCanvas === 'function') {
+      const off = wx.createOffscreenCanvas({ type: 'webgl', width: 256, height: 256 });
+      if (off && off !== mainCanvas) candidates.push(off);
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
+      const sec = wx.createCanvas();
+      if (sec && sec !== mainCanvas && !candidates.includes(sec)) candidates.push(sec);
+    }
+  } catch (e) {
+    /* ignore */
+  }
+
+  for (const cand of candidates) {
+    try {
+      if (typeof cand.getContext !== 'function') continue;
+      cand.width = 4;
+      cand.height = 4;
+      const testGl = cand.getContext('webgl2', {
+        alpha: false,
+        antialias: true,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
+      if (
+        !testGl ||
+        typeof testGl.getParameter !== 'function' ||
+        typeof testGl.getShaderPrecisionFormat !== 'function' ||
+        typeof testGl.getParameter(testGl.VERSION) !== 'string'
+      ) {
+        continue;
+      }
+      shimCanvasAndGl(cand, testGl);
+
+      // Fast 4x4 WebGL2 -> 2D drawImage pixel-transfer verification before enabling 3D blit mode
+      const probe2d = createProbe2DCanvas(mainCanvas, cand);
+      const probeCtx = probe2d && typeof probe2d.getContext === 'function' ? probe2d.getContext('2d') : null;
+      if (!probeCtx || typeof probeCtx.drawImage !== 'function' || typeof probeCtx.getImageData !== 'function') {
+        continue;
+      }
+      testGl.viewport(0, 0, 4, 4);
+      testGl.clearColor(0.25, 0.78, 0.45, 1.0);
+      testGl.clear(testGl.COLOR_BUFFER_BIT);
+      if (typeof testGl.finish === 'function') testGl.finish();
+      probeCtx.clearRect(0, 0, 4, 4);
+      probeCtx.drawImage(cand, 0, 0, 4, 4);
+      const px = probeCtx.getImageData(2, 2, 1, 1).data;
+      if (px && px[3] > 200 && px[1] > 120) {
+        cand.width = 256;
+        cand.height = 256;
+        return cand;
+      }
+    } catch (e) {
+      /* ignore and try next candidate */
+    }
+  }
+  return null;
+}
+
 export function createPlatform() {
+  ensureFinalizationRegistryGuard();
   const win = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync();
   let cssW = win.windowWidth;
   let cssH = win.windowHeight;
   const dpr = Math.min(win.pixelRatio || 2, 3);
+  // Keep WeChat's 1st (only on-screen) wx.createCanvas() strictly native 2D — never lock it to WebGL2!
   const mainCanvas = wx.createCanvas();
-  // Detect genuine WebGL2 on WeChat runtime (safely excludes 2D-only mocks where getParameter returns undefined)
-  let hasRealWebGL = false;
-  try {
-    const testGl = typeof mainCanvas.getContext === 'function' ? mainCanvas.getContext('webgl2') : null;
-    if (
-      testGl &&
-      typeof testGl.getParameter === 'function' &&
-      typeof testGl.getShaderPrecisionFormat === 'function' &&
-      typeof testGl.getParameter(testGl.VERSION) === 'string'
-    ) {
-      hasRealWebGL = true;
-    }
-  } catch (e) {
-    hasRealWebGL = false;
-  }
-  const hudCanvas = hasRealWebGL ? wx.createCanvas() : mainCanvas;
-  const glCanvas = hasRealWebGL ? mainCanvas : null;
-  const canvas = hudCanvas;
+  const mainCtx = typeof mainCanvas.getContext === 'function' ? mainCanvas.getContext('2d') : null;
+  const glCanvas = probeOffscreenWebGL2(mainCanvas);
+  const canvas = mainCanvas;
   let viewMode = 'auto';
   let logicalW = LOGICAL_W;
   let logicalH = 844;
@@ -142,10 +258,11 @@ export function createPlatform() {
         canvas.height = bh;
       }
       return {
-        ctx: canvas.getContext('2d'),
+        ctx: mainCtx || canvas.getContext('2d'),
         glCanvas,
-        hudCanvas: hasRealWebGL ? hudCanvas : null,
-        compositeHud: hasRealWebGL,
+        hudCanvas: null,
+        compositeHud: false,
+        blit3dTo2d: !!glCanvas,
         W: logicalW,
         H: logicalH,
         isLandscape,

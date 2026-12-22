@@ -20,14 +20,14 @@ import {
 } from './primitives.js';
 
 // Shared helper: builds a single luxury terraced floor of residential Lv.3 with real 3D slab,
-// corner/bay columns, deeply recessed sky-blue window walls, and translucent 3D balcony glass balustrades
+// teak underside soffits, interior-textured glazing, vertical privacy louvers, glass-clamp posts & balcony planters
 function addRes3Tier(b, mats, cx, y0, cz, w, d, floors, floorH = 0.135) {
-  const { cream, slabEdge, warmWin, balcGlass, railWhite, darkFrame } = mats;
+  const { cream, slabEdge, warmWin, balcGlass, railWhite, darkFrame, soffitWood, louverMat, clampMat, flowerCol } = mats;
   const totalH = floors * floorH;
   const colW = 0.036;
   const inset = 0.048;
 
-  // Inner recessed glazed living-room core (deeply recessed behind balcony perimeter)
+  // Inner recessed glazed apartment core with interior curtains/blinds & warm night windows
   b.box(warmWin, cx, y0 + totalH * 0.5, cz, w - inset * 2.1, totalH - 0.01, d - inset * 2.1);
 
   // Structural corner columns & mid-wall mullions
@@ -36,27 +36,33 @@ function addRes3Tier(b, mats, cx, y0, cz, w, d, floors, floorH = 0.135) {
       b.box(cream, cx + sx * (w * 0.5 - colW * 0.5), y0 + totalH * 0.5, cz + sz * (d * 0.5 - colW * 0.5), colW, totalH, colW);
     }
   }
-  // Intermediate vertical mullions on front/back & left/right faces
+  // Intermediate vertical mullions + architectural privacy louver screens on front/back & left/right faces
   const baysX = w > 0.55 ? 2 : 1;
   for (let i = 1; i <= baysX; i++) {
     const ox = -w * 0.5 + (w * i) / (baysX + 1);
     b.box(cream, cx + ox, y0 + totalH * 0.5, cz + d * 0.5 - inset * 0.9, 0.022, totalH, 0.026);
     b.box(cream, cx + ox, y0 + totalH * 0.5, cz - d * 0.5 + inset * 0.9, 0.022, totalH, 0.026);
+    // Vertical cedar/bronze balcony privacy screen divider projecting onto terrace
+    b.box(louverMat, cx + ox, y0 + totalH * 0.5, cz + d * 0.5 - 0.014, 0.012, totalH - 0.02, 0.048);
+    b.box(louverMat, cx + ox, y0 + totalH * 0.5, cz - d * 0.5 + 0.014, 0.012, totalH - 0.02, 0.048);
   }
   const baysZ = d > 0.55 ? 2 : 1;
   for (let i = 1; i <= baysZ; i++) {
     const oz = -d * 0.5 + (d * i) / (baysZ + 1);
     b.box(cream, cx + w * 0.5 - inset * 0.9, y0 + totalH * 0.5, cz + oz, 0.026, totalH, 0.022);
     b.box(cream, cx - w * 0.5 + inset * 0.9, y0 + totalH * 0.5, cz + oz, 0.026, totalH, 0.022);
+    b.box(louverMat, cx + w * 0.5 - 0.014, y0 + totalH * 0.5, cz + oz, 0.048, totalH - 0.02, 0.012);
+    b.box(louverMat, cx - w * 0.5 + 0.014, y0 + totalH * 0.5, cz + oz, 0.048, totalH - 0.02, 0.012);
   }
 
-  // Individual wrap-around floor slabs + 3D sky-blue glass balcony balustrades + crisp handrails
+  // Individual wrap-around floor slabs + warm teak soffits + 3D sky-blue glass balustrades + clamp posts + planters
   const balcH = floorH * 0.44;
   for (let f = 0; f < floors; f++) {
     const fy = y0 + f * floorH;
-    // Protruding cream wrap-around floor slab overhang
-    b.box(slabEdge, cx, fy + 0.014, cz, w + 0.028, 0.028, d + 0.028);
-    // Thin dark window-frame band above glass
+    // Protruding cream wrap-around floor slab overhang + warm teak ceiling soffit underneath
+    b.box(slabEdge, cx, fy + 0.015, cz, w + 0.032, 0.024, d + 0.032);
+    b.box(soffitWood, cx, fy + 0.002, cz, w + 0.016, 0.008, d + 0.016, 0, 0, 0, false, false);
+    // Thin dark anodized sliding-door head track
     b.box(darkFrame, cx, fy + floorH - 0.01, cz, w - inset * 1.8, 0.014, d - inset * 1.8, 0, 0, 0, false, false);
 
     // 3D translucent sky-blue balcony glass panels on all 4 sides
@@ -64,21 +70,38 @@ function addRes3Tier(b, mats, cx, y0, cz, w, d, floors, floorH = 0.135) {
     const ry = fy + 0.028 + balcH + 0.006;
     const bw = w - 0.02;
     const bd = d - 0.02;
-    b.box(balcGlass, cx, by, cz + d * 0.5 + 0.004, bw, balcH, 0.01, 0, 0, 0, false, false);
-    b.box(balcGlass, cx, by, cz - d * 0.5 - 0.004, bw, balcH, 0.01, 0, 0, 0, false, false);
-    b.box(balcGlass, cx + w * 0.5 + 0.004, by, cz, 0.01, balcH, bd, 0, 0, 0, false, false);
-    b.box(balcGlass, cx - w * 0.5 - 0.004, by, cz, 0.01, balcH, bd, 0, 0, 0, false, false);
+    b.box(balcGlass, cx, by, cz + d * 0.5 + 0.005, bw, balcH, 0.01, 0, 0, 0, false, false);
+    b.box(balcGlass, cx, by, cz - d * 0.5 - 0.005, bw, balcH, 0.01, 0, 0, 0, false, false);
+    b.box(balcGlass, cx + w * 0.5 + 0.005, by, cz, 0.01, balcH, bd, 0, 0, 0, false, false);
+    b.box(balcGlass, cx - w * 0.5 - 0.005, by, cz, 0.01, balcH, bd, 0, 0, 0, false, false);
 
-    // Crisp white top balcony handrail
-    b.box(railWhite, cx, ry, cz + d * 0.5 + 0.005, w + 0.02, 0.012, 0.016, 0, 0, 0, false, false);
-    b.box(railWhite, cx, ry, cz - d * 0.5 - 0.005, w + 0.02, 0.012, 0.016, 0, 0, 0, false, false);
-    b.box(railWhite, cx + w * 0.5 + 0.005, ry, cz, 0.016, 0.012, d + 0.02, 0, 0, 0, false, false);
-    b.box(railWhite, cx - w * 0.5 - 0.005, ry, cz, 0.016, 0.012, d + 0.02, 0, 0, 0, false, false);
+    // Metallic glass-clamp stanchion posts along balcony corners & mid-spans
+    for (const px of [-w * 0.44, 0, w * 0.44]) {
+      b.box(clampMat, cx + px, by, cz + d * 0.5 + 0.008, 0.01, balcH + 0.008, 0.012, 0, 0, 0, false, false);
+      b.box(clampMat, cx + px, by, cz - d * 0.5 - 0.008, 0.01, balcH + 0.008, 0.012, 0, 0, 0, false, false);
+    }
+    for (const pz of [-d * 0.44, 0, d * 0.44]) {
+      b.box(clampMat, cx + w * 0.5 + 0.008, by, cz + pz, 0.012, balcH + 0.008, 0.01, 0, 0, 0, false, false);
+      b.box(clampMat, cx - w * 0.5 - 0.008, by, cz + pz, 0.012, balcH + 0.008, 0.01, 0, 0, 0, false, false);
+    }
+
+    // Crisp top balcony handrail
+    b.box(railWhite, cx, ry, cz + d * 0.5 + 0.006, w + 0.022, 0.012, 0.016, 0, 0, 0, false, false);
+    b.box(railWhite, cx, ry, cz - d * 0.5 - 0.006, w + 0.022, 0.012, 0.016, 0, 0, 0, false, false);
+    b.box(railWhite, cx + w * 0.5 + 0.006, ry, cz, 0.016, 0.012, d + 0.022, 0, 0, 0, false, false);
+    b.box(railWhite, cx - w * 0.5 - 0.006, ry, cz, 0.016, 0.012, d + 0.022, 0, 0, 0, false, false);
+
+    // Flowering balcony planter boxes on alternating sunlit front/east ledges
+    if (f % 2 === 0 && w >= 0.48) {
+      b.addPlanterBox(cx + (f === 0 ? -w * 0.24 : w * 0.22), fy + 0.026, cz + d * 0.5 - 0.02, 0.11, 0.032, 0.024, flowerCol);
+    } else if (f % 2 === 1 && d >= 0.46) {
+      b.addPlanterBox(cx + w * 0.5 - 0.02, fy + 0.026, cz + d * 0.18, 0.1, 0.032, 0.024, flowerCol, Math.PI / 2);
+    }
   }
 
-  // Top roof cornice slab
+  // Top roof cornice slab + teak fascia reveal
   const topY = y0 + totalH;
-  b.box(slabEdge, cx, topY + 0.016, cz, w + 0.032, 0.032, d + 0.032);
+  b.box(slabEdge, cx, topY + 0.016, cz, w + 0.036, 0.032, d + 0.036);
   return topY + 0.032;
 }
 
@@ -87,6 +110,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     whiteMat,
     creamMat,
     stoneMat,
+    paverMat,
     concrete,
     steelMat,
     lawn,
@@ -267,51 +291,125 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         // Lv.3: Atlas Row 1 Col 5 — Stepped asymmetrical warm-sandstone luxury terrace high-rise with
         // deep reflective sapphire glazing, crisp cream wrap-around balcony slabs, clear sky-blue balustrades,
         // and lush sunlit asymmetrical cascade of rooftop garden terraces!
+        // 3 deterministic architectural variants for Residential Lv.3 to break clone fatigue across dense skylines!
+        // V0: Warm Sandstone + Teak Pergola | V1: Pearl Limestone + Bronze Louvers & Rooftop Plunge Pool | V2: Champagne Trim + Glazed Conservatory & Solar Canopy
+        const vIdx = variant % 3;
+        const creamCol = vIdx === 1 ? '#EAEFF4' : vIdx === 2 ? '#ECE3CE' : '#EBD9BA';
+        const slabCol = vIdx === 1 ? '#FAFCFF' : vIdx === 2 ? '#FAF5E8' : '#FCF5E6';
+        const louverCol = vIdx === 1 ? '#6B5344' : vIdx === 2 ? '#B89552' : '#A86D3E';
+        const railCol = vIdx === 2 ? '#E8CFA0' : '#FFFDF8';
+        const umbrellaCol = vIdx === 1 ? '#38BDF8' : vIdx === 2 ? '#F59E0B' : '#EA580C';
+        const flowerCol = vIdx === 1 ? '#60A5FA' : vIdx === 2 ? '#FACC15' : '#F472B6';
+
         const res3Mats = {
-          cream: pal.std('#EBD9BA', 0.64, 0.04),
-          slabEdge: pal.std('#FCF5E6', 0.5, 0.05),
-          warmWin: pal.glass('#24658E', '#FDE68A', 0.8),
-          balcGlass: pal.std('#5AC3E8', 0.14, 0.26, { transparent: true, opacity: 0.42, depthWrite: false }),
-          railWhite: pal.std('#FFFDF8', 0.4, 0.1),
-          darkFrame: pal.std('#1E3A52', 0.46, 0.24),
+          cream: pal.std(creamCol, 0.6, 0.06),
+          slabEdge: pal.std(slabCol, 0.48, 0.07),
+          warmWin: pal.textured('res3InteriorGlass', {
+            roughness: 0.16,
+            metalness: 0.28,
+            emissiveTex: 'res3Emissive',
+            emissiveColor: '#FFE8A3',
+            nightScale: 0.78,
+          }),
+          balcGlass: pal.std('#5AC3E8', 0.12, 0.32, { transparent: true, opacity: 0.42, depthWrite: false }),
+          railWhite: pal.std(railCol, 0.36, vIdx === 2 ? 0.38 : 0.12),
+          darkFrame: pal.std('#1E3A52', 0.42, 0.28),
+          soffitWood: pal.std('#B57A4B', 0.72, 0.04),
+          louverMat: pal.std(louverCol, 0.56, vIdx === 0 ? 0.08 : 0.38),
+          clampMat: pal.std('#475569', 0.34, 0.56),
+          flowerCol,
         };
+        const bronzeMat = pal.std('#6E563B', 0.36, 0.52);
         const sunLawn = pal.std('#65BE3F', 0.84, 0.02);
         const sunShrub = pal.std('#47A230', 0.82, 0.02);
+        const deckWood = pal.std('#BA8453', 0.74, 0.04);
+        const umbrellaMat = pal.std(umbrellaCol, 0.52, 0.06);
+
         b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Ground stone plaza & recessed warm-lit double-height glazed entrance lobby
-        b.box(stoneMat, 0, 0.075, 0, 0.82, 0.04, 0.8, 0, 0, 0, false, true);
-        b.box(res3Mats.cream, 0, 0.145, -0.02, 0.74, 0.11, 0.7, 0);
-        b.box(res3Mats.warmWin, 0, 0.135, 0.335, 0.32, 0.09, 0.014);
-        b.box(res3Mats.warmWin, 0.355, 0.135, -0.02, 0.014, 0.09, 0.28);
-        b.box(res3Mats.slabEdge, 0, 0.195, 0.365, 0.38, 0.024, 0.09);
+        // Travertine ground plaza, wide entry steps & double-height glazed lobby/retail colonnade
+        b.box(paverMat || stoneMat, 0, 0.072, 0, 0.84, 0.036, 0.82, 0, 0, 0, false, true);
+        b.box(res3Mats.slabEdge, 0, 0.078, 0.4, 0.34, 0.018, 0.06, 0, 0, 0, false, true);
+        b.box(res3Mats.warmWin, 0, 0.145, -0.02, 0.7, 0.115, 0.66);
+        // Structural perimeter retail colonnade piers around ground lobby
+        for (const cx of [-0.35, -0.17, 0.17, 0.35]) {
+          b.box(res3Mats.cream, cx, 0.145, 0.325, 0.036, 0.12, 0.036);
+          b.box(res3Mats.cream, cx, 0.145, -0.365, 0.036, 0.12, 0.036);
+        }
+        for (const cz of [-0.18, 0.14]) {
+          b.box(res3Mats.cream, 0.35, 0.145, cz, 0.036, 0.12, 0.036);
+          b.box(res3Mats.cream, -0.35, 0.145, cz, 0.036, 0.12, 0.036);
+        }
+        // Cantilevered bronze-and-glass entrance marquee canopy
+        b.box(bronzeMat, 0, 0.198, 0.375, 0.36, 0.02, 0.1);
+        b.box(res3Mats.balcGlass, 0, 0.208, 0.375, 0.32, 0.008, 0.08, 0, 0, 0, false, false);
+        b.addPlanterBox(-0.26, 0.09, 0.38, 0.11, 0.04, 0.03, flowerCol);
+        b.addPlanterBox(0.26, 0.09, 0.38, 0.11, 0.04, 0.03, flowerCol);
+        b.addBollardLamp(-0.18, 0.09, 0.41, 0.9);
+        b.addBollardLamp(0.18, 0.09, 0.41, 0.9);
 
         // Tier 1: Lower 4-floor terraced podium block
-        const y1 = addRes3Tier(b, res3Mats, 0.0, 0.2, -0.02, 0.68, 0.64, 4, 0.142);
-        // Lush landscaped terrace garden cascading along front & right setback of Tier 1
-        b.box(sunLawn, 0.06, y1 + 0.012, 0.18, 0.56, 0.02, 0.24);
-        b.box(sunShrub, 0.12, y1 + 0.036, 0.23, 0.44, 0.048, 0.13);
-        b.box(sunShrub, 0.24, y1 + 0.036, -0.02, 0.14, 0.048, 0.48);
+        const y1 = addRes3Tier(b, res3Mats, 0.0, 0.205, -0.02, 0.68, 0.64, 4, 0.142);
+        // Setback terrace 1: stone deck border, glass safety balustrade, loungers, umbrella & lush garden
+        b.box(deckWood, 0.06, y1 + 0.01, 0.19, 0.56, 0.018, 0.22);
+        b.box(sunLawn, 0.23, y1 + 0.012, -0.04, 0.17, 0.02, 0.46);
+        b.box(sunShrub, 0.25, y1 + 0.034, -0.04, 0.12, 0.042, 0.4);
+        b.box(res3Mats.balcGlass, 0.06, y1 + 0.042, 0.305, 0.56, 0.048, 0.01, 0, 0, 0, false, false);
+        b.box(res3Mats.railWhite, 0.06, y1 + 0.068, 0.305, 0.57, 0.01, 0.014, 0, 0, 0, false, false);
+        // Patio loungers + umbrella on sunlit terrace
+        for (const lx of [0.02, 0.09]) {
+          b.box(whiteMat, lx, y1 + 0.025, 0.22, 0.038, 0.012, 0.09);
+          b.box(umbrellaMat, lx, y1 + 0.034, 0.19, 0.034, 0.012, 0.03, 0, -0.45, 0);
+        }
+        b.cyl(bronzeMat, 0.055, y1 + 0.065, 0.16, 0.006, 0.09, 6);
+        b.cone(umbrellaMat, 0.055, y1 + 0.115, 0.16, 0.068, 0.03, false);
         b.addMiniTree(0.24, y1 + 0.02, 0.2, 0.42, 'oak');
-        b.addMiniTree(-0.14, y1 + 0.02, 0.22, 0.34, 'oak');
+        b.addMiniTree(-0.15, y1 + 0.02, 0.22, 0.34, 'oak');
 
         // Tier 2: Mid 3-floor asymmetrical setback block
         const y2 = addRes3Tier(b, res3Mats, -0.09, y1, -0.09, 0.5, 0.48, 3, 0.142);
-        // Mid terrace sunlit garden planters & terrace lounge tree
-        b.box(sunLawn, 0.02, y2 + 0.012, 0.06, 0.28, 0.02, 0.18);
-        b.box(sunShrub, 0.05, y2 + 0.034, 0.09, 0.22, 0.046, 0.11);
-        b.addMiniTree(0.08, y2 + 0.02, 0.08, 0.38, 'oak');
+        b.box(deckWood, 0.03, y2 + 0.01, 0.06, 0.28, 0.018, 0.18);
+        b.box(res3Mats.balcGlass, 0.03, y2 + 0.04, 0.152, 0.28, 0.046, 0.01, 0, 0, 0, false, false);
+        b.box(res3Mats.railWhite, 0.03, y2 + 0.064, 0.152, 0.29, 0.01, 0.014, 0, 0, 0, false, false);
+        b.addPlanterBox(-0.02, y2 + 0.018, 0.12, 0.1, 0.035, 0.026, flowerCol);
+        b.addMiniTree(0.09, y2 + 0.02, 0.07, 0.38, 'oak');
 
-        // Tier 3: Penthouse 2-floor crown + vibrant sky-garden rooftop park (matches atlas Row 1 Col 5!)
+        // Tier 3: Penthouse 2-floor crown + Variant-specific signature rooftop amenities!
         const y3 = addRes3Tier(b, res3Mats, -0.15, y2, -0.15, 0.36, 0.34, 2, 0.14);
-        b.box(sunLawn, -0.15, y3 + 0.014, -0.15, 0.32, 0.024, 0.3);
-        b.box(sunShrub, -0.15, y3 + 0.038, -0.15, 0.26, 0.044, 0.24);
-        b.addMiniTree(-0.2, y3 + 0.024, -0.19, 0.44, 'oak');
-        b.addMiniTree(-0.08, y3 + 0.024, -0.11, 0.36, 'oak');
+        // Perimeter rooftop glass safety balustrade
+        b.box(res3Mats.balcGlass, -0.15, y3 + 0.036, 0.024, 0.35, 0.046, 0.01, 0, 0, 0, false, false);
+        b.box(res3Mats.balcGlass, 0.034, y3 + 0.036, -0.15, 0.01, 0.046, 0.33, 0, 0, 0, false, false);
+        b.box(res3Mats.railWhite, -0.15, y3 + 0.06, 0.024, 0.36, 0.01, 0.014, 0, 0, 0, false, false);
+        b.box(res3Mats.railWhite, 0.034, y3 + 0.06, -0.15, 0.014, 0.01, 0.34, 0, 0, 0, false, false);
 
-        // Ground sidewalk trees & warm shrub border
-        b.addMiniTree(0.36, 0.06, 0.34, 0.6, 'oak');
-        b.addMiniTree(-0.36, 0.06, 0.34, 0.55, 'oak');
-        b.box(sunShrub, 0.37, 0.084, 0.04, 0.055, 0.048, 0.42);
+        if (vIdx === 0) {
+          // Variant 0: Warm Sandstone Sky-Garden + Teak Pergola + HVAC penthouse
+          b.box(sunLawn, -0.15, y3 + 0.012, -0.15, 0.32, 0.022, 0.3);
+          b.addPergola(-0.08, y3 + 0.022, -0.09, 0.16, 0.12, 0.082, '#A46A3D');
+          b.addBench(-0.08, y3 + 0.022, -0.09, 0, 0.9);
+          b.addRooftopHvac(-0.25, y3 + 0.02, -0.24, 0.85, 0);
+          b.addMiniTree(-0.24, y3 + 0.022, -0.06, 0.38, 'oak');
+        } else if (vIdx === 1) {
+          // Variant 1: Pearl Limestone Rooftop Plunge Pool + Timber Sun-Deck + HVAC
+          b.box(deckWood, -0.15, y3 + 0.012, -0.15, 0.32, 0.02, 0.3);
+          b.box(whiteMat, -0.1, y3 + 0.024, -0.1, 0.18, 0.018, 0.14);
+          b.box(poolCyan, -0.1, y3 + 0.03, -0.1, 0.15, 0.012, 0.11);
+          b.addRooftopHvac(-0.25, y3 + 0.02, -0.24, 0.82, Math.PI / 2);
+          b.addMiniTree(-0.24, y3 + 0.02, -0.05, 0.36, 'palm');
+        } else {
+          // Variant 2: Champagne Crown + Glazed Conservatory Skylight + Solar PV Canopy
+          const solarMat = pal.textured('solarGrid', { roughness: 0.22, metalness: 0.42 });
+          b.box(paverMat || stoneMat, -0.15, y3 + 0.012, -0.15, 0.32, 0.02, 0.3);
+          b.box(res3Mats.balcGlass, -0.1, y3 + 0.062, -0.1, 0.16, 0.08, 0.14, 0, 0, 0, false, false);
+          b.box(goldMat, -0.1, y3 + 0.104, -0.1, 0.17, 0.012, 0.15);
+          b.box(solarMat, -0.24, y3 + 0.056, -0.21, 0.12, 0.012, 0.15, 0, 0, 0.24);
+          b.addRooftopHvac(-0.24, y3 + 0.02, -0.05, 0.78, 0);
+        }
+
+        // Ground sidewalk trees, bench & warm shrub border
+        b.addMiniTree(0.37, 0.06, 0.35, 0.58, 'oak');
+        b.addMiniTree(-0.37, 0.06, 0.35, 0.54, 'oak');
+        b.box(sunShrub, 0.38, 0.084, 0.04, 0.055, 0.048, 0.42);
+        b.addBench(-0.37, 0.088, 0.08, Math.PI / 2, 0.95);
       }
       break;
     }
@@ -523,10 +621,23 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         const trimWhite = pal.std('#F8FAFC', 0.44, 0.12);
         const plazaStep = pal.std('#E7EDF4', 0.65);
 
-        // Monumental stepped travertine plaza podium stairs
-        b.box(plazaStep, 0, 0.068, 0, 0.88, 0.048, 0.88, 0, 0, 0, false, true);
+        // Monumental stepped travertine plaza podium stairs + double-height lobby colonnade & glass entrance canopy
+        b.box(paverMat || plazaStep, 0, 0.068, 0, 0.88, 0.048, 0.88, 0, 0, 0, false, true);
         b.box(trimWhite, 0, 0.11, 0, 0.8, 0.042, 0.8);
         b.box(plazaStep, 0, 0.148, 0, 0.72, 0.036, 0.72);
+        // Recessed double-height glazed lobby entrance + cantilevered glass marquee + plaza planters & bollards
+        b.box(warmWin, -0.06, 0.195, 0.34, 0.3, 0.08, 0.04);
+        for (const cx of [-0.21, -0.07, 0.07, 0.21]) {
+          b.box(trimWhite, cx, 0.195, 0.365, 0.022, 0.09, 0.022);
+        }
+        const canopyGlass = pal.std('#7DD3FC', 0.12, 0.3, { transparent: true, opacity: 0.52, depthWrite: false });
+        b.box(steelMat, -0.06, 0.242, 0.39, 0.34, 0.012, 0.09);
+        b.box(canopyGlass, -0.06, 0.248, 0.39, 0.31, 0.008, 0.076, 0, 0, 0, false, false);
+        b.addPlanterBox(-0.34, 0.092, 0.36, 0.12, 0.048, 0.036, '#38BDF8');
+        b.addPlanterBox(0.34, 0.092, 0.36, 0.12, 0.048, 0.036, '#38BDF8');
+        b.addBollardLamp(-0.24, 0.092, 0.41, 0.9);
+        b.addBollardLamp(0.24, 0.092, 0.41, 0.9);
+        b.addBollardLamp(0.41, 0.092, -0.22, 0.9);
 
         // Left: True ExtrudeGeometry Curved Sail Skyscraper!
         const sailBaseY = 0.165;
@@ -561,15 +672,22 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         for (const gy of [0.165, 0.56, 0.96, 1.435]) {
           b.cyl(goldMat, cylX, gy, cylZ, cylR + 0.012, 0.032, 16);
         }
-        // Green 'H' Helipad + raised safety rail rim
+        // Green 'H' Helipad + raised safety rail rim + 4 glowing corner approach beacons
+        const heliBeacon = pal.std('#34D399', 0.22, 0.12, { emissive: '#10B981', emissiveIntensity: 0.95, nightWindow: true });
         b.cyl(helipad, cylX, sailBaseY + cylH + 0.016, cylZ, cylR - 0.012, 0.018, 16);
-        b.torus(trimWhite, cylX, sailBaseY + cylH + 0.032, cylZ, cylR * 1.98, cylR * 1.98, 0.14, 0, Math.PI / 2, 0);
+        b.torus(trimWhite, cylX, sailBaseY + cylH + 0.034, cylZ, cylR * 2.02, cylR * 2.02, 0.15, 0, Math.PI / 2, 0);
+        for (let i = 0; i < 4; i++) {
+          const ba = (i * Math.PI) / 2 + Math.PI / 4;
+          b.sphere(heliBeacon, cylX + Math.cos(ba) * (cylR + 0.008), sailBaseY + cylH + 0.038, cylZ + Math.sin(ba) * (cylR + 0.008), 0.02, 0.016, 0.02, false, false);
+        }
 
-        // Tall aviation needle spire + animated pulsing red beacon
-        b.cyl(trimWhite, -0.28, sailBaseY + 2.08, -0.06, 0.011, 0.26, 6);
+        // Sculpted mechanical louver crown at top of sail tower + tall aviation needle spire + animated pulsing red beacon
+        b.box(steelMat, -0.26, sailBaseY + 1.94, -0.06, 0.14, 0.06, 0.26);
+        b.box(trimWhite, -0.26, sailBaseY + 1.976, -0.06, 0.155, 0.016, 0.28);
+        b.cyl(trimWhite, -0.28, sailBaseY + 2.1, -0.06, 0.011, 0.26, 6);
         b.addAnimated((group, p, animated) => {
           const bMat = p.std('#EF4444', 0.25, 0.1, { emissive: '#EF4444', emissiveIntensity: 0.95, beacon: true });
-          const m = makeMesh(UNIT_SPHERE_12, bMat, -0.28, sailBaseY + 2.22, -0.06, 0.048, 0.048, 0.048, 0, 0, 0, false, false);
+          const m = makeMesh(UNIT_SPHERE_12, bMat, -0.28, sailBaseY + 2.24, -0.06, 0.048, 0.048, 0.048, 0, 0, 0, false, false);
           group.add(m);
           animated.push({ type: 'beacon', mesh: m });
         });
@@ -582,56 +700,138 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // =========================================================================
     case 'industrial': {
       if (cleanTech || lv >= 3) {
-        // Atlas Row 7 Col 4: Iconic S-curved white futuristic eco-campus with stacked rounded pill wings,
-        // cantilevered white floor slabs, panoramic turquoise glass ribbons, sky-meadow rooftop parks & koi pond!
+        // Atlas Row 7 Col 4: Iconic S-curved white futuristic eco-campus with high-seg pill wings,
+        // 3D aluminum mullions & brise-soleil fins, steel skybridge V-trusses, detailed reflection pond & 3 eco-roof variants!
+        const vIdx = variant % 3;
         const ecoGlass = pal.textured('curtainGlass', {
-          roughness: 0.2,
-          metalness: 0.24,
+          roughness: 0.16,
+          metalness: 0.28,
           emissiveTex: 'glassEmissive',
           emissiveColor: '#BAE6FD',
-          nightScale: 0.54,
+          nightScale: 0.56,
         });
-        const slabW = pal.std('#FFFFFF', 0.45, 0.08);
+        const slabW = pal.std('#FFFFFF', 0.44, 0.08);
+        const aluFin = pal.std('#D8E3EE', 0.34, 0.46);
         const roofGrass = pal.std('#5DB844', 0.84);
+        const teakDeck = pal.std('#B57A4A', 0.74, 0.05);
+        const roofGlass = pal.std('#7DD3FC', 0.14, 0.3, { transparent: true, opacity: 0.46, depthWrite: false });
+        const lilyPad = pal.std('#34A853', 0.78);
+        const cafeUmb = pal.std(vIdx === 1 ? '#0EA5E9' : vIdx === 2 ? '#F59E0B' : '#22C55E', 0.5);
 
         b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Serene courtyard turquoise reflection pond with stone rim
-        b.ellCyl(stoneMat, -0.18, 0.064, 0.27, 0.34, 0.016, 0.22, 16, -0.25, false, true);
-        b.ellCyl(poolCyan, -0.18, 0.072, 0.27, 0.29, 0.012, 0.18, 16, -0.25, false, true);
+        // Travertine courtyard walkways, benches & bollard lamps
+        b.box(paverMat || stoneMat, 0.04, 0.064, 0.02, 0.14, 0.012, 0.76, -0.28, 0, 0, false, true);
+        b.box(paverMat || stoneMat, 0.08, 0.064, 0.34, 0.58, 0.012, 0.11, 0, 0, 0, false, true);
+        b.addBench(0.28, 0.068, 0.36, 0, 0.9);
+        b.addBollardLamp(0.18, 0.068, 0.39, 0.85);
+        b.addBollardLamp(-0.02, 0.068, 0.39, 0.85);
+        b.addBollardLamp(0.36, 0.068, -0.02, 0.85);
+
+        // Detailed courtyard reflection pond: sculpted stone coping, teak viewing boardwalk, lily pads & animated water jet!
+        b.ellCyl(stoneMat, -0.2, 0.065, 0.25, 0.34, 0.02, 0.22, 20, -0.25, false, true);
+        b.ellCyl(poolCyan, -0.2, 0.074, 0.25, 0.29, 0.014, 0.18, 20, -0.25, false, true);
+        // Teak viewing boardwalk extending onto pond edge
+        b.box(teakDeck, -0.06, 0.084, 0.29, 0.13, 0.014, 0.075, -0.25);
+        b.cyl(lilyPad, -0.27, 0.084, 0.27, 0.028, 0.005, 8, 0, 0, 0, false, false);
+        b.cyl(lilyPad, -0.15, 0.084, 0.19, 0.024, 0.005, 8, 0, 0, 0, false, false);
+        b.cyl(stoneMat, -0.21, 0.086, 0.24, 0.022, 0.018, 10);
+        b.addAnimated((group, p, animated) => {
+          const sprayMat = p.std('#E0F2FE', 0.12, 0.1, { transparent: true, opacity: 0.72, emissive: '#BAE6FD', emissiveIntensity: 0.22 });
+          const m = makeMesh(UNIT_CYL_8, sprayMat, -0.21, 0.125, 0.24, 0.02, 0.075, 0.02, 0, 0, 0, false, false);
+          group.add(m);
+          animated.push({ type: 'spray', mesh: m, phase: 0.7 });
+        });
 
         const buildCurvedWing = (cx, cz, len, wid, floors, rotY) => {
           const fh = 0.095;
           let y = 0.062;
+          const cR = Math.cos(rotY);
+          const sR = Math.sin(rotY);
+          const pt = (lx, ly, lz) => [cx + lx * cR + lz * sR, ly, cz - lx * sR + lz * cR];
           for (let f = 0; f < floors; f++) {
             // Protruding white cantilevered rounded floor slab
-            b.addGeo(pillSlabGeo(len + 0.036, wid + 0.036, 0.02), slabW, cx, y, cz, 1, 1, 1, rotY);
+            b.addGeo(pillSlabGeo(len + 0.038, wid + 0.038, 0.02), slabW, cx, y, cz, 1, 1, 1, rotY);
             // Recessed wrap-around panoramic turquoise glass ribbon
             b.addGeo(pillSlabGeo(len - 0.012, wid - 0.012, fh - 0.02), ecoGlass, cx, y + 0.02, cz, 1, 1, 1, rotY);
             y += fh;
           }
-          // Roof white parapet overhang + green sky-meadow roof park
-          b.addGeo(pillSlabGeo(len + 0.044, wid + 0.044, 0.024), slabW, cx, y, cz, 1, 1, 1, rotY);
-          b.addGeo(pillSlabGeo(len - 0.03, wid - 0.03, 0.022), roofGrass, cx, y + 0.022, cz, 1, 1, 1, rotY);
+          // 3D vertical exterior aluminum mullions & angled brise-soleil sunshade fins along both curved facades!
+          const totH = floors * fh;
+          const halfStraight = Math.max(0.04, (len - wid) * 0.5);
+          for (let i = -3; i <= 3; i++) {
+            const lx = (i / 3) * halfStraight;
+            for (const sz of [-1, 1]) {
+              const [fx, fy, fz] = pt(lx, 0.062 + totH * 0.5, sz * (wid * 0.5 + 0.006));
+              b.box(aluFin, fx, fy, fz, 0.011, totH, 0.024, rotY + sz * 0.24);
+            }
+          }
+          // Curved end-cap mullions
+          for (const sx of [-1, 1]) {
+            for (const ang of [-0.7, 0, 0.7]) {
+              const lx = sx * (halfStraight + Math.cos(ang) * (wid * 0.5 + 0.004));
+              const lz = Math.sin(ang) * (wid * 0.5 + 0.004);
+              const [fx, fy, fz] = pt(lx, 0.062 + totH * 0.5, lz);
+              b.box(aluFin, fx, fy, fz, 0.012, totH, 0.018, rotY - ang);
+            }
+          }
+          // Roof white parapet overhang + stone curb + glass safety balustrade + green sky-meadow roof park
+          b.addGeo(pillSlabGeo(len + 0.046, wid + 0.046, 0.024), slabW, cx, y, cz, 1, 1, 1, rotY);
+          b.addGeo(pillSlabGeo(len - 0.01, wid - 0.01, 0.036), roofGlass, cx, y + 0.024, cz, 1, 1, 1, rotY);
+          b.addGeo(pillSlabGeo(len - 0.034, wid - 0.034, 0.022), roofGrass, cx, y + 0.022, cz, 1, 1, 1, rotY);
           return y + 0.044;
         };
 
-        // Twin elongated rounded wings + sweeping elevated connecting skybridge forming an organic S-curve!
+        // Twin elongated rounded wings + ground entrance atrium + elevated skybridge with steel V-trusses!
         const top1 = buildCurvedWing(-0.12, -0.22, 0.56, 0.25, 3, -0.28);
         const top2 = buildCurvedWing(0.12, 0.2, 0.56, 0.25, 2, -0.28);
-        // Connecting curved glass skybridge elevated on slim white pillars
-        b.cyl(slabW, -0.05, 0.14, -0.02, 0.018, 0.16, 8);
-        b.cyl(slabW, 0.06, 0.14, 0.02, 0.018, 0.16, 8);
+        // Ground-floor curved glazed entrance atrium under Wing 2
+        b.addGeo(pillSlabGeo(0.22, 0.14, 0.09), ecoGlass, 0.14, 0.064, 0.33, 1, 1, 1, -0.28);
+        b.addGeo(pillSlabGeo(0.25, 0.16, 0.018), slabW, 0.14, 0.154, 0.33, 1, 1, 1, -0.28);
+
+        // Elevated connecting skybridge with angled steel V-trusses & structural under-ribs
+        b.cyl(steelMat, -0.06, 0.13, -0.03, 0.015, 0.14, 8, 0, 0.28, 0);
+        b.cyl(steelMat, 0.0, 0.13, -0.01, 0.015, 0.14, 8, 0, -0.28, 0);
+        b.cyl(steelMat, 0.06, 0.13, 0.02, 0.015, 0.14, 8, 0, 0.28, 0);
+        b.box(steelMat, 0.0, 0.19, -0.01, 0.42, 0.016, 0.09, -1.05);
         b.addGeo(pillSlabGeo(0.46, 0.19, 0.02), slabW, 0.0, 0.195, -0.01, 1, 1, 1, -1.05);
         b.addGeo(pillSlabGeo(0.43, 0.16, 0.08), ecoGlass, 0.0, 0.215, -0.01, 1, 1, 1, -1.05);
         b.addGeo(pillSlabGeo(0.48, 0.2, 0.022), slabW, 0.0, 0.295, -0.01, 1, 1, 1, -1.05);
         b.addGeo(pillSlabGeo(0.4, 0.14, 0.018), roofGrass, 0.0, 0.316, -0.01, 1, 1, 1, -1.05);
 
+        // Teak sky-deck + café umbrella + HVAC pod on Wing 2 roof
+        b.box(teakDeck, 0.04, top2 + 0.006, 0.18, 0.15, 0.012, 0.11, -0.28);
+        b.cyl(steelMat, 0.04, top2 + 0.045, 0.18, 0.006, 0.075, 6);
+        b.cone(cafeUmb, 0.04, top2 + 0.09, 0.18, 0.058, 0.028, false);
+        b.addRooftopHvac(0.24, top2, 0.22, 0.72, -0.28);
+
+        // 3 deterministic eco-roof signature variants on Wing 1!
+        if (vIdx === 0) {
+          // Variant 0: Curved glass botanical atrium dome crowning the eco-campus
+          b.sphere(roofGlass, -0.1, top1 + 0.01, -0.21, 0.16, 0.11, 0.14);
+          b.torus(aluFin, -0.1, top1 + 0.008, -0.21, 0.16, 0.14, 0.08, -0.28, Math.PI / 2, 0);
+          b.addRooftopHvac(-0.27, top1, -0.26, 0.72, -0.28);
+        } else if (vIdx === 1) {
+          // Variant 1: Angled sapphire solar PV banks on aluminum racks
+          const solarMat = pal.textured('solarGrid', { roughness: 0.22, metalness: 0.42 });
+          for (const ox of [-0.19, -0.04]) {
+            b.box(steelMat, ox, top1 + 0.02, -0.21, 0.09, 0.028, 0.07, -0.28);
+            b.box(solarMat, ox, top1 + 0.044, -0.21, 0.11, 0.012, 0.11, -0.28, 0.34, 0);
+          }
+          b.addRooftopHvac(0.06, top1, -0.17, 0.7, -0.28);
+        } else {
+          // Variant 2: Rooftop timber eco-pergola & sky-lounge benches
+          b.box(teakDeck, -0.12, top1 + 0.006, -0.22, 0.22, 0.012, 0.13, -0.28);
+          b.addPergola(-0.12, top1 + 0.012, -0.22, 0.18, 0.11, 0.076, '#A46A3D', -0.28);
+          b.addBench(-0.12, top1 + 0.012, -0.22, -0.28, 0.85);
+          b.addRooftopHvac(-0.27, top1, -0.26, 0.7, -0.28);
+        }
+
         // Lush miniature trees on rooftop parks & courtyard
-        b.addMiniTree(-0.22, top1, -0.24, 0.36, 'oak');
-        b.addMiniTree(0.02, top1, -0.18, 0.3, 'oak');
-        b.addMiniTree(0.22, top2, 0.22, 0.36, 'oak');
+        b.addMiniTree(-0.28, top1, -0.26, 0.32, 'oak');
+        b.addMiniTree(0.05, top1, -0.17, 0.3, 'oak');
+        b.addMiniTree(0.24, top2, 0.24, 0.34, 'oak');
         b.addMiniTree(0.35, 0.06, -0.24, 0.52, 'oak');
-        b.addMiniTree(-0.36, 0.06, 0.08, 0.46, 'oak');
+        b.addMiniTree(-0.36, 0.06, 0.06, 0.46, 'oak');
       } else if (lv === 2) {
         // Atlas Row 6 Col 3: Modern silver-white & sky-blue 4-bay asymmetric sawtooth clean factory + delivery van
         const wall = pal.std('#ECF3F8', 0.52, 0.16);

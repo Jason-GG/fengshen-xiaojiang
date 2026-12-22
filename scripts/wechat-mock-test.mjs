@@ -34,9 +34,19 @@ function makeCtx() {
   });
 }
 
+let createdCanvasCount = 0;
+const firstCanvasContextTypes = [];
 function makeCanvas() {
+  const idx = createdCanvasCount++;
   const ctx = makeCtx();
-  return { width: 0, height: 0, getContext: () => ctx };
+  return {
+    width: 0,
+    height: 0,
+    getContext: (type) => {
+      if (idx === 0) firstCanvasContextTypes.push(type);
+      return type === '2d' ? ctx : null;
+    },
+  };
 }
 
 function makeAudioCtx() {
@@ -92,6 +102,11 @@ vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
 const game = sandbox.__POCKET_MAYOR__;
 assert.ok(game, '入口应挂载 GameGlobal.__POCKET_MAYOR__');
+assert.ok(firstCanvasContextTypes.includes('2d'), '微信主屏首张 wx.createCanvas() 必须绑定原生 2d 上下文');
+assert.ok(
+  !firstCanvasContextTypes.includes('webgl') && !firstCanvasContextTypes.includes('webgl2'),
+  `微信主屏首张 wx.createCanvas() 禁止绑定 webgl/webgl2 上下文，实际请求: ${firstCanvasContextTypes.join(', ')}`
+);
 assert.equal(game.screen, 'playing');
 assert.equal(game.isLandscape, true, '横屏窗口应自动激活天际线宽屏模式');
 

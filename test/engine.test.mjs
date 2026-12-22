@@ -1202,3 +1202,34 @@ test('智能红绿灯系统：路口资格判定、全5种拓扑悬臂杆布局�
   assert.equal(wk.waiting, false, '绿灯亮起后行人应解除等灯状态');
   assert.ok(wk.t > 0.58, '绿灯亮起后行人应顺利通过斑马线');
 });
+
+test('2.5D 跨河公路桥引桥坡道高度分段线性插值：桥台接缝齐平、上下行严格对称', async () => {
+  const { BRIDGE_LIFT, interpRoadLift } = await import('../src/renderer.js');
+  assert.equal(BRIDGE_LIFT, 8, '跨河大桥桥面标准抬升应为 8px');
+
+  // 上桥（陆地 0 -> 桥面 8）：t ∈ [0, 0.5] 在引桥坡道线性爬升至 8，t ∈ [0.5, 1] 稳平于桥面 8
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, 0), 0);
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, 0.25), BRIDGE_LIFT * 0.5);
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, 0.5), BRIDGE_LIFT);
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, 0.75), BRIDGE_LIFT);
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, 1), BRIDGE_LIFT);
+
+  // 下桥（桥面 8 -> 陆地 0）：t ∈ [0, 0.5] 稳平于桥面 8，t ∈ [0.5, 1] 沿引桥缓坡降至 0
+  assert.equal(interpRoadLift(BRIDGE_LIFT, 0, 0), BRIDGE_LIFT);
+  assert.equal(interpRoadLift(BRIDGE_LIFT, 0, 0.25), BRIDGE_LIFT);
+  assert.equal(interpRoadLift(BRIDGE_LIFT, 0, 0.5), BRIDGE_LIFT);
+  assert.equal(interpRoadLift(BRIDGE_LIFT, 0, 0.75), BRIDGE_LIFT * 0.5);
+  assert.equal(interpRoadLift(BRIDGE_LIFT, 0, 1), 0);
+
+  // 上下行全区间镜像对称与越界钳位验证
+  for (const t of [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1]) {
+    assert.ok(
+      Math.abs(interpRoadLift(0, BRIDGE_LIFT, t) - interpRoadLift(BRIDGE_LIFT, 0, 1 - t)) < 1e-9,
+      `t=${t} 时上桥与下桥高度应严格镜像对称`
+    );
+  }
+  assert.equal(interpRoadLift(BRIDGE_LIFT, BRIDGE_LIFT, 0.5), BRIDGE_LIFT);
+  assert.equal(interpRoadLift(0, 0, 0.5), 0);
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, -0.5), 0);
+  assert.equal(interpRoadLift(0, BRIDGE_LIFT, 1.5), BRIDGE_LIFT);
+});
