@@ -29,6 +29,7 @@ import { getTrackOverlays } from '../engine.js';
 import { MaterialPalette, createBuildingMesh } from './models.js';
 import { WorldLayer3D, getTileSurfaceY } from './terrain-network.js';
 import { TrafficLayer3D } from './traffic.js';
+import { SkyAtmosphere3D } from './sky-atmosphere.js';
 
 const GROUND_PLANE = new Plane(new Vector3(0, 1, 0), 0);
 const _v3 = new Vector3();
@@ -53,6 +54,7 @@ export class Scene3D {
     this.pal = null;
     this.world = null;
     this.traffic = null;
+    this.sky = null;
     this.buildingsGroup = null;
     this.buildingEntries = new Map(); // tile.idx -> { key, group, animated }
     this.lastEngineRef = null;
@@ -166,8 +168,9 @@ export class Scene3D {
       this.world = new WorldLayer3D(this.pal);
       this.buildingsGroup = new Group();
       this.traffic = new TrafficLayer3D(this.pal);
+      this.sky = new SkyAtmosphere3D(this.pal);
 
-      this.scene.add(this.world.root, this.buildingsGroup, this.traffic.root);
+      this.scene.add(this.world.root, this.buildingsGroup, this.traffic.root, this.sky.root);
 
       if (this.hudCanvas) {
         this._initHudCompositor(this.hudCanvas);
@@ -384,7 +387,10 @@ export class Scene3D {
           const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}`;
           let entry = this.buildingEntries.get(tile.idx);
           if (!entry || entry.key !== bKey) {
-            if (entry) this.buildingsGroup.remove(entry.group);
+            if (entry) {
+              this.buildingsGroup.remove(entry.group);
+              this._disposeBuildingEntry(entry);
+            }
             const group = createBuildingMesh(b, this.pal, tile.x, tile.y);
             group.position.set(tile.x, getTileSurfaceY(tile), tile.y);
             this.buildingsGroup.add(group);
@@ -409,6 +415,7 @@ export class Scene3D {
     for (const [idx, entry] of this.buildingEntries.entries()) {
       if (!activeIndices.has(idx)) {
         this.buildingsGroup.remove(entry.group);
+        this._disposeBuildingEntry(entry);
         this.buildingEntries.delete(idx);
       }
     }
@@ -495,7 +502,15 @@ export class Scene3D {
     return (((x * 3 + y * 5) & 3) * Math.PI) / 2;
   }
 
-  _animateBuildings(time, dt) {
+  _disposeBuildingEntry(entry) {
+    if (!entry || !entry.animated) return;
+    for (const a of entry.animated) {
+      if (a.ownMat) a.ownMat.dispose();
+    }
+  }
+
+  _animateBuildings(time, dt, lightingMode = 'day') {
+    const isDusk = lightingMode === 'dusk';
     for (const entry of this.buildingEntries.values()) {
       for (const a of entry.animated) {
         if (a.type === 'windRotor') {
@@ -505,15 +520,25 @@ export class Scene3D {
         } else if (a.type === 'skimmer') {
           a.mesh.rotation.y = time * 0.55 + (a.phase || 0);
         } else if (a.type === 'smoke') {
-          const p = (time * 0.36 + (a.phase || 0)) % 1;
+          const p = (time * 0.34 + (a.phase || 0)) % 1;
           a.mesh.position.set(
-            a.baseX + p * 0.1 + Math.sin(time * 1.4 + (a.phase || 0) * 6.28) * 0.025,
-            a.baseY + p * 0.44,
-            a.baseZ - p * 0.04
+            a.baseX + p * 0.16 + Math.sin(time * 1.45 + (a.phase || 0) * 6.28) * 0.028,
+            a.baseY + p * 0.56,
+            a.baseZ - p * 0.05
           );
           const env = Math.sin(p * Math.PI);
-          const sc = Math.max(0.01, (0.55 + p * 1.25) * env);
-          a.mesh.scale.set(sc * 0.11, sc * 0.09, sc * 0.11);
+          if (a.isSprite) {
+            const sc = 0.1 + p * 0.21;
+            a.mesh.scale.set(sc * 1.15, sc * 0.92, 1);
+            if (a.mat) {
+              a.mat.opacity = 0.44 * env * (1 - p * 0.32);
+              a.mat.color.set(isDusk ? '#EED0BE' : '#F4F8FC');
+            }
+          } else {
+            const sc = Math.max(0.01, (0.5 + p * 1.1) * env);
+            a.mesh.scale.set(sc * 0.1, sc * 0.08, sc * 0.1);
+            if (a.mat) a.mat.opacity = 0.28 * env * (1 - p * 0.35);
+          }
         } else if (a.type === 'spray') {
           const pulse = 0.86 + 0.18 * Math.sin(time * 5.2 + (a.phase || 0));
           a.mesh.scale.set(0.95 + 0.08 * Math.cos(time * 4.1 + (a.phase || 0)), pulse, 0.95 + 0.08 * Math.cos(time * 4.1 + (a.phase || 0)));
@@ -531,6 +556,9 @@ export class Scene3D {
   }
 
   _clearAllBuildings() {
+    for (const entry of this.buildingEntries.values()) {
+      this._disposeBuildingEntry(entry);
+    }
     while (this.buildingsGroup.children.length) {
       this.buildingsGroup.remove(this.buildingsGroup.children[0]);
     }
@@ -547,6 +575,7 @@ export class Scene3D {
     const bpMode = game.getActiveBlueprintMode();
     const night = eng.getNightFactor();
     const time = game.vfx ? game.vfx.time : 0;
+    const isExplicitInfoView = !!(game && game.overlayMode && game.overlayMode !== 'normal');
 
     this.syncCamera(game.camera, game.H, game.W);
     this._updateLighting(game, eng, bpMode, night, game.camera);
@@ -555,8 +584,9 @@ export class Scene3D {
     this._syncCityContent(eng, game.visitingShowcase ? null : game.vfx, bpMode);
     this.world.syncPreviews(game, eng, time);
     this.world.animate(eng, night, bpMode, time, dt);
-    this._animateBuildings(time, dt);
+    this._animateBuildings(time, dt, eng.lightingMode || 'day');
     this.traffic.update(eng, game.vfx, night, bpMode, time);
+    this.sky?.update(this.camera, eng.lightingMode || 'day', night, bpMode, isExplicitInfoView, time, dt, game.camera);
 
     this.renderer.render(this.scene, this.camera);
   }
@@ -575,6 +605,7 @@ export class Scene3D {
     this._clearAllBuildings();
     if (this.scene) this.scene.environment = null;
     this._envTex = null;
+    this.sky?.dispose();
     this.traffic?.dispose();
     this.pal?.dispose();
     this._hudTex?.dispose();

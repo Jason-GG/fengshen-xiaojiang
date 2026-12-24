@@ -2187,6 +2187,29 @@ export class TextureKit {
           ctx.fillText('中心医院 · EMERGENCY', 58, 57);
         }, { repeat: false });
 
+      // Soft radial-feathered organic cloud/steam wisp for 3D volumetric cloud rims & gentle power-plant vapor
+      case 'cloudWisp':
+        return buildTex(128, 128, (ctx, w, h) => {
+          ctx.clearRect(0, 0, w, h);
+          const puffs = [
+            [w * 0.5, h * 0.52, w * 0.44, 0.72],
+            [w * 0.36, h * 0.54, w * 0.3, 0.48],
+            [w * 0.65, h * 0.53, w * 0.3, 0.46],
+            [w * 0.49, h * 0.38, w * 0.28, 0.52],
+          ];
+          for (const [px, py, rad, peak] of puffs) {
+            const g = ctx.createRadialGradient(px, py, rad * 0.04, px, py, rad);
+            g.addColorStop(0.0, `rgba(255, 255, 255, ${peak})`);
+            g.addColorStop(0.42, `rgba(255, 255, 255, ${(peak * 0.58).toFixed(3)})`);
+            g.addColorStop(0.75, `rgba(255, 255, 255, ${(peak * 0.16).toFixed(3)})`);
+            g.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(px, py, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }, { repeat: false, srgb: true });
+
       default:
         return null;
     }

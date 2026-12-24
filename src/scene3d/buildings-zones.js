@@ -1,6 +1,6 @@
 // True-3D architectural builders for Zones & Utilities (12 building types / 20 variants)
 // Modeled 1-to-1 after assets/buildings-atlas.png with real 3D architectural relief
-import { Group } from 'three';
+import { Group, Sprite, SpriteMaterial, Color } from 'three';
 import {
   UNIT_BOX,
   UNIT_CYL_6,
@@ -1115,22 +1115,52 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.cyl(darkSteel, sx, 1.31, sz, 0.045, 0.02, 12);
       }
 
-      // Gently rising animated translucent white steam/smoke puffs from both stacks!
+      // Gently rising animated feathered steam wisps from both stacks (no harsh opaque spheres)
       b.addAnimated((group, p, animated, gx, gy) => {
-        const smokeMat = p.std('#F1F5F9', 0.92, 0.0, { transparent: true, opacity: 0.52, depthWrite: false });
+        const wispTex = p.tex ? p.tex.get('cloudWisp') : null;
         for (let s = 0; s < stacks.length; s++) {
           const [sx, sz] = stacks[s];
           for (let k = 0; k < 3; k++) {
-            const puff = makeMesh(UNIT_SPHERE_12, smokeMat, sx, 1.36, sz, 0.08, 0.07, 0.08, 0, 0, 0, false, false);
-            group.add(puff);
-            animated.push({
-              type: 'smoke',
-              mesh: puff,
-              baseX: sx,
-              baseY: 1.35,
-              baseZ: sz,
-              phase: (k / 3 + s * 0.43 + (gx + gy) * 0.11) % 1,
-            });
+            const phase = (k / 3 + s * 0.43 + (gx + gy) * 0.11) % 1;
+            if (wispTex) {
+              const wispMat = new SpriteMaterial({
+                map: wispTex,
+                color: new Color('#F4F8FC'),
+                transparent: true,
+                opacity: 0.24,
+                depthWrite: false,
+                fog: true,
+              });
+              const puff = new Sprite(wispMat);
+              puff.position.set(sx, 1.36, sz);
+              puff.scale.set(0.11, 0.09, 1);
+              group.add(puff);
+              animated.push({
+                type: 'smoke',
+                isSprite: true,
+                mesh: puff,
+                mat: wispMat,
+                ownMat: wispMat,
+                baseX: sx,
+                baseY: 1.35,
+                baseZ: sz,
+                phase,
+              });
+            } else {
+              const smokeMat = p.std('#F1F5F9', 0.96, 0.0, { transparent: true, opacity: 0.26, depthWrite: false });
+              const puff = makeMesh(UNIT_SPHERE_12, smokeMat, sx, 1.36, sz, 0.07, 0.06, 0.07, 0, 0, 0, false, false);
+              group.add(puff);
+              animated.push({
+                type: 'smoke',
+                isSprite: false,
+                mesh: puff,
+                mat: smokeMat,
+                baseX: sx,
+                baseY: 1.35,
+                baseZ: sz,
+                phase,
+              });
+            }
           }
         }
       });

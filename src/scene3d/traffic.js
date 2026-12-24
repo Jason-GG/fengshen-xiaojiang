@@ -1,11 +1,10 @@
 // Live 3D sculpted instanced vehicles (5 distinct archetypes), articulated 3-car trains/metros,
-// anatomically proportioned animated pedestrians, & coastal seagulls
+// and anatomically proportioned animated pedestrians (articulated 3D bird flocks live in sky-atmosphere.js)
 import {
   Group,
   InstancedMesh,
   Object3D,
   Color,
-  BoxGeometry,
   MeshStandardMaterial,
   MeshBasicMaterial,
 } from 'three';
@@ -24,7 +23,6 @@ const MAX_CARS_PER_KIND = {
   truck: 70,
 };
 const MAX_WALKERS = 160;
-const MAX_BIRDS = 24;
 
 const _dummy = new Object3D();
 const _col = new Color();
@@ -193,21 +191,12 @@ export class TrafficLayer3D {
     this.walkerPack = mkHuman(hp.pack, this._hPackMat, MAX_WALKERS, false);
     this.walkerUmbCap = mkHuman(hp.umbCap, this._hUmbCapMat, MAX_WALKERS, true);
     this.walkerUmbPole = mkHuman(hp.umbPole, this._hUmbPoleMat, MAX_WALKERS, false);
-
-    // Coastal seagulls
-    this._birdGeo = new BoxGeometry(1, 1, 1);
-    this._birdMat = new MeshBasicMaterial({ color: '#F8FAFC' });
-    this._ownedDisposables.push(this._birdGeo, this._birdMat);
-    this.birds = new InstancedMesh(this._birdGeo, this._birdMat, MAX_BIRDS);
-    this.birds.count = 0;
-    this.root.add(this.birds);
   }
 
-  update(eng, vfx, night, bpMode, time) {
+  update(eng, _vfx, night, bpMode, time) {
     this._updateCars(eng, night);
     this._updateTrains(eng, night, bpMode);
     this._updateWalkers(eng, time);
-    this._updateBirds(vfx, night, time);
   }
 
   _updateCars(eng, night) {
@@ -564,30 +553,6 @@ export class TrafficLayer3D {
     }
   }
 
-  _updateBirds(vfx, night, time) {
-    if (night >= 0.5 || !vfx || !vfx.birds) {
-      this.birds.count = 0;
-      return;
-    }
-    let idx = 0;
-    for (const b of vfx.birds) {
-      if (idx >= MAX_BIRDS) break;
-      const ang = (b.phase || 0) + time * (b.speed || 0.35);
-      const bx = 34 + Math.cos(ang) * (8 + (idx % 5) * 2.6);
-      const bz = 34 + Math.sin(ang * 0.85) * (8 + (idx % 4) * 2.4);
-      const by = 4.2 + Math.sin(time * 2 + idx) * 0.35;
-      _dummy.rotation.order = 'XYZ';
-      _dummy.position.set(bx, by, bz);
-      _dummy.rotation.set(0, -ang, Math.sin(time * 8 + idx) * 0.25);
-      _dummy.scale.set(0.32, 0.03, 0.12);
-      _dummy.updateMatrix();
-      this.birds.setMatrixAt(idx, _dummy.matrix);
-      idx += 1;
-    }
-    this.birds.count = idx;
-    this.birds.instanceMatrix.needsUpdate = true;
-  }
-
   dispose() {
     this.trainPool?.dispose();
     if (this._ownsPal) this.pal?.dispose();
@@ -608,7 +573,6 @@ export class TrafficLayer3D {
       this.walkerPack,
       this.walkerUmbCap,
       this.walkerUmbPole,
-      this.birds,
     ]) {
       m.dispose();
     }

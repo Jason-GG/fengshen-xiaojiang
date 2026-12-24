@@ -6181,16 +6181,32 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
     }
-    // 尘云与烟花星火
+    // 尘云与烟花星火（尘云采用柔和径向羽化渐变，杜绝生硬半透圆盘气泡感）
     for (const pt of vfx.particles) {
       const p = pt.t / pt.dur;
       const [sx, sy] = this.gridToScreen(pt.gx, pt.gy, cam, H);
+      const px = sx + pt.ox * s;
+      const py = sy + pt.oy * s;
+      const fade = Math.max(0, 1 - p);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - p);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(sx + pt.ox * s, sy + pt.oy * s, pt.r * s * (pt.kind === 'dust' ? 1 + p * 0.8 : 1 - p * 0.5), 0, Math.PI * 2);
-      ctx.fill();
+      if (pt.kind === 'dust') {
+        const rad = Math.max(1.5, pt.r * s * (0.9 + p * 0.65));
+        const softAlpha = fade * (1 - p * 0.32) * 0.56;
+        const g = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
+        g.addColorStop(0, `rgba(255, 253, 246, ${softAlpha.toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(226, 238, 248, ${(softAlpha * 0.48).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(226, 238, 248, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(0.6, pt.r * s * (1 - p * 0.5)), 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
     // 浮动数字文本（蓝图待确认放置期间隐藏旧扣费飘字，避免遮挡放置价格胶囊）
@@ -6214,27 +6230,89 @@ export class Renderer {
 
   _drawCoastalBirdsAndClouds(ctx, vfx, night, cam, H) {
     ctx.save();
+    const dayVis = Math.max(0, 1 - night * 1.15);
+    const duskMix = Math.min(1, Math.max(0, (night - 0.15) * 1.8));
+    // 无缝单路径手绘立体积云（平底天蓝/暮紫底影 + 单次垂直渐变冠层，零圆环重叠接缝）
     for (const c of vfx.clouds) {
-      ctx.fillStyle = `rgba(255,255,255,${c.alpha * (1 - night)})`;
+      const a = Math.min(0.48, c.alpha * 2.5) * (0.35 + 0.65 * dayVis);
+      if (a <= 0.01) continue;
+      const cx = (c.x / 540) * (this.W + 120) - 60;
+      const cy = c.y;
+      const r = c.r;
+
+      ctx.save();
       ctx.beginPath();
-      ctx.ellipse(c.x, c.y, c.r * 1.7, c.r * 0.65, 0, 0, Math.PI * 2);
+      ctx.moveTo(cx - r * 1.18, cy + r * 0.24);
+      ctx.quadraticCurveTo(cx - r * 1.48, cy + r * 0.06, cx - r * 1.04, cy - r * 0.14);
+      ctx.quadraticCurveTo(cx - r * 0.92, cy - r * 0.54, cx - r * 0.36, cy - r * 0.44);
+      ctx.quadraticCurveTo(cx - r * 0.08, cy - r * 0.82, cx + r * 0.38, cy - r * 0.48);
+      ctx.quadraticCurveTo(cx + r * 0.92, cy - r * 0.56, cx + r * 1.04, cy - r * 0.14);
+      ctx.quadraticCurveTo(cx + r * 1.46, cy + r * 0.06, cx + r * 1.14, cy + r * 0.24);
+      ctx.closePath();
+
+      const g = ctx.createLinearGradient(cx, cy - r * 0.78, cx, cy + r * 0.26);
+      if (duskMix > 0.35) {
+        g.addColorStop(0.0, `rgba(255, 226, 178, ${(a * 0.96).toFixed(3)})`);
+        g.addColorStop(0.58, `rgba(244, 152, 140, ${(a * 0.86).toFixed(3)})`);
+        g.addColorStop(1.0, `rgba(122, 108, 166, ${(a * 0.76).toFixed(3)})`);
+      } else {
+        g.addColorStop(0.0, `rgba(255, 253, 248, ${(a * 0.98).toFixed(3)})`);
+        g.addColorStop(0.65, `rgba(238, 247, 255, ${(a * 0.88).toFixed(3)})`);
+        g.addColorStop(1.0, `rgba(164, 212, 246, ${(a * 0.74).toFixed(3)})`);
+      }
+      ctx.shadowColor = duskMix > 0.35 ? `rgba(255, 210, 165, ${(a * 0.32).toFixed(3)})` : `rgba(255, 255, 255, ${(a * 0.35).toFixed(3)})`;
+      ctx.shadowBlur = Math.max(4, r * 0.24);
+      ctx.fillStyle = g;
       ctx.fill();
+      ctx.restore();
     }
-    // 海鸥严格投影于外海碧波上空（世界坐标 gy > MAX_GRID_SIZE + 1），绝不误飞到陆地草坪上形成白噪点
+    // 海鸥严格投影于外海碧波上空（世界坐标 gy > MAX_GRID_SIZE + 1），展翼振翅+炭黑翼尖+暖金嘴尖
     if (cam) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
-      ctx.lineWidth = 1.4;
       vfx.birds.forEach((bd, idx) => {
         const gx = 3 + (((bd.x + idx * 95) * 0.042) % 21);
         const gy = MAX_GRID_SIZE + 1.4 + (idx % 3) * 1.15 + Math.sin(bd.phase * 0.3) * 0.35;
         const [bx, by] = this.gridToScreen(gx, gy, cam, H);
-        if (bx < -16 || bx > this.W + 16 || by < 80 || by > H - 20) return;
-        const flap = Math.sin(bd.phase) * 2.4;
+        if (bx < -20 || bx > this.W + 20 || by < 80 || by > H - 20) return;
+        const sz = bd.size * 1.25;
+        const glideCycle = ((vfx.time + idx * 1.3) % 5.2) / 5.2;
+        const flapEnv = glideCycle < 0.45 ? Math.sin((glideCycle / 0.45) * Math.PI) : 0;
+        const flap = (Math.sin(bd.phase) * 3.1 * flapEnv) - 1.35 * (1 - flapEnv * 0.5);
+
+        // 柔和海面投影
+        ctx.fillStyle = 'rgba(15, 58, 92, 0.16)';
         ctx.beginPath();
-        ctx.moveTo(bx - bd.size, by + flap);
-        ctx.quadraticCurveTo(bx - bd.size * 0.4, by - 2, bx, by);
-        ctx.quadraticCurveTo(bx + bd.size * 0.4, by - 2, bx + bd.size, by + flap);
+        ctx.ellipse(bx + 3, by + 11, sz * 0.72, sz * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 展翼双翅主体（内翅雪白弧面）
+        ctx.strokeStyle = 'rgba(255, 253, 248, 0.94)';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx - sz * 1.15, by + flap);
+        ctx.quadraticCurveTo(bx - sz * 0.46, by - 2.6, bx, by);
+        ctx.quadraticCurveTo(bx + sz * 0.46, by - 2.6, bx + sz * 1.15, by + flap);
         ctx.stroke();
+
+        // 炭黑翼尖飞羽
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.88)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx - sz * 0.82, by + flap * 0.55 - 0.6);
+        ctx.lineTo(bx - sz * 1.24, by + flap + 0.3);
+        ctx.moveTo(bx + sz * 0.82, by + flap * 0.55 - 0.6);
+        ctx.lineTo(bx + sz * 1.24, by + flap + 0.3);
+        ctx.stroke();
+
+        // 梭形雪白躯体 + 暖金喙点
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 0.3, sz * 0.42, sz * 0.18, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(bx + sz * 0.44, by + 0.1, 1.0, 0, Math.PI * 2);
+        ctx.fill();
       });
     }
     ctx.restore();
