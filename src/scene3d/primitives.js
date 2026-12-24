@@ -345,18 +345,18 @@ export function spiralSlideGeo(rTop, rBot, yTop, yBot, turns, tubeR, startAngle,
   const key = `slide:${rTop.toFixed(2)}:${rBot.toFixed(2)}:${yTop.toFixed(2)}:${yBot.toFixed(2)}:${turns.toFixed(2)}:${tubeR.toFixed(3)}:${startAngle.toFixed(2)}:${dir}`;
   return cachedGeo(key, () => {
     const pts = [];
-    const steps = 26;
+    const steps = 36;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const a = startAngle + dir * t * Math.PI * 2 * turns;
       // Flare gently outward near splashdown exit
-      const flare = t > 0.8 ? Math.pow((t - 0.8) / 0.2, 1.5) * 0.08 : 0;
+      const flare = t > 0.78 ? Math.pow((t - 0.78) / 0.22, 1.45) * 0.085 : 0;
       const r = rTop + (rBot - rTop) * t + flare;
       const y = yTop + (yBot - yTop) * Math.pow(t, 0.92);
       pts.push(new Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
     }
     const curve = new CatmullRomCurve3(pts);
-    return new TubeGeometry(curve, 36, tubeR, 8, false);
+    return new TubeGeometry(curve, 52, tubeR, 10, false);
   });
 }
 

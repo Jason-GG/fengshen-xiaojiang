@@ -747,6 +747,135 @@ export class TextureKit {
           }
         }, { repeat: false });
 
+      // 16b) Stadium Pearl-White & Ice-Blue Luminous Diagrid Architectural Facade (Allianz / Lusail inspired)
+      case 'stadiumFacade':
+        return buildTex(256, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#F8FAFC');
+          g.addColorStop(0.5, '#E0F2FE');
+          g.addColorStop(1, '#CBD5E1');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Crisp architectural diamond cushion panels with subtle luminous shading
+          const cols = 8;
+          const rows = 4;
+          const cw = w / cols;
+          const ch = h / rows;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = c * cw + (r % 2 ? cw * 0.5 : 0);
+              const y = r * ch;
+              ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,0.68)' : 'rgba(186,230,253,0.52)';
+              ctx.beginPath();
+              ctx.moveTo(x, y + 2);
+              ctx.lineTo(x + cw * 0.48, y + ch * 0.5);
+              ctx.lineTo(x, y + ch - 2);
+              ctx.lineTo(x - cw * 0.48, y + ch * 0.5);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 2;
+          for (let i = -rows; i <= cols + rows; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * cw, 0);
+            ctx.lineTo((i + rows * 0.5) * cw, h);
+            ctx.moveTo(i * cw, 0);
+            ctx.lineTo((i - rows * 0.5) * cw, h);
+            ctx.stroke();
+          }
+        }, { repeat: true, repX: 4, repY: 1 });
+
+      // 16c) Stadium Multi-Tier Spectator Grandstands with Colorful Seated Crowd & Crisp Concrete Aisles
+      case 'stadiumSeats':
+        return buildTex(256, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#1E3A8A';
+          ctx.fillRect(0, 0, w, h);
+          const rows = 10;
+          const rh = h / rows;
+          const crowdCols = ['#F8FAFC', '#38BDF8', '#FACC15', '#F87171', '#60A5FA', '#FB923C', '#E2E8F0', '#34D399'];
+          for (let r = 0; r < rows; r++) {
+            const y = r * rh;
+            ctx.fillStyle = r % 2 === 0 ? '#1D4ED8' : '#2563EB';
+            ctx.fillRect(0, y, w, rh - 1.5);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+            ctx.fillRect(0, y + rh - 2, w, 2);
+            for (let c = 0; c < 36; c++) {
+              const seed = (r * 37 + c * 17) % 11;
+              if (seed < 8) {
+                ctx.fillStyle = crowdCols[(r * 13 + c * 7) % crowdCols.length];
+                ctx.beginPath();
+                ctx.arc(c * (w / 36) + 3.5, y + rh * 0.48, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+          // Vertical radial concrete stair aisles
+          ctx.fillStyle = '#E2E8F0';
+          for (let a = 0; a < 4; a++) {
+            ctx.fillRect(a * (w / 4) + 2, 0, 7, h);
+          }
+        }, { repeat: true, repX: 4, repY: 1 });
+
+      // 16d) Stadium Glowing HD Jumbotron Match Scoreboard
+      case 'stadiumJumbotron':
+        return buildTex(256, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#0F172A');
+          g.addColorStop(0.5, '#1E3A8A');
+          g.addColorStop(1, '#0F172A');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#38BDF8';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(8, 8, w - 16, h - 16);
+          ctx.fillStyle = '#EF4444';
+          ctx.fillRect(22, 34, 48, 42);
+          ctx.fillStyle = '#3B82F6';
+          ctx.fillRect(w - 70, 34, 48, 42);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 34px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('2 - 1', w / 2, 56);
+          ctx.fillStyle = '#FACC15';
+          ctx.font = 'bold 16px sans-serif';
+          ctx.fillText('LIVE MATCH', w / 2, 96);
+        }, { repeat: false });
+
+      // 16e) Tropical Water Park Sparkling Turquoise Lagoon & Mosaic Pool Caustics
+      case 'waterParkPool':
+        return buildTex(256, 256, (ctx, w, h) => {
+          const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 12, w * 0.5, h * 0.5, w * 0.65);
+          g.addColorStop(0, '#38E8FF');
+          g.addColorStop(0.55, '#06B6D4');
+          g.addColorStop(1, '#0284C7');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Subtle underwater ceramic pool tile grid
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.lineWidth = 1;
+          for (let i = 0; i < w; i += 16) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, h);
+            ctx.moveTo(0, i);
+            ctx.lineTo(w, i);
+            ctx.stroke();
+          }
+          // Bright sunlit caustic wave ribbons & splash rings
+          ctx.strokeStyle = 'rgba(224, 249, 255, 0.45)';
+          ctx.lineWidth = 2.5;
+          for (let i = 0; i < 14; i++) {
+            const cx = ((i * 67 + 29) % (w - 40)) + 20;
+            const cy = ((i * 97 + 41) % (h - 40)) + 20;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 10 + (i % 4) * 5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }, { repeat: true, repX: 1, repY: 1 });
+
       // 17) Sports Arena Sky-Blue Tennis Court
       case 'tennisCourt':
         return buildTex(256, 256, (ctx, w, h) => {

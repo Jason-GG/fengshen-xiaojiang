@@ -939,214 +939,370 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 20. WATER PARK (Atlas Row 5 Col 4: True 3D Helical Spiraling Blue & Orange Waterslides + Lagoon Pools + Palms!)
+    // 20. WATER PARK (Luxury Multi-Level Tropical Resort: Lighthouse Wave-Canopy Tower, Infinity Waterfall, 3 Smooth Slides, Bobbing Rings & Guests!)
     // =========================================================================
     case 'water_park': {
-      const slideBlue = pal.std('#0284C7', 0.24, 0.2);
-      const slideOrange = pal.std('#F59E0B', 0.24, 0.18);
-      const deck = pal.std('#EDE5D5', 0.8);
-      const timber = pal.std('#9A6B42', 0.78);
-      const umbrella = pal.std('#38BDF8', 0.52);
+      const slideCyan = pal.std('#0284C7', 0.2, 0.24);
+      const slideCoral = pal.std('#F97316', 0.22, 0.2);
+      const slideGold = pal.std('#FACC15', 0.24, 0.18);
+      const deck = pal.std('#F3EADB', 0.78);
+      const terraceStone = pal.std('#E7DCC8', 0.72);
+      const timber = pal.std('#9A6B42', 0.76);
+      const tealTrim = pal.std('#06B6D4', 0.34, 0.22);
+      const sailWhite = pal.std('#FFFFFF', 0.42, 0.08, { doubleSide: true });
+      const umbrellaCoral = pal.std('#FB7185', 0.52);
+      const umbrellaCyan = pal.std('#38BDF8', 0.52);
+      const resortPool = pal.textured('waterParkPool', {
+        roughness: 0.14,
+        metalness: 0.12,
+        emissive: '#0891B2',
+        emissiveIntensity: 0.22,
+        water: true,
+      });
+      const waterfallGlass = pal.std('#E0F7FF', 0.12, 0.14, {
+        emissive: '#38BDF8',
+        emissiveIntensity: 0.42,
+        transparent: true,
+        opacity: 0.72,
+        doubleSide: true,
+      });
+      const glassRail = pal.std('#BAE6FD', 0.14, 0.22, { transparent: true, opacity: 0.58, doubleSide: true });
+      const resortGlow = pal.std('#FEF08A', 0.2, 0.12, { emissive: '#FDE047', emissiveIntensity: 0.85, nightWindow: true });
 
-      b.box(deck, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Multi-lobe turquoise resort lagoon pools with raised white pool coping
-      for (const [px, pz, pr] of [[-0.12, 0.08, 0.26], [0.16, 0.17, 0.22], [0.08, -0.1, 0.19]]) {
-        b.cyl(whiteMat, px, 0.068, pz, pr + 0.022, 0.024, 18, 0, 0, 0, false, true);
-        b.cyl(poolCyan, px, 0.078, pz, pr, 0.016, 18, 0, 0, 0, false, true);
-      }
-      // Central splash fountain + animated spray!
-      b.cyl(whiteMat, 0.06, 0.095, 0.22, 0.045, 0.04, 10);
-      addAnimatedFountainSpray(b, 0.06, 0.115, 0.22, 0.032, 0.095);
+      // Clean road-aligned coastal sandstone resort plinth (strictly inside 0.90 x 0.90 tile footprint)
+      b.box(deck, 0, 0.052, 0, 0.89, 0.022, 0.89, 0, 0, 0, false, true);
 
-      // Central waterslide launch tower platform + access stairs + steel support columns
-      const tx = -0.02, tz = -0.12;
-      b.cyl(timber, tx, 0.34, tz, 0.04, 0.56, 10);
-      b.cyl(whiteMat, tx, 0.61, tz, 0.105, 0.028, 12);
-      b.torus(whiteMat, tx, 0.655, tz, 0.21, 0.21, 0.06, 0, Math.PI / 2, 0);
-      // Vertical support posts bracing the spiral chutes
-      for (const [sx, sz, sh] of [[-0.19, -0.18, 0.34], [0.15, -0.16, 0.36], [-0.14, 0.04, 0.24], [0.14, 0.02, 0.26]]) {
-        b.cyl(steelMat, sx, 0.06 + sh * 0.5, sz, 0.011, sh, 6);
+      // Lower winding turquoise Wave Pool & Tropical Lagoon with crisp white stone coping
+      for (const [px, pz, pr] of [
+        [-0.08, 0.14, 0.25],
+        [0.18, 0.16, 0.21],
+        [0.15, -0.1, 0.19],
+      ]) {
+        b.cyl(whiteMat, px, 0.068, pz, pr + 0.02, 0.026, 20, 0, 0, 0, false, true);
+        b.cyl(resortPool, px, 0.08, pz, pr, 0.016, 20, 0, 0, 0, false, true);
       }
 
-      // TWO TRUE 3D HELICAL SPIRALING WATERSLIDES (TubeGeometry along CatmullRomCurve3)!
-      b.addGeo(spiralSlideGeo(0.11, 0.22, 0.61, 0.11, 1.55, 0.036, 0.4, 1), slideBlue, tx, 0, tz);
-      b.addGeo(spiralSlideGeo(0.12, 0.23, 0.58, 0.11, 1.45, 0.034, Math.PI + 0.6, -1), slideOrange, tx, 0, tz);
+      // Elevated Upper Infinity Plunge Terrace (back-left) + Translucent Cascading Waterfall Curtain!
+      b.box(terraceStone, -0.21, 0.125, -0.16, 0.34, 0.13, 0.32);
+      b.box(whiteMat, -0.21, 0.194, -0.16, 0.355, 0.016, 0.335);
+      b.box(resortPool, -0.21, 0.198, -0.16, 0.28, 0.014, 0.25, 0, 0, 0, false, true);
+      // Glowing glass infinity spillway & cascading waterfall pouring into lower lagoon
+      b.box(waterfallGlass, -0.17, 0.136, 0.008, 0.19, 0.125, 0.014, 0, 0, 0, false, false);
+      b.box(waterfallGlass, -0.036, 0.136, -0.12, 0.014, 0.125, 0.16, 0, 0, 0, false, false);
+      addAnimatedFountainSpray(b, -0.17, 0.086, 0.03, 0.028, 0.055);
+      // Central sparkling splash fountain in main lagoon
+      b.cyl(whiteMat, 0.1, 0.095, 0.22, 0.042, 0.038, 12);
+      addAnimatedFountainSpray(b, 0.1, 0.114, 0.22, 0.034, 0.105);
 
-      // White poolside resort cabanas, beach umbrellas & tropical palms!
-      for (const [cx, cz] of [[-0.35, -0.08], [0.35, -0.08]]) {
-        b.box(whiteMat, cx, 0.11, cz, 0.12, 0.085, 0.12);
-        b.addGeo(mansardFrustumGeo(0.01, 0.01, 0.15, 0.15, 0.055), whiteMat, cx, 0.152, cz);
+      // Soaring Coastal Slide Lighthouse & Wave-Canopy Launch Pavilion (y = 0.06..0.82 — unmistakable silhouette!)
+      const tx = -0.07, tz = -0.16;
+      b.addGeo(taperedCylGeo(0.058, 0.088, 0.68, 14), whiteMat, tx, 0.4, tz);
+      b.cyl(tealTrim, tx, 0.28, tz, 0.082, 0.026, 14);
+      b.cyl(tealTrim, tx, 0.52, tz, 0.072, 0.026, 14);
+      b.cyl(resortGlow, tx, 0.66, tz, 0.065, 0.034, 14, 0, 0, 0, false, false);
+      // 3 stepped panoramic launch decks with translucent sky-glass balustrades
+      for (const [dy, dr] of [
+        [0.44, 0.135],
+        [0.59, 0.125],
+        [0.72, 0.115],
+      ]) {
+        b.cyl(whiteMat, tx, dy, tz, dr, 0.022, 16);
+        b.addGeo(hollowOvalBowlGeo(dr, dr, dr - 0.01, dr - 0.01, 0.036, 16), glassRail, tx, dy + 0.01, tz);
       }
-      for (const [ux, uz] of [[-0.31, 0.2], [0.32, 0.18]]) {
-        b.cyl(timber, ux, 0.11, uz, 0.008, 0.1, 6);
-        b.cone(umbrella, ux, 0.165, uz, 0.065, 0.03, false);
+      // Sculpted pearl-white coastal wave-sail shade canopy crowning the launch tower
+      b.addGeo(archVaultGeo(0.145, 0.085, 0.22, 0.016, 16, 0.22, Math.PI - 0.22), sailWhite, tx, 0.75, tz, 1, 1, 1, Math.PI / 4);
+      b.cyl(tealTrim, tx, 0.835, tz, 0.018, 0.05, 8);
+      // Slim structural steel support piers bracing the waterslides
+      for (const [sx, sz, sh] of [
+        [-0.24, -0.22, 0.38],
+        [0.12, -0.22, 0.4],
+        [-0.18, 0.06, 0.26],
+        [0.14, 0.04, 0.28],
+      ]) {
+        b.cyl(steelMat, sx, 0.06 + sh * 0.5, sz, 0.01, sh, 6);
       }
-      b.addMiniTree(-0.34, 0.058, 0.34, 0.74, 'palm');
-      b.addMiniTree(0.35, 0.058, 0.32, 0.72, 'palm');
-      b.addMiniTree(0.34, 0.058, -0.32, 0.66, 'palm');
+
+      // 3 SMOOTH GLOSSY MULTI-COLOR 3D HELICAL WATERSLIDES!
+      // 1) Sapphire-Cyan Double-Helix Mega Tube Slide (top deck y=0.72 -> lagoon)
+      b.addGeo(spiralSlideGeo(0.11, 0.23, 0.72, 0.105, 1.65, 0.034, 0.35, 1), slideCyan, tx, 0, tz);
+      // 2) Warm Coral-Orange Racing Twister Slide (upper deck y=0.59 -> lagoon)
+      b.addGeo(spiralSlideGeo(0.115, 0.22, 0.59, 0.105, 1.45, 0.032, Math.PI + 0.55, -1), slideCoral, tx, 0, tz);
+      // 3) Sunny Golden-Yellow Family Plunge Slide (mid deck y=0.44 -> upper infinity pool)
+      b.addGeo(spiralSlideGeo(0.11, 0.17, 0.44, 0.205, 0.75, 0.03, Math.PI * 0.7, 1), slideGold, tx, 0, tz);
+
+      // Animated bobbing colorful inflatable swim rings on the turquoise wave pool!
+      b.addAnimated((group, p, animated, gx, gy) => {
+        const ringDefs = [
+          [-0.08, 0.095, 0.22, '#F43F5E', 0.2],
+          [0.2, 0.095, 0.14, '#FACC15', 1.9],
+          [0.15, 0.095, -0.09, '#38BDF8', 3.4],
+        ];
+        for (const [rx, ry, rz, col, ph] of ringDefs) {
+          const mat = p.std(col, 0.26, 0.12);
+          const ring = new Group();
+          ring.position.set(rx, ry, rz);
+          const tMesh = makeMesh(hollowOvalBowlGeo(0.034, 0.034, 0.014, 0.014, 0.014, 14), mat, 0, 0, 0, 1, 1, 1, 0, 0, 0, false, false);
+          ring.add(tMesh);
+          group.add(ring);
+          animated.push({ type: 'bob', mesh: ring, baseY: ry, amp: 0.007, speed: 2.3, phase: ph + (gx + gy) * 0.5 });
+        }
+      });
+
+      // White Polynesian sail-cloth poolside cabanas, beach umbrellas & sun loungers
+      for (const [cx, cz] of [
+        [-0.35, 0.12],
+        [0.35, -0.08],
+      ]) {
+        b.box(whiteMat, cx, 0.105, cz, 0.115, 0.08, 0.115);
+        b.addGeo(mansardFrustumGeo(0.01, 0.01, 0.145, 0.145, 0.058), sailWhite, cx, 0.145, cz);
+      }
+      for (const [ux, uz, uMat] of [
+        [-0.31, 0.3, umbrellaCoral],
+        [0.33, 0.24, umbrellaCyan],
+        [0.32, -0.26, umbrellaCoral],
+      ]) {
+        b.cyl(timber, ux, 0.105, uz, 0.007, 0.095, 6);
+        b.cone(uMat, ux, 0.158, uz, 0.062, 0.03, false);
+      }
+
+      // 3D Resort Guests strolling the pool terrace & enjoying the view!
+      b.addPerson(-0.22, 0.064, 0.36, 0.4, '#06B6D4', '#F8FAFC', '#F5CBA7', '#2B1B12', 0.76, 'walk');
+      b.addPerson(0.04, 0.064, 0.38, -0.5, '#F97316', '#1E3A8A', '#FDE2C4', '#0F172A', 0.76, 'wave');
+      b.addPerson(0.32, 0.064, 0.08, -1.2, '#EC4899', '#FEF08A', '#F5CBA7', '#4A2C1D', 0.76, 'walk');
+
+      // Warm resort bollard lamps & lush tropical coconut palms
+      b.addBollardLamp(-0.14, 0.062, 0.4, 0.85);
+      b.addBollardLamp(0.2, 0.062, 0.4, 0.85);
+      b.addMiniTree(-0.36, 0.058, 0.35, 0.74, 'palm');
+      b.addMiniTree(0.36, 0.058, 0.34, 0.72, 'palm');
+      b.addMiniTree(0.36, 0.058, -0.34, 0.68, 'palm');
+      b.addMiniTree(-0.36, 0.058, -0.34, 0.62, 'palm');
       break;
     }
 
     // =========================================================================
-    // 21. SPORTS ARENA (Atlas Row 7 Col 5: True HOLLOW Oval Ribbed Arena Bowl + Glazed Concourse + Umpire Chair & Scoreboard!)
+    // 21. SPORTS ARENA (Jewel-Like Championship Tennis & Aquatic Arena: Sculpted Translucent Tension-Sail Canopy, Crowd & Players!)
     // =========================================================================
     case 'sports_arena': {
-      const court = pal.textured('tennisCourt', { roughness: 0.52 });
-      const bowlOuter = pal.std('#F3F7FB', 0.46, 0.14);
-      const seatTier1 = pal.std('#CBD5E1', 0.72);
-      const seatTier2 = pal.std('#94A3B8', 0.74);
-      const concourseGlass = pal.glass('#38BDF8', '#BAE6FD', 0.62);
-      const awningBlue = pal.std('#0284C7', 0.42, 0.18);
-      const scoreGlow = pal.std('#38BDF8', 0.2, 0.15, { emissive: '#38BDF8', emissiveIntensity: 0.72, nightWindow: true });
+      const court = pal.textured('tennisCourt', { roughness: 0.5 });
+      const bowlOuter = pal.textured('stadiumFacade', { roughness: 0.38, metalness: 0.14 });
+      const seatCrowd = pal.textured('stadiumSeats', { roughness: 0.72 });
+      const concourseGlass = pal.glass('#38BDF8', '#BAE6FD', 0.66);
+      const sailGlass = pal.std('#7DD3FC', 0.16, 0.24, { transparent: true, opacity: 0.72, doubleSide: true });
+      const awningBlue = pal.std('#0284C7', 0.38, 0.2);
+      const scoreGlow = pal.textured('stadiumJumbotron', { roughness: 0.2, emissive: '#38BDF8', emissiveIntensity: 0.62, nightWindow: true });
 
-      b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Sunken sky-blue tennis court + white center net + umpire chair & courtside LED scoreboard
-      b.box(court, 0, 0.072, 0, 0.48, 0.016, 0.34, 0, 0, 0, false, true);
-      b.box(whiteMat, 0, 0.095, 0, 0.008, 0.032, 0.28, 0, 0, 0, false, false);
-      // Elevated umpire chair beside net
-      b.box(steelMat, 0, 0.105, -0.155, 0.02, 0.05, 0.02);
-      b.box(whiteMat, 0, 0.132, -0.155, 0.026, 0.016, 0.022);
-      // Courtside digital scoreboard on north end
-      b.box(steelMat, -0.23, 0.145, 0, 0.016, 0.055, 0.11);
-      b.box(scoreGlow, -0.22, 0.145, 0, 0.006, 0.04, 0.09, 0, 0, 0, false, false);
+      b.box(lawn, 0, 0.052, 0, 0.89, 0.02, 0.89, 0, 0, 0, false, true);
+      // Sunken sky-blue championship tennis court + crisp center net + umpire chair & players
+      b.box(court, 0, 0.072, 0, 0.46, 0.016, 0.33, 0, 0, 0, false, true);
+      b.box(whiteMat, 0, 0.095, 0, 0.008, 0.032, 0.27, 0, 0, 0, false, false);
+      b.box(steelMat, 0, 0.105, -0.15, 0.018, 0.048, 0.018);
+      b.box(whiteMat, 0, 0.132, -0.15, 0.024, 0.016, 0.02);
+      // 2 miniature 3D tennis players on opposite baselines
+      b.addPerson(-0.14, 0.08, 0.03, Math.PI / 2, '#FFFFFF', '#2563EB', '#F5CBA7', '#1E293B', 0.62, 'walk');
+      b.addPerson(0.14, 0.08, -0.03, -Math.PI / 2, '#FACC15', '#0F172A', '#FDE2C4', '#3B2314', 0.62, 'wave');
+      // Courtside HD digital scoreboard
+      b.box(steelMat, -0.225, 0.155, 0, 0.016, 0.062, 0.125);
+      b.box(scoreGlow, -0.214, 0.155, 0, 0.006, 0.048, 0.108, 0, 0, 0, false, false);
 
-      // True HOLLOW ExtrudeGeometry oval bowl — stepped interior spectator tiers + glazed concourse ribbon + outer shell!
-      b.addGeo(hollowOvalBowlGeo(0.43, 0.36, 0.33, 0.26, 0.13, 30), bowlOuter, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.422, 0.352, 0.335, 0.265, 0.068, 30), concourseGlass, 0, 0.19, 0);
-      b.addGeo(hollowOvalBowlGeo(0.43, 0.36, 0.33, 0.26, 0.042, 30), bowlOuter, 0, 0.258, 0);
-      b.addGeo(hollowOvalBowlGeo(0.34, 0.27, 0.28, 0.21, 0.15, 28), seatTier1, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.29, 0.22, 0.24, 0.17, 0.08, 28), seatTier2, 0, 0.06, 0);
-      // Crisp overhanging white arena canopy collar rim
-      b.addGeo(hollowOvalBowlGeo(0.448, 0.378, 0.308, 0.238, 0.028, 30), whiteMat, 0, 0.296, 0);
+      // Sculpted hollow oval arena bowl with diagrid facade, glazed concourse & procedural crowd stands
+      b.addGeo(hollowOvalBowlGeo(0.425, 0.36, 0.325, 0.26, 0.135, 32), bowlOuter, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.418, 0.352, 0.33, 0.264, 0.078, 32), concourseGlass, 0, 0.195, 0);
+      b.addGeo(hollowOvalBowlGeo(0.428, 0.362, 0.322, 0.258, 0.055, 32), whiteMat, 0, 0.273, 0);
+      b.addGeo(hollowOvalBowlGeo(0.335, 0.27, 0.275, 0.21, 0.175, 28), seatCrowd, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.285, 0.22, 0.238, 0.172, 0.095, 28), seatCrowd, 0, 0.06, 0);
+      // Overhanging sculptural white arena rim
+      b.addGeo(hollowOvalBowlGeo(0.442, 0.376, 0.295, 0.23, 0.026, 32), whiteMat, 0, 0.326, 0);
 
-      // 20 crisp vertical exterior structural fin ribs hugging the oval outer facade
+      // Twin soaring translucent sky-blue tension-sail roof canopies framing the open tennis court!
+      for (const side of [-1, 1]) {
+        b.addGeo(archVaultGeo(0.36, 0.18, 0.165, 0.014, 18, 0.28, Math.PI - 0.28), sailGlass, 0, 0.29, side * 0.225, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
+        b.addGeo(archVaultGeo(0.375, 0.2, 0.026, 0.02, 18, 0.24, Math.PI - 0.24), whiteMat, 0, 0.29, side * 0.248, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
+      }
+
+      // 20 sleek exterior structural fin ribs hugging the oval outer facade
       for (let i = 0; i < 20; i++) {
         const a = (i * Math.PI * 2) / 20;
-        const rx = Math.cos(a) * 0.434;
-        const rz = Math.sin(a) * 0.364;
-        b.box(whiteMat, rx, 0.18, rz, 0.018, 0.235, 0.028, -a);
+        const rx = Math.cos(a) * 0.428;
+        const rz = Math.sin(a) * 0.362;
+        b.box(whiteMat, rx, 0.195, rz, 0.016, 0.268, 0.028, -a);
       }
 
       // Front entrance awning, stairs, plaza lamps & trees
-      b.box(awningBlue, 0, 0.145, 0.39, 0.16, 0.02, 0.07);
-      b.box(stoneMat, 0, 0.072, 0.39, 0.15, 0.022, 0.06);
-      b.addBollardLamp(-0.14, 0.062, 0.41, 0.9);
-      b.addBollardLamp(0.14, 0.062, 0.41, 0.9);
-      b.addMiniTree(-0.37, 0.058, 0.36, 0.44, 'oak');
-      b.addMiniTree(0.37, 0.058, -0.36, 0.44, 'oak');
+      b.box(awningBlue, 0, 0.15, 0.382, 0.165, 0.022, 0.068);
+      b.box(stoneMat, 0, 0.072, 0.382, 0.155, 0.022, 0.058);
+      b.addBollardLamp(-0.14, 0.062, 0.405, 0.9);
+      b.addBollardLamp(0.14, 0.062, 0.405, 0.9);
+      b.addMiniTree(-0.37, 0.058, 0.36, 0.46, 'oak');
+      b.addMiniTree(0.37, 0.058, -0.36, 0.46, 'oak');
       break;
     }
 
     // =========================================================================
-    // 22. STADIUM (Atlas Row 3 Col 3: Ribbed Oval Bowl + Glazed Concourse + 4 Portals + 3 Tiers + Jumbotrons + Braced Floodlights!)
+    // 22. STADIUM (Monumental Olympic / Allianz-Style International Stadium: Luminous Diagrid Shell, Soaring Twin-Wing Glass Canopies & Crowning Arch, Living Match Pitch & Crowd!)
     // =========================================================================
     case 'stadium': {
-      const pitch = pal.textured('stadiumPitch', { roughness: 0.78 });
-      const archGlass = pal.std('#4FC3F7', 0.18, 0.28, { transparent: true, opacity: 0.76, doubleSide: true });
-      const concourseGlass = pal.glass('#38BDF8', '#FEF08A', 0.65);
-      const seatTier1 = pal.std('#CBD5E1', 0.72);
-      const seatBlue = pal.std('#3B82F6', 0.66);
-      const seatGold = pal.std('#F59E0B', 0.64);
-      const adBoard = pal.std('#38BDF8', 0.2, 0.12, { emissive: '#0EA5E9', emissiveIntensity: 0.68, nightWindow: true });
-      const jumboScreen = pal.std('#E0F2FE', 0.18, 0.12, { emissive: '#38BDF8', emissiveIntensity: 0.78, nightWindow: true });
-      const bannerRed = pal.std('#EF4444', 0.56, 0.08);
-      const bannerBlue = pal.std('#2563EB', 0.56, 0.08);
-      const floodGlow = pal.std('#FEF08A', 0.18, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.92, nightWindow: true });
+      const pitch = pal.textured('stadiumPitch', { roughness: 0.76 });
+      const facadeMat = pal.textured('stadiumFacade', {
+        roughness: 0.32,
+        metalness: 0.16,
+        emissive: '#38BDF8',
+        emissiveIntensity: 0.18,
+        nightWindow: true,
+      });
+      const seatCrowd = pal.textured('stadiumSeats', { roughness: 0.74 });
+      const archGlass = pal.std('#38BDF8', 0.16, 0.26, { transparent: true, opacity: 0.74, doubleSide: true });
+      const concourseGlass = pal.glass('#38BDF8', '#FEF08A', 0.68);
+      const adBoard = pal.std('#38BDF8', 0.18, 0.12, { emissive: '#0EA5E9', emissiveIntensity: 0.75, nightWindow: true });
+      const jumboScreen = pal.textured('stadiumJumbotron', {
+        roughness: 0.18,
+        metalness: 0.1,
+        emissive: '#38BDF8',
+        emissiveIntensity: 0.68,
+        nightWindow: true,
+      });
+      const bannerRed = pal.std('#EF4444', 0.52, 0.08);
+      const bannerBlue = pal.std('#2563EB', 0.52, 0.08);
+      const floodGlow = pal.std('#FEF08A', 0.16, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.95, nightWindow: true });
+      const beamCone = pal.std('#FEF9C3', 0.2, 0.0, {
+        emissive: '#FEF08A',
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        nightWindow: true,
+      });
 
-      b.box(shared.paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-      // Sunken striped emerald football pitch + 3D white goal frames & sideline dugouts
-      b.box(pitch, 0, 0.072, 0, 0.56, 0.016, 0.38, 0, 0, 0, false, true);
-      for (const gx of [-0.235, 0.235]) {
+      // Crisp compact granite & marble concourse plaza (strictly within 0.90 x 0.90 footprint — zero neighbor clipping!)
+      b.box(shared.paverMat || stoneMat, 0, 0.052, 0, 0.89, 0.022, 0.89, 0, 0, 0, false, true);
+
+      // Sunken striped emerald football pitch + 3D white goals with nets, corner flags, dugouts & LIVE 3D MATCH!
+      b.box(pitch, 0, 0.072, 0, 0.52, 0.016, 0.35, 0, 0, 0, false, true);
+      for (const gx of [-0.222, 0.222]) {
         const dir = gx < 0 ? -1 : 1;
-        b.cyl(whiteMat, gx, 0.095, -0.042, 0.004, 0.032, 6, 0, 0, 0, false, false);
-        b.cyl(whiteMat, gx, 0.095, 0.042, 0.004, 0.032, 6, 0, 0, 0, false, false);
-        b.box(whiteMat, gx, 0.111, 0, 0.006, 0.006, 0.088, 0, 0, 0, false, false);
-        b.box(archGlass, gx + dir * 0.012, 0.095, 0, 0.018, 0.028, 0.084, 0, 0, 0, false, false);
+        b.cyl(whiteMat, gx, 0.095, -0.04, 0.004, 0.032, 6, 0, 0, 0, false, false);
+        b.cyl(whiteMat, gx, 0.095, 0.04, 0.004, 0.032, 6, 0, 0, 0, false, false);
+        b.box(whiteMat, gx, 0.111, 0, 0.006, 0.006, 0.084, 0, 0, 0, false, false);
+        b.box(archGlass, gx + dir * 0.011, 0.095, 0, 0.016, 0.028, 0.08, 0, 0, 0, false, false);
       }
-      // Sideline team dugouts
-      for (const dx of [-0.08, 0.08]) {
-        b.box(steelMat, dx, 0.088, -0.175, 0.055, 0.02, 0.022);
+      // 4 corner flags & sideline dugouts
+      for (const [cx, cz] of [
+        [-0.225, -0.148],
+        [0.225, -0.148],
+        [-0.225, 0.148],
+        [0.225, 0.148],
+      ]) {
+        b.cyl(whiteMat, cx, 0.09, cz, 0.0025, 0.024, 4, 0, 0, 0, false, false);
+        b.box(bannerRed, cx + 0.006, 0.1, cz, 0.01, 0.007, 0.002, 0, 0, 0, false, false);
       }
-
-      // True HOLLOW oval bowl with recessed sky-blue glazed concourse window ribbon + upper cornice ring
-      b.addGeo(hollowOvalBowlGeo(0.45, 0.38, 0.35, 0.28, 0.11, 32), whiteMat, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.442, 0.372, 0.355, 0.285, 0.068, 32), concourseGlass, 0, 0.17, 0);
-      b.addGeo(hollowOvalBowlGeo(0.45, 0.38, 0.35, 0.28, 0.052, 32), whiteMat, 0, 0.238, 0);
-      b.addGeo(hollowOvalBowlGeo(0.464, 0.394, 0.34, 0.27, 0.02, 32), whiteMat, 0, 0.288, 0);
-
-      // 3 colorful stepped seating tiers + inner glowing LED ad-board ring + radial concrete aisle stripes
-      b.addGeo(hollowOvalBowlGeo(0.36, 0.29, 0.315, 0.245, 0.185, 28), seatGold, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.32, 0.25, 0.28, 0.21, 0.125, 28), seatBlue, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.285, 0.215, 0.252, 0.182, 0.068, 28), seatTier1, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.256, 0.186, 0.246, 0.176, 0.032, 28), adBoard, 0, 0.072, 0);
-      for (let i = 0; i < 12; i++) {
-        const a = (i * Math.PI * 2) / 12;
-        const ax = Math.cos(a) * 0.31;
-        const az = Math.sin(a) * 0.24;
-        b.box(whiteMat, ax, 0.17, az, 0.09, 0.012, 0.016, -a, 0, 0.56);
+      for (const dx of [-0.075, 0.075]) {
+        b.box(steelMat, dx, 0.088, -0.165, 0.052, 0.02, 0.02);
       }
+      // Live miniature 3D football players (Home Red vs Away Blue) + white soccer ball!
+      for (const [px, pz, yaw] of [
+        [-0.19, 0, Math.PI / 2],
+        [-0.09, -0.06, Math.PI / 2],
+        [-0.07, 0.07, Math.PI / 2],
+        [-0.02, -0.02, Math.PI / 2],
+        [0.05, 0.05, Math.PI / 2],
+      ]) {
+        b.addPerson(px, 0.08, pz, yaw, '#EF4444', '#FFFFFF', '#F5CBA7', '#1E293B', 0.44, 'walk');
+      }
+      for (const [px, pz, yaw] of [
+        [0.19, 0, -Math.PI / 2],
+        [0.1, 0.06, -Math.PI / 2],
+        [0.08, -0.06, -Math.PI / 2],
+        [0.02, 0.01, -Math.PI / 2],
+        [-0.04, -0.07, -Math.PI / 2],
+      ]) {
+        b.addPerson(px, 0.08, pz, yaw, '#2563EB', '#0F172A', '#FDE2C4', '#3B2314', 0.44, 'walk');
+      }
+      b.sphere(whiteMat, 0.0, 0.086, 0.0, 0.009, 0.009, 0.009, false, false);
 
-      // 24 sculpted exterior structural buttress ribs wrapping the oval outer bowl!
+      // Sculpted Double-Tiered Luminous Diagrid Outer Bowl (y = 0.06..0.36, strictly within ±0.435!)
+      b.addGeo(hollowOvalBowlGeo(0.432, 0.368, 0.34, 0.275, 0.125, 36), facadeMat, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.424, 0.36, 0.344, 0.278, 0.076, 36), concourseGlass, 0, 0.185, 0);
+      b.addGeo(hollowOvalBowlGeo(0.436, 0.372, 0.336, 0.27, 0.078, 36), facadeMat, 0, 0.261, 0);
+      b.addGeo(hollowOvalBowlGeo(0.446, 0.382, 0.326, 0.26, 0.024, 36), whiteMat, 0, 0.338, 0);
+
+      // 3 Stepped Spectator Grandstand Tiers with Procedural Crowd Texture + VIP Glass Skyboxes + LED Ad Ring!
+      b.addGeo(hollowOvalBowlGeo(0.346, 0.28, 0.302, 0.236, 0.22, 32), seatCrowd, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.308, 0.242, 0.27, 0.204, 0.15, 32), seatCrowd, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.274, 0.208, 0.244, 0.178, 0.082, 32), seatCrowd, 0, 0.06, 0);
+      b.addGeo(hollowOvalBowlGeo(0.348, 0.282, 0.33, 0.264, 0.036, 32), concourseGlass, 0, 0.28, 0);
+      b.addGeo(hollowOvalBowlGeo(0.248, 0.182, 0.238, 0.172, 0.032, 32), adBoard, 0, 0.072, 0);
+
+      // 24 Sculpted Pearl-White Exterior Structural Buttress Ribs wrapping the luminous bowl
       for (let i = 0; i < 24; i++) {
         const a = (i * Math.PI * 2) / 24;
-        const rx = Math.cos(a) * 0.452;
-        const rz = Math.sin(a) * 0.382;
-        b.box(whiteMat, rx, 0.18, rz, 0.016, 0.24, 0.032, -a);
+        const rx = Math.cos(a) * 0.438;
+        const rz = Math.sin(a) * 0.374;
+        b.box(whiteMat, rx, 0.205, rz, 0.015, 0.292, 0.03, -a);
       }
 
-      // 4 arched entrance portals (N, S, E, W) with colorful banners & concourse steps
+      // 4 Arched Entrance Portals (N, S, E, W) with vibrant team banners & illuminated glass doors
       for (const [px, pz, ry, bMat] of [
-        [0, 0.39, 0, bannerBlue],
-        [0, -0.39, Math.PI, bannerRed],
-        [0.455, 0, Math.PI / 2, bannerRed],
-        [-0.455, 0, -Math.PI / 2, bannerBlue],
+        [0, 0.382, 0, bannerBlue],
+        [0, -0.382, Math.PI, bannerRed],
+        [0.438, 0, Math.PI / 2, bannerRed],
+        [-0.438, 0, -Math.PI / 2, bannerBlue],
       ]) {
-        b.box(whiteMat, px, 0.12, pz, 0.11, 0.12, 0.036, ry);
-        b.box(concourseGlass, px, 0.105, pz, 0.072, 0.085, 0.042, ry);
-        b.box(bMat, px, 0.185, pz, 0.095, 0.022, 0.042, ry);
+        b.box(whiteMat, px, 0.125, pz, 0.115, 0.13, 0.034, ry);
+        b.box(concourseGlass, px, 0.11, pz, 0.078, 0.092, 0.04, ry);
+        b.box(bMat, px, 0.195, pz, 0.1, 0.022, 0.04, ry);
       }
 
-      // Sweeping twin arched sky-blue glass & white steel roof canopies + radial steel ribs + tension cables + twin hanging LED jumbotrons!
+      // Sweeping Twin-Wing Translucent Sky-Blue Glass & Pearl-White Mega-Truss Roof Canopies + Hanging HD Jumbotrons!
       for (const side of [-1, 1]) {
-        b.addGeo(archVaultGeo(0.38, 0.22, 0.19, 0.016, 16, 0.32, Math.PI - 0.32), archGlass, 0, 0.22, side * 0.24, 1, 1, 1, Math.PI / 2, -side * 0.36, 0);
-        b.addGeo(archVaultGeo(0.395, 0.245, 0.032, 0.024, 16, 0.28, Math.PI - 0.28), whiteMat, 0, 0.22, side * 0.265, 1, 1, 1, Math.PI / 2, -side * 0.36, 0);
-        // Radial steel canopy roof ribs & tension cables
+        b.addGeo(archVaultGeo(0.385, 0.235, 0.195, 0.016, 18, 0.26, Math.PI - 0.26), archGlass, 0, 0.275, side * 0.235, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
+        b.addGeo(archVaultGeo(0.4, 0.258, 0.032, 0.024, 18, 0.22, Math.PI - 0.22), whiteMat, 0, 0.275, side * 0.258, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
+        // Radial steel canopy ribs & suspension cables
         for (const rx of [-0.22, -0.11, 0, 0.11, 0.22]) {
-          b.box(whiteMat, rx, 0.355 - Math.abs(rx) * 0.24, side * 0.26, 0.012, 0.014, 0.19, 0, -side * 0.36, 0);
-          b.cyl(steelMat, rx, 0.31 - Math.abs(rx) * 0.16, side * 0.34, 0.004, 0.14, 4, 0, side * 0.42, 0);
+          b.box(whiteMat, rx, 0.425 - Math.abs(rx) * 0.24, side * 0.25, 0.012, 0.014, 0.19, 0, -side * 0.34, 0);
+          b.cyl(steelMat, rx, 0.365 - Math.abs(rx) * 0.16, side * 0.33, 0.004, 0.145, 4, 0, side * 0.4, 0);
         }
-        // Hanging LED jumbotron scoreboard suspended inside each canopy
-        b.box(steelMat, 0, 0.335, side * 0.195, 0.125, 0.056, 0.022);
-        b.box(jumboScreen, 0, 0.335, side * 0.182, 0.11, 0.044, 0.008, 0, 0, 0, false, false);
+        // Twin Hanging HD Jumbotron Scoreboards suspended inside each canopy
+        b.box(steelMat, 0, 0.395, side * 0.19, 0.135, 0.062, 0.022);
+        b.box(jumboScreen, 0, 0.395, side * 0.177, 0.12, 0.05, 0.008, 0, 0, 0, false, false);
       }
 
-      // 4 braced corner steel LED stadium floodlight towers with multi-lamp light banks
-      for (const [fx, fz] of [[-0.37, -0.35], [0.37, -0.35], [-0.37, 0.35], [0.37, 0.35]]) {
+      // 4 Sleek Angled Architectural Steel LED Floodlight Towers + Soft Night Volumetric Light Cones!
+      for (const [fx, fz] of [
+        [-0.355, -0.335],
+        [0.355, -0.335],
+        [-0.355, 0.335],
+        [0.355, 0.335],
+      ]) {
         const ang = Math.atan2(-fx, -fz);
-        b.cyl(steelMat, fx, 0.27, fz, 0.014, 0.4, 6);
-        b.cyl(steelMat, fx * 1.06, 0.16, fz * 1.06, 0.009, 0.22, 6, 0, fz > 0 ? -0.18 : 0.18, fx > 0 ? 0.18 : -0.18);
-        b.box(steelMat, fx, 0.475, fz, 0.095, 0.064, 0.03, ang);
-        b.box(floodGlow, fx * 0.955, 0.486, fz * 0.955, 0.082, 0.02, 0.016, ang);
-        b.box(floodGlow, fx * 0.955, 0.462, fz * 0.955, 0.082, 0.02, 0.016, ang);
+        b.cyl(whiteMat, fx, 0.31, fz, 0.014, 0.48, 8);
+        b.cyl(steelMat, fx * 1.05, 0.18, fz * 1.05, 0.009, 0.25, 6, 0, fz > 0 ? -0.16 : 0.16, fx > 0 ? 0.16 : -0.16);
+        b.box(steelMat, fx, 0.56, fz, 0.105, 0.068, 0.03, ang);
+        b.box(floodGlow, fx * 0.955, 0.572, fz * 0.955, 0.09, 0.022, 0.016, ang);
+        b.box(floodGlow, fx * 0.955, 0.546, fz * 0.955, 0.09, 0.022, 0.016, ang);
+        // Subtle night floodlight cone angling toward center pitch
+        b.addGeo(taperedCylGeo(0.032, 0.11, 0.34, 10), beamCone, fx * 0.62, 0.38, fz * 0.62, 1, 1, 1, ang, 0.55, 0, false, false);
       }
 
-      // Perimeter ticket kiosks, flagpoles, sponsor ad boards, fans, trees & bollard lamps
-      b.box(whiteMat, -0.26, 0.09, 0.395, 0.075, 0.056, 0.045);
-      b.box(bannerBlue, -0.26, 0.12, 0.395, 0.082, 0.014, 0.052);
-      b.box(whiteMat, 0.26, 0.09, 0.395, 0.075, 0.056, 0.045);
-      b.box(bannerRed, 0.26, 0.12, 0.395, 0.082, 0.014, 0.052);
-      b.addWallBillboard(-0.22, 0.26, 0.37, 0.24, 0.095, -0.32, 'adAuto', 0.3);
-      b.addWallBillboard(0.22, 0.26, 0.37, 0.24, 0.095, 0.32, 'adTech', 0.3);
-      b.addPerson(-0.08, 0.064, 0.41, 0.2, '#2563EB', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'walk');
-      b.addPerson(0.08, 0.064, 0.41, -0.3, '#EF4444', '#334155', '#FDE2C4', '#3B2314', 0.78, 'wave');
-      for (const [fx, fz, fc] of [[-0.14, 0.415, bannerBlue], [0.14, 0.415, bannerRed]]) {
+      // Perimeter ticket kiosks, sponsor billboards, cheering 3D fans, flags, trees & bollard lamps
+      b.box(whiteMat, -0.25, 0.09, 0.388, 0.072, 0.056, 0.042);
+      b.box(bannerBlue, -0.25, 0.12, 0.388, 0.078, 0.014, 0.048);
+      b.box(whiteMat, 0.25, 0.09, 0.388, 0.072, 0.056, 0.042);
+      b.box(bannerRed, 0.25, 0.12, 0.388, 0.078, 0.014, 0.048);
+      b.addWallBillboard(-0.21, 0.28, 0.365, 0.23, 0.09, -0.32, 'adAuto', 0.3);
+      b.addWallBillboard(0.21, 0.28, 0.365, 0.23, 0.09, 0.32, 'adTech', 0.3);
+      b.addPerson(-0.08, 0.064, 0.405, 0.2, '#2563EB', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'walk');
+      b.addPerson(0.08, 0.064, 0.405, -0.3, '#EF4444', '#334155', '#FDE2C4', '#3B2314', 0.78, 'wave');
+      for (const [fx, fz, fc] of [
+        [-0.14, 0.408, bannerBlue],
+        [0.14, 0.408, bannerRed],
+      ]) {
         b.cyl(steelMat, fx, 0.12, fz, 0.005, 0.12, 6);
         b.box(fc, fx + 0.018, 0.165, fz, 0.032, 0.02, 0.005);
       }
-      b.addBollardLamp(-0.18, 0.062, 0.42, 0.85);
-      b.addBollardLamp(0.18, 0.062, 0.42, 0.85);
-      b.addMiniTree(-0.4, 0.058, 0.18, 0.38, 'oak');
-      b.addMiniTree(0.4, 0.058, -0.18, 0.38, 'oak');
+      b.addBollardLamp(-0.18, 0.062, 0.415, 0.85);
+      b.addBollardLamp(0.18, 0.062, 0.415, 0.85);
+      b.addMiniTree(-0.39, 0.058, 0.18, 0.38, 'oak');
+      b.addMiniTree(0.39, 0.058, -0.18, 0.38, 'oak');
       break;
     }
 

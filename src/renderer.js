@@ -3351,14 +3351,19 @@ export class Renderer {
       ctx.arc(sx + 8 * s, dy + drawH * 0.12, safeR(2.0 * s), 0, Math.PI * 2);
       ctx.fill();
     } else if (id === 'water_park') {
-      // 水上乐园浪花水珠跳跃
-      for (let i = 0; i < 2; i++) {
-        const p = posMod(t * 1.35 + phase + i * 0.5, 1);
-        ctx.fillStyle = `rgba(125, 211, 252, ${(1 - p) * 0.9})`;
+      // 水上乐园：瀑布水雾流光 + 泳池浪花水珠轻跃
+      for (let i = 0; i < 3; i++) {
+        const p = posMod(t * 1.45 + phase + i * 0.33, 1);
+        ctx.fillStyle = `rgba(186, 230, 253, ${(1 - p) * 0.9})`;
         ctx.beginPath();
-        ctx.arc(sx + (i === 0 ? -5 : 6) * s, sy - 6 * s - Math.sin(p * Math.PI) * 10 * s, safeR(2.2 * s), 0, Math.PI * 2);
+        ctx.arc(sx + (i - 1) * 6 * s, sy - 4 * s - Math.sin(p * Math.PI) * 9 * s, safeR(2.0 * s), 0, Math.PI * 2);
         ctx.fill();
       }
+      const shimmer = 0.35 + 0.45 * Math.sin(t * 3.8 + phase);
+      ctx.fillStyle = `rgba(224, 249, 255, ${shimmer})`;
+      ctx.beginPath();
+      ctx.ellipse(sx - 2 * s, dy + drawH * 0.66, safeR(5.5 * s), safeR(2.0 * s), 0, 0, Math.PI * 2);
+      ctx.fill();
     } else if (id === 'aquarium' || id === 'rail_hub' || id === 'metro_station') {
       // 科技海洋馆 / 市中心高铁枢纽 / 现代高架轻轨站：玻璃采光雨棚流光 + 枢纽青光指示柱微脉冲
       const shimmer = posMod(t * 0.6 + phase, 2.4);
@@ -3423,15 +3428,23 @@ export class Renderer {
       ctx.fill();
       ctx.globalAlpha = 1;
     } else if ((id === 'stadium' || id === 'sports_arena') && night > 0.25) {
-      // 体育场/蓝馆竞技场暮光探照光束
-      const sway = Math.sin(t * 1.4 + phase) * 14 * s;
-      ctx.fillStyle = `rgba(254, 249, 195, ${night * 0.26})`;
+      // 体育场/蓝馆竞技场暮光双侧探照光束与看台柔光
+      const sway = Math.sin(t * 1.35 + phase) * 12 * s;
+      ctx.fillStyle = `rgba(254, 249, 195, ${night * 0.24})`;
       ctx.beginPath();
-      ctx.moveTo(sx - 12 * s, dy + drawH * 0.35);
-      ctx.lineTo(sx - 24 * s + sway, dy - 18 * s);
-      ctx.lineTo(sx - 4 * s + sway, dy - 18 * s);
+      ctx.moveTo(sx - 18 * s, dy + drawH * 0.38);
+      ctx.lineTo(sx - 26 * s + sway, dy - 16 * s);
+      ctx.lineTo(sx - 8 * s + sway, dy - 16 * s);
       ctx.closePath();
       ctx.fill();
+      if (id === 'stadium') {
+        ctx.beginPath();
+        ctx.moveTo(sx + 18 * s, dy + drawH * 0.38);
+        ctx.lineTo(sx + 8 * s - sway, dy - 16 * s);
+        ctx.lineTo(sx + 26 * s - sway, dy - 16 * s);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else if (id === 'city_hall') {
       // 市政厅鎏金微芒
       const g = 0.4 + 0.4 * Math.sin(t * 2.5);

@@ -141,11 +141,11 @@ export const SPRITE_MANIFEST = {
       "sheet": "buildings",
       "x": 380,
       "y": 495,
-      "w": 216,
-      "h": 172,
-      "anchorX": 0.499,
+      "w": 204,
+      "h": 152,
+      "anchorX": 0.498,
       "anchorY": 0.96,
-      "tileSpan": 1.42
+      "tileSpan": 1.26
     },
     "fire_station": {
       "sheet": "buildings",
@@ -249,13 +249,13 @@ export const SPRITE_MANIFEST = {
     },
     "water_park": {
       "sheet": "buildings",
-      "x": 596,
-      "y": 849,
-      "w": 204,
-      "h": 154,
-      "anchorX": 0.499,
+      "x": 904,
+      "y": 1473,
+      "w": 196,
+      "h": 195,
+      "anchorX": 0.497,
       "anchorY": 0.96,
-      "tileSpan": 1.34
+      "tileSpan": 1.26
     },
     "commercial_1": {
       "sheet": "buildings",
@@ -359,13 +359,13 @@ export const SPRITE_MANIFEST = {
     },
     "sports_arena": {
       "sheet": "buildings",
-      "x": 794,
-      "y": 1163,
-      "w": 202,
-      "h": 135,
+      "x": 790,
+      "y": 1306,
+      "w": 196,
+      "h": 144,
       "anchorX": 0.498,
       "anchorY": 0.96,
-      "tileSpan": 1.32
+      "tileSpan": 1.24
     },
     "solar_plant": {
       "sheet": "buildings",

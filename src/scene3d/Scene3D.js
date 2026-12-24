@@ -485,7 +485,10 @@ export class Scene3D {
       id === 'police_station' ||
       id === 'fire_station' ||
       id === 'school' ||
-      id === 'hospital'
+      id === 'hospital' ||
+      id === 'stadium' ||
+      id === 'water_park' ||
+      id === 'sports_arena'
     ) {
       return 0;
     }
@@ -518,6 +521,10 @@ export class Scene3D {
         } else if (a.type === 'elevator') {
           const s = 0.5 + 0.5 * Math.sin(time * (a.speed || 0.55) + (a.phase || 0));
           a.mesh.position.y = a.yMin + (a.yMax - a.yMin) * s;
+        } else if (a.type === 'bob') {
+          const p = time * (a.speed || 2.1) + (a.phase || 0);
+          a.mesh.position.y = a.baseY + Math.sin(p) * (a.amp || 0.008);
+          a.mesh.rotation.y = p * 0.35;
         }
       }
     }
