@@ -503,9 +503,9 @@ export class Renderer {
         : [];
     const guideSet = new Set(guideTargets.map((p) => `${p.x},${p.y}`));
 
-    // Pass A1: 可见陆地地表、未解锁陆地雾层、海洋与泻湖（河流在正常实景下移入 Pass A2 连续一体水系渲染，彻底消除菱形格缝、生硬锯齿拐角与青色溢边！）
+    // Pass A1: 可见陆地地表、未解锁陆地雾层与泻湖（正常实景下河流与海洋均移入 Pass A2 连续一体水系渲染，彻底消除菱形格缝、90°水深色差断层与锯齿岸线！）
     const waterMeta = this._getWaterMeta(eng);
-    const useContinuousRiver = bpMode === 'normal';
+    const useContinuousWater = bpMode === 'normal';
     for (let s = minS; s <= maxS; s++) {
       const gxStart = Math.max(vis.minGx, s - vis.maxGy);
       const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
@@ -516,7 +516,7 @@ export class Renderer {
         const tile = eng.tileAt(gx, gy);
         const wMeta = waterMeta[tile.idx];
 
-        if (useContinuousRiver && tile.terrain === 'water' && wMeta && wMeta.kind === 'river') {
+        if (useContinuousWater && tile.terrain === 'water' && wMeta && (wMeta.kind === 'river' || wMeta.kind === 'ocean')) {
           continue;
         }
 
@@ -539,8 +539,9 @@ export class Renderer {
       }
     }
 
-    // Pass A2: 实景连续圆润河道水系（C1 连续弯道、无格缝深浅水色渐变、世界空间丝滑流纹、2.5D 分层雕塑河岸、摇曳芦苇鹅卵石与无裁剪立体轻舟）
-    if (useContinuousRiver) {
+    // Pass A2: 实景连续海岸海洋与连续圆润河道水系（C1 连续海湾/河弯、无缝多阶光学水深、世界空间自然海浪与流纹、2.5D 分层雕塑沙滩/河岸与精致等距船只）
+    if (useContinuousWater) {
+      this._drawContinuousOcean(ctx, eng, waterMeta, cam, H, W, vis, tw, th, night, t, isMacroLOD);
       this._drawContinuousRivers(ctx, eng, waterMeta, cam, H, W, vis, tw, th, night, t, isMacroLOD);
     }
 
@@ -1145,21 +1146,32 @@ export class Renderer {
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
 
-      // 0) 浅海若隐若现的深青礁石/浅滩阴影，增强真实海域层次感
+      // 0) 浅海若隐若现的柔和深青浅滩渐变柔影（径向羽化至全透明，杜绝生硬椭圆色斑！）
       const reefs = [
-        [6, edge + 1.8, 1.5, 0.7],
-        [15, edge + 2.1, 1.8, 0.85],
-        [43, edge + 1.7, 1.4, 0.7],
-        [edge + 1.9, 25, 0.85, 1.6],
-        [edge + 2.2, 37, 0.9, 1.8],
+        [6, edge + 2.0, 2.2, 1.0],
+        [15, edge + 2.4, 2.6, 1.2],
+        [43, edge + 2.0, 2.0, 1.0],
+        [edge + 2.2, 25, 1.2, 2.2],
+        [edge + 2.5, 37, 1.3, 2.5],
       ];
       for (const [rx, ry, rw, rh] of reefs) {
         const [sx, sy] = pt(rx, ry);
-        if (sx < -60 || sx > this.W + 60 || sy < -40 || sy > H + 40) continue;
-        ctx.fillStyle = night > 0.4 ? 'rgba(6, 26, 46, 0.24)' : 'rgba(11, 78, 114, 0.16)';
+        if (sx < -90 || sx > this.W + 90 || sy < -60 || sy > H + 60) continue;
+        const radX = Math.max(4, rw * ISO_TW * 0.55 * s);
+        const radY = Math.max(2, rh * ISO_TH * 0.65 * s);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(-0.22);
+        ctx.scale(1, radY / radX);
+        const rg = ctx.createRadialGradient(0, 0, radX * 0.1, 0, 0, radX);
+        rg.addColorStop(0, night > 0.4 ? 'rgba(4, 20, 38, 0.06)' : 'rgba(9, 68, 104, 0.045)');
+        rg.addColorStop(0.6, night > 0.4 ? 'rgba(4, 20, 38, 0.02)' : 'rgba(9, 68, 104, 0.018)');
+        rg.addColorStop(1, 'rgba(9, 68, 104, 0)');
+        ctx.fillStyle = rg;
         ctx.beginPath();
-        ctx.ellipse(sx, sy, Math.max(0.5, rw * ISO_TW * 0.45 * s), Math.max(0.5, rh * ISO_TH * 0.55 * s), -0.25, 0, Math.PI * 2);
+        ctx.arc(0, 0, radX, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
 
       // 1) 有机扇贝状双层拍岸白沫浪花与潮汐回涌泡沫带
@@ -1235,158 +1247,7 @@ export class Renderer {
       drawOrganicSurf(eastS, false);
       drawOrganicSurf(eastP, true);
 
-      // 2) 多层远洋斜向涌浪波列（暗波谷阴影 + 亮波峰脊线 + 日光/月光碎金高光！）
-      const swells = [
-        [-2, edge + 3.2], [5, edge + 4.4], [11, edge + 2.8], [17, edge + 5.8], [23, edge + 3.5],
-        [29, edge + 6.4], [36, edge + 4.1], [43, edge + 5.3], [9, edge + 7.8], [20, edge + 9.0],
-        [32, edge + 8.6], [44, edge + 9.4], [26, edge + 12.2], [38, edge + 11.5],
-        [edge + 3.2, 22], [edge + 5.1, 27], [edge + 3.4, 33], [edge + 6.3, 38], [edge + 3.9, 43],
-        [edge + 8.2, 25], [edge + 7.6, 35], [edge + 9.5, 42], [edge + 5.8, edge + 5.5], [edge + 8.8, edge + 8.2],
-      ];
-      for (let i = 0; i < swells.length; i++) {
-        const drift = Math.sin(t * 1.1 + i * 1.37) * 0.48;
-        const bob = Math.cos(t * 0.9 + i * 0.83) * 0.16;
-        const [sx, sy] = pt(swells[i][0] + drift, swells[i][1] + bob);
-        if (sx < -50 || sx > this.W + 50 || sy < -30 || sy > H + 30) continue;
-        const len = (13 + (i % 4) * 4.5) * s;
-        // 深海波谷暗影弧
-        ctx.strokeStyle = night > 0.4 ? 'rgba(3, 14, 30, 0.36)' : 'rgba(8, 56, 94, 0.22)';
-        ctx.lineWidth = Math.max(1.2, 2.2 * s);
-        ctx.beginPath();
-        ctx.moveTo(sx - len, sy + 2.4 * s);
-        ctx.quadraticCurveTo(sx, sy - 0.8 * s, sx + len, sy + 2.4 * s);
-        ctx.stroke();
-
-        // 波峰亮白微浪脊
-        ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.22)' : 'rgba(240,251,255,0.42)';
-        ctx.lineWidth = Math.max(0.9, 1.45 * s);
-        ctx.beginPath();
-        ctx.moveTo(sx - len * 0.88, sy + 0.8 * s);
-        ctx.quadraticCurveTo(sx, sy - 2.4 * s, sx + len * 0.88, sy + 0.8 * s);
-        ctx.stroke();
-
-        // 碎金日光 / 银白月光海面微芒
-        const glint = Math.sin(t * 2.7 + i * 2.13);
-        if (glint > 0.32) {
-          const ga = (glint - 0.32) / 0.68;
-          ctx.fillStyle = night > 0.4 ? `rgba(224,242,254,${ga * 0.55})` : `rgba(255,253,230,${ga * 0.88})`;
-          ctx.beginPath();
-          ctx.ellipse(sx + (i % 2 ? 4 : -4) * s, sy - 1.8 * s, Math.max(0.5, 3.6 * s), Math.max(0.5, 1.15 * s), 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 3) 航道浮标（随浪轻摇 + 暮光红绿闪烁信标）
-      const buoys = [
-        [20.5, edge + 2.2, '#EF4444'],
-        [35.2, edge + 2.0, '#10B981'],
-        [edge + 2.1, 31.5, '#EF4444'],
-      ];
-      for (let i = 0; i < buoys.length; i++) {
-        const [bx, by, bCol] = buoys[i];
-        const [sx, sy] = pt(bx, by);
-        if (sx < -20 || sx > this.W + 20 || sy < -20 || sy > H + 20) continue;
-        const bobY = Math.sin(t * 2.6 + i * 1.9) * 1.2 * s;
-        // 环状水波
-        const rp = posMod(t * 0.55 + i * 0.33, 1);
-        ctx.strokeStyle = `rgba(255,255,255,${(1 - rp) * 0.42})`;
-        ctx.lineWidth = Math.max(0.7, 0.95 * s);
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 1 * s, Math.max(0.5, (3 + rp * 6.5) * s), Math.max(0.5, (1.4 + rp * 3) * s), 0, 0, Math.PI * 2);
-        ctx.stroke();
-        // 浮标锥体
-        ctx.fillStyle = bCol;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - 5.2 * s + bobY);
-        ctx.lineTo(sx + 2.4 * s, sy + 0.6 * s + bobY);
-        ctx.lineTo(sx - 2.4 * s, sy + 0.6 * s + bobY);
-        ctx.closePath();
-        ctx.fill();
-        if (night > 0.25 && Math.sin(t * 4.5 + i * 2) > 0.1) {
-          ctx.fillStyle = bCol === '#EF4444' ? '#FCA5A5' : '#6EE7B7';
-          ctx.beginPath();
-          ctx.arc(sx, sy - 5.4 * s + bobY, Math.max(0.9, 1.5 * s), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 4) 外海与海湾游弋帆船与白色近海游艇（双层泡沫 V 字尾迹 + 双帆立体受光）
-      const boats = [
-        [24 + Math.sin(t * 0.2) * 3.2, edge + 3.1 + Math.cos(t * 0.18) * 0.45, Math.cos(t * 0.2) >= 0 ? 1 : -1, 'sail'],
-        [40 + Math.cos(t * 0.17) * 2.6, edge + 2.6 + Math.sin(t * 0.22) * 0.4, -Math.sin(t * 0.17) >= 0 ? 1 : -1, 'yacht'],
-        [13 + Math.sin(t * 0.15 + 1.2) * 2.4, edge + 4.4 + Math.cos(t * 0.16) * 0.35, Math.cos(t * 0.15 + 1.2) >= 0 ? 1 : -1, 'sail'],
-        [edge + 3.2 + Math.sin(t * 0.21) * 0.35, 36 + Math.cos(t * 0.16) * 2.8, Math.sin(t * 0.16) >= 0 ? -1 : 1, 'sail'],
-      ];
-      for (const [bx, by, dir, bKind] of boats) {
-        const [sx, sy] = pt(bx, by);
-        if (sx < -42 || sx > this.W + 42 || sy < -32 || sy > H + 32) continue;
-        // 双层 V 形发泡尾迹
-        ctx.strokeStyle = night > 0.4 ? 'rgba(186,230,253,0.22)' : 'rgba(255,255,255,0.34)';
-        ctx.lineWidth = Math.max(1.2, 2.2 * s);
-        ctx.beginPath();
-        ctx.moveTo(sx - dir * 5 * s, sy + 2 * s);
-        ctx.lineTo(sx - dir * 24 * s, sy - 1.5 * s);
-        ctx.moveTo(sx - dir * 5 * s, sy + 2.4 * s);
-        ctx.lineTo(sx - dir * 22 * s, sy + 6.4 * s);
-        ctx.stroke();
-
-        ctx.strokeStyle = night > 0.4 ? 'rgba(224,242,254,0.4)' : 'rgba(255,255,255,0.68)';
-        ctx.lineWidth = Math.max(0.8, 1.1 * s);
-        ctx.beginPath();
-        ctx.moveTo(sx - dir * 5 * s, sy + 2 * s);
-        ctx.lineTo(sx - dir * 16 * s, sy - 0.3 * s);
-        ctx.moveTo(sx - dir * 5 * s, sy + 2.2 * s);
-        ctx.lineTo(sx - dir * 15 * s, sy + 4.8 * s);
-        ctx.stroke();
-
-        // 船影
-        ctx.fillStyle = 'rgba(6, 26, 48, 0.28)';
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 3.4 * s, Math.max(0.5, (bKind === 'yacht' ? 8.5 : 6.8) * s), Math.max(0.5, 2.3 * s), 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (bKind === 'yacht') {
-          // 白色近海游艇（双层甲板 + 蓝色舷窗 + 船首破浪）
-          ctx.fillStyle = '#F8FAFC';
-          ctx.beginPath();
-          ctx.moveTo(sx - 8 * s, sy + 0.5 * s);
-          ctx.lineTo(sx + dir * 9.5 * s, sy - 0.6 * s);
-          ctx.lineTo(sx + dir * 5.5 * s, sy + 3.0 * s);
-          ctx.lineTo(sx - 6.5 * s, sy + 3.0 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#0284C7';
-          ctx.fillRect(sx - 4.5 * s, sy - 2.6 * s, 8 * s, 2.4 * s);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(sx - 3.5 * s, sy - 4.4 * s, 6 * s, 2.0 * s);
-        } else {
-          // 经典双帆帆船（主帆 + 前三角帆 + 木色甲板）
-          ctx.fillStyle = '#CBD5E1';
-          ctx.beginPath();
-          ctx.moveTo(sx - 6.5 * s, sy);
-          ctx.lineTo(sx + 6.5 * s, sy);
-          ctx.lineTo(sx + 4.0 * s, sy + 2.9 * s);
-          ctx.lineTo(sx - 4.5 * s, sy + 2.9 * s);
-          ctx.closePath();
-          ctx.fill();
-          // 主帆（迎光雪白）
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.moveTo(sx, sy - 12 * s);
-          ctx.lineTo(sx + dir * 6.5 * s, sy - 1 * s);
-          ctx.lineTo(sx, sy - 1 * s);
-          ctx.closePath();
-          ctx.fill();
-          // 前帆（柔暖米白阴影层次）
-          ctx.fillStyle = '#E2E8F0';
-          ctx.beginPath();
-          ctx.moveTo(sx - dir * 0.6 * s, sy - 10.2 * s);
-          ctx.lineTo(sx - dir * 4.8 * s, sy - 1.2 * s);
-          ctx.lineTo(sx - dir * 0.6 * s, sy - 1.2 * s);
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
+      // 2) 外海远洋涌浪、浮标与帆船/游艇已统一迁入 Pass A2 `_drawContinuousOcean`，实现跨海界零截断连贯海面波浪与精致等距船只！
       ctx.restore();
     }
 
@@ -1444,46 +1305,74 @@ export class Renderer {
       const t = eng.tileAt(gx, gy);
       return !!(t && t.unlocked);
     };
+    const isOobOcean = (gx, gy) => gy >= MAX_GRID_SIZE || (gx >= MAX_GRID_SIZE && gy >= 18);
     const minGx = vis ? vis.minGx : 0;
     const maxGx = vis ? vis.maxGx : MAX_GRID_SIZE - 1;
     const minGy = vis ? vis.minGy : 0;
     const maxGy = vis ? vis.maxGy : MAX_GRID_SIZE - 1;
-    ctx.save();
-    ctx.setLineDash([7, 6]);
-    ctx.strokeStyle = isBlueprint ? 'rgba(59, 130, 246, 0.7)' : 'rgba(255, 255, 255, 0.82)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let gy = minGy; gy <= maxGy; gy++) {
-      for (let gx = minGx; gx <= maxGx; gx++) {
-        if (!isUnlocked(gx, gy)) continue;
-        if (!isUnlocked(gx, gy - 1)) {
-          const a = this.gridToScreen(gx - 0.5, gy - 0.5, cam, H);
-          const b = this.gridToScreen(gx + 0.5, gy - 0.5, cam, H);
-          ctx.moveTo(a[0], a[1]);
-          ctx.lineTo(b[0], b[1]);
+    const night = eng.getNightFactor ? eng.getNightFactor() : 0;
+    const landSegs = [];
+    const innerSeaSegs = [];
+    const outerSeaSegs = [];
+    const pushEdge = (tile, nx, ny, ax, ay, bx, by) => {
+      const a = this.gridToScreen(ax, ay, cam, H);
+      const b = this.gridToScreen(bx, by, cam, H);
+      if (tile.terrain === 'water') {
+        if (isOobOcean(nx, ny)) {
+          outerSeaSegs.push([a, b]);
+          return;
         }
-        if (!isUnlocked(gx + 1, gy)) {
-          const a = this.gridToScreen(gx + 0.5, gy - 0.5, cam, H);
-          const b = this.gridToScreen(gx + 0.5, gy + 0.5, cam, H);
-          ctx.moveTo(a[0], a[1]);
-          ctx.lineTo(b[0], b[1]);
-        }
-        if (!isUnlocked(gx, gy + 1)) {
-          const a = this.gridToScreen(gx + 0.5, gy + 0.5, cam, H);
-          const b = this.gridToScreen(gx - 0.5, gy + 0.5, cam, H);
-          ctx.moveTo(a[0], a[1]);
-          ctx.lineTo(b[0], b[1]);
-        }
-        if (!isUnlocked(gx - 1, gy)) {
-          const a = this.gridToScreen(gx - 0.5, gy + 0.5, cam, H);
-          const b = this.gridToScreen(gx - 0.5, gy - 0.5, cam, H);
-          ctx.moveTo(a[0], a[1]);
-          ctx.lineTo(b[0], b[1]);
+        const nb = eng.tileAt(nx, ny);
+        if (nb && nb.terrain === 'water') {
+          innerSeaSegs.push([a, b]);
+          return;
         }
       }
+      landSegs.push([a, b]);
+    };
+
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const tile = eng.tileAt(gx, gy);
+        if (!tile || !tile.unlocked) continue;
+        if (!isUnlocked(gx, gy - 1)) pushEdge(tile, gx, gy - 1, gx - 0.5, gy - 0.5, gx + 0.5, gy - 0.5);
+        if (!isUnlocked(gx + 1, gy)) pushEdge(tile, gx + 1, gy, gx + 0.5, gy - 0.5, gx + 0.5, gy + 0.5);
+        if (!isUnlocked(gx, gy + 1)) pushEdge(tile, gx, gy + 1, gx + 0.5, gy + 0.5, gx - 0.5, gy + 0.5);
+        if (!isUnlocked(gx - 1, gy)) pushEdge(tile, gx - 1, gy, gx - 0.5, gy + 0.5, gx - 0.5, gy - 0.5);
+      }
     }
-    ctx.stroke();
-    ctx.restore();
+
+    const strokeBucket = (segs, style, width, dash) => {
+      if (!segs.length) return;
+      ctx.save();
+      ctx.setLineDash(dash);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (let i = 0; i < segs.length; i++) {
+        const [a, b] = segs[i];
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 陆地边界保持高清晰白虚线，海洋水域边界改为柔雅海图浅青虚线（外海永久海界尤为轻柔，消除横切大海的生硬白杠！）
+    strokeBucket(landSegs, isBlueprint ? 'rgba(59, 130, 246, 0.72)' : 'rgba(255, 255, 255, 0.80)', 1.9, [7, 6]);
+    strokeBucket(
+      innerSeaSegs,
+      isBlueprint ? 'rgba(59, 130, 246, 0.46)' : night > 0.45 ? 'rgba(147, 213, 252, 0.34)' : 'rgba(205, 240, 255, 0.44)',
+      1.4,
+      [5, 7]
+    );
+    strokeBucket(
+      outerSeaSegs,
+      isBlueprint ? 'rgba(59, 130, 246, 0.36)' : night > 0.45 ? 'rgba(125, 211, 252, 0.22)' : 'rgba(186, 232, 255, 0.28)',
+      1.2,
+      [4, 8]
+    );
   }
 
   // 绘制可扩建 4×4 新区轮廓、四角勘测红旗与交互式浮动「🔓 扩地 / 🔒」胶囊
@@ -1692,7 +1581,7 @@ export class Renderer {
                 if (isWaterAt(x + dx, y + dy)) wCount5++;
               }
             }
-            kind = wCount5 >= 14 ? 'ocean' : 'river';
+            kind = wCount5 >= 12 ? 'ocean' : 'river';
           }
         }
 
@@ -1812,17 +1701,30 @@ export class Renderer {
           const n2 = y > 1 ? meta[(y - 2) * N + x] : null;
           if (n1 && n1.kind === 'river') m.riverMouthDist = 1;
           else if (n2 && n2.kind === 'river') m.riverMouthDist = 2;
+          // 预计算平滑连续欧氏离岸距离 coastDist，用于自然浅水焦散、远洋涌浪分布与无断层过渡
+          let minDistSq = 25;
+          for (let dy = -4; dy <= 4; dy++) {
+            for (let dx = -4; dx <= 4; dx++) {
+              const dSq = dx * dx + dy * dy;
+              if (dSq >= minDistSq) continue;
+              if (!isWaterAt(x + dx, y + dy)) minDistSq = dSq;
+            }
+          }
+          m.coastDist = Math.sqrt(minDistSq);
         }
       }
     }
 
-    // 4) 为紧邻水域的陆地/沙滩格写入岸线感知数据（用于驱动海岸湿沙潮汐与河畔芦苇微生态！）
+    // 4) 为紧邻水域与沙滩的陆地格写入岸线感知数据（驱动海岸湿沙潮汐、草沙沙丘过渡与河畔芦苇微生态！）
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         const idx = y * N + x;
         if (isWaterGrid[idx]) continue;
         let riverMask = 0;
         let oceanMask = 0;
+        let lagoonMask = 0;
+        let grassMask = 0;
+        const isSandHere = isSandGrid[idx] === 1;
         for (const [bit, dx, dy] of cardDirs) {
           const nx = x + dx;
           const ny = y + dy;
@@ -1830,13 +1732,18 @@ export class Renderer {
             if (isOobOcean(nx, ny)) oceanMask |= bit;
             continue;
           }
-          const wm = meta[ny * N + nx];
+          const nIdx = ny * N + nx;
+          if (isSandHere && !isWaterGrid[nIdx] && !isSandGrid[nIdx]) {
+            grassMask |= bit;
+          }
+          const wm = meta[nIdx];
           if (!wm) continue;
           if (wm.kind === 'river') riverMask |= bit;
           else if (wm.kind === 'ocean') oceanMask |= bit;
+          else if (wm.kind === 'lagoon') lagoonMask |= bit;
         }
-        if (riverMask || oceanMask) {
-          meta[idx] = { kind: 'land', riverMask, oceanMask };
+        if (riverMask || oceanMask || lagoonMask || grassMask) {
+          meta[idx] = { kind: 'land', riverMask, oceanMask, lagoonMask, grassMask };
         }
       }
     }
@@ -1845,13 +1752,13 @@ export class Renderer {
     return meta;
   }
 
-  // 与 _drawTerrainTile 共享完全一致的地表草地/丘陵配色，确保圆角河岸外侧草坡零色差融合
+  // 与 _drawTerrainTile 共享完全一致的地表草地/沙滩/丘陵配色，确保圆角河岸与圆弧海湾外侧地表零色差融合
   _getLandSurfaceColor(tile, wMeta, night) {
     if (!tile) return lerpColor('#65A03D', '#1B3632', night * 0.68);
     const checker = (tile.x + tile.y) % 2 === 0;
     const bioWave = (Math.sin(tile.x * 0.31 + tile.y * 0.23) * Math.cos(tile.x * 0.17 - tile.y * 0.29) + 1) * 0.5;
     if (tile.terrain === 'sand') {
-      const sandDay = lerpColor(checker ? '#EED79B' : '#E9D092', '#E2C57E', bioWave * 0.45);
+      const sandDay = lerpColor('#F1DDA3', '#E4C782', bioWave * 0.55);
       return lerpColor(sandDay, '#3A414C', night * 0.68);
     }
     if (tile.terrain === 'hill') {
@@ -1934,6 +1841,1410 @@ export class Renderer {
     if ((lm & 6) === 6 && !(sm & 6) && !isRoadNb(0, 1) && !isRoadNb(1, 0)) out |= 4;
     if ((lm & 12) === 12 && !(sm & 12) && !isRoadNb(0, 1) && !isRoadNb(-1, 0)) out |= 8;
     return out;
+  }
+
+  // 判定空置海岸陆地/沙滩外凸直角是否可削角形成柔美 C1 连续岬角（3=NE, 6=SE, 9=NW, 12=SW；有建筑/路轨/临河时保持方正）
+  _getCarvedOceanCoveMask(eng, waterMeta, gx, gy) {
+    if (gx < 0 || gy < 0 || gx >= MAX_GRID_SIZE || gy >= MAX_GRID_SIZE) return 0;
+    const tile = eng.tileAt(gx, gy);
+    if (!tile || tile.terrain === 'water') return 0;
+    if (tile.building || getTrackOverlays(tile).length) return 0;
+    const wm = waterMeta[tile.idx];
+    if (!wm || wm.kind !== 'land' || wm.riverMask) return 0;
+    const om = wm.oceanMask || 0;
+    if (om !== 3 && om !== 6 && om !== 9 && om !== 12) return 0;
+    const isOobOcean = (x, y) => y >= MAX_GRID_SIZE || (x >= MAX_GRID_SIZE && y >= 18);
+    const isOpenOceanAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= MAX_GRID_SIZE || y >= MAX_GRID_SIZE) return isOobOcean(x, y);
+      const t = eng.tileAt(x, y);
+      if (!t || t.terrain !== 'water') return false;
+      if (t.building || getTrackOverlays(t).length) return false;
+      const m = waterMeta[t.idx];
+      return !!(m && m.kind === 'ocean');
+    };
+    const checkPair = (dx1, dy1, dx2, dy2) =>
+      isOpenOceanAt(gx + dx1, gy + dy1) &&
+      isOpenOceanAt(gx + dx2, gy + dy2) &&
+      isOpenOceanAt(gx + dx1 + dx2, gy + dy1 + dy2);
+    if (om === 3 && checkPair(0, -1, 1, 0)) return 3;
+    if (om === 6 && checkPair(0, 1, 1, 0)) return 6;
+    if (om === 12 && checkPair(0, 1, -1, 0)) return 12;
+    if (om === 9 && checkPair(0, -1, -1, 0)) return 9;
+    return 0;
+  }
+
+  // 判定海湾水格的内凹直角是否启用 1/4 圆弧圆角（bit0=NW, bit1=NE, bit2=SE, bit3=SW；桥梁与临路地块保持方正）
+  _getOceanOuterCornerMask(eng, tile, wMeta) {
+    if (!tile || !wMeta || wMeta.kind !== 'ocean') return 0;
+    if (tile.building || getTrackOverlays(tile).length) return 0;
+    const isBuiltNb = (dx, dy) => {
+      const nb = eng.tileAt(tile.x + dx, tile.y + dy);
+      if (!nb) return false;
+      return !!(nb.building || getTrackOverlays(nb).length);
+    };
+    const lm = wMeta.landMask || 0;
+    let out = 0;
+    if ((lm & 9) === 9 && !isBuiltNb(0, -1) && !isBuiltNb(-1, 0)) out |= 1;
+    if ((lm & 3) === 3 && !isBuiltNb(0, -1) && !isBuiltNb(1, 0)) out |= 2;
+    if ((lm & 6) === 6 && !isBuiltNb(0, 1) && !isBuiltNb(1, 0)) out |= 4;
+    if ((lm & 12) === 12 && !isBuiltNb(0, 1) && !isBuiltNb(-1, 0)) out |= 8;
+    return out;
+  }
+
+  // 统一无格缝 2.5D 连续海岸与远洋渲染管线（C1 连续弯曲海湾岬角、多阶光学水深渐层、无断点三层拍岸泡沫、跨界世界空间自然涌浪、浮标与立体等距帆船/游艇）
+  _drawContinuousOcean(ctx, eng, waterMeta, cam, H, W, vis, tw, th, night, t, isMacroLOD) {
+    const vp = this.getViewport(H, W);
+    const baseX = vp.cx + cam.panX;
+    const baseY = vp.cy - (MAX_GRID_SIZE - 1) * th + cam.panY;
+    const toX = (gx, gy) => baseX + (gx - gy) * tw;
+    const toY = (gx, gy) => baseY + (gx + gy) * th;
+    const s = tw / ISO_TW;
+    const K = 0.55228475;
+    const eps = 0.9 / Math.max(12, tw);
+    const edge = MAX_GRID_SIZE - 0.5;
+    const duskWarmth = Math.sin(Math.min(1, Math.max(0, night / 0.85)) * Math.PI);
+
+    const hash01 = (a, b) => {
+      const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+      return v - Math.floor(v);
+    };
+
+    const isOobOcean = (gx, gy) => gy >= MAX_GRID_SIZE || (gx >= MAX_GRID_SIZE && gy >= 18);
+    const minGx = vis.minGx;
+    const maxGx = vis.maxGx;
+    const minGy = vis.minGy;
+    const maxGy = vis.maxGy;
+
+    // 精确求取当前屏幕四角对应的连续世界网格包围盒（同时覆盖内海与外海！）
+    const cTL = this._isoScreenToGridFloat(-40, -40, cam, H, W);
+    const cTR = this._isoScreenToGridFloat(W + 40, -40, cam, H, W);
+    const cBL = this._isoScreenToGridFloat(-40, H + 40, cam, H, W);
+    const cBR = this._isoScreenToGridFloat(W + 40, H + 40, cam, H, W);
+    const viewMinGx = Math.min(cTL.x, cTR.x, cBL.x, cBR.x) - 2;
+    const viewMaxGx = Math.max(cTL.x, cTR.x, cBL.x, cBR.x) + 2;
+    const viewMinGy = Math.min(cTL.y, cTR.y, cBL.y, cBR.y) - 2;
+    const viewMaxGy = Math.max(cTL.y, cTR.y, cBL.y, cBR.y) + 2;
+    const hasOuterOceanInView = viewMaxGy > edge - 1.5 || (viewMaxGx > edge - 1.5 && viewMaxGy > 17);
+
+    const oceanTiles = [];
+    const coveMap = new Map();
+    const carvedCoves = [];
+    let minSX = Infinity;
+    let maxSX = -Infinity;
+    let minSY = Infinity;
+    let maxSY = -Infinity;
+
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const tile = eng.tileAt(gx, gy);
+        if (!tile) continue;
+        const wm = waterMeta[tile.idx];
+        if (!wm) continue;
+        const sx = toX(gx, gy);
+        const sy = toY(gx, gy);
+        if (sx < -tw * 3.4 || sx > W + tw * 3.4 || sy < -th * 5.2 || sy > H + th * 6.2) continue;
+        if (tile.terrain === 'water' && wm.kind === 'ocean') {
+          const outerMask = this._getOceanOuterCornerMask(eng, tile, wm);
+          const hasBridge = !!(tile.building || getTrackOverlays(tile).length);
+          oceanTiles.push({ gx, gy, sx, sy, tile, wm, outerMask, hasBridge });
+          if (sx < minSX) minSX = sx;
+          if (sx > maxSX) maxSX = sx;
+          if (sy < minSY) minSY = sy;
+          if (sy > maxSY) maxSY = sy;
+        } else if (wm.kind === 'land' && wm.oceanMask && !wm.riverMask) {
+          const cm = this._getCarvedOceanCoveMask(eng, waterMeta, gx, gy);
+          if (cm) {
+            coveMap.set(tile.idx, cm);
+            carvedCoves.push({ gx, gy, sx, sy, tile, cm });
+          }
+        }
+      }
+    }
+
+    if (oceanTiles.length === 0 && !hasOuterOceanInView) return;
+
+    const getCoveAt = (gx, gy) => {
+      if (gx < 0 || gy < 0 || gx >= MAX_GRID_SIZE || gy >= MAX_GRID_SIZE) return 0;
+      const idx = gy * MAX_GRID_SIZE + gx;
+      if (coveMap.has(idx)) return coveMap.get(idx);
+      const cm = this._getCarvedOceanCoveMask(eng, waterMeta, gx, gy);
+      coveMap.set(idx, cm);
+      return cm;
+    };
+
+    const addQuarterArc = (ax, ay, cx, cy, bx, by) => {
+      const c1x = ax + (cx - ax) * K;
+      const c1y = ay + (cy - ay) * K;
+      const c2x = bx + (cx - bx) * K;
+      const c2y = by + (cy - by) * K;
+      ctx.bezierCurveTo(toX(c1x, c1y), toY(c1x, c1y), toX(c2x, c2y), toY(c2x, c2y), toX(bx, by), toY(bx, by));
+    };
+
+    const fogStyle = night > 0.4 ? 'rgba(15, 23, 42, 0.34)' : 'rgba(226, 245, 255, 0.22)';
+
+    // ---- 1) 内凹圆弧海湾外侧沙滩/草坡补底（与相邻沙滩/草坪零色差零缝隙） ----
+    const fillOuterCornerLand = (p1x, p1y, vx, vy, p2x, p2y, nb1, nb2) => {
+      const c1 = nb1 ? this._getLandSurfaceColor(nb1, waterMeta[nb1.idx], night) : null;
+      const c2 = nb2 ? this._getLandSurfaceColor(nb2, waterMeta[nb2.idx], night) : null;
+      const isSandCorner = (nb1 && nb1.terrain === 'sand') || (nb2 && nb2.terrain === 'sand');
+      const fillCol = isSandCorner
+        ? lerpColor('#DCBA74', '#343D48', night * 0.7)
+        : c1 && c2
+          ? lerpColor(c1, c2, 0.5)
+          : c1 || c2 || lerpColor('#65A03D', '#1B3632', night * 0.68);
+      ctx.beginPath();
+      ctx.moveTo(toX(p1x, p1y), toY(p1x, p1y));
+      ctx.lineTo(toX(vx, vy), toY(vx, vy));
+      ctx.lineTo(toX(p2x, p2y), toY(p2x, p2y));
+      ctx.closePath();
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      const locked1 = !!(nb1 && !nb1.unlocked);
+      const locked2 = !!(nb2 && !nb2.unlocked);
+      if (locked1 || locked2) {
+        ctx.save();
+        if (locked1 !== locked2) ctx.globalAlpha = 0.5;
+        ctx.fillStyle = fogStyle;
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    for (const ot of oceanTiles) {
+      const om = ot.outerMask;
+      if (!om) continue;
+      const { gx, gy } = ot;
+      if (om & 1) {
+        fillOuterCornerLand(gx - 0.5, gy, gx - 0.5, gy - 0.5, gx, gy - 0.5, eng.tileAt(gx - 1, gy), eng.tileAt(gx, gy - 1));
+      }
+      if (om & 2) {
+        fillOuterCornerLand(gx, gy - 0.5, gx + 0.5, gy - 0.5, gx + 0.5, gy, eng.tileAt(gx, gy - 1), eng.tileAt(gx + 1, gy));
+      }
+      if (om & 4) {
+        fillOuterCornerLand(gx + 0.5, gy, gx + 0.5, gy + 0.5, gx, gy + 0.5, eng.tileAt(gx + 1, gy), eng.tileAt(gx, gy + 1));
+      }
+      if (om & 8) {
+        fillOuterCornerLand(gx, gy + 0.5, gx - 0.5, gy + 0.5, gx - 0.5, gy, eng.tileAt(gx, gy + 1), eng.tileAt(gx - 1, gy));
+      }
+    }
+
+    // ---- 2) 收集顺时针定向海岸线链（行进方向右侧为海、左侧为岸，直岸与圆弧湾角 C1 连续相切！） ----
+    const segs = [];
+    for (const ot of oceanTiles) {
+      const { gx, gy, wm, outerMask, hasBridge } = ot;
+      const lm = wm.landMask || 0;
+      const sm = wm.sandMask || 0;
+      const rNW = !!(outerMask & 1);
+      const rNE = !!(outerMask & 2);
+      const rSE = !!(outerMask & 4);
+      const rSW = !!(outerMask & 8);
+
+      if (lm & 8) {
+        const isSand = !!(sm & 8);
+        const nbCove = getCoveAt(gx - 1, gy);
+        if (!rSW && nbCove !== 6) segs.push({ ax: gx - 0.5, ay: gy + 0.5, bx: gx - 0.5, by: gy, curved: false, isSand, hasBridge, gx, gy });
+        if (!rNW && nbCove !== 3) segs.push({ ax: gx - 0.5, ay: gy, bx: gx - 0.5, by: gy - 0.5, curved: false, isSand, hasBridge, gx, gy });
+      }
+      if (lm & 1) {
+        const isSand = !!(sm & 1);
+        const nbCove = getCoveAt(gx, gy - 1);
+        if (!rNW && nbCove !== 12) segs.push({ ax: gx - 0.5, ay: gy - 0.5, bx: gx, by: gy - 0.5, curved: false, isSand, hasBridge, gx, gy });
+        if (!rNE && nbCove !== 6) segs.push({ ax: gx, ay: gy - 0.5, bx: gx + 0.5, by: gy - 0.5, curved: false, isSand, hasBridge, gx, gy });
+      }
+      if (lm & 2) {
+        const isSand = !!(sm & 2);
+        const nbCove = getCoveAt(gx + 1, gy);
+        if (!rNE && nbCove !== 9) segs.push({ ax: gx + 0.5, ay: gy - 0.5, bx: gx + 0.5, by: gy, curved: false, isSand, hasBridge, gx, gy });
+        if (!rSE && nbCove !== 12) segs.push({ ax: gx + 0.5, ay: gy, bx: gx + 0.5, by: gy + 0.5, curved: false, isSand, hasBridge, gx, gy });
+      }
+      if (lm & 4) {
+        const isSand = !!(sm & 4);
+        const nbCove = getCoveAt(gx, gy + 1);
+        if (!rSE && nbCove !== 3) segs.push({ ax: gx + 0.5, ay: gy + 0.5, bx: gx, by: gy + 0.5, curved: false, isSand, hasBridge, gx, gy });
+        if (!rSW && nbCove !== 9) segs.push({ ax: gx, ay: gy + 0.5, bx: gx - 0.5, by: gy + 0.5, curved: false, isSand, hasBridge, gx, gy });
+      }
+
+      if (rNW) segs.push({ ax: gx - 0.5, ay: gy, cx: gx - 0.5, cy: gy - 0.5, bx: gx, by: gy - 0.5, curved: true, isSand: !!(sm & 9), hasBridge: false, gx, gy });
+      if (rNE) segs.push({ ax: gx, ay: gy - 0.5, cx: gx + 0.5, cy: gy - 0.5, bx: gx + 0.5, by: gy, curved: true, isSand: !!(sm & 3), hasBridge: false, gx, gy });
+      if (rSE) segs.push({ ax: gx + 0.5, ay: gy, cx: gx + 0.5, cy: gy + 0.5, bx: gx, by: gy + 0.5, curved: true, isSand: !!(sm & 6), hasBridge: false, gx, gy });
+      if (rSW) segs.push({ ax: gx, ay: gy + 0.5, cx: gx - 0.5, cy: gy + 0.5, bx: gx - 0.5, by: gy, curved: true, isSand: !!(sm & 12), hasBridge: false, gx, gy });
+    }
+
+    for (const cv of carvedCoves) {
+      const { gx, gy, cm, tile } = cv;
+      const isSand = tile.terrain === 'sand';
+      if (cm === 3) {
+        segs.push({ ax: gx + 0.5, ay: gy, cx: gx + 0.5, cy: gy - 0.5, bx: gx, by: gy - 0.5, curved: true, isSand, hasBridge: false, gx, gy });
+      } else if (cm === 6) {
+        segs.push({ ax: gx, ay: gy + 0.5, cx: gx + 0.5, cy: gy + 0.5, bx: gx + 0.5, by: gy, curved: true, isSand, hasBridge: false, gx, gy });
+      } else if (cm === 12) {
+        segs.push({ ax: gx - 0.5, ay: gy, cx: gx - 0.5, cy: gy + 0.5, bx: gx, by: gy + 0.5, curved: true, isSand, hasBridge: false, gx, gy });
+      } else if (cm === 9) {
+        segs.push({ ax: gx, ay: gy - 0.5, cx: gx - 0.5, cy: gy - 0.5, bx: gx - 0.5, by: gy, curved: true, isSand, hasBridge: false, gx, gy });
+      }
+    }
+
+    const ptKey = (x, y) => `${Math.round(x * 2)},${Math.round(y * 2)}`;
+    const outMap = new Map();
+    const inDeg = new Map();
+    for (let i = 0; i < segs.length; i++) {
+      const sg = segs[i];
+      const sk = ptKey(sg.ax, sg.ay);
+      const ek = ptKey(sg.bx, sg.by);
+      if (!outMap.has(sk)) outMap.set(sk, []);
+      outMap.get(sk).push(i);
+      inDeg.set(ek, (inDeg.get(ek) || 0) + 1);
+    }
+    const used = new Uint8Array(segs.length);
+    const chains = [];
+    const buildChain = (startIdx) => {
+      const ch = [];
+      let idx = startIdx;
+      while (idx !== -1 && !used[idx]) {
+        used[idx] = 1;
+        const sg = segs[idx];
+        ch.push(sg);
+        const ek = ptKey(sg.bx, sg.by);
+        const list = outMap.get(ek);
+        let next = -1;
+        if (list) {
+          for (let j = 0; j < list.length; j++) {
+            if (!used[list[j]]) {
+              next = list[j];
+              break;
+            }
+          }
+        }
+        idx = next;
+      }
+      if (ch.length) chains.push(ch);
+    };
+    for (let i = 0; i < segs.length; i++) {
+      if (!used[i] && !inDeg.get(ptKey(segs[i].ax, segs[i].ay))) buildChain(i);
+    }
+    for (let i = 0; i < segs.length; i++) {
+      if (!used[i]) buildChain(i);
+    }
+
+    // 复用内海裁剪路径构建函数（同时服务内海本体渲染与跨海界统一涌浪裁剪！）
+    const appendInGridOceanPaths = () => {
+      for (const ot of oceanTiles) {
+        const { gx, gy, wm, outerMask } = ot;
+        const lm = wm.landMask || 0;
+        const dm = wm.diagLandMask || 0;
+        const rNW = !!(outerMask & 1);
+        const rNE = !!(outerMask & 2);
+        const rSE = !!(outerMask & 4);
+        const rSW = !!(outerMask & 8);
+        const eN = lm & 1 ? 0 : eps;
+        const eE = lm & 2 ? 0 : eps;
+        const eS = lm & 4 ? 0 : eps;
+        const eW = lm & 8 ? 0 : eps;
+
+        const nwBlock = !!(eN && eW && (dm & 8) && getCoveAt(gx - 1, gy - 1) !== 6);
+        const neBlock = !!(eN && eE && (dm & 1) && getCoveAt(gx + 1, gy - 1) !== 12);
+        const seBlock = !!(eS && eE && (dm & 2) && getCoveAt(gx + 1, gy + 1) !== 9);
+        const swBlock = !!(eS && eW && (dm & 4) && getCoveAt(gx - 1, gy + 1) !== 3);
+
+        if (rNW) {
+          ctx.moveTo(toX(gx - 0.5, gy), toY(gx - 0.5, gy));
+          addQuarterArc(gx - 0.5, gy, gx - 0.5, gy - 0.5, gx, gy - 0.5);
+        } else {
+          const vx = gx - 0.5 - (nwBlock ? 0 : eW);
+          const vy = gy - 0.5 - (nwBlock ? 0 : eN);
+          ctx.moveTo(toX(vx, vy), toY(vx, vy));
+        }
+        if (rNE) {
+          ctx.lineTo(toX(gx, gy - 0.5), toY(gx, gy - 0.5));
+          addQuarterArc(gx, gy - 0.5, gx + 0.5, gy - 0.5, gx + 0.5, gy);
+        } else {
+          const vx = gx + 0.5 + (neBlock ? 0 : eE);
+          const vy = gy - 0.5 - (neBlock ? 0 : eN);
+          ctx.lineTo(toX(vx, vy), toY(vx, vy));
+        }
+        if (rSE) {
+          ctx.lineTo(toX(gx + 0.5, gy), toY(gx + 0.5, gy));
+          addQuarterArc(gx + 0.5, gy, gx + 0.5, gy + 0.5, gx, gy + 0.5);
+        } else {
+          const vx = gx + 0.5 + (seBlock ? 0 : eE);
+          const vy = gy + 0.5 + (seBlock ? 0 : eS);
+          ctx.lineTo(toX(vx, vy), toY(vx, vy));
+        }
+        if (rSW) {
+          ctx.lineTo(toX(gx, gy + 0.5), toY(gx, gy + 0.5));
+          addQuarterArc(gx, gy + 0.5, gx - 0.5, gy + 0.5, gx - 0.5, gy);
+        } else {
+          const vx = gx - 0.5 - (swBlock ? 0 : eW);
+          const vy = gy + 0.5 + (swBlock ? 0 : eS);
+          ctx.lineTo(toX(vx, vy), toY(vx, vy));
+        }
+        ctx.closePath();
+      }
+
+      for (const cv of carvedCoves) {
+        const { gx, gy, cm } = cv;
+        if (cm === 3) {
+          ctx.moveTo(toX(gx, gy - 0.5 - eps), toY(gx, gy - 0.5 - eps));
+          ctx.lineTo(toX(gx + 0.5 + eps, gy - 0.5 - eps), toY(gx + 0.5 + eps, gy - 0.5 - eps));
+          ctx.lineTo(toX(gx + 0.5 + eps, gy), toY(gx + 0.5 + eps, gy));
+          ctx.lineTo(toX(gx + 0.5, gy), toY(gx + 0.5, gy));
+          addQuarterArc(gx + 0.5, gy, gx + 0.5, gy - 0.5, gx, gy - 0.5);
+          ctx.closePath();
+        } else if (cm === 6) {
+          ctx.moveTo(toX(gx + 0.5 + eps, gy), toY(gx + 0.5 + eps, gy));
+          ctx.lineTo(toX(gx + 0.5 + eps, gy + 0.5 + eps), toY(gx + 0.5 + eps, gy + 0.5 + eps));
+          ctx.lineTo(toX(gx, gy + 0.5 + eps), toY(gx, gy + 0.5 + eps));
+          ctx.lineTo(toX(gx, gy + 0.5), toY(gx, gy + 0.5));
+          addQuarterArc(gx, gy + 0.5, gx + 0.5, gy + 0.5, gx + 0.5, gy);
+          ctx.closePath();
+        } else if (cm === 12) {
+          ctx.moveTo(toX(gx, gy + 0.5 + eps), toY(gx, gy + 0.5 + eps));
+          ctx.lineTo(toX(gx - 0.5 - eps, gy + 0.5 + eps), toY(gx - 0.5 - eps, gy + 0.5 + eps));
+          ctx.lineTo(toX(gx - 0.5 - eps, gy), toY(gx - 0.5 - eps, gy));
+          ctx.lineTo(toX(gx - 0.5, gy), toY(gx - 0.5, gy));
+          addQuarterArc(gx - 0.5, gy, gx - 0.5, gy + 0.5, gx, gy + 0.5);
+          ctx.closePath();
+        } else if (cm === 9) {
+          ctx.moveTo(toX(gx - 0.5 - eps, gy), toY(gx - 0.5 - eps, gy));
+          ctx.lineTo(toX(gx - 0.5 - eps, gy - 0.5 - eps), toY(gx - 0.5 - eps, gy - 0.5 - eps));
+          ctx.lineTo(toX(gx, gy - 0.5 - eps), toY(gx, gy - 0.5 - eps));
+          ctx.lineTo(toX(gx, gy - 0.5), toY(gx, gy - 0.5));
+          addQuarterArc(gx, gy - 0.5, gx - 0.5, gy - 0.5, gx - 0.5, gy);
+          ctx.closePath();
+        }
+      }
+    };
+
+    const duskTone = Math.max(0, Math.min(1, duskWarmth * 0.85));
+    const deepCol = lerpColor('#136CA1', '#071E36', night * 0.85);
+    const midCol = lerpColor(lerpColor('#1A89BE', '#247AA8', duskTone * 0.35), '#0A2842', night * 0.86);
+    const shoalCol = lerpColor(lerpColor('#24AFD1', '#3897B8', duskTone * 0.38), '#0C324E', night * 0.88);
+    const aquaCol = lerpColor(lerpColor('#35C3DA', '#4CA9BE', duskTone * 0.42), '#0E3B57', night * 0.89);
+    const surfCol = lerpColor(lerpColor('#47D4DF', '#65B8C2', duskTone * 0.45), '#11425E', night * 0.90);
+    const sandGlowCol = lerpColor(lerpColor('#7CE3DE', '#8AC8BE', duskTone * 0.45), '#164B64', night * 0.90);
+
+    // 预采样全部连续海岸线链（同时驱动零自交折线水深渐层、柔和沙滩缓坡与无断点拍岸白沫！）
+    const sampleChain = (ch) => {
+      const out = [];
+      let arcAcc = 0;
+      for (let si = 0; si < ch.length; si++) {
+        const sg = ch[si];
+        const steps = sg.curved ? (isMacroLOD ? 5 : 10) : isMacroLOD ? 1 : 3;
+        for (let i = si === 0 ? 0 : 1; i <= steps; i++) {
+          const u = i / steps;
+          let gxP;
+          let gyP;
+          if (!sg.curved) {
+            gxP = sg.ax + (sg.bx - sg.ax) * u;
+            gyP = sg.ay + (sg.by - sg.ay) * u;
+          } else {
+            const om = 1 - u;
+            const c1x = sg.ax + (sg.cx - sg.ax) * K;
+            const c1y = sg.ay + (sg.cy - sg.ay) * K;
+            const c2x = sg.bx + (sg.cx - sg.bx) * K;
+            const c2y = sg.by + (sg.cy - sg.by) * K;
+            gxP = om * om * om * sg.ax + 3 * om * om * u * c1x + 3 * om * u * u * c2x + u * u * u * sg.bx;
+            gyP = om * om * om * sg.ay + 3 * om * om * u * c1y + 3 * om * u * u * c2y + u * u * u * sg.by;
+          }
+          const x = toX(gxP, gyP);
+          const y = toY(gxP, gyP);
+          if (out.length > 0) {
+            const prev = out[out.length - 1];
+            arcAcc += Math.hypot(gxP - prev.gx, gyP - prev.gy);
+          }
+          out.push({ x, y, gx: gxP, gy: gyP, arc: arcAcc, isSand: sg.isSand, hasBridge: sg.hasBridge });
+        }
+      }
+      for (let i = 0; i < out.length; i++) {
+        const p0 = out[Math.max(0, i - 1)];
+        const p1 = out[Math.min(out.length - 1, i + 1)];
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const len = Math.hypot(dx, dy) || 1;
+        out[i].nx = -dy / len;
+        out[i].ny = dx / len;
+        const gdx = p1.gx - p0.gx;
+        const gdy = p1.gy - p0.gy;
+        const glen = Math.hypot(gdx, gdy) || 1;
+        out[i].gnx = -gdy / glen;
+        out[i].gny = gdx / glen;
+      }
+      return out;
+    };
+    const sampledChains = chains.map(sampleChain);
+
+    // ---- 3) 统一内海裁剪区：丝滑 16 阶折线光学水深、河口柔融、浅水微焦散、缓坡沙滩与连贯三层拍岸白沫 ----
+    if (oceanTiles.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      appendInGridOceanPaths();
+      ctx.clip();
+
+      // 3a) 与外海 100% 同色深海基底（彻底消除内海与外海色差缝）
+      ctx.fillStyle = deepCol;
+      ctx.fillRect(minSX - tw * 3, minSY - th * 4, maxSX - minSX + tw * 6, maxSY - minSY + th * 8);
+
+      // 3b) 沿密集采样折线描边 22 阶超细腻低透明水深渐层（外中浅海跨河口连贯桥接，彻底消除河口深蓝方槽与直切阶梯；仅沙滩内缘叠绘暖沙浅光！）
+      if (sampledChains.length > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const traceShelfPath = (includeEstuaryBridge) => {
+          ctx.beginPath();
+          for (const pts of sampledChains) {
+            if (pts.length < 2) continue;
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          }
+          if (includeEstuaryBridge) {
+            for (const ot of oceanTiles) {
+              if (ot.wm.riverMouthDist !== 1) continue;
+              ctx.moveTo(toX(ot.gx - 0.52, ot.gy - 0.5), toY(ot.gx - 0.52, ot.gy - 0.5));
+              ctx.lineTo(toX(ot.gx + 0.52, ot.gy - 0.5), toY(ot.gx + 0.52, ot.gy - 0.5));
+            }
+          }
+        };
+        const isNarrowArch = eng.mapId === 'emerald_coast';
+        const maxSpan = isNarrowArch ? 92 : 162;
+        const stepsN = isMacroLOD ? 4 : 22;
+        const stops = [
+          [0.0, lerpColor(deepCol, midCol, 0.55)],
+          [0.24, midCol],
+          [0.52, shoalCol],
+          [0.74, aquaCol],
+          [0.90, surfCol],
+          [1.0, sandGlowCol],
+        ];
+        const sampleRamp = (u) => {
+          for (let k = 0; k < stops.length - 1; k++) {
+            const [u0, c0] = stops[k];
+            const [u1, c1] = stops[k + 1];
+            if (u <= u1) return lerpColor(c0, c1, (u - u0) / Math.max(1e-4, u1 - u0));
+          }
+          return sandGlowCol;
+        };
+        let bridgedPathActive = false;
+        for (let k = 0; k < stepsN; k++) {
+          const u = stepsN > 1 ? k / (stepsN - 1) : 1;
+          const wantBridge = u <= 0.78;
+          if (k === 0 || wantBridge !== bridgedPathActive) {
+            traceShelfPath(wantBridge);
+            bridgedPathActive = wantBridge;
+          }
+          const lw = Math.max(1, (maxSpan * Math.pow(1 - u * 0.94, 1.38) + 6) * s);
+          const col = sampleRamp(u);
+          ctx.globalAlpha = isMacroLOD ? 0.34 : 0.065 + Math.pow(u, 0.85) * 0.16;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 3c) 河口浅海柔和三角洲羽状融色（与 _drawContinuousRivers 河口终点完全同色衔接，零硬边直切！）
+      const mouthColHex = lerpColor(aquaCol, surfCol, 0.38);
+      const mInt = parseHexColor(mouthColHex, 0x3ac8dc);
+      const mR = (mInt >> 16) & 255;
+      const mG = (mInt >> 8) & 255;
+      const mB = mInt & 255;
+      for (const ot of oceanTiles) {
+        if (ot.wm.riverMouthDist !== 1) continue;
+        const px = toX(ot.gx, ot.gy - 0.15);
+        const py = toY(ot.gx, ot.gy - 0.15);
+        const rad = Math.max(12, 74 * s);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.scale(1, 0.56);
+        const rg = ctx.createRadialGradient(0, 0, rad * 0.1, 0, 0, rad);
+        rg.addColorStop(0, `rgba(${mR},${mG},${mB},0.46)`);
+        rg.addColorStop(0.55, `rgba(${mR},${mG},${mB},0.18)`);
+        rg.addColorStop(1, `rgba(${mR},${mG},${mB},0)`);
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3d) 浅滩径向羽化阳光焦散微晕与跨海桥墩水波（零硬边暗色椭圆斑点！）
+      if (!isMacroLOD) {
+        const causticRgb = duskWarmth > 0.28
+          ? '253, 218, 182'
+          : night > 0.45
+            ? '125, 204, 244'
+            : '180, 252, 248';
+        for (const ot of oceanTiles) {
+          const cd = ot.wm.coastDist || 2;
+          const h = hash01(ot.gx * 1.37 + 3.1, ot.gy * 2.13 + 1.9);
+          if (cd <= 2.1 && h < 0.46) {
+            const jx = (hash01(ot.gx + 5.1, ot.gy + 2.3) - 0.5) * 0.72;
+            const jy = (hash01(ot.gx + 1.7, ot.gy + 7.9) - 0.5) * 0.72;
+            const drift = Math.sin(t * 0.85 + h * 15.7) * 0.14;
+            const cx = toX(ot.gx + jx + drift, ot.gy + jy);
+            const cy = toY(ot.gx + jx + drift, ot.gy + jy);
+            const falloff = Math.max(0, 1 - (cd - 0.65) / 1.65);
+            const pulse = 0.62 + 0.38 * Math.sin(t * 1.65 + h * 21.3);
+            const rx = Math.max(2.5, (10.5 + h * 11.5) * s);
+            const aPeak = (night > 0.45 ? 0.045 : 0.10) * falloff * pulse;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(0.35);
+            ctx.scale(1, 0.44);
+            const cg = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+            cg.addColorStop(0, `rgba(${causticRgb}, ${aPeak.toFixed(3)})`);
+            cg.addColorStop(1, `rgba(${causticRgb}, 0)`);
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.arc(0, 0, rx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 跨海桥梁桥墩入水柔影与涟漪（翡翠千岛湾等海峡桥）
+          if (ot.hasBridge) {
+            ctx.fillStyle = night > 0.45 ? 'rgba(3, 14, 24, 0.30)' : 'rgba(6, 40, 62, 0.20)';
+            ctx.beginPath();
+            ctx.ellipse(ot.sx, ot.sy + 2.2 * s, Math.max(1, 9.2 * s), Math.max(0.6, 4.2 * s), 0, 0, Math.PI * 2);
+            ctx.fill();
+            const wp = posMod(t * 0.8 + ot.gx * 0.29 + ot.gy * 0.41, 1);
+            const wa = Math.sin(wp * Math.PI) * (night > 0.45 ? 0.20 : 0.40);
+            ctx.strokeStyle = `rgba(235, 253, 255, ${wa.toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.7, 0.95 * s);
+            ctx.beginPath();
+            ctx.ellipse(ot.sx, ot.sy + 2.2 * s, Math.max(0.6, (3.6 + wp * 5.6) * s), Math.max(0.4, (1.7 + wp * 2.6) * s), 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 3e) 柔和沙滩缓坡入水过渡 + 连续无断点三层丝滑扇贝拍岸白沫（彻底消除硬棕垂直挡墙与念珠状断续浪点！）
+      const sandDrop = Math.max(0.95, 1.55 * s);
+      const bankDrop = Math.max(1.9, 4.6 * s);
+      const grassLip = Math.max(0.95, 1.8 * s);
+      const isNarrowArch = eng.mapId === 'emerald_coast';
+      const foamRgb = duskWarmth > 0.25 ? '255,228,204' : night > 0.45 ? '164,212,240' : '255,255,255';
+
+      for (const pts of sampledChains) {
+        if (pts.length < 2) continue;
+
+        // 3e-1: 连续平滑上岸缓坡（沙滩轻缓暖沙滑入浅水，草岸立体土坡+悬垂草檐）
+        const upperSandRuns = [];
+        const upperBankChords = [];
+        let curSandRun = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const midNy = (a.ny + b.ny) * 0.5;
+          const midNx = (a.nx + b.nx) * 0.5;
+          if (midNy >= -0.14) {
+            if (a.isSand || b.isSand) {
+              if (!curSandRun.length) curSandRun.push(a);
+              curSandRun.push(b);
+            } else {
+              if (curSandRun.length >= 2) upperSandRuns.push(curSandRun);
+              curSandRun = [];
+              const sun = Math.max(0, Math.min(1, (midNx + 0.65) / 1.3));
+              upperBankChords.push({ a, b, sun });
+            }
+          } else if (curSandRun.length >= 2) {
+            upperSandRuns.push(curSandRun);
+            curSandRun = [];
+          }
+        }
+        if (curSandRun.length >= 2) upperSandRuns.push(curSandRun);
+
+        for (const run of upperSandRuns) {
+          const fillSandRibbon = (yTopOff, yBotOff, style) => {
+            ctx.fillStyle = style;
+            ctx.beginPath();
+            ctx.moveTo(run[0].x, run[0].y + yTopOff);
+            for (let i = 1; i < run.length; i++) ctx.lineTo(run[i].x, run[i].y + yTopOff);
+            for (let i = run.length - 1; i >= 0; i--) ctx.lineTo(run[i].x, run[i].y + yBotOff);
+            ctx.closePath();
+            ctx.fill();
+          };
+          // 柔和浅水下金沙晕过渡 -> 浅缓湿沙坡带（无生硬深棕垂直堤坝！）
+          fillSandRibbon(sandDrop * 0.5, sandDrop + 5.6 * s, night > 0.45 ? 'rgba(36, 74, 96, 0.16)' : 'rgba(232, 206, 142, 0.28)');
+          fillSandRibbon(sandDrop * 0.3, sandDrop + 2.4 * s, night > 0.45 ? 'rgba(42, 68, 86, 0.22)' : 'rgba(220, 188, 120, 0.38)');
+          fillSandRibbon(-0.3, sandDrop, lerpColor('#E2C380', '#313B47', night * 0.74));
+          fillSandRibbon(sandDrop * 0.55, sandDrop + 0.45 * s, lerpColor('#C9A462', '#26303C', night * 0.76));
+        }
+
+        if (upperBankChords.length > 0) {
+          for (const c of upperBankChords) {
+            const topEarth = lerpColor(lerpColor('#83694B', '#AC8E65', c.sun), '#283340', night * 0.76);
+            const wetBase = lerpColor(lerpColor('#4D3B29', '#665038', c.sun), '#141D28', night * 0.8);
+            const topGrass = lerpColor(lerpColor('#559337', '#63A23F', c.sun), '#19352E', night * 0.72);
+            const dx = c.b.x - c.a.x;
+            const dy = c.b.y - c.a.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const ux = dx / len;
+            const uy = dy / len;
+            const x0 = c.a.x - ux * 0.45;
+            const y0 = c.a.y - uy * 0.45;
+            const x1 = c.b.x + ux * 0.45;
+            const y1 = c.b.y + uy * 0.45;
+
+            ctx.fillStyle = topEarth;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.lineTo(x1, y1 + bankDrop);
+            ctx.lineTo(x0, y0 + bankDrop);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = wetBase;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0 + bankDrop * 0.72);
+            ctx.lineTo(x1, y1 + bankDrop * 0.72);
+            ctx.lineTo(x1, y1 + bankDrop + 0.4 * s);
+            ctx.lineTo(x0, y0 + bankDrop + 0.4 * s);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = topGrass;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0 - 0.15);
+            ctx.lineTo(x1, y1 - 0.15);
+            ctx.lineTo(x1, y1 + grassLip);
+            ctx.lineTo(x0, y0 + grassLip);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // 3e-2: 连续丝滑无断点三层扇贝拍岸白沫（细腻柔和，绝不形成粗硬念珠点或夜景荧光断线！）
+        if (!isMacroLOD) {
+          const surfSegments = [];
+          let curSurf = [];
+          for (let i = 0; i < pts.length; i++) {
+            if (pts[i].hasBridge) {
+              if (curSurf.length >= 2) surfSegments.push(curSurf);
+              curSurf = [];
+            } else {
+              curSurf.push(pts[i]);
+            }
+          }
+          if (curSurf.length >= 2) surfSegments.push(curSurf);
+
+          const traceSmoothCurve = (curvePts) => {
+            ctx.beginPath();
+            ctx.moveTo(curvePts[0][0], curvePts[0][1]);
+            for (let i = 1; i < curvePts.length - 1; i++) {
+              const mx = (curvePts[i][0] + curvePts[i + 1][0]) * 0.5;
+              const my = (curvePts[i][1] + curvePts[i + 1][1]) * 0.5;
+              ctx.quadraticCurveTo(curvePts[i][0], curvePts[i][1], mx, my);
+            }
+            const last = curvePts[curvePts.length - 1];
+            ctx.lineTo(last[0], last[1]);
+          };
+
+          const surfScale = isNarrowArch ? 0.68 : 1.0;
+          const nightDim = night > 0.45 ? 0.54 : duskWarmth > 0.25 ? 0.86 : 1.0;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          for (const segPts of surfSegments) {
+            const outerPts = [];
+            const primaryPts = [];
+            const swashPts = [];
+            const waveCycle = Math.sin(t * 1.45) * 0.5 + 0.5;
+
+            for (let i = 0; i < segPts.length; i++) {
+              const p = segPts[i];
+              const dropY = p.ny > 0.05 ? (p.isSand ? sandDrop : bankDrop) * Math.min(1, p.ny * 1.35) : 0;
+              const phase1 = t * 1.55 + p.arc * 0.40;
+              const scallop =
+                (Math.sin(t * 2.1 + p.arc * 1.18) * 0.036 +
+                  Math.cos(p.arc * 2.05 - t * 0.75) * 0.020) *
+                surfScale;
+              const dPrimary = (0.115 + Math.sin(phase1) * 0.042) * surfScale + scallop;
+              const dOuter = (0.36 + Math.cos(t * 1.28 + p.arc * 0.34) * 0.062) * surfScale + Math.sin(p.arc * 1.05) * 0.018;
+              const dSwash = (0.045 + Math.sin(phase1 - 1.15) * 0.024) * surfScale + scallop * 0.5;
+
+              const ox = toX(p.gx + p.gnx * dOuter, p.gy + p.gny * dOuter);
+              const oy = toY(p.gx + p.gnx * dOuter, p.gy + p.gny * dOuter) + dropY * 0.75;
+              const px = toX(p.gx + p.gnx * dPrimary, p.gy + p.gny * dPrimary);
+              const py = toY(p.gx + p.gnx * dPrimary, p.gy + p.gny * dPrimary) + dropY;
+              const swx = toX(p.gx + p.gnx * dSwash, p.gy + p.gny * dSwash);
+              const swy = toY(p.gx + p.gnx * dSwash, p.gy + p.gny * dSwash) + dropY;
+
+              outerPts.push([ox, oy]);
+              primaryPts.push([px, py]);
+              swashPts.push([swx, swy]);
+            }
+
+            // Tier 1: 外层滚岸碎浪轻纱
+            traceSmoothCurve(outerPts);
+            ctx.strokeStyle = `rgba(${foamRgb}, ${((0.18 + waveCycle * 0.07) * nightDim * surfScale).toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.75, 1.15 * s * surfScale);
+            ctx.stroke();
+
+            // Tier 3: 贴岸退潮湿沙薄水膜
+            traceSmoothCurve(swashPts);
+            ctx.strokeStyle = `rgba(${foamRgb}, ${(0.20 * nightDim * surfScale).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.1, 2.3 * s * surfScale);
+            ctx.stroke();
+
+            // Tier 2: 主层拍岸白沫柔晕 + 纤柔连贯蕾丝浪峰（零断开斑点！）
+            traceSmoothCurve(primaryPts);
+            ctx.strokeStyle = `rgba(${foamRgb}, ${(0.24 * nightDim * surfScale).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.8, 4.4 * s * surfScale);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(${foamRgb}, ${(0.68 * nightDim * (isNarrowArch ? 0.78 : 1)).toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.85, 1.45 * s * (isNarrowArch ? 0.85 : 1));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      ctx.restore(); // 结束内海裁剪区
+    }
+
+    // ---- 4) 跨海界统一世界空间海浪波列与纤细星芒微光（同时覆盖内海与外海，彻底消灭网格复制弧线与海界割裂感！） ----
+    if (!isMacroLOD) {
+      ctx.save();
+      ctx.beginPath();
+      appendInGridOceanPaths();
+      if (hasOuterOceanInView) {
+        ctx.moveTo(toX(-34, edge), toY(-34, edge));
+        ctx.lineTo(toX(edge, edge), toY(edge, edge));
+        ctx.lineTo(toX(edge, 18.0), toY(edge, 18.0));
+        ctx.lineTo(toX(74, 18.0), toY(74, 18.0));
+        ctx.lineTo(toX(74, 88), toY(74, 88));
+        ctx.lineTo(toX(-34, 88), toY(-34, 88));
+        ctx.closePath();
+      }
+      ctx.clip();
+
+      const cellW = 2.6;
+      const cellH = 2.4;
+      const minCx = Math.floor(viewMinGx / cellW) - 1;
+      const maxCx = Math.ceil(viewMaxGx / cellW) + 1;
+      const minCy = Math.floor(viewMinGy / cellH) - 1;
+      const maxCy = Math.ceil(viewMaxGy / cellH) + 1;
+
+      const isOuterLandNear = (gx, gy) => {
+        if (gy >= edge && gy < edge + 1.45 && gx < MAX_GRID_SIZE) {
+          const ix = Math.floor(gx);
+          if (ix < 0) return true;
+          const tS = eng.tileAt(ix, MAX_GRID_SIZE - 1);
+          if (!tS || tS.terrain !== 'water') return true;
+        }
+        if (gx >= edge && gx < edge + 1.45 && gy >= 18 && gy < MAX_GRID_SIZE) {
+          const iy = Math.floor(gy);
+          const tE = eng.tileAt(MAX_GRID_SIZE - 1, iy);
+          if (!tE || tE.terrain !== 'water') return true;
+        }
+        return false;
+      };
+
+      const isClearOceanPoint = (gx, gy) => {
+        if (gx >= 0 && gx < MAX_GRID_SIZE && gy >= 0 && gy < MAX_GRID_SIZE) {
+          const ix = Math.floor(gx);
+          const iy = Math.floor(gy);
+          const tile = eng.tileAt(ix, iy);
+          if (!tile || tile.terrain !== 'water') return false;
+          const wm = waterMeta[tile.idx];
+          if (!wm || wm.kind !== 'ocean') return false;
+          return (wm.coastDist || 0) >= 0.92;
+        }
+        if (!isOobOcean(gx, gy)) return false;
+        return !isOuterLandNear(gx, gy);
+      };
+
+      const crestRgb = duskWarmth > 0.25
+        ? '255,224,192'
+        : night > 0.45
+          ? '168,218,248'
+          : '236,251,255';
+      const troughRgb = night > 0.45 ? '3,14,30' : '7,54,90';
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (let cy = minCy; cy <= maxCy; cy++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const h0 = hash01(cx * 1.73 + 2.1, cy * 2.19 + 4.7);
+          if (h0 < 0.22) continue;
+          const h1 = hash01(cx * 3.11 + 7.3, cy * 1.47 + 1.9);
+          const h2 = hash01(cx * 1.29 + 9.7, cy * 3.63 + 5.1);
+          const h3 = hash01(cx * 2.57 + 4.3, cy * 2.83 + 8.3);
+
+          const speed = 0.14 + h1 * 0.09;
+          const phase = posMod(t * speed + h2, 1);
+          const fade = Math.sin(phase * Math.PI);
+          if (fade < 0.04) continue;
+
+          const baseGx = (cx + 0.14 + h1 * 0.72) * cellW;
+          const baseGy = (cy + 0.14 + h2 * 0.72) * cellH;
+          const isEastSea = baseGx > MAX_GRID_SIZE - 4 && baseGy < MAX_GRID_SIZE - 3;
+          const roll = (phase - 0.5) * 0.85;
+          const gx = baseGx + (isEastSea ? -roll * 0.55 : -roll * 0.18);
+          const gy = baseGy + (isEastSea ? -roll * 0.15 : -roll * 0.62);
+
+          if (!isClearOceanPoint(gx, gy)) continue;
+          const sx = toX(gx, gy);
+          const sy = toY(gx, gy);
+          if (sx < -60 || sx > W + 60 || sy < -40 || sy > H + 40) continue;
+
+          const crestAng = isEastSea ? -0.37 + (h3 - 0.5) * 0.22 : 0.37 + (h3 - 0.5) * 0.22;
+          const cosA = Math.cos(crestAng);
+          const sinA = Math.sin(crestAng);
+          const nX = -sinA;
+          const nY = cosA;
+
+          const waveletCount = h3 > 0.36 ? 2 : 1;
+          for (let wIdx = 0; wIdx < waveletCount; wIdx++) {
+            const scaleMul = wIdx === 0 ? 1.0 : 0.66;
+            const halfLen = (10.0 + h3 * 11.5) * scaleMul * s;
+            const offPar = wIdx === 0 ? 0 : (h0 > 0.6 ? 5.6 : -5.6) * s;
+            const offPerp = wIdx === 0 ? 0 : 4.8 * s;
+            const wx = sx + cosA * offPar + nX * offPerp;
+            const wy = sy + sinA * offPar + nY * offPerp;
+
+            const p0x = wx - cosA * halfLen;
+            const p0y = wy - sinA * halfLen;
+            const p2x = wx + cosA * halfLen;
+            const p2y = wy + sinA * halfLen;
+            const arch = (2.15 + h1 * 1.35) * scaleMul * s;
+            const pmx = wx - nX * arch;
+            const pmy = wy - nY * arch;
+
+            // 柔羽化波谷暗影（两端线性渐变淡出至全透明）
+            const tAlpha = fade * (night > 0.45 ? 0.24 : 0.17) * (wIdx === 0 ? 1 : 0.78);
+            const tg = ctx.createLinearGradient(p0x, p0y, p2x, p2y);
+            tg.addColorStop(0, `rgba(${troughRgb}, 0)`);
+            tg.addColorStop(0.5, `rgba(${troughRgb}, ${tAlpha.toFixed(3)})`);
+            tg.addColorStop(1, `rgba(${troughRgb}, 0)`);
+            ctx.strokeStyle = tg;
+            ctx.lineWidth = Math.max(0.9, (1.85 * scaleMul) * s);
+            ctx.beginPath();
+            ctx.moveTo(p0x + nX * 1.5 * s, p0y + nY * 1.5 * s);
+            ctx.quadraticCurveTo(pmx + nX * 1.5 * s, pmy + nY * 1.5 * s, p2x + nX * 1.5 * s, p2y + nY * 1.5 * s);
+            ctx.stroke();
+
+            // 纤柔渐隐迎光浪脊丝线
+            const cAlpha = fade * (night > 0.45 ? 0.24 : 0.36 + h0 * 0.10) * (wIdx === 0 ? 1 : 0.82);
+            const cg = ctx.createLinearGradient(p0x, p0y, p2x, p2y);
+            cg.addColorStop(0, `rgba(${crestRgb}, 0)`);
+            cg.addColorStop(0.32, `rgba(${crestRgb}, ${(cAlpha * 0.86).toFixed(3)})`);
+            cg.addColorStop(0.5, `rgba(${crestRgb}, ${cAlpha.toFixed(3)})`);
+            cg.addColorStop(0.68, `rgba(${crestRgb}, ${(cAlpha * 0.86).toFixed(3)})`);
+            cg.addColorStop(1, `rgba(${crestRgb}, 0)`);
+            ctx.strokeStyle = cg;
+            ctx.lineWidth = Math.max(0.7, (1.28 * scaleMul) * s);
+            ctx.beginPath();
+            ctx.moveTo(p0x, p0y);
+            ctx.quadraticCurveTo(pmx, pmy, p2x, p2y);
+            ctx.stroke();
+          }
+
+          // 纤细菱形星芒海面碎光（绝非笨拙白椭圆药丸点！）
+          const twk = Math.sin(t * 2.4 + h0 * 31.4 + cx * 1.9 + cy * 2.3);
+          if (twk > 0.54) {
+            const ga = Math.pow((twk - 0.54) / 0.46, 1.35) * fade;
+            const glx = sx + cosA * ((h1 - 0.5) * 9 * s);
+            const gly = sy + sinA * ((h1 - 0.5) * 9 * s) - 1.0 * s;
+            const glW = Math.max(0.85, (2.4 + h3 * 1.6) * s);
+            const glH = Math.max(0.4, 0.58 * s);
+            ctx.fillStyle = duskWarmth > 0.25
+              ? `rgba(255, 232, 198, ${(ga * 0.74).toFixed(3)})`
+              : night > 0.45
+                ? `rgba(214, 242, 255, ${(ga * 0.54).toFixed(3)})`
+                : `rgba(255, 254, 242, ${(ga * 0.82).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(glx - glW, gly);
+            ctx.lineTo(glx, gly - glH);
+            ctx.lineTo(glx + glW, gly);
+            ctx.lineTo(glx, gly + glH);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+
+      // ---- 5) 精致航道浮标（随浪摇摆 + 水影与扩散水环 + 条纹塔身 + 暮夜柔光信标） ----
+      if (hasOuterOceanInView) {
+        const buoys = [
+          [20.2, edge + 1.85, '#EF4444', '#FCA5A5'],
+          [35.2, edge + 1.85, '#10B981', '#6EE7B7'],
+          [edge + 2.0, 31.5, '#EF4444', '#FCA5A5'],
+        ];
+        for (let i = 0; i < buoys.length; i++) {
+          const [bx, by, bCol, glowCol] = buoys[i];
+          const sx = toX(bx, by);
+          const sy = toY(bx, by);
+          if (sx < -24 || sx > W + 24 || sy < -24 || sy > H + 24) continue;
+          const bobY = Math.sin(t * 2.4 + i * 1.9) * 0.9 * s;
+          const tilt = Math.sin(t * 1.85 + i * 2.3) * 0.14;
+          const rp = posMod(t * 0.52 + i * 0.33, 1);
+          ctx.strokeStyle = `rgba(224,246,255,${(Math.sin(rp * Math.PI) * (night > 0.45 ? 0.24 : 0.38)).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.65, 0.88 * s);
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 1.0 * s, Math.max(0.5, (2.8 + rp * 6.2) * s), Math.max(0.35, (1.3 + rp * 2.8) * s), 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = night > 0.45 ? 'rgba(2, 10, 22, 0.44)' : 'rgba(6, 34, 56, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(sx + 0.6 * s, sy + 1.5 * s, Math.max(0.8, 3.0 * s), Math.max(0.45, 1.35 * s), 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.save();
+          ctx.translate(sx, sy + 0.4 * s + bobY);
+          ctx.rotate(tilt);
+          ctx.fillStyle = lerpColor('#1E293B', '#0B1320', night * 0.5);
+          ctx.beginPath();
+          ctx.ellipse(0, 0.4 * s, 2.7 * s, 1.15 * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = lerpColor(bCol, '#263344', night * 0.42);
+          ctx.beginPath();
+          ctx.moveTo(0, -5.8 * s);
+          ctx.lineTo(2.2 * s, 0.2 * s);
+          ctx.lineTo(-2.2 * s, 0.2 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = lerpColor('#F8FAFC', '#64748B', night * 0.5);
+          ctx.fillRect(-1.35 * s, -2.6 * s, 2.7 * s, 1.05 * s);
+          const blink = night > 0.22 && Math.sin(t * 4.2 + i * 2.1) > -0.15;
+          if (blink) {
+            // 夜间水面垂直微澜倒影柱
+            const refH = 11.5 * s;
+            const refG = ctx.createLinearGradient(0, 1.8 * s, 0, 1.8 * s + refH);
+            refG.addColorStop(0, `${bCol}55`);
+            refG.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = refG;
+            ctx.beginPath();
+            ctx.ellipse(0, 1.8 * s + refH * 0.45, 1.65 * s, refH * 0.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const halo = ctx.createRadialGradient(0, -6.2 * s, 0.4 * s, 0, -6.2 * s, 6.2 * s);
+            halo.addColorStop(0, glowCol);
+            halo.addColorStop(0.45, `${bCol}66`);
+            halo.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, -6.2 * s, 6.2 * s, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = blink ? glowCol : '#E2E8F0';
+          ctx.beginPath();
+          ctx.arc(0, -6.1 * s, Math.max(0.75, 1.15 * s), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // ---- 6) 精致 2.5D 等距外海帆船与近海游艇（真实切向航向 + 羽化渐变 V 字尾波 + 立体双帆/多层甲板 + 暮夜航灯倒影！） ----
+        const vesselSpecs = [
+          {
+            bx: 23.2 + Math.sin(t * 0.18) * 3.6,
+            by: edge + 2.15 + Math.cos(t * 0.16) * 0.48,
+            vx: Math.cos(t * 0.18) * 3.6 * 0.18,
+            vy: -Math.sin(t * 0.16) * 0.48 * 0.16,
+            kind: 'sail',
+            accent: '#1D4ED8',
+            pennant: '#EF4444',
+            phase: 0.2,
+          },
+          {
+            bx: 37.8 + Math.cos(t * 0.15) * 2.8,
+            by: edge + 2.2 + Math.sin(t * 0.19) * 0.42,
+            vx: -Math.sin(t * 0.15) * 2.8 * 0.15,
+            vy: Math.cos(t * 0.19) * 0.42 * 0.19,
+            kind: 'yacht',
+            accent: '#0284C7',
+            pennant: '#38BDF8',
+            phase: 1.7,
+          },
+          {
+            bx: 14.5 + Math.sin(t * 0.14 + 1.2) * 2.8,
+            by: edge + 3.25 + Math.cos(t * 0.15 + 0.4) * 0.38,
+            vx: Math.cos(t * 0.14 + 1.2) * 2.8 * 0.14,
+            vy: -Math.sin(t * 0.15 + 0.4) * 0.38 * 0.15,
+            kind: 'sail',
+            accent: '#DC2626',
+            pennant: '#F59E0B',
+            phase: 3.1,
+          },
+          {
+            bx: edge + 2.65 + Math.sin(t * 0.19) * 0.40,
+            by: 35 + Math.cos(t * 0.15) * 3.2,
+            vx: Math.cos(t * 0.19) * 0.40 * 0.19,
+            vy: -Math.sin(t * 0.15) * 3.2 * 0.15,
+            kind: 'sail',
+            accent: '#0F766E',
+            pennant: '#F97316',
+            phase: 4.5,
+          },
+        ];
+
+        const activeVessels = [];
+        for (const sp of vesselSpecs) {
+          const sx = toX(sp.bx, sp.by);
+          const sy = toY(sp.bx, sp.by) + Math.sin(t * 2.0 + sp.phase) * 0.55 * s;
+          if (sx < -64 || sx > W + 64 || sy < -48 || sy > H + 48) continue;
+          const vLenG = Math.hypot(sp.vx, sp.vy) || 1;
+          const nfx = sp.vx / vLenG;
+          const nfy = sp.vy / vLenG;
+          const svx = (nfx - nfy) * tw;
+          const svy = (nfx + nfy) * th;
+          const svLen = Math.hypot(svx, svy) || 1;
+          const ux = svx / svLen;
+          const uy = svy / svLen;
+          const rGx = -nfy;
+          const rGy = nfx;
+          const rvx = (rGx - rGy) * tw;
+          const rvy = (rGx + rGy) * th;
+          const px = rvx / svLen;
+          const py = rvy / svLen;
+          activeVessels.push({ sx, sy, ux, uy, px, py, ...sp });
+        }
+
+        for (const v of activeVessels) {
+          this._drawOceanVessel(ctx, v.sx, v.sy, v.ux, v.uy, v.px, v.py, s, night, duskWarmth, t, v.phase, v.kind, v.accent, v.pennant, 'wake');
+        }
+        for (const v of activeVessels) {
+          this._drawOceanVessel(ctx, v.sx, v.sy, v.ux, v.uy, v.px, v.py, s, night, duskWarmth, t, v.phase, v.kind, v.accent, v.pennant, 'hull');
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // 精致 2.5D 等距外海帆船与现代游艇（pass='wake' 绘制羽化渐隐 V 字泡沫尾波、船首破浪与水影；pass='hull' 绘制立体船身、鼓风弧形双帆/双层游艇甲板与暮夜航灯）
+  _drawOceanVessel(ctx, bx, by, ux, uy, px, py, s, night, duskWarmth, t, phase, kind, accent, pennant, pass) {
+    const pt = (fwd, side, up = 0) => [
+      bx + (ux * fwd + px * side) * s,
+      by + (uy * fwd + py * side) * s - up * s,
+    ];
+    const isYacht = kind === 'yacht';
+    const scaleL = isYacht ? 1.15 : 1.0;
+
+    if (pass === 'wake') {
+      const foamRgb = duskWarmth > 0.3
+        ? '255, 228, 202'
+        : night > 0.45
+          ? '170, 224, 250'
+          : '242, 252, 255';
+      const wobble = Math.sin(t * 2.5 + phase) * 0.42;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 1) 双层柔和渐隐 V 字尾迹（外层羽化水雾 + 内层纤细泡沫丝，游艇滑行尾波更修长充沛！）
+      const wakeMul = isYacht ? 1.32 : 1.0;
+      const outerA = (night > 0.45 ? 0.13 : 0.22) * (isYacht ? 1.18 : 1.0);
+      const innerA = (night > 0.45 ? 0.28 : 0.48) * (isYacht ? 1.15 : 1.0);
+      for (const side of [-1, 1]) {
+        const w0 = pt(-5.6 * scaleL, side * 1.45 * scaleL);
+        const wMid = pt(-13.5 * scaleL * wakeMul, side * (3.15 + wobble * 0.32) * scaleL);
+        const wEnd = pt(-23.5 * scaleL * wakeMul, side * (5.2 - wobble * 0.24) * scaleL);
+        const wgOut = ctx.createLinearGradient(w0[0], w0[1], wEnd[0], wEnd[1]);
+        wgOut.addColorStop(0, `rgba(${foamRgb}, ${outerA.toFixed(3)})`);
+        wgOut.addColorStop(0.52, `rgba(${foamRgb}, ${(outerA * 0.45).toFixed(3)})`);
+        wgOut.addColorStop(1, `rgba(${foamRgb}, 0)`);
+        ctx.strokeStyle = wgOut;
+        ctx.lineWidth = Math.max(1.2, (isYacht ? 3.5 : 2.7) * s);
+        ctx.beginPath();
+        ctx.moveTo(w0[0], w0[1]);
+        ctx.quadraticCurveTo(wMid[0], wMid[1], wEnd[0], wEnd[1]);
+        ctx.stroke();
+
+        const iMid = pt(-11.0 * scaleL * wakeMul, side * (2.35 + wobble * 0.22) * scaleL);
+        const iEnd = pt(-18.2 * scaleL * wakeMul, side * (3.75 - wobble * 0.18) * scaleL);
+        const wgIn = ctx.createLinearGradient(w0[0], w0[1], iEnd[0], iEnd[1]);
+        wgIn.addColorStop(0, `rgba(${foamRgb}, ${innerA.toFixed(3)})`);
+        wgIn.addColorStop(0.58, `rgba(${foamRgb}, ${(innerA * 0.42).toFixed(3)})`);
+        wgIn.addColorStop(1, `rgba(${foamRgb}, 0)`);
+        ctx.strokeStyle = wgIn;
+        ctx.lineWidth = Math.max(0.7, (isYacht ? 1.2 : 1.05) * s);
+        ctx.beginPath();
+        ctx.moveTo(w0[0], w0[1]);
+        ctx.quadraticCurveTo(iMid[0], iMid[1], iEnd[0], iEnd[1]);
+        ctx.stroke();
+      }
+      if (isYacht) {
+        // 游艇船尾中心白沫喷流
+        const c0 = pt(-6.5 * scaleL, 0);
+        const c1 = pt(-20.0 * scaleL, 0);
+        const cg = ctx.createLinearGradient(c0[0], c0[1], c1[0], c1[1]);
+        cg.addColorStop(0, `rgba(${foamRgb}, ${(night > 0.45 ? 0.24 : 0.44).toFixed(3)})`);
+        cg.addColorStop(1, `rgba(${foamRgb}, 0)`);
+        ctx.strokeStyle = cg;
+        ctx.lineWidth = Math.max(1.2, 2.5 * s);
+        ctx.beginPath();
+        ctx.moveTo(c0[0], c0[1]);
+        ctx.lineTo(c1[0], c1[1]);
+        ctx.stroke();
+      }
+
+      // 2) 船尾扩散横波纹弧
+      const wp = posMod(t * 0.72 + phase * 0.31, 1);
+      for (let k = 0; k < 2; k++) {
+        const kp = posMod(wp + k * 0.5, 1);
+        const back = (-7.8 - kp * 9.0) * scaleL;
+        const spread = (1.3 + kp * 2.3) * scaleL;
+        const a = Math.sin(kp * Math.PI) * (night > 0.45 ? 0.15 : 0.28);
+        const aL = pt(back, -spread);
+        const aM = pt(back - 1.3 * scaleL, 0);
+        const aR = pt(back, spread);
+        ctx.strokeStyle = `rgba(${foamRgb}, ${a.toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.6, 0.85 * s);
+        ctx.beginPath();
+        ctx.moveTo(aL[0], aL[1]);
+        ctx.quadraticCurveTo(aM[0], aM[1], aR[0], aR[1]);
+        ctx.stroke();
+      }
+
+      // 3) 船首破浪白沫领环
+      const bL = pt(5.8 * scaleL, -2.0 * scaleL);
+      const bTip = pt(9.8 * scaleL, 0);
+      const bR = pt(5.8 * scaleL, 2.0 * scaleL);
+      ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.45 ? 0.28 : 0.54})`;
+      ctx.lineWidth = Math.max(0.75, 1.1 * s);
+      ctx.beginPath();
+      ctx.moveTo(bL[0], bL[1]);
+      ctx.quadraticCurveTo(bTip[0], bTip[1], bR[0], bR[1]);
+      ctx.stroke();
+
+      // 4) 柔和船体水影与帆影
+      const sBow = pt(8.8 * scaleL, 0.3, -1.6);
+      const sL1 = pt(3.2 * scaleL, -3.1 * scaleL, -1.6);
+      const sL2 = pt(-4.8 * scaleL, -2.6 * scaleL, -1.6);
+      const sSt = pt(-7.8 * scaleL, 0.1, -1.6);
+      const sR2 = pt(-4.8 * scaleL, 3.0 * scaleL, -1.6);
+      const sR1 = pt(3.2 * scaleL, 3.2 * scaleL, -1.6);
+      ctx.fillStyle = night > 0.45 ? 'rgba(2, 10, 22, 0.46)' : 'rgba(5, 30, 52, 0.30)';
+      ctx.beginPath();
+      ctx.moveTo(sBow[0], sBow[1]);
+      ctx.quadraticCurveTo(sL1[0], sL1[1], sL2[0], sL2[1]);
+      ctx.lineTo(sSt[0], sSt[1]);
+      ctx.lineTo(sR2[0], sR2[1]);
+      ctx.quadraticCurveTo(sR1[0], sR1[1], sBow[0], sBow[1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // 5) 暮光/夜景船灯水面柔光倒影
+      if (night > 0.22) {
+        const la = Math.min(1, (night - 0.22) / 0.45);
+        const ref = pt(isYacht ? 1.5 : 4.2, 0, -0.8);
+        const rg = ctx.createRadialGradient(ref[0], ref[1], 0.5 * s, ref[0], ref[1], 9.0 * s);
+        rg.addColorStop(0, `rgba(254, 228, 148, ${(la * 0.40).toFixed(3)})`);
+        rg.addColorStop(0.5, `rgba(245, 158, 11, ${(la * 0.14).toFixed(3)})`);
+        rg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(ref[0], ref[1], 9.0 * s, 4.4 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // ---- pass === 'hull'：完整立体等距帆船 / 现代近海游艇 ----
+    ctx.save();
+    const traceHull = (sc, up) => {
+      const bow = pt(8.6 * scaleL * sc, 0, up);
+      const l1 = pt(3.8 * scaleL * sc, -2.8 * scaleL * sc, up);
+      const l2 = pt(-4.4 * scaleL * sc, -2.5 * scaleL * sc, up);
+      const stL = pt(-7.2 * scaleL * sc, -1.65 * scaleL * sc, up);
+      const stR = pt(-7.2 * scaleL * sc, 1.65 * scaleL * sc, up);
+      const r2 = pt(-4.4 * scaleL * sc, 2.5 * scaleL * sc, up);
+      const r1 = pt(3.8 * scaleL * sc, 2.8 * scaleL * sc, up);
+      ctx.beginPath();
+      ctx.moveTo(bow[0], bow[1]);
+      ctx.bezierCurveTo(l1[0], l1[1], l2[0], l2[1], stL[0], stL[1]);
+      ctx.lineTo(stR[0], stR[1]);
+      ctx.bezierCurveTo(r2[0], r2[1], r1[0], r1[1], bow[0], bow[1]);
+      ctx.closePath();
+    };
+
+    const keelCol = lerpColor('#1E3A5F', '#0C1829', night * 0.72);
+    const stripeCol = lerpColor(accent, '#1B2D45', night * 0.62);
+    const hullWhite = lerpColor('#F8FAFC', '#5C6F87', night * 0.68);
+    const deckTeak = lerpColor('#D9B17A', '#4B3E2E', night * 0.68);
+
+    // 立体船底水线 -> 彩色腰线 -> 雪白船舷 -> 柚木甲板
+    traceHull(1.02, 0.0);
+    ctx.fillStyle = keelCol;
+    ctx.fill();
+
+    traceHull(1.0, 0.72);
+    ctx.fillStyle = stripeCol;
+    ctx.fill();
+
+    traceHull(0.99, 1.55);
+    ctx.fillStyle = hullWhite;
+    ctx.fill();
+
+    traceHull(0.82, 1.72);
+    ctx.fillStyle = deckTeak;
+    ctx.fill();
+
+    if (isYacht) {
+      // 现代双层游艇上层建筑 + 蔚蓝环景驾驶舱玻璃 + 飞桥雷达拱架
+      const traceCabin = (fA, fB, wA, wB, up) => {
+        const p1 = pt(fA, -wA, up);
+        const p2 = pt(fA, wA, up);
+        const p3 = pt(fB, wB, up);
+        const p4 = pt(fB, -wB, up);
+        ctx.beginPath();
+        ctx.moveTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0], p2[1]);
+        ctx.lineTo(p3[0], p3[1]);
+        ctx.lineTo(p4[0], p4[1]);
+        ctx.closePath();
+      };
+      const glassCol = night > 0.25 ? lerpColor('#0284C7', '#FDE68A', Math.min(1, (night - 0.25) / 0.4) * 0.85) : '#0C4A6E';
+      // 一层主舱窗带
+      traceCabin(3.6, -5.0, 1.85, 2.05, 2.55);
+      ctx.fillStyle = glassCol;
+      ctx.fill();
+      // 一层白色舱顶
+      traceCabin(2.8, -5.2, 1.75, 1.95, 3.55);
+      ctx.fillStyle = hullWhite;
+      ctx.fill();
+      // 二层飞桥驾驶台与蓝色风挡
+      traceCabin(1.4, -3.4, 1.25, 1.38, 4.35);
+      ctx.fillStyle = glassCol;
+      ctx.fill();
+      traceCabin(0.6, -3.6, 1.18, 1.3, 5.15);
+      ctx.fillStyle = lerpColor('#FFFFFF', '#647890', night * 0.65);
+      ctx.fill();
+      // 雷达拱架
+      const archL = pt(-2.2, -1.2, 5.1);
+      const archTop = pt(-2.8, 0, 6.7);
+      const archR = pt(-2.2, 1.2, 5.1);
+      ctx.strokeStyle = hullWhite;
+      ctx.lineWidth = Math.max(0.75, 1.05 * s);
+      ctx.beginPath();
+      ctx.moveTo(archL[0], archL[1]);
+      ctx.quadraticCurveTo(archTop[0], archTop[1], archR[0], archR[1]);
+      ctx.stroke();
+    } else {
+      // 经典双帆近海帆船（驾驶舱白顶 + 细长桅杆与横桁 + 鼓风立体渐变主帆/前帆 + 飘扬尾旗！）
+      const cab1 = pt(2.6, -1.2, 2.35);
+      const cab2 = pt(2.6, 1.2, 2.35);
+      const cab3 = pt(-2.6, 1.35, 2.35);
+      const cab4 = pt(-2.6, -1.35, 2.35);
+      ctx.fillStyle = hullWhite;
+      ctx.beginPath();
+      ctx.moveTo(cab1[0], cab1[1]);
+      ctx.lineTo(cab2[0], cab2[1]);
+      ctx.lineTo(cab3[0], cab3[1]);
+      ctx.lineTo(cab4[0], cab4[1]);
+      ctx.closePath();
+      ctx.fill();
+
+      const billow = 1.65 + Math.sin(t * 2.3 + phase) * 0.35;
+      const mastBase = pt(0.7, 0, 2.1);
+      const mastTop = pt(0.3, 0, 15.8);
+      const boomEnd = pt(-6.6, billow * 0.55, 3.0);
+      const bowStay = pt(7.8, 0, 1.9);
+
+      // 桅杆与前支索
+      ctx.strokeStyle = lerpColor('#94A3B8', '#3B4C62', night * 0.65);
+      ctx.lineWidth = Math.max(0.7, 1.05 * s);
+      ctx.beginPath();
+      ctx.moveTo(mastBase[0], mastBase[1]);
+      ctx.lineTo(mastTop[0], mastTop[1]);
+      ctx.stroke();
+      ctx.strokeStyle = night > 0.45 ? 'rgba(148,163,184,0.28)' : 'rgba(148,163,184,0.55)';
+      ctx.lineWidth = Math.max(0.45, 0.62 * s);
+      ctx.beginPath();
+      ctx.moveTo(mastTop[0], mastTop[1]);
+      ctx.lineTo(bowStay[0], bowStay[1]);
+      ctx.stroke();
+
+      // 鼓风主帆（迎光雪白 -> 柔青背影立体曲面渐变 + 细微帆骨条）
+      const mPeak = pt(0.4, 0, 15.2);
+      const mFoot = pt(0.5, 0, 3.1);
+      const mBelly = pt(-3.2, billow * 1.15, 8.8);
+      const mGrad = ctx.createLinearGradient(mPeak[0], mPeak[1], boomEnd[0], boomEnd[1]);
+      if (duskWarmth > 0.32) {
+        mGrad.addColorStop(0, '#FFF4E0');
+        mGrad.addColorStop(0.6, '#FDE2C4');
+        mGrad.addColorStop(1, '#D1B3B8');
+      } else {
+        mGrad.addColorStop(0, lerpColor('#FFFFFF', '#7A90AA', night * 0.68));
+        mGrad.addColorStop(0.62, lerpColor('#F1F7FD', '#5E748E', night * 0.7));
+        mGrad.addColorStop(1, lerpColor('#CBDCEB', '#445870', night * 0.72));
+      }
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.moveTo(mPeak[0], mPeak[1]);
+      ctx.quadraticCurveTo(mBelly[0], mBelly[1], boomEnd[0], boomEnd[1]);
+      ctx.lineTo(mFoot[0], mFoot[1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // 细帆骨与横桁
+      ctx.strokeStyle = night > 0.45 ? 'rgba(51,65,85,0.35)' : 'rgba(148,163,184,0.36)';
+      ctx.lineWidth = Math.max(0.45, 0.65 * s);
+      const b1a = pt(0.45, 0, 7.2);
+      const b1b = pt(-3.7, billow * 0.82, 6.9);
+      ctx.beginPath();
+      ctx.moveTo(b1a[0], b1a[1]);
+      ctx.lineTo(b1b[0], b1b[1]);
+      ctx.stroke();
+
+      ctx.strokeStyle = lerpColor('#64748B', '#334155', night * 0.65);
+      ctx.lineWidth = Math.max(0.65, 0.9 * s);
+      ctx.beginPath();
+      ctx.moveTo(mFoot[0], mFoot[1]);
+      ctx.lineTo(boomEnd[0], boomEnd[1]);
+      ctx.stroke();
+
+      // 前三角帆 / 球帆（暖象牙色调配海湾配色边条，与主帆形成立体层级）
+      const jTop = pt(0.7, 0, 13.4);
+      const jClew = pt(1.5, billow * 0.62, 3.3);
+      const jBelly = pt(4.4, billow * 0.82, 7.2);
+      ctx.fillStyle = duskWarmth > 0.32
+        ? '#FFE8CA'
+        : lerpColor('#FDF7EB', '#63768C', night * 0.68);
+      ctx.beginPath();
+      ctx.moveTo(jTop[0], jTop[1]);
+      ctx.quadraticCurveTo(jBelly[0], jBelly[1], bowStay[0], bowStay[1]);
+      ctx.lineTo(jClew[0], jClew[1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // 桅顶随风飘动的彩旗小三角
+      const flagWave = Math.sin(t * 4.2 + phase) * 0.6;
+      const fEnd = pt(-2.2, billow * 0.35 + flagWave, 15.6);
+      const fBot = pt(0.3, 0, 14.7);
+      ctx.fillStyle = lerpColor(pennant, '#78483A', night * 0.52);
+      ctx.beginPath();
+      ctx.moveTo(mastTop[0], mastTop[1]);
+      ctx.lineTo(fEnd[0], fEnd[1]);
+      ctx.lineTo(fBot[0], fBot[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 暮光/夜景桅顶暖光航行灯
+    if (night > 0.22) {
+      const la = Math.min(1, (night - 0.22) / 0.45);
+      const lPos = isYacht ? pt(-2.8, 0, 6.8) : pt(0.3, 0, 16.0);
+      const halo = ctx.createRadialGradient(lPos[0], lPos[1], 0.3 * s, lPos[0], lPos[1], 5.4 * s);
+      halo.addColorStop(0, `rgba(254, 243, 199, ${(la * 0.92).toFixed(3)})`);
+      halo.addColorStop(0.4, `rgba(251, 191, 36, ${(la * 0.44).toFixed(3)})`);
+      halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(lPos[0], lPos[1], 5.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(lPos[0], lPos[1], Math.max(0.8, 1.1 * s), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   // 统一无格缝 2.5D 连续河道水系渲染管线（C1 连续弯道、连续岸距水深渐层、世界空间流纹、分层雕塑河岸、摇曳芦苇鹅卵石与精致轻舟）
@@ -2313,32 +3624,34 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 河口平滑渐融海湾：沿入海口流向用线性梯度无缝衔接海洋首行河口浅海色，彻底消除河海交界硬折线与白沫拦水坝！
-    const oceanShallow = lerpColor('#44D1DC', '#144460', night * 0.82);
-    const oceanMid = lerpColor('#1E95C6', '#0B2D4A', night * 0.83);
-    const mouthEdgeCol = lerpColor(oceanShallow, oceanMid, 0.34);
+    // 河口平滑渐融海湾：沿入海口流向用宽跨度线性梯度无缝衔接海洋河口浅海色，彻底消除河海交界硬折线与上游色差台阶！
+    const duskToneR = Math.max(0, Math.min(1, duskWarmth * 0.85));
+    const oceanAqua = lerpColor(lerpColor('#35C3DA', '#4CA9BE', duskToneR * 0.42), '#0E3B57', night * 0.89);
+    const oceanSurf = lerpColor(lerpColor('#47D4DF', '#65B8C2', duskToneR * 0.45), '#11425E', night * 0.90);
+    const mouthEdgeCol = lerpColor(oceanAqua, oceanSurf, 0.38);
     for (const rt of riverTiles) {
       if (!(rt.wm.oceanEdgeMask & 4)) continue;
       const gx = rt.gx;
       const gy = rt.gy;
-      const gFromX = toX(gx, gy - 1.65);
-      const gFromY = toY(gx, gy - 1.65);
-      const gToX = toX(gx, gy + 0.5);
-      const gToY = toY(gx, gy + 0.5);
+      const gFromX = toX(gx, gy - 2.6);
+      const gFromY = toY(gx, gy - 2.6);
+      const gToX = toX(gx, gy + 0.52);
+      const gToY = toY(gx, gy + 0.52);
       const mg = ctx.createLinearGradient(gFromX, gFromY, gToX, gToY);
-      const colInt = parseHexColor(mouthEdgeCol, 0x2aa8ce);
+      const colInt = parseHexColor(mouthEdgeCol, 0x3ac8dc);
       const rC = (colInt >> 16) & 255;
       const gC = (colInt >> 8) & 255;
       const bC = colInt & 255;
       mg.addColorStop(0, `rgba(${rC},${gC},${bC},0)`);
-      mg.addColorStop(0.55, `rgba(${rC},${gC},${bC},0.52)`);
+      mg.addColorStop(0.45, `rgba(${rC},${gC},${bC},0.38)`);
+      mg.addColorStop(0.8, `rgba(${rC},${gC},${bC},0.82)`);
       mg.addColorStop(1, `rgba(${rC},${gC},${bC},0.98)`);
       ctx.fillStyle = mg;
       ctx.beginPath();
-      ctx.moveTo(toX(gx - 0.55, gy - 1.7), toY(gx - 0.55, gy - 1.7));
-      ctx.lineTo(toX(gx + 0.55, gy - 1.7), toY(gx + 0.55, gy - 1.7));
-      ctx.lineTo(toX(gx + 0.55, gy + 0.55), toY(gx + 0.55, gy + 0.55));
-      ctx.lineTo(toX(gx - 0.55, gy + 0.55), toY(gx - 0.55, gy + 0.55));
+      ctx.moveTo(toX(gx - 0.58, gy - 2.65), toY(gx - 0.58, gy - 2.65));
+      ctx.lineTo(toX(gx + 0.58, gy - 2.65), toY(gx + 0.58, gy - 2.65));
+      ctx.lineTo(toX(gx + 0.58, gy + 0.58), toY(gx + 0.58, gy + 0.58));
+      ctx.lineTo(toX(gx - 0.58, gy + 0.58), toY(gx - 0.58, gy + 0.58));
       ctx.closePath();
       ctx.fill();
     }
@@ -3807,51 +5120,190 @@ export class Renderer {
     // 自然油画感微生态地貌底色（以平滑空间波替代塑料感硬棋盘格！）
     const bioWave = (Math.sin(tile.x * 0.31 + tile.y * 0.23) * Math.cos(tile.x * 0.17 - tile.y * 0.29) + 1) * 0.5;
     if (tile.terrain === 'sand') {
-      const sandDay = lerpColor(checker ? '#EED79B' : '#E9D092', '#E2C57E', bioWave * 0.45);
-      ctx.fillStyle = lerpColor(sandDay, '#3A414C', night * 0.68);
+      const oMask = wMeta?.kind === 'land' ? (wMeta.oceanMask || 0) | (wMeta.lagoonMask || 0) : 0;
+      const gMask = wMeta?.kind === 'land' ? wMeta.grassMask || 0 : 0;
+      // 柔和连续金沙滩底色（移除生硬棋盘格跳色，按岸向法线呈现干沙 -> 暖金中沙 -> 潮湿前滩三阶自然过渡！）
+      const drySand = lerpColor(lerpColor('#F5E4B6', '#ECD495', bioWave * 0.45), '#3E4652', night * 0.68);
+      const midSand = lerpColor(lerpColor('#ECD291', '#E2C37B', bioWave * 0.5), '#373F4A', night * 0.68);
+      const wetSand = lerpColor('#C8A25F', '#29313C', night * 0.72);
+
+      if (!isMacroLOD && oMask) {
+        const diagH = Math.hypot(tw, th) || 1;
+        const halfSpan = (tw * th) / diagH;
+        const nNx = -th / diagH;
+        const nNy = tw / diagH;
+        const wNx = th / diagH;
+        const wNy = tw / diagH;
+        let nx = 0;
+        let ny = 0;
+        // 指向水体方向的向量（N 临水=-nN, S 临水=+nN, W 临水=-wN, E 临水=+wN）
+        if (oMask & 4) {
+          nx += nNx;
+          ny += nNy;
+        }
+        if (oMask & 1) {
+          nx -= nNx;
+          ny -= nNy;
+        }
+        if (oMask & 2) {
+          nx += wNx;
+          ny += wNy;
+        }
+        if (oMask & 8) {
+          nx -= wNx;
+          ny -= wNy;
+        }
+        const nLen = Math.hypot(nx, ny);
+        if (nLen > 0.01) {
+          const ux = nx / nLen;
+          const uy = ny / nLen;
+          const sg = ctx.createLinearGradient(sx - ux * halfSpan, sy - uy * halfSpan, sx + ux * halfSpan, sy + uy * halfSpan);
+          sg.addColorStop(0, drySand);
+          sg.addColorStop(0.56, midSand);
+          sg.addColorStop(0.84, lerpColor(midSand, wetSand, 0.62));
+          sg.addColorStop(1, wetSand);
+          ctx.fillStyle = sg;
+        } else {
+          ctx.fillStyle = midSand;
+        }
+      } else {
+        ctx.fillStyle = midSand;
+      }
       ctx.fill();
 
-      // 滨海沙滩潮汐湿沙带与细腻沙纹
-      if (!isMacroLOD && !tile.building) {
-        const oMask = wMeta?.kind === 'land' ? wMeta.oceanMask || 0 : 0;
+      // 滨海沙滩潮汐光泽水膜、草沙沙丘自然过渡带、风蚀细沙纹与贝壳鹅卵石微生态（仅空置沙滩绘制，零视觉干扰）
+      if (!isMacroLOD && !tile.building && !getTrackOverlays(tile).length) {
+        const sHash = ((tile.x * 47 + tile.y * 83) ^ (tile.x * 13 + tile.y * 29)) & 31;
+        ctx.save();
+        ctx.clip();
+
+        // 1) 陆侧草地-沙滩柔和过渡沙丘缘（打破草地与黄沙之间的笔直生硬折线！）
+        if (gMask) {
+          const bermCol = night > 0.45 ? 'rgba(32, 58, 52, 0.46)' : 'rgba(130, 174, 72, 0.34)';
+          const drawBermEdge = (x0, y0, x1, y1, inX, inY) => {
+            ctx.fillStyle = bermCol;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            const steps = 4;
+            for (let k = steps; k >= 0; k--) {
+              const u = k / steps;
+              const px = x0 + (x1 - x0) * u;
+              const py = y0 + (y1 - y0) * u;
+              const wave = (0.11 + 0.055 * Math.sin(tile.x * 2.7 + tile.y * 1.9 + u * 4.8)) * Math.sin(u * Math.PI * 0.85 + 0.2);
+              ctx.lineTo(px + inX * wave, py + inY * wave);
+            }
+            ctx.closePath();
+            ctx.fill();
+          };
+          if (gMask & 1) drawBermEdge(sx, sy - th, sx + tw, sy, -tw * 0.55, th * 0.55);
+          if (gMask & 8) drawBermEdge(sx - tw, sy, sx, sy - th, tw * 0.55, th * 0.55);
+          if (gMask & 2) drawBermEdge(sx + tw, sy, sx, sy + th, -tw * 0.55, -th * 0.55);
+          if (gMask & 4) drawBermEdge(sx, sy + th, sx - tw, sy, tw * 0.55, -th * 0.55);
+        }
+
+        // 2) 潮汐湿沙呼吸波带与退潮微光泽
         if (oMask) {
-          const swash = 0.16 + 0.09 * Math.sin(t * 1.9 + tile.x * 0.5 + tile.y * 0.4);
-          ctx.save();
-          ctx.clip();
-          ctx.strokeStyle = night > 0.4 ? `rgba(26, 36, 48, ${0.42 + swash})` : `rgba(176, 134, 68, ${0.32 + swash})`;
-          ctx.lineWidth = Math.max(2.4, 5.8 * s);
+          const swash = 0.14 + 0.08 * Math.sin(t * 1.65 + tile.x * 0.45 + tile.y * 0.4);
+          ctx.strokeStyle = night > 0.45 ? `rgba(22, 34, 48, ${(0.42 + swash).toFixed(3)})` : `rgba(164, 122, 58, ${(0.28 + swash).toFixed(3)})`;
+          ctx.lineWidth = Math.max(2.2, 6.2 * s);
+          ctx.lineCap = 'round';
           if (oMask & 4) {
             ctx.beginPath();
-            ctx.moveTo(sx, sy + th);
-            ctx.lineTo(sx - tw, sy);
+            ctx.moveTo(sx + 1, sy + th);
+            ctx.lineTo(sx - tw - 1, sy);
             ctx.stroke();
           }
           if (oMask & 2) {
             ctx.beginPath();
-            ctx.moveTo(sx + tw, sy);
-            ctx.lineTo(sx, sy + th);
+            ctx.moveTo(sx + tw + 1, sy);
+            ctx.lineTo(sx - 1, sy + th);
             ctx.stroke();
           }
           if (oMask & 1) {
             ctx.beginPath();
-            ctx.moveTo(sx, sy - th);
-            ctx.lineTo(sx + tw, sy);
+            ctx.moveTo(sx - 1, sy - th);
+            ctx.lineTo(sx + tw + 1, sy);
             ctx.stroke();
           }
           if (oMask & 8) {
             ctx.beginPath();
-            ctx.moveTo(sx - tw, sy);
-            ctx.lineTo(sx, sy - th);
+            ctx.moveTo(sx - tw - 1, sy);
+            ctx.lineTo(sx + 1, sy - th);
             ctx.stroke();
           }
-          ctx.restore();
-        } else if ((tile.x * 13 + tile.y * 7) % 5 === 0) {
-          ctx.strokeStyle = night > 0.4 ? 'rgba(255,255,255,0.06)' : 'rgba(180, 140, 72, 0.22)';
-          ctx.lineWidth = Math.max(0.7, 0.9 * s);
+        }
+
+        // 3) 细腻风吹波纹沙线
+        if (sHash % 3 === 0) {
+          ctx.strokeStyle = night > 0.45 ? 'rgba(255,255,255,0.06)' : 'rgba(176, 136, 68, 0.24)';
+          ctx.lineWidth = Math.max(0.65, 0.85 * s);
+          ctx.lineCap = 'round';
+          const rx = sx + ((sHash % 5) - 2) * 2.2 * s;
+          const ry = sy + (((sHash >> 2) % 3) - 1) * 1.6 * s;
           ctx.beginPath();
-          ctx.moveTo(sx - 5 * s, sy + 1 * s);
-          ctx.quadraticCurveTo(sx, sy - 1 * s, sx + 5 * s, sy + 1 * s);
+          ctx.moveTo(rx - 5.2 * s, ry - 1.2 * s);
+          ctx.quadraticCurveTo(rx, ry - 2.3 * s, rx + 5.2 * s, ry + 1.1 * s);
           ctx.stroke();
+        }
+        ctx.restore();
+
+        // 4) 沙丘海滨芦草簇（迎海风轻摇）、天然卵石贝壳微粒与偶见白化浮木
+        if (s >= 0.56) {
+          if (gMask && (sHash % 3 === 1 || sHash % 5 === 0)) {
+            const sway = Math.sin(t * 2.0 + tile.x * 0.9 + tile.y * 0.7) * 1.1 * s;
+            let gxOff = 0;
+            let gyOff = 0;
+            if (gMask & 1) {
+              gxOff += tw * 0.22;
+              gyOff -= th * 0.34;
+            } else if (gMask & 8) {
+              gxOff -= tw * 0.22;
+              gyOff -= th * 0.34;
+            } else if (gMask & 2) {
+              gxOff += tw * 0.22;
+              gyOff += th * 0.3;
+            } else if (gMask & 4) {
+              gxOff -= tw * 0.22;
+              gyOff += th * 0.3;
+            }
+            const dx0 = sx + gxOff + ((sHash % 5) - 2) * 2.0 * s;
+            const dy0 = sy + gyOff;
+            ctx.strokeStyle = lerpColor('#6D9B3E', '#214232', night * 0.68);
+            ctx.lineWidth = Math.max(0.65, 0.9 * s);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(dx0 - 1.8 * s, dy0);
+            ctx.quadraticCurveTo(dx0 - 2.8 * s + sway * 0.5, dy0 - 2.5 * s, dx0 - 3.6 * s + sway, dy0 - 4.4 * s);
+            ctx.moveTo(dx0, dy0 + 0.3 * s);
+            ctx.quadraticCurveTo(dx0 + 0.4 * s + sway * 0.5, dy0 - 2.8 * s, dx0 + 0.8 * s + sway, dy0 - 5.0 * s);
+            ctx.moveTo(dx0 + 1.8 * s, dy0 + 0.4 * s);
+            ctx.quadraticCurveTo(dx0 + 2.8 * s + sway * 0.5, dy0 - 2.1 * s, dx0 + 3.5 * s + sway, dy0 - 3.9 * s);
+            ctx.stroke();
+          }
+
+          if (oMask && sHash % 4 === 2) {
+            // 退潮线附近圆润海卵石与精致小贝壳
+            const px = sx + ((sHash % 7) - 3) * 1.9 * s;
+            const py = sy + (oMask & 4 ? 2.4 : oMask & 2 ? 2.0 : -1.5) * s;
+            ctx.fillStyle = lerpColor('#A89F91', '#3B4552', night * 0.7);
+            ctx.beginPath();
+            ctx.ellipse(px, py, Math.max(0.55, 1.45 * s), Math.max(0.38, 0.82 * s), 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = lerpColor('#F8EDE0', '#5E6A78', night * 0.65);
+            ctx.beginPath();
+            ctx.ellipse(px + 2.8 * s, py + 0.9 * s, Math.max(0.45, 0.95 * s), Math.max(0.35, 0.65 * s), -0.3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (oMask && sHash === 11) {
+            // 偶见一根日晒漂白海滩浮木
+            ctx.strokeStyle = lerpColor('#BFA78A', '#434C58', night * 0.7);
+            ctx.lineWidth = Math.max(0.9, 1.35 * s);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(sx - 3.8 * s, sy - 0.6 * s);
+            ctx.lineTo(sx + 2.8 * s, sy + 1.8 * s);
+            ctx.stroke();
+          }
         }
       }
     } else if (tile.terrain === 'hill') {
@@ -7715,11 +9167,20 @@ export class Renderer {
       const cy = c.y;
       const r = c.r;
 
-      // Subtle offset soft ground shadow beneath each drifting 2.5D cloud to sell vivid altitude
+      // Feathered radial ground/sea shadow beneath each drifting 2.5D cloud (zero hard-edged oval blotches!)
       ctx.save();
-      ctx.fillStyle = `rgba(15, 42, 72, ${(a * 0.24).toFixed(3)})`;
+      const shX = cx + r * 0.42;
+      const shY = cy + r * 1.15;
+      const shRx = Math.max(4, r * 1.25);
+      ctx.translate(shX, shY);
+      ctx.scale(1, 0.28);
+      const sg = ctx.createRadialGradient(0, 0, shRx * 0.12, 0, 0, shRx);
+      sg.addColorStop(0, `rgba(12, 38, 68, ${(a * 0.18).toFixed(3)})`);
+      sg.addColorStop(0.58, `rgba(12, 38, 68, ${(a * 0.08).toFixed(3)})`);
+      sg.addColorStop(1, 'rgba(12, 38, 68, 0)');
+      ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.ellipse(cx + r * 0.42, cy + r * 1.15, r * 1.18, r * 0.34, 0, 0, Math.PI * 2);
+      ctx.arc(0, 0, shRx, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -7762,53 +9223,82 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
-    // 海鸥严格投影于外海碧波上空（世界坐标 gy > MAX_GRID_SIZE + 1），展翼振翅+炭黑翼尖+暖金嘴尖
+    // 海鸥严格投影于外海碧波上空（世界坐标 gy > MAX_GRID_SIZE + 1），随镜头缩放、沿航向滑翔展翼+浅灰翼背+炭黑飞羽+分叉尾羽+海面高度投影
     if (cam) {
+      const birdScale = Math.max(0.68, Math.min(1.85, 0.55 + cam.zoom * 0.62));
       vfx.birds.forEach((bd, idx) => {
-        const gx = 3 + (((bd.x + idx * 95) * 0.042) % 21);
-        const gy = MAX_GRID_SIZE + 1.4 + (idx % 3) * 1.15 + Math.sin(bd.phase * 0.3) * 0.35;
+        const gx = 3 + (((bd.x + idx * 95) * 0.042) % 24);
+        const gy = MAX_GRID_SIZE + 1.45 + (idx % 3) * 1.2 + Math.sin(bd.phase * 0.3) * 0.38;
         const [bx, by] = this.gridToScreen(gx, gy, cam, H);
-        if (bx < -20 || bx > this.W + 20 || by < 80 || by > H - 20) return;
-        const sz = bd.size * 1.25;
+        if (bx < -28 || bx > this.W + 28 || by < 64 || by > H - 16) return;
+        const sz = bd.size * 1.22 * birdScale;
         const glideCycle = ((vfx.time + idx * 1.3) % 5.2) / 5.2;
         const flapEnv = glideCycle < 0.45 ? Math.sin((glideCycle / 0.45) * Math.PI) : 0;
-        const flap = (Math.sin(bd.phase) * 3.1 * flapEnv) - 1.35 * (1 - flapEnv * 0.5);
+        const flap = (Math.sin(bd.phase) * 2.9 * flapEnv - 1.35 * (1 - flapEnv * 0.5)) * birdScale;
 
-        // 柔和海面投影
-        ctx.fillStyle = 'rgba(15, 58, 92, 0.16)';
+        // 柔和偏移海面投影（凸显滑翔高度感）
+        ctx.fillStyle = 'rgba(10, 44, 74, 0.16)';
         ctx.beginPath();
-        ctx.ellipse(bx + 3, by + 11, sz * 0.72, sz * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(bx + 4 * birdScale, by + 13 * birdScale, sz * 0.78, sz * 0.24, 0.22, 0, Math.PI * 2);
         ctx.fill();
 
-        // 展翼双翅主体（内翅雪白弧面）
-        ctx.strokeStyle = 'rgba(255, 253, 248, 0.94)';
-        ctx.lineWidth = 2.0;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(0.24 + Math.cos(bd.phase * 0.3) * 0.06);
+
+        // 浅灰翼背内弧与优雅 M 形展翼白翅（暮光下同步染暖金夕色，自然融入天海色调）
+        const wingBackCol = duskMix > 0.2 ? 'rgba(218, 186, 178, 0.84)' : 'rgba(203, 213, 225, 0.85)';
+        const wingMainCol = duskMix > 0.2 ? 'rgba(255, 232, 206, 0.94)' : 'rgba(255, 254, 250, 0.96)';
+        const bodyCol = duskMix > 0.2 ? '#FFE7CE' : '#FFFFFF';
+        const tailCol = duskMix > 0.2 ? '#D9B8AE' : '#E2E8F0';
+        ctx.strokeStyle = wingBackCol;
+        ctx.lineWidth = Math.max(1.2, 2.3 * birdScale);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(bx - sz * 1.15, by + flap);
-        ctx.quadraticCurveTo(bx - sz * 0.46, by - 2.6, bx, by);
-        ctx.quadraticCurveTo(bx + sz * 0.46, by - 2.6, bx + sz * 1.15, by + flap);
+        ctx.moveTo(-sz * 1.18, flap + 0.5 * birdScale);
+        ctx.quadraticCurveTo(-sz * 0.46, -2.2 * birdScale, 0, 0.3 * birdScale);
+        ctx.quadraticCurveTo(sz * 0.46, -2.2 * birdScale, sz * 1.18, flap + 0.5 * birdScale);
         ctx.stroke();
 
-        // 炭黑翼尖飞羽
-        ctx.strokeStyle = 'rgba(30, 41, 59, 0.88)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = wingMainCol;
+        ctx.lineWidth = Math.max(1.0, 1.75 * birdScale);
         ctx.beginPath();
-        ctx.moveTo(bx - sz * 0.82, by + flap * 0.55 - 0.6);
-        ctx.lineTo(bx - sz * 1.24, by + flap + 0.3);
-        ctx.moveTo(bx + sz * 0.82, by + flap * 0.55 - 0.6);
-        ctx.lineTo(bx + sz * 1.24, by + flap + 0.3);
+        ctx.moveTo(-sz * 1.12, flap);
+        ctx.quadraticCurveTo(-sz * 0.44, -2.6 * birdScale, 0, 0);
+        ctx.quadraticCurveTo(sz * 0.44, -2.6 * birdScale, sz * 1.12, flap);
         ctx.stroke();
 
-        // 梭形雪白躯体 + 暖金喙点
-        ctx.fillStyle = '#FFFFFF';
+        // 炭黑翼尖初级飞羽
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.86)';
+        ctx.lineWidth = Math.max(0.85, 1.35 * birdScale);
         ctx.beginPath();
-        ctx.ellipse(bx, by + 0.3, sz * 0.42, sz * 0.18, -0.08, 0, Math.PI * 2);
+        ctx.moveTo(-sz * 0.84, flap * 0.58 - 0.55 * birdScale);
+        ctx.lineTo(-sz * 1.24, flap + 0.25 * birdScale);
+        ctx.moveTo(sz * 0.84, flap * 0.58 - 0.55 * birdScale);
+        ctx.lineTo(sz * 1.24, flap + 0.25 * birdScale);
+        ctx.stroke();
+
+        // 轻巧尾羽 + 梭形躯体 + 暖金小喙
+        ctx.fillStyle = tailCol;
+        ctx.beginPath();
+        ctx.moveTo(-sz * 0.25, 0.2 * birdScale);
+        ctx.lineTo(-sz * 0.72, 1.05 * birdScale);
+        ctx.lineTo(-sz * 0.58, -0.15 * birdScale);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = bodyCol;
+        ctx.beginPath();
+        ctx.ellipse(0, 0.1 * birdScale, sz * 0.44, sz * 0.17, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#F59E0B';
         ctx.beginPath();
-        ctx.arc(bx + sz * 0.44, by + 0.1, 1.0, 0, Math.PI * 2);
+        ctx.moveTo(sz * 0.42, -0.05 * birdScale);
+        ctx.lineTo(sz * 0.68, 0.15 * birdScale);
+        ctx.lineTo(sz * 0.42, 0.3 * birdScale);
+        ctx.closePath();
         ctx.fill();
+        ctx.restore();
       });
     }
     ctx.restore();
