@@ -222,10 +222,10 @@ export const SPRITE_MANIFEST = {
       "x": 4,
       "y": 849,
       "w": 192,
-      "h": 159,
-      "anchorX": 0.501,
+      "h": 123,
+      "anchorX": 0.497,
       "anchorY": 0.96,
-      "tileSpan": 1.26
+      "tileSpan": 1.25
     },
     "water_plant": {
       "sheet": "buildings",
@@ -361,8 +361,8 @@ export const SPRITE_MANIFEST = {
       "sheet": "buildings",
       "x": 790,
       "y": 1306,
-      "w": 196,
-      "h": 144,
+      "w": 202,
+      "h": 133,
       "anchorX": 0.498,
       "anchorY": 0.96,
       "tileSpan": 1.24

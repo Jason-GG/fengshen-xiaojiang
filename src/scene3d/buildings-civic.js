@@ -891,49 +891,89 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 19. PLAZA (Atlas Row 5 Col 1: Tilted Rotating Rubik's Cube Art Sculpture over Symmetrical Reflecting Pool!)
+    // 19. PLAZA (Refined Sunlit Travertine Civic Fountain Plaza: Sculpted Polychrome Cube Monument, Tiered Reflecting Pool, Floral Planters & Warm Promenade)
     // =========================================================================
     case 'plaza': {
-      b.box(shared.paverMat || stoneMat, 0, 0.055, 0, 0.88, 0.028, 0.88, 0, 0, 0, false, true);
-      // Symmetrical stepped white stone reflecting basin + 4 mosaic walkway bridges
-      b.box(whiteMat, 0, 0.075, 0, 0.64, 0.028, 0.64, 0, 0, 0, false, true);
-      b.box(poolCyan, 0, 0.088, 0, 0.56, 0.016, 0.56, 0, 0, 0, false, true);
-      b.box(shared.paverMat || stoneMat, 0, 0.095, 0, 0.14, 0.024, 0.68, 0, 0, 0, false, true);
-      b.box(shared.paverMat || stoneMat, 0, 0.095, 0, 0.68, 0.024, 0.14, 0, 0, 0, false, true);
-      // Sleek tapered pedestal
-      b.addGeo(mansardFrustumGeo(0.14, 0.14, 0.22, 0.22, 0.06), whiteMat, 0, 0.095, 0);
+      const travertine = pal.std('#EFE6D5', 0.72);
+      const sandstoneTrim = pal.std('#D9CBB3', 0.76);
+      const flowerCoral = pal.std('#FB7185', 0.62);
+      const flowerGold = pal.std('#FBBF24', 0.62);
+      const flowerLavender = pal.std('#A78BFA', 0.62);
+      const fountainGlow = pal.std('#67E8F9', 0.2, 0.14, {
+        emissive: '#22D3EE',
+        emissiveIntensity: 0.45,
+        nightWindow: true,
+      });
 
-      // 4 sparkling corner fountain jets in the reflecting pool!
-      for (const [fx, fz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
-        b.cyl(whiteMat, fx, 0.098, fz, 0.024, 0.018, 10);
-        addAnimatedFountainSpray(b, fx, 0.106, fz, 0.02, 0.062);
+      // Thin flush warm travertine civic base with sandstone sidewalk curb (strictly inside 0.89x0.89 footprint)
+      b.box(sandstoneTrim, 0, 0.052, 0, 0.89, 0.02, 0.89, 0, 0, 0, false, true);
+      b.box(travertine, 0, 0.064, 0, 0.84, 0.012, 0.84, 0, 0, 0, false, true);
+      // Inlaid circular mosaic promenade ring
+      b.cyl(sandstoneTrim, 0, 0.071, 0, 0.37, 0.008, 24, 0, 0, 0, false, true);
+      b.cyl(travertine, 0, 0.073, 0, 0.34, 0.008, 24, 0, 0, 0, false, true);
+
+      // Sculpted two-tier octagonal white-marble reflecting fountain basin + 4 travertine bridges
+      b.cyl(whiteMat, 0, 0.082, 0, 0.3, 0.024, 8, Math.PI / 8, 0, 0, false, true);
+      b.cyl(poolCyan, 0, 0.092, 0, 0.265, 0.016, 8, Math.PI / 8, 0, 0, false, true);
+      b.cyl(fountainGlow, 0, 0.097, 0, 0.175, 0.008, 8, Math.PI / 8, 0, 0, false, false);
+      b.box(travertine, 0, 0.096, 0, 0.105, 0.02, 0.66, 0, 0, 0, false, true);
+      b.box(travertine, 0, 0.096, 0, 0.66, 0.02, 0.105, 0, 0, 0, false, true);
+
+      // Sleek stepped white-marble & brushed-steel monument pedestal
+      b.cyl(whiteMat, 0, 0.108, 0, 0.135, 0.022, 8, Math.PI / 8);
+      b.addGeo(mansardFrustumGeo(0.095, 0.095, 0.16, 0.16, 0.055), whiteMat, 0, 0.116, 0);
+      b.cyl(steelMat, 0, 0.175, 0, 0.055, 0.016, 12);
+
+      // 4 sparkling corner fountain jets in the turquoise reflecting pool
+      for (const [fx, fz] of [[-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16]]) {
+        b.cyl(whiteMat, fx, 0.102, fz, 0.022, 0.016, 10);
+        addAnimatedFountainSpray(b, fx, 0.11, fz, 0.022, 0.072);
       }
 
-      // Iconic tilted rotating Rubik's Cube art sculpture!
+      // Sleek, better-proportioned rotating architectural polychrome glass-and-steel cube monument
       b.addAnimated((group, p, animated) => {
-        const rubik = p.textured('rubikFace', { roughness: 0.26, metalness: 0.14 });
+        const rubik = p.textured('rubikFace', { roughness: 0.18, metalness: 0.24 });
         const cubeWrap = new Group();
-        cubeWrap.position.set(0, 0.37, 0);
-        const cube = makeMesh(UNIT_BOX, rubik, 0, 0, 0, 0.35, 0.35, 0.35, Math.PI / 4, Math.PI / 5, Math.PI / 6);
+        cubeWrap.position.set(0, 0.335, 0);
+        const cube = makeMesh(UNIT_BOX, rubik, 0, 0, 0, 0.265, 0.265, 0.265, Math.PI / 4, Math.PI / 5, Math.PI / 6);
         cubeWrap.add(cube);
         group.add(cubeWrap);
         animated.push({ type: 'fountain', mesh: cubeWrap });
       });
 
-      // Plaza stone/timber benches + architectural bollard lamps + strolling visitors + corner raised planter beds & trees
-      b.addBench(0.22, 0.07, 0.37, 0, 0.9);
-      b.addBench(-0.22, 0.07, -0.37, Math.PI, 0.9);
-      b.addBench(0.37, 0.07, -0.22, Math.PI / 2, 0.9);
-      b.addBench(-0.37, 0.07, 0.22, -Math.PI / 2, 0.9);
-      b.addPerson(0.22, 0.072, 0.365, 0, '#EF4444', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'sit');
-      b.addPerson(-0.04, 0.098, 0.26, 0.3, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
-      b.addPerson(0.24, 0.098, -0.02, -1.2, '#EC4899', '#1E293B', '#E8B894', '#0F172A', 0.8, 'stand');
-      for (const [lx, lz] of [[-0.12, 0.38], [0.12, 0.38], [0.38, 0.12], [-0.38, -0.12]]) {
-        b.addBollardLamp(lx, 0.07, lz, 0.92);
+      // Symmetrical timber-and-stone civic benches + warm bronze bollard lamps + lively visitors
+      b.addBench(0.2, 0.072, 0.365, 0, 0.88);
+      b.addBench(-0.2, 0.072, -0.365, Math.PI, 0.88);
+      b.addBench(0.365, 0.072, -0.2, Math.PI / 2, 0.88);
+      b.addBench(-0.365, 0.072, 0.2, -Math.PI / 2, 0.88);
+      b.addPerson(0.2, 0.074, 0.36, 0, '#E11D48', '#1E293B', '#F5CBA7', '#0F172A', 0.78, 'sit');
+      b.addPerson(-0.04, 0.104, 0.26, 0.3, '#2563EB', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      b.addPerson(0.24, 0.104, -0.02, -1.2, '#0EA5E9', '#1E293B', '#E8B894', '#0F172A', 0.8, 'stand');
+      b.addPerson(-0.25, 0.074, 0.23, 0.9, '#F59E0B', '#334155', '#F5CBA7', '#2B1B12', 0.76, 'walk');
+      const bronzePost = pal.std('#4A3828', 0.45, 0.35);
+      const lampGlobe = pal.std('#FEF9C3', 0.16, 0.08, {
+        emissive: '#FDE047',
+        emissiveIntensity: 0.96,
+        nightWindow: true,
+      });
+      for (const [lx, lz] of [[-0.14, 0.38], [0.14, 0.38], [0.38, 0.14], [-0.38, 0.14], [0.38, -0.14], [-0.38, -0.14]]) {
+        b.cyl(bronzePost, lx, 0.128, lz, 0.0085, 0.115, 6);
+        b.cyl(bronzePost, lx, 0.078, lz, 0.017, 0.016, 6);
+        b.sphere(lampGlobe, lx, 0.194, lz, 0.022, false);
       }
-      for (const [tx, tz, kind] of [[-0.36, -0.36, 'oak'], [0.36, 0.36, 'oak'], [0.36, -0.36, 'gold'], [-0.36, 0.36, 'gold']]) {
-        b.box(whiteMat, tx, 0.08, tz, 0.14, 0.036, 0.14);
-        b.addMiniTree(tx, 0.085, tz, 0.56, kind);
+
+      // 4 sculpted corner raised marble planters with manicured hedges, colorful flowers & ornamental trees
+      const cornerSpecs = [
+        [-0.35, -0.35, 'oak', flowerCoral],
+        [0.35, 0.35, 'oak', flowerLavender],
+        [0.35, -0.35, 'gold', flowerGold],
+        [-0.35, 0.35, 'gold', flowerCoral],
+      ];
+      for (const [tx, tz, kind, flMat] of cornerSpecs) {
+        b.box(whiteMat, tx, 0.08, tz, 0.16, 0.032, 0.16);
+        b.box(hedge, tx, 0.098, tz, 0.132, 0.022, 0.132);
+        b.box(flMat, tx + (tx > 0 ? -0.042 : 0.042), 0.112, tz + (tz > 0 ? -0.042 : 0.042), 0.036, 0.016, 0.036);
+        b.addMiniTree(tx, 0.096, tz, 0.56, kind);
       }
       break;
     }
@@ -1081,60 +1121,82 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     }
 
     // =========================================================================
-    // 21. SPORTS ARENA (Jewel-Like Championship Tennis & Aquatic Arena: Sculpted Translucent Tension-Sail Canopy, Crowd & Players!)
+    // 21. SPORTS ARENA (Jewel-Like Championship Tennis & Aquatic Arena: Sculpted Twin-Sail Canopies, Glazed Pavilion, Floodlights & Landscaped Concourse)
     // =========================================================================
     case 'sports_arena': {
-      const court = pal.textured('tennisCourt', { roughness: 0.5 });
-      const bowlOuter = pal.textured('stadiumFacade', { roughness: 0.38, metalness: 0.14 });
+      const court = pal.textured('tennisCourt', { roughness: 0.46 });
+      const bowlOuter = pal.textured('stadiumFacade', { roughness: 0.34, metalness: 0.16 });
       const seatCrowd = pal.textured('stadiumSeats', { roughness: 0.72 });
-      const concourseGlass = pal.glass('#38BDF8', '#BAE6FD', 0.66);
-      const sailGlass = pal.std('#7DD3FC', 0.16, 0.24, { transparent: true, opacity: 0.72, doubleSide: true });
-      const awningBlue = pal.std('#0284C7', 0.38, 0.2);
-      const scoreGlow = pal.textured('stadiumJumbotron', { roughness: 0.2, emissive: '#38BDF8', emissiveIntensity: 0.62, nightWindow: true });
+      const concourseGlass = pal.glass('#2563EB', '#BAE6FD', 0.68);
+      const sailGlass = pal.std('#38BDF8', 0.15, 0.24, { transparent: true, opacity: 0.74, doubleSide: true });
+      const awningBlue = pal.std('#1D4ED8', 0.34, 0.22);
+      const concourseStone = pal.std('#E8EDF3', 0.7);
+      const scoreGlow = pal.textured('stadiumJumbotron', { roughness: 0.2, emissive: '#38BDF8', emissiveIntensity: 0.66, nightWindow: true });
+      const marqueeGlow = pal.std('#38BDF8', 0.18, 0.14, { emissive: '#38BDF8', emissiveIntensity: 0.8, nightWindow: true });
+      const floodGlow = pal.std('#FEF9C3', 0.15, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.95, nightWindow: true });
 
-      b.box(lawn, 0, 0.052, 0, 0.89, 0.02, 0.89, 0, 0, 0, false, true);
-      // Sunken sky-blue championship tennis court + crisp center net + umpire chair & players
-      b.box(court, 0, 0.072, 0, 0.46, 0.016, 0.33, 0, 0, 0, false, true);
-      b.box(whiteMat, 0, 0.095, 0, 0.008, 0.032, 0.27, 0, 0, 0, false, false);
-      b.box(steelMat, 0, 0.105, -0.15, 0.018, 0.048, 0.018);
-      b.box(whiteMat, 0, 0.132, -0.15, 0.024, 0.016, 0.02);
+      // Crisp emerald lawn border + warm light-granite promenade plaza (strictly inside 0.89x0.89 tile)
+      b.box(lawn, 0, 0.051, 0, 0.89, 0.018, 0.89, 0, 0, 0, false, true);
+      b.box(concourseStone, 0, 0.061, 0, 0.8, 0.012, 0.8, 0, 0, 0, false, true);
+
+      // Sunken championship deep-cobalt tennis court + crisp center net, posts, umpire chair & players
+      b.box(court, 0, 0.074, 0, 0.46, 0.016, 0.33, 0, 0, 0, false, true);
+      b.box(whiteMat, 0, 0.096, 0, 0.008, 0.032, 0.27, 0, 0, 0, false, false);
+      b.cyl(steelMat, 0, 0.098, -0.14, 0.006, 0.038, 6);
+      b.cyl(steelMat, 0, 0.098, 0.14, 0.006, 0.038, 6);
+      b.box(steelMat, 0, 0.107, -0.152, 0.018, 0.048, 0.018);
+      b.box(whiteMat, 0, 0.134, -0.152, 0.024, 0.016, 0.02);
       // 2 miniature 3D tennis players on opposite baselines
-      b.addPerson(-0.14, 0.08, 0.03, Math.PI / 2, '#FFFFFF', '#2563EB', '#F5CBA7', '#1E293B', 0.62, 'walk');
-      b.addPerson(0.14, 0.08, -0.03, -Math.PI / 2, '#FACC15', '#0F172A', '#FDE2C4', '#3B2314', 0.62, 'wave');
+      b.addPerson(-0.14, 0.082, 0.03, Math.PI / 2, '#FFFFFF', '#2563EB', '#F5CBA7', '#1E293B', 0.62, 'walk');
+      b.addPerson(0.14, 0.082, -0.03, -Math.PI / 2, '#FACC15', '#0F172A', '#FDE2C4', '#3B2314', 0.62, 'wave');
       // Courtside HD digital scoreboard
-      b.box(steelMat, -0.225, 0.155, 0, 0.016, 0.062, 0.125);
-      b.box(scoreGlow, -0.214, 0.155, 0, 0.006, 0.048, 0.108, 0, 0, 0, false, false);
+      b.box(steelMat, -0.225, 0.158, 0, 0.016, 0.064, 0.128);
+      b.box(scoreGlow, -0.214, 0.158, 0, 0.006, 0.05, 0.11, 0, 0, 0, false, false);
 
-      // Sculpted hollow oval arena bowl with diagrid facade, glazed concourse & procedural crowd stands
-      b.addGeo(hollowOvalBowlGeo(0.425, 0.36, 0.325, 0.26, 0.135, 32), bowlOuter, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.418, 0.352, 0.33, 0.264, 0.078, 32), concourseGlass, 0, 0.195, 0);
-      b.addGeo(hollowOvalBowlGeo(0.428, 0.362, 0.322, 0.258, 0.055, 32), whiteMat, 0, 0.273, 0);
-      b.addGeo(hollowOvalBowlGeo(0.335, 0.27, 0.275, 0.21, 0.175, 28), seatCrowd, 0, 0.06, 0);
-      b.addGeo(hollowOvalBowlGeo(0.285, 0.22, 0.238, 0.172, 0.095, 28), seatCrowd, 0, 0.06, 0);
+      // Sculpted hollow oval arena bowl with diagrid facade, glazed concourse & concentric tiered crowd stands
+      b.addGeo(hollowOvalBowlGeo(0.415, 0.35, 0.318, 0.255, 0.135, 32), bowlOuter, 0, 0.064, 0);
+      b.addGeo(hollowOvalBowlGeo(0.408, 0.343, 0.322, 0.258, 0.078, 32), concourseGlass, 0, 0.199, 0);
+      b.addGeo(hollowOvalBowlGeo(0.418, 0.353, 0.314, 0.252, 0.055, 32), whiteMat, 0, 0.277, 0);
+      b.addGeo(hollowOvalBowlGeo(0.328, 0.264, 0.268, 0.205, 0.175, 28), seatCrowd, 0, 0.064, 0);
+      b.addGeo(hollowOvalBowlGeo(0.28, 0.216, 0.234, 0.17, 0.095, 28), seatCrowd, 0, 0.064, 0);
       // Overhanging sculptural white arena rim
-      b.addGeo(hollowOvalBowlGeo(0.442, 0.376, 0.295, 0.23, 0.026, 32), whiteMat, 0, 0.326, 0);
+      b.addGeo(hollowOvalBowlGeo(0.432, 0.366, 0.29, 0.226, 0.026, 32), whiteMat, 0, 0.33, 0);
 
-      // Twin soaring translucent sky-blue tension-sail roof canopies framing the open tennis court!
+      // Twin soaring translucent sapphire-and-sky-blue tension-sail roof canopies framing the open court
       for (const side of [-1, 1]) {
-        b.addGeo(archVaultGeo(0.36, 0.18, 0.165, 0.014, 18, 0.28, Math.PI - 0.28), sailGlass, 0, 0.29, side * 0.225, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
-        b.addGeo(archVaultGeo(0.375, 0.2, 0.026, 0.02, 18, 0.24, Math.PI - 0.24), whiteMat, 0, 0.29, side * 0.248, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
+        b.addGeo(archVaultGeo(0.355, 0.185, 0.165, 0.014, 18, 0.28, Math.PI - 0.28), sailGlass, 0, 0.294, side * 0.22, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
+        b.addGeo(archVaultGeo(0.37, 0.205, 0.026, 0.02, 18, 0.24, Math.PI - 0.24), whiteMat, 0, 0.294, side * 0.243, 1, 1, 1, Math.PI / 2, -side * 0.34, 0);
       }
 
-      // 20 sleek exterior structural fin ribs hugging the oval outer facade
+      // 20 sleek exterior structural steel fin ribs hugging the oval outer facade
       for (let i = 0; i < 20; i++) {
         const a = (i * Math.PI * 2) / 20;
-        const rx = Math.cos(a) * 0.428;
-        const rz = Math.sin(a) * 0.362;
-        b.box(whiteMat, rx, 0.195, rz, 0.016, 0.268, 0.028, -a);
+        const rx = Math.cos(a) * 0.418;
+        const rz = Math.sin(a) * 0.353;
+        b.box(whiteMat, rx, 0.199, rz, 0.016, 0.268, 0.028, -a);
       }
 
-      // Front entrance awning, stairs, plaza lamps & trees
-      b.box(awningBlue, 0, 0.15, 0.382, 0.165, 0.022, 0.068);
-      b.box(stoneMat, 0, 0.072, 0.382, 0.155, 0.022, 0.058);
-      b.addBollardLamp(-0.14, 0.062, 0.405, 0.9);
-      b.addBollardLamp(0.14, 0.062, 0.405, 0.9);
-      b.addMiniTree(-0.37, 0.058, 0.36, 0.46, 'oak');
-      b.addMiniTree(0.37, 0.058, -0.36, 0.46, 'oak');
+      // 4 sleek corner arena floodlight masts with 360°-visible glowing warm-white stadium lamp heads
+      for (const [mx, mz] of [[-0.27, -0.27], [0.27, -0.27], [-0.27, 0.27], [0.27, 0.27]]) {
+        const ang = Math.atan2(-mx, -mz);
+        b.cyl(whiteMat, mx, 0.41, mz, 0.0085, 0.17, 6);
+        b.box(steelMat, mx, 0.506, mz, 0.046, 0.01, 0.026, ang);
+        b.box(floodGlow, mx, 0.493, mz, 0.048, 0.019, 0.028, ang, 0, 0, false, false);
+      }
+
+      // Upgraded architectural glazed entrance pavilion, cantilevered cobalt canopy, glowing marquee & arrival steps
+      b.box(concourseGlass, 0, 0.116, 0.362, 0.18, 0.095, 0.068);
+      b.box(whiteMat, 0, 0.168, 0.378, 0.215, 0.018, 0.088);
+      b.box(awningBlue, 0, 0.18, 0.382, 0.195, 0.016, 0.072);
+      b.box(marqueeGlow, 0, 0.176, 0.422, 0.145, 0.014, 0.008, 0, 0, 0, false, false);
+      b.box(stoneMat, 0, 0.072, 0.402, 0.19, 0.016, 0.056);
+      b.box(concourseStone, 0, 0.082, 0.39, 0.165, 0.012, 0.038);
+      b.addBollardLamp(-0.145, 0.066, 0.41, 0.9);
+      b.addBollardLamp(0.145, 0.066, 0.41, 0.9);
+      b.addMiniTree(-0.365, 0.062, 0.355, 0.46, 'oak');
+      b.addMiniTree(0.365, 0.062, 0.355, 0.44, 'oak');
+      b.addMiniTree(0.365, 0.062, -0.355, 0.46, 'oak');
+      b.addMiniTree(-0.365, 0.062, -0.355, 0.44, 'oak');
       break;
     }
 

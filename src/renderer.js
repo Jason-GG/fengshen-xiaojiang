@@ -6337,12 +6337,37 @@ export class Renderer {
         ctx.fill();
       }
     } else if (id === 'plaza') {
-      // 喷泉水珠轻跃
-      const p = posMod(t * 1.4 + phase, 1);
-      ctx.fillStyle = `rgba(186, 230, 253, ${(1 - p) * 0.85})`;
+      // 魔方艺术喷泉市民广场：多股跃动喷泉水珠 + 艺术魔方微光 + 暮夜广场暖灯
+      for (let i = 0; i < 3; i++) {
+        const p = posMod(t * 1.45 + phase + i * 0.33, 1);
+        const fx = sx + (i - 1) * 5.2 * s;
+        const fy = sy - 7 * s - Math.sin(p * Math.PI) * 8.5 * s;
+        ctx.fillStyle = `rgba(186, 230, 253, ${(1 - p) * 0.88})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, safeR(1.85 * s), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const glint = 0.35 + 0.5 * Math.sin(t * 2.8 + phase);
+      ctx.fillStyle = `rgba(255, 255, 255, ${glint * 0.65})`;
       ctx.beginPath();
-      ctx.arc(sx, sy - 10 * s - Math.sin(p * Math.PI) * 9 * s, safeR(2.2 * s), 0, Math.PI * 2);
+      ctx.arc(sx - 2 * s, dy + drawH * 0.34, safeR(2.0 * s), 0, Math.PI * 2);
       ctx.fill();
+      if (night > 0.25) {
+        const lg = night * (0.58 + 0.22 * Math.sin(t * 2.2 + phase));
+        // Align warm globe halos to the perimeter bronze globe lamps (avoiding front-center tree foliage)
+        for (const [lx, ly] of [[-0.27, 0.54], [-0.14, 0.67], [0.14, 0.67], [0.27, 0.54]]) {
+          const gxLamp = sx + drawW * lx;
+          const gyLamp = dy + drawH * ly;
+          ctx.fillStyle = `rgba(251, 191, 36, ${lg * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(gxLamp, gyLamp, safeR(4.2 * s), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.95, lg * 1.15)})`;
+          ctx.beginPath();
+          ctx.arc(gxLamp, gyLamp, safeR(1.8 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else if (id === 'fire_station' || id === 'police_station' || id === 'hospital' || id === 'tower') {
       // 应急与地标航空脉冲信标
       const blink = 0.45 + 0.55 * Math.sin(t * 4.5 + phase);
@@ -6355,21 +6380,27 @@ export class Renderer {
       ctx.fill();
       ctx.globalAlpha = 1;
     } else if ((id === 'stadium' || id === 'sports_arena') && night > 0.25) {
-      // 体育场/蓝馆竞技场暮光双侧探照光束与看台柔光
-      const sway = Math.sin(t * 1.35 + phase) * 12 * s;
-      ctx.fillStyle = `rgba(254, 249, 195, ${night * 0.24})`;
+      // 体育场/蓝馆竞技场暮光双侧探照光束与赛场柔光（微微外展避免中心重叠）
+      const sway = Math.sin(t * 1.35 + phase) * (id === 'stadium' ? 10 : 6.2) * s;
+      const beamSpan = id === 'stadium' ? 18 : 16.5;
+      const outBias = id === 'stadium' ? 4 : 6.5;
+      ctx.fillStyle = `rgba(254, 249, 195, ${night * (id === 'stadium' ? 0.24 : 0.28)})`;
       ctx.beginPath();
-      ctx.moveTo(sx - 18 * s, dy + drawH * 0.38);
-      ctx.lineTo(sx - 26 * s + sway, dy - 16 * s);
-      ctx.lineTo(sx - 8 * s + sway, dy - 16 * s);
+      ctx.moveTo(sx - beamSpan * s, dy + drawH * 0.36);
+      ctx.lineTo(sx - (beamSpan + outBias + 7) * s + sway, dy - 17 * s);
+      ctx.lineTo(sx - (beamSpan + outBias - 6) * s + sway, dy - 17 * s);
       ctx.closePath();
       ctx.fill();
-      if (id === 'stadium') {
+      ctx.beginPath();
+      ctx.moveTo(sx + beamSpan * s, dy + drawH * 0.36);
+      ctx.lineTo(sx + (beamSpan + outBias - 6) * s - sway, dy - 17 * s);
+      ctx.lineTo(sx + (beamSpan + outBias + 7) * s - sway, dy - 17 * s);
+      ctx.closePath();
+      ctx.fill();
+      if (id === 'sports_arena') {
+        ctx.fillStyle = `rgba(56, 189, 248, ${night * 0.36})`;
         ctx.beginPath();
-        ctx.moveTo(sx + 18 * s, dy + drawH * 0.38);
-        ctx.lineTo(sx + 8 * s - sway, dy - 16 * s);
-        ctx.lineTo(sx + 26 * s - sway, dy - 16 * s);
-        ctx.closePath();
+        ctx.ellipse(sx, dy + drawH * 0.54, safeR(11 * s), safeR(5.2 * s), 0, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (id === 'city_hall') {

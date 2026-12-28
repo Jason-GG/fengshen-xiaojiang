@@ -669,19 +669,34 @@ export class TextureKit {
           ctx.fillRect(w * 0.24, h * 0.415, w * 0.52, h * 0.17);
         }, { repeat: false });
 
-      // 15) Plaza Iconic Rubik's Cube Face
+      // 15) Plaza Refined Architectural Polychrome Glass-and-Steel Cube Face
       case 'rubikFace':
         return buildTex(128, 128, (ctx, w, h) => {
-          ctx.fillStyle = '#1E293B';
+          // Brushed metallic aluminum outer frame & sleek dark-slate tile grooves
+          ctx.fillStyle = '#CBD5E1';
           ctx.fillRect(0, 0, w, h);
-          const cols = ['#EF4444', '#F97316', '#FACC15', '#22C55E', '#3B82F6', '#F8FAFC', '#FACC15', '#EF4444', '#38BDF8'];
-          const cell = w / 3;
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(4, 4, w - 8, h - 8);
+          const cols = ['#E11D48', '#F59E0B', '#0EA5E9', '#10B981', '#2563EB', '#F8FAFC', '#FBBF24', '#FB7185', '#38BDF8'];
+          const inner = w - 10;
+          const cell = inner / 3;
           for (let r = 0; r < 3; r++) {
             for (let c = 0; c < 3; c++) {
+              const x = 5 + c * cell + 3;
+              const y = 5 + r * cell + 3;
+              const s = cell - 6;
               ctx.fillStyle = cols[r * 3 + c];
-              ctx.fillRect(c * cell + 5, r * cell + 5, cell - 10, cell - 10);
-              ctx.fillStyle = 'rgba(255,255,255,0.22)';
-              ctx.fillRect(c * cell + 6, r * cell + 6, cell - 12, 6);
+              ctx.fillRect(x, y, s, s);
+              // Crisp architectural glass chamfer specular sheen
+              const g = ctx.createLinearGradient(x, y, x + s, y + s);
+              g.addColorStop(0, 'rgba(255,255,255,0.42)');
+              g.addColorStop(0.45, 'rgba(255,255,255,0.06)');
+              g.addColorStop(1, 'rgba(15,23,42,0.16)');
+              ctx.fillStyle = g;
+              ctx.fillRect(x, y, s, s);
+              ctx.strokeStyle = 'rgba(248,250,252,0.45)';
+              ctx.lineWidth = 1.4;
+              ctx.strokeRect(x + 0.7, y + 0.7, s - 1.4, s - 1.4);
             }
           }
         }, { repeat: false });
@@ -876,25 +891,48 @@ export class TextureKit {
           }
         }, { repeat: true, repX: 1, repY: 1 });
 
-      // 17) Sports Arena Sky-Blue Tennis Court
+      // 17) Sports Arena Championship Deep-Cobalt & Emerald-Teal Tennis Court
       case 'tennisCourt':
         return buildTex(256, 256, (ctx, w, h) => {
-          ctx.fillStyle = '#36B3E6';
+          // Rich emerald-teal stadium apron
+          ctx.fillStyle = '#0F766E';
           ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = '#1B8CC4';
-          ctx.fillRect(36, 30, w - 72, h - 60);
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 5;
-          ctx.strokeRect(36, 30, w - 72, h - 60);
+          ctx.fillStyle = '#14919B';
+          ctx.fillRect(10, 10, w - 20, h - 20);
+          // Vivid sunlit deep-cobalt hardcourt playing surface
+          const cg = ctx.createLinearGradient(0, 26, 0, h - 26);
+          cg.addColorStop(0, '#1D6FA5');
+          cg.addColorStop(0.5, '#2563EB');
+          cg.addColorStop(1, '#1E4E8C');
+          ctx.fillStyle = cg;
+          ctx.fillRect(32, 26, w - 64, h - 52);
+          // Subtle center net shadow
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+          ctx.fillRect(30, h / 2 - 4, w - 60, 8);
+          // Crisp championship regulation white court markings
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+          ctx.lineWidth = 4.5;
+          // Doubles perimeter
+          ctx.strokeRect(32, 26, w - 64, h - 52);
+          // Singles sidelines
           ctx.beginPath();
-          ctx.moveTo(36, h / 2);
-          ctx.lineTo(w - 36, h / 2);
-          ctx.moveTo(w / 2, 68);
-          ctx.lineTo(w / 2, h - 68);
-          ctx.moveTo(56, 68);
-          ctx.lineTo(w - 56, 68);
-          ctx.moveTo(56, h - 68);
-          ctx.lineTo(w - 56, h - 68);
+          ctx.moveTo(52, 26);
+          ctx.lineTo(52, h - 26);
+          ctx.moveTo(w - 52, 26);
+          ctx.lineTo(w - 52, h - 26);
+          // Service lines
+          ctx.moveTo(52, 72);
+          ctx.lineTo(w - 52, 72);
+          ctx.moveTo(52, h - 72);
+          ctx.lineTo(w - 52, h - 72);
+          // Center service line
+          ctx.moveTo(w / 2, 72);
+          ctx.lineTo(w / 2, h - 72);
+          // Baseline center marks
+          ctx.moveTo(w / 2, 26);
+          ctx.lineTo(w / 2, 36);
+          ctx.moveTo(w / 2, h - 26);
+          ctx.lineTo(w / 2, h - 36);
           ctx.stroke();
         }, { repeat: false });
 
