@@ -2572,6 +2572,306 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       break;
     }
 
+    // =========================================================================
+    // 37. LAKE PARK (2x2 Grand Central Lake Park: Natural Turquoise Lake, Island Pagoda Pavilion, Twin Cedar Bridges, Rowboats, Willows & Sakura!)
+    // =========================================================================
+    case 'lake_park': {
+      const curbMat = pal.std('#E8DEC8', 0.78);
+      const pathMat = pal.std('#EDE4D1', 0.8);
+      const bankSand = pal.std('#DFC99B', 0.86);
+      const lakeWater = pal.std('#22C9DB', 0.12, 0.14, {
+        emissive: '#0891B2',
+        emissiveIntensity: 0.22,
+        water: true,
+      });
+      const lakeDeep = pal.std('#0E9EB8', 0.16, 0.16, {
+        emissive: '#0E7490',
+        emissiveIntensity: 0.16,
+        water: true,
+      });
+      const cedar = pal.std('#9C5D32', 0.74);
+      const cedarDark = pal.std('#7A4422', 0.78);
+      const tealRoof = pal.std('#168A9C', 0.42, 0.22);
+      const lilyMat = pal.std('#4ADE80', 0.72);
+      const lotusMat = pal.std('#FBCFE8', 0.56);
+      const flowerCoral = pal.std('#FB7185', 0.62);
+      const flowerGold = pal.std('#FBBF24', 0.62);
+      const bronzePost = pal.std('#4A3828', 0.45, 0.35);
+      const lampGlow = pal.std('#FEF9C3', 0.16, 0.08, {
+        emissive: '#FDE047',
+        emissiveIntensity: 0.96,
+        nightWindow: true,
+      });
+
+      // Full 2x2 warm sandstone perimeter curb & walking promenade
+      b.box(curbMat, 0, 0.052, 0, 1.9, 0.024, 1.9, 0, 0, 0, false, true);
+      b.box(lawn, 0, 0.068, 0, 1.8, 0.018, 1.8, 0, 0, 0, false, true);
+      // Walking ring path around the lake (non-overlapping corner joints to prevent coplanar shimmer)
+      b.box(pathMat, 0, 0.079, -0.74, 1.59, 0.008, 0.11, 0, 0, 0, false, true);
+      b.box(pathMat, 0, 0.079, 0.74, 1.59, 0.008, 0.11, 0, 0, 0, false, true);
+      b.box(pathMat, -0.74, 0.079, 0, 0.11, 0.008, 1.37, 0, 0, 0, false, true);
+      b.box(pathMat, 0.74, 0.079, 0, 0.11, 0.008, 1.37, 0, 0, 0, false, true);
+
+      // Organic multi-lobed scenic turquoise-emerald lake with sunlit sandy banks & deep core
+      const lobes = [
+        [-0.24, -0.18, 0.46],
+        [0.26, 0.2, 0.44],
+        [0.22, -0.22, 0.36],
+        [-0.22, 0.24, 0.36],
+        [0, 0, 0.48],
+      ];
+      for (let li = 0; li < lobes.length; li++) {
+        const [lx, lz, lr] = lobes[li];
+        const yOff = li * 0.0005;
+        b.cyl(bankSand, lx, 0.076 + yOff, lz, lr + 0.045, 0.016, 18, 0, 0, 0, false, true);
+        b.cyl(lakeWater, lx, 0.084 + yOff, lz, lr, 0.014, 18, 0, 0, 0, false, true);
+      }
+      b.cyl(lakeDeep, -0.2, 0.086, -0.15, 0.26, 0.012, 16, 0, 0, 0, false, true);
+      b.cyl(lakeDeep, 0.24, 0.086, 0.18, 0.25, 0.012, 16, 0, 0, 0, false, true);
+
+      // Floating lily pads & lotus blossoms
+      for (const [px, pz, pr] of [
+        [-0.08, -0.44, 0.045],
+        [0.02, -0.48, 0.036],
+        [0.44, 0.14, 0.048],
+        [0.5, 0.22, 0.038],
+        [-0.14, 0.48, 0.042],
+      ]) {
+        b.cyl(lilyMat, px, 0.093, pz, pr, 0.006, 8, 0, 0, 0, false, false);
+        b.sphere(lotusMat, px + 0.01, 0.102, pz, 0.016, 0.012, 0.016);
+      }
+
+      // Central verdant lake island + octagonal timber & teal-tile viewing pavilion
+      b.cyl(bankSand, 0, 0.092, 0, 0.31, 0.022, 16, 0, 0, 0, false, true);
+      b.cyl(lawn, 0, 0.108, 0, 0.27, 0.024, 16, 0, 0, 0, false, true);
+      b.cyl(stoneMat, 0, 0.128, 0, 0.185, 0.032, 8, Math.PI / 8);
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4 + Math.PI / 8;
+        b.cyl(cedar, Math.cos(ang) * 0.145, 0.22, Math.sin(ang) * 0.145, 0.014, 0.16, 6);
+      }
+      // Warm evening lantern glow inside pavilion
+      b.cyl(lampGlow, 0, 0.225, 0, 0.068, 0.095, 8, 0, 0, 0, false, false);
+      b.cyl(cedarDark, 0, 0.165, 0, 0.155, 0.038, 8, Math.PI / 8);
+      b.addGeo(taperedCylGeo(0.03, 0.255, 0.14, 8), tealRoof, 0, 0.365, 0, 1, 1, 1, Math.PI / 8);
+      b.cyl(goldMat, 0, 0.448, 0, 0.018, 0.04, 8);
+      b.sphere(goldMat, 0, 0.472, 0, 0.024, false);
+
+      // Two graceful arched cedar footbridges connecting island to NW/SW and NE/SE shores
+      for (const [bx, bz, rot] of [
+        [-0.36, 0.22, -Math.PI / 4],
+        [0.36, -0.22, -Math.PI / 4],
+      ]) {
+        b.addGeo(archVaultGeo(0.24, 0.125, 0.14, 0.018, 12, 0.24, Math.PI - 0.24), cedar, bx, 0.066, bz, 1, 1, 1, rot);
+        b.addGeo(archVaultGeo(0.244, 0.162, 0.015, 0.013, 12, 0.24, Math.PI - 0.24), cedarDark, bx + 0.046, 0.072, bz + 0.046, 1, 1, 1, rot);
+        b.addGeo(archVaultGeo(0.244, 0.162, 0.015, 0.013, 12, 0.24, Math.PI - 0.24), cedarDark, bx - 0.046, 0.072, bz - 0.046, 1, 1, 1, rot);
+      }
+
+      // Timber boat pier + 2 gently bobbing wooden rowboats
+      b.box(cedar, -0.52, 0.11, -0.18, 0.22, 0.018, 0.11, 0.35);
+      for (const [px, pz] of [[-0.59, -0.22], [-0.46, -0.14], [-0.55, -0.12], [-0.42, -0.21]]) {
+        b.cyl(cedarDark, px, 0.092, pz, 0.012, 0.055, 6);
+      }
+      b.addAnimated((group, p, animated) => {
+        const boatMat = p.std('#B46A38', 0.72);
+        const trimMat = p.std('#F3E8D2', 0.75);
+        for (const [bx, bz, yaw, phase] of [
+          [-0.54, -0.05, 0.35, 0],
+          [-0.36, -0.25, -0.25, 1.8],
+        ]) {
+          const wrap = new Group();
+          wrap.position.set(bx, 0.104, bz);
+          wrap.rotation.y = yaw;
+          wrap.add(makeMesh(UNIT_BOX, boatMat, 0, 0, 0, 0.13, 0.028, 0.055, 0, 0, 0, false, false));
+          wrap.add(makeMesh(UNIT_BOX, trimMat, 0, 0.014, 0, 0.09, 0.008, 0.036, 0, 0, 0, false, false));
+          group.add(wrap);
+          animated.push({ type: 'bob', mesh: wrap, baseY: 0.104, amp: 0.007, speed: 1.9, phase });
+        }
+      });
+
+      // Lush shoreline trees (broadleaf oaks, weeping willows & blush-pink sakura cherry trees)
+      const trees = [
+        [-0.78, -0.74, 0.92, 'oak'],
+        [-0.6, -0.79, 0.78, 'oak'],
+        [-0.4, -0.68, 0.88, 'oak'],
+        [0.42, -0.72, 0.92, 'cherry'],
+        [0.74, -0.42, 0.86, 'oak'],
+        [0.78, 0.06, 0.84, 'oak'],
+        [0.46, 0.62, 0.94, 'cherry'],
+        [0.02, 0.76, 0.92, 'oak'],
+        [-0.18, 0.74, 0.76, 'oak'],
+        [-0.66, 0.24, 0.88, 'oak'],
+        [-0.78, -0.14, 0.82, 'oak'],
+        [0.0, -0.78, 0.98, 'oak'],
+      ];
+      for (const [tx, tz, sc, kind] of trees) {
+        b.addMiniTree(tx, 0.078, tz, sc, kind);
+      }
+
+      // Flowerbeds, benches, warm lamp posts & strolling park visitors
+      for (const [fx, fz, fm] of [
+        [-0.56, -0.5, flowerCoral],
+        [0.54, -0.5, flowerGold],
+        [-0.44, 0.56, flowerGold],
+        [0.34, 0.64, flowerCoral],
+      ]) {
+        b.box(hedge, fx, 0.09, fz, 0.18, 0.024, 0.08, fx * fz > 0 ? Math.PI / 4 : -Math.PI / 4);
+        b.box(fm, fx, 0.106, fz, 0.13, 0.016, 0.05, fx * fz > 0 ? Math.PI / 4 : -Math.PI / 4);
+      }
+      b.addBench(0, 0.084, -0.74, 0, 0.92);
+      b.addBench(0.62, 0.084, 0.56, -Math.PI / 4, 0.88);
+      b.addBench(-0.66, 0.084, -0.12, Math.PI / 2, 0.88);
+      b.addPerson(-0.1, 0.135, 0.06, 0.4, '#0EA5E9', '#1E293B', '#F5CBA7', '#0F172A', 0.82, 'stand');
+      b.addPerson(0.32, 0.086, 0.72, -0.8, '#EC4899', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      b.addPerson(-0.5, 0.086, 0.64, 0.9, '#F59E0B', '#1E293B', '#E8B894', '#0F172A', 0.78, 'walk');
+      for (const [lx, lz] of [[-0.68, -0.68], [0.68, -0.68], [-0.68, 0.68], [0.68, 0.68], [-0.28, 0.72], [0.28, 0.72]]) {
+        b.cyl(bronzePost, lx, 0.145, lz, 0.01, 0.13, 6);
+        b.sphere(lampGlow, lx, 0.218, lz, 0.025, false);
+      }
+      break;
+    }
+
+    // =========================================================================
+    // 38. LAKE PALACE (2x2 Lakeside Grand Water Palace: Pearl-White Colonnade, Luminous Sky-Blue Glass Conservatory Dome, Tiered Marble Lake Fountain, Twin Arched Bridges & Boats!)
+    // =========================================================================
+    case 'lake_palace': {
+      const travertine = pal.std('#F3EAD8', 0.68);
+      const sandstone = pal.std('#DFD0B5', 0.74);
+      const marbleWhite = pal.std('#FAF8F2', 0.52, 0.08);
+      const roofSand = pal.std('#E7D6B8', 0.72);
+      const domeGlass = pal.std('#66C7F4', 0.14, 0.28, {
+        emissive: '#38BDF8',
+        emissiveIntensity: 0.26,
+        nightWindow: true,
+        nightScale: 0.85,
+      });
+      const domeRib = pal.std('#F8FAFC', 0.36, 0.32);
+      const palaceWater = pal.std('#24CEE2', 0.1, 0.16, {
+        emissive: '#0891B2',
+        emissiveIntensity: 0.24,
+        water: true,
+      });
+      const lampGlow = pal.std('#FEF9C3', 0.14, 0.08, {
+        emissive: '#FDE047',
+        emissiveIntensity: 0.96,
+        nightWindow: true,
+      });
+      const bronzePost = pal.std('#4A3828', 0.45, 0.38);
+      const timber = pal.std('#A6784B', 0.76);
+
+      // Regal 2x2 ivory-sandstone waterfront terrace plinth
+      b.box(sandstone, 0, 0.056, 0, 1.9, 0.032, 1.9, 0, 0, 0, false, true);
+      b.box(travertine, 0, 0.078, 0, 1.82, 0.016, 1.82, 0, 0, 0, false, true);
+
+      // Grand front & center crystalline reflecting lake basin (+Z front half)
+      b.box(marbleWhite, 0, 0.086, 0.3, 1.38, 0.028, 0.98, 0, 0, 0, false, true);
+      b.box(palaceWater, 0, 0.095, 0.3, 1.3, 0.018, 0.9, 0, 0, 0, false, true);
+      // Marble balustrade wall separating upper palace plaza from reflecting lake
+      b.box(marbleWhite, 0, 0.135, -0.17, 1.36, 0.075, 0.045);
+
+      // Central 3-tier white-marble fountain in the lake + animated cascading water jets!
+      b.cyl(marbleWhite, 0, 0.125, 0.32, 0.22, 0.052, 20);
+      b.cyl(palaceWater, 0, 0.15, 0.32, 0.19, 0.016, 20, 0, 0, 0, false, true);
+      b.cyl(marbleWhite, 0, 0.2, 0.32, 0.048, 0.11, 12);
+      b.cyl(marbleWhite, 0, 0.22, 0.32, 0.12, 0.024, 16);
+      b.cyl(marbleWhite, 0, 0.29, 0.32, 0.068, 0.02, 14);
+      addAnimatedFountainSpray(b, 0, 0.305, 0.32, 0.055, 0.24);
+      addAnimatedFountainSpray(b, -0.11, 0.165, 0.32, 0.028, 0.11);
+      addAnimatedFountainSpray(b, 0.11, 0.165, 0.32, 0.028, 0.11);
+
+      // Twin arched white-stone pedestrian bridges spanning left & right edges of the lake
+      for (const bx of [-0.66, 0.66]) {
+        b.addGeo(archVaultGeo(0.24, 0.135, 0.15, 0.022, 12, 0.22, Math.PI - 0.22), marbleWhite, bx, 0.078, 0.06, 1, 1, 1, Math.PI / 2);
+        b.box(marbleWhite, bx - 0.07, 0.205, 0.06, 0.022, 0.048, 0.44);
+        b.box(marbleWhite, bx + 0.07, 0.205, 0.06, 0.022, 0.048, 0.44);
+        b.sphere(goldMat, bx, 0.245, -0.14, 0.018, false);
+        b.sphere(goldMat, bx, 0.245, 0.26, 0.018, false);
+      }
+
+      // Lakeside timber yacht jetty + 2 gently bobbing white leisure boats
+      b.box(timber, -0.54, 0.118, 0.48, 0.18, 0.018, 0.09);
+      b.addAnimated((group, p, animated) => {
+        const hull = p.std('#F8FAFC', 0.36, 0.08);
+        const cabin = p.std('#BAE6FD', 0.2, 0.25);
+        const deck = p.std('#C28D59', 0.72);
+        for (const [bx, bz, yaw, phase] of [
+          [-0.44, 0.34, 0.45, 0.2],
+          [-0.38, 0.56, -0.35, 2.1],
+        ]) {
+          const boat = new Group();
+          boat.position.set(bx, 0.114, bz);
+          boat.rotation.y = yaw;
+          boat.add(makeMesh(UNIT_BOX, hull, 0, 0, 0, 0.145, 0.032, 0.065, 0, 0, 0, false, false));
+          boat.add(makeMesh(UNIT_BOX, deck, 0, 0.018, 0, 0.11, 0.008, 0.05, 0, 0, 0, false, false));
+          boat.add(makeMesh(UNIT_BOX, cabin, -0.015, 0.036, 0, 0.065, 0.028, 0.042, 0, 0, 0, false, false));
+          group.add(boat);
+          animated.push({ type: 'bob', mesh: boat, baseY: 0.114, amp: 0.008, speed: 1.85, phase });
+        }
+      });
+
+      // Elevated Upper Palace Terrace & Sweeping Grand Marble Staircase
+      b.box(travertine, 0, 0.145, -0.46, 1.48, 0.12, 0.68);
+      for (let st = 0; st < 5; st++) {
+        b.box(marbleWhite, 0, 0.095 + st * 0.022, -0.02 - st * 0.04, 0.44, 0.022, 0.052);
+      }
+      b.box(marbleWhite, -0.24, 0.16, -0.1, 0.035, 0.09, 0.24);
+      b.box(marbleWhite, 0.24, 0.16, -0.1, 0.035, 0.09, 0.24);
+
+      // Monumental Curved Central Rotunda + Twin Symmetrical Limestone Wings
+      b.cyl(travertine, 0, 0.37, -0.5, 0.38, 0.34, 16);
+      b.cyl(warmWin, 0, 0.36, -0.5, 0.388, 0.19, 16, 0, 0, 0, false, false);
+      // Perimeter white colonnade pillars around central rotunda
+      for (let k = 0; k < 12; k++) {
+        const ang = (k * Math.PI * 2) / 12;
+        b.cyl(marbleWhite, Math.cos(ang) * 0.4, 0.37, -0.5 + Math.sin(ang) * 0.4, 0.022, 0.34, 8);
+      }
+      b.cyl(marbleWhite, 0, 0.548, -0.5, 0.43, 0.034, 16);
+
+      // Soaring Luminous Sky-Blue Glass Conservatory Dome + White Structural Ribs + Golden Finial
+      b.sphere(domeGlass, 0, 0.56, -0.5, 0.37, 0.36, 0.37);
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4;
+        b.cyl(domeRib, Math.cos(ang) * 0.18, 0.72, -0.5 + Math.sin(ang) * 0.18, 0.011, 0.34, 6, 0, Math.sin(ang) * 0.5, -Math.cos(ang) * 0.5);
+      }
+      b.cyl(goldMat, 0, 0.92, -0.5, 0.095, 0.052, 12);
+      b.sphere(goldMat, 0, 0.97, -0.5, 0.072, 0.064, 0.072);
+      b.addGeo(taperedCylGeo(0.008, 0.032, 0.16, 10), goldMat, 0, 1.08, -0.5);
+
+      // Twin Symmetrical Palace Wings (Lower Colonnade Hall + Stepped Upper Attic Pavilion)
+      for (const side of [-1, 1]) {
+        const wx = side * 0.48;
+        b.box(travertine, wx, 0.35, -0.44, 0.48, 0.3, 0.44);
+        b.box(warmWin, wx, 0.35, -0.215, 0.38, 0.18, 0.016, 0, 0, 0, false, false);
+        b.box(warmWin, wx + side * 0.244, 0.35, -0.44, 0.016, 0.18, 0.34, 0, 0, 0, false, false);
+        b.box(marbleWhite, wx, 0.508, -0.44, 0.52, 0.028, 0.48);
+        // Pilasters along wing front facade
+        for (const px of [-0.18, -0.06, 0.06, 0.18]) {
+          b.box(marbleWhite, wx + px, 0.35, -0.212, 0.028, 0.29, 0.028);
+        }
+        // Upper stepped attic pavilion
+        b.box(travertine, wx, 0.61, -0.46, 0.36, 0.18, 0.34);
+        b.box(coolWin, wx, 0.61, -0.286, 0.28, 0.1, 0.014, 0, 0, 0, false, false);
+        b.box(roofSand, wx, 0.708, -0.46, 0.39, 0.024, 0.37);
+      }
+
+      // Manicured side garden parterres, emerald trees, gold-topped lamps & visitors
+      for (const side of [-1, 1]) {
+        const gx = side * 0.77;
+        b.box(lawn, gx, 0.092, -0.02, 0.26, 0.018, 0.88, 0, 0, 0, false, true);
+        b.box(hedge, gx, 0.118, -0.02, 0.22, 0.038, 0.78);
+        b.box(lawn, gx, 0.122, -0.02, 0.14, 0.038, 0.66, 0, 0, 0, false, true);
+        b.addMiniTree(gx, 0.096, -0.44, 0.84, 'oak');
+        b.addMiniTree(gx, 0.096, 0.32, 0.78, 'oak');
+        b.cyl(bronzePost, gx - side * 0.14, 0.158, 0.56, 0.01, 0.135, 6);
+        b.sphere(lampGlow, gx - side * 0.14, 0.232, 0.56, 0.026, false);
+        b.cyl(bronzePost, side * 0.34, 0.26, -0.17, 0.01, 0.12, 6);
+        b.sphere(lampGlow, side * 0.34, 0.33, -0.17, 0.024, false);
+      }
+      b.addPerson(0.12, 0.21, -0.14, 0.2, '#E11D48', '#1E293B', '#F5CBA7', '#0F172A', 0.82, 'stand');
+      b.addPerson(-0.16, 0.21, -0.16, -0.4, '#2563EB', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      b.addPerson(0.45, 0.092, 0.76, -1.0, '#F59E0B', '#1E293B', '#E8B894', '#0F172A', 0.8, 'walk');
+      break;
+    }
+
     default:
       return false;
   }

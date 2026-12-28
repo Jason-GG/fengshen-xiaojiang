@@ -88,8 +88,8 @@ export class VFXSystem {
     if (this.beams.length > 14) this.beams.shift();
   }
 
-  addHologram(gx, gy, color = '#38BDF8') {
-    this.holograms.push({ gx, gy, color, t: 0, dur: 0.52 });
+  addHologram(gx, gy, color = '#38BDF8', fw = 1, fh = 1) {
+    this.holograms.push({ gx, gy, color, fw, fh, t: 0, dur: 0.52 });
     if (this.holograms.length > 12) this.holograms.shift();
   }
 
@@ -173,7 +173,8 @@ export class VFXSystem {
         this.spawnBurst(ev.x, ev.y, ev.isRoad ? '#E2E8F0' : '#F8FAFC', ev.isRoad ? 9 : 16, 'dust');
         this.addRing(ev.x, ev.y, ev.isRoad ? '#FDE68A' : ev.color || '#34D399', ev.isRoad ? 1.05 : 1.9);
         if (!ev.isRoad) {
-          this.addHologram(ev.x, ev.y, '#38BDF8');
+          const [fw, fh] = Array.isArray(ev.footprint) ? ev.footprint : [1, 1];
+          this.addHologram(ev.x, ev.y, '#38BDF8', fw, fh);
           this.addBeam(ev.x, ev.y, ev.networkPulse === 'water' ? '#38BDF8' : '#FEF08A');
           this.spawnBurst(ev.x, ev.y, '#FEF08A', 14, 'firework');
           if (projectFn) {

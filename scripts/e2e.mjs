@@ -197,6 +197,17 @@ function makeHelpers(page) {
   await tapButton('设施:哈利法塔');
   await tapButton('确认建造');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.burj_khalifa), 1, '分页后应成功建造 Lv.5 终极奇观哈利法塔');
+  await tapButton('托盘右翻');
+  await tapButton('设施:湖心宫殿');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.lake_palace), 1, '应成功自动吸附 2×2 湖面并建造湖心观澜宫殿');
+  await tapButton('关闭');
+
+  // 公园文娱抽屉建造 2×2 翠湖生态大公园
+  await tapButton('分类:公园文娱');
+  await tapButton('设施:翠湖公园');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.lake_park), 1, '应成功建造 2×2 翠湖生态大公园');
   await tapButton('关闭');
 
   // 2.5D <-> 3D 分段切换、3D 360° 轨道旋转、倾角切换与射线拾取回环精度校验

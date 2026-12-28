@@ -24,7 +24,7 @@ import {
   ACESFilmicToneMapping,
   PCFShadowMap,
 } from 'three';
-import { MAX_GRID_SIZE, FACILITY_MAP } from '../config.js';
+import { MAX_GRID_SIZE, FACILITY_MAP, getFacilityFootprint } from '../config.js';
 import { getTrackOverlays } from '../engine.js';
 import { MaterialPalette, createBuildingMesh } from './models.js';
 import { WorldLayer3D, getTileSurfaceY } from './terrain-network.js';
@@ -384,7 +384,16 @@ export class Scene3D {
         } else {
           activeIndices.add(tile.idx);
           const isCornerMetro = b.id === 'metro_station' && ((b.trackMask || 0) & (1 | 4)) !== 0 && ((b.trackMask || 0) & (2 | 8)) !== 0;
-          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}`;
+          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}:${b.isOverWater ? 1 : 0}`;
+          const [fw, fh] = getFacilityFootprint(def);
+          const [cx, cy] = eng.getFootprintCenter(tile.x, tile.y, def);
+          let baseY = 0;
+          for (let dy = 0; dy < fh; dy++) {
+            for (let dx = 0; dx < fw; dx++) {
+              const ft = eng.tileAt(tile.x + dx, tile.y + dy);
+              if (ft) baseY = Math.max(baseY, Math.max(0, getTileSurfaceY(ft)));
+            }
+          }
           let entry = this.buildingEntries.get(tile.idx);
           if (!entry || entry.key !== bKey) {
             if (entry) {
@@ -392,13 +401,13 @@ export class Scene3D {
               this._disposeBuildingEntry(entry);
             }
             const group = createBuildingMesh(b, this.pal, tile.x, tile.y);
-            group.position.set(tile.x, getTileSurfaceY(tile), tile.y);
+            group.position.set(cx, baseY, cy);
             this.buildingsGroup.add(group);
             entry = {
               key: bKey,
               group,
               animated: group.userData.animated || [],
-              baseY: getTileSurfaceY(tile),
+              baseY,
             };
             this.buildingEntries.set(tile.idx, entry);
           }
@@ -462,6 +471,10 @@ export class Scene3D {
 
     if (id === 'bus_stop') {
       if ((roadE || roadW) && !(roadS || roadN)) return Math.PI / 2;
+      return 0;
+    }
+
+    if (id === 'lake_park' || id === 'lake_palace') {
       return 0;
     }
 

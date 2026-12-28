@@ -2,6 +2,7 @@
 // Silhouettes, palettes, roofs, and architectural relief are modeled 1-to-1 after assets/buildings-atlas.png
 // Uses per-material BufferGeometry merging & template caching for silky 60 FPS WebGL rendering
 import { Group } from 'three';
+import { getFacilityFootprint } from '../config.js';
 import { MaterialPalette, MeshBuilder, instantiateTemplate } from './primitives.js';
 import { buildZoneOrUtility } from './buildings-zones.js';
 import { buildCivicOrLandmark } from './buildings-civic.js';
@@ -29,6 +30,8 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
   const id = b.id;
   const lv = b.level || 1;
   const cleanTech = !!b.cleanTech;
+  const overWater = !!b.isOverWater;
+  const [fw, fh] = getFacilityFootprint(id);
   const tm = b.trackMask || 0;
   const isCorner = id === 'metro_station' && (tm & (1 | 4)) !== 0 && (tm & (2 | 8)) !== 0;
   const tileSeed = (gx * 17 + gy * 31) % 3;
@@ -44,13 +47,14 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
             : isCorner
               ? 1
               : 0;
-  const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}`;
+  const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}:${overWater ? 1 : 0}`;
 
   const tpl = pal.getTemplate(tplKey, (builder) => {
     const shared = getSharedMaterials(pal);
     const isLawnPlinth =
       id === 'park' ||
       id === 'central_park' ||
+      id === 'lake_park' ||
       id === 'wind_turbine' ||
       id === 'water_tower' ||
       id === 'eiffel_tower' ||
@@ -64,6 +68,7 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
       id === 'tower' ||
       id === 'tokyo_tower' ||
       id === 'burj_khalifa' ||
+      id === 'lake_palace' ||
       id === 'hospital' ||
       id === 'stadium';
     const plinthMat = isLawnPlinth
@@ -73,7 +78,17 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
         : id === 'water_park' || id === 'aquarium' || id === 'opera_house'
           ? pal.std('#DCEAF2', 0.8, 0.03)
           : pal.textured('paverPlaza', { roughness: 0.82, metalness: 0.03, color: '#E8E3D8' });
-    builder.box(plinthMat, 0, 0.022, 0, 0.92, 0.044, 0.92, 0, 0, 0, false, true);
+    const pw = fw - 0.08;
+    const pd = fh - 0.08;
+    builder.box(plinthMat, 0, 0.022, 0, pw, 0.044, pd, 0, 0, 0, false, true);
+
+    // Over-water stone pier foundation extending cleanly below ELEV_Y.WATER (-0.06) so waterfront buildings never float
+    if (overWater) {
+      const pierStone = pal.std('#D5C7AE', 0.84, 0.04);
+      const pierTrim = pal.std('#EFE6D5', 0.76, 0.04);
+      builder.box(pierStone, 0, -0.09, 0, pw + 0.06, 0.18, pd + 0.06, 0, 0, 0, false, true);
+      builder.box(pierTrim, 0, 0.008, 0, pw + 0.08, 0.024, pd + 0.08, 0, 0, 0, false, true);
+    }
 
     const handled =
       buildZoneOrUtility(builder, pal, id, lv, cleanTech, variant, shared) ||

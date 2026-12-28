@@ -28,6 +28,7 @@ import {
   SECTOR_SIZE,
   LAND_SECTORS,
   FACILITY_MAP,
+  getFacilityFootprint,
   BUILDING_STYLES,
 } from '../config.js';
 import { createBuildingMesh } from './models.js';
@@ -271,7 +272,7 @@ export class WorldLayer3D {
         }
 
         // Organic forest trees on locked parcels & vacant hills
-        if (!tile.building) {
+        if (!tile.building && !tile.occupiedBy) {
           const hash = Math.abs(((gx * 73 + gy * 131) ^ (gx * 19 + gy * 37 + gx * gy)) % 7);
           if (!tile.unlocked && ((tile.terrain === 'hill' && hash <= 2) || (tile.terrain === 'grass' && hash === 0))) {
             treePlacements.push({
@@ -1372,20 +1373,38 @@ export class WorldLayer3D {
         }
       }
 
-      // 2) Pending building blueprint ghost + coverage radius ring
+      // 2) Pending building blueprint ghost + coverage radius ring (supports 1x1 & 2x2 lake buildings!)
       if (pp) {
         const def = FACILITY_MAP[pp.facilityId];
         if (def) {
+          const [fw, fh] = getFacilityFootprint(def);
           const check = game.checkBlueprintPlacement(pp.x, pp.y, def.id);
           const col = check.ok ? '#4ADE80' : '#EF4444';
-          const tile = eng.tileAt(pp.x, pp.y);
-          const by = tile ? Math.max(0, getTileSurfaceY(tile)) : 0;
+          const [cx, cy] = eng.getFootprintCenter(pp.x, pp.y, def);
+          let by = 0;
+          for (let dy = 0; dy < fh; dy++) {
+            for (let dx = 0; dx < fw; dx++) {
+              const ft = eng.tileAt(pp.x + dx, pp.y + dy);
+              if (ft) by = Math.max(by, Math.max(0, getTileSurfaceY(ft)));
+            }
+          }
 
-          const boxMat = new MeshBasicMaterial({ color: col, transparent: true, opacity: 0.28, depthWrite: false });
-          addPart(this.previewGroup, UNIT_BOX, boxMat, pp.x, by + 0.5, pp.y, 0.96, 1.0, 0.96, 0, 0, 0, false, false);
+          if ((fw > 1 || fh > 1) && Array.isArray(check.cells)) {
+            for (const c of check.cells) {
+              const padCol = c.ok ? (c.isWater ? '#38BDF8' : '#4ADE80') : '#EF4444';
+              const padMat = new MeshBasicMaterial({ color: padCol, transparent: true, opacity: 0.44, depthWrite: false, side: DoubleSide });
+              const pad = new Mesh(UNIT_PLANE, padMat);
+              pad.position.set(c.x, by + 0.06, c.y);
+              pad.scale.set(0.94, 1, 0.94);
+              this.previewGroup.add(pad);
+            }
+          }
 
-          const ghost = createBuildingMesh({ id: def.id, level: 1, cleanTech: false }, this.pal, pp.x, pp.y);
-          ghost.position.set(pp.x, by + 0.01, pp.y);
+          const boxMat = new MeshBasicMaterial({ color: col, transparent: true, opacity: 0.24, depthWrite: false });
+          addPart(this.previewGroup, UNIT_BOX, boxMat, cx, by + 0.55, cy, fw - 0.04, 1.1, fh - 0.04, 0, 0, 0, false, false);
+
+          const ghost = createBuildingMesh({ id: def.id, level: 1, cleanTech: false, isOverWater: !!check.isOverWater }, this.pal, pp.x, pp.y);
+          ghost.position.set(cx, by + 0.01, cy);
           this.previewGroup.add(ghost);
 
           if (def.radius) {
@@ -1393,24 +1412,27 @@ export class WorldLayer3D {
             rGeo.rotateX(-Math.PI / 2);
             const rMat = new MeshBasicMaterial({ color: check.ok ? def.color : '#EF4444', transparent: true, opacity: 0.75, side: DoubleSide });
             const ring = new Mesh(rGeo, rMat);
-            ring.position.set(pp.x, by + 0.08, pp.y);
+            ring.position.set(cx, by + 0.08, cy);
             this.previewGroup.add(ring);
           }
         }
       }
 
-      // 3) Selected tile highlight ring + coverage ring + bobbing pointer
+      // 3) Selected tile highlight ring + coverage ring + bobbing pointer (resolves 2x2 root cleanly!)
       if (sel) {
-        const st = eng.tileAt(sel.x, sel.y);
+        const st = eng.resolveBuildingTile(sel.x, sel.y);
         if (st && st.building) {
           const def = FACILITY_MAP[st.building.id];
+          const [fw, fh] = getFacilityFootprint(def);
+          const [scx, scy] = eng.getFootprintCenter(st.x, st.y, def);
           const by = Math.max(0, getTileSurfaceY(st));
           const styleCol = (BUILDING_STYLES[st.building.id] && BUILDING_STYLES[st.building.id].theme) || '#38BDF8';
-          const selGeo = new RingGeometry(0.46, 0.56, 4);
+          const span = Math.max(fw, fh);
+          const selGeo = new RingGeometry(0.46 * span, 0.56 * span, 4);
           selGeo.rotateX(-Math.PI / 2);
           selGeo.rotateY(Math.PI / 4);
           const selMesh = new Mesh(selGeo, new MeshBasicMaterial({ color: '#FACC15', side: DoubleSide }));
-          selMesh.position.set(sel.x, by + 0.09, sel.y);
+          selMesh.position.set(scx, by + 0.09, scy);
           this.previewGroup.add(selMesh);
 
           if (def?.radius) {
@@ -1420,18 +1442,19 @@ export class WorldLayer3D {
               rGeo,
               new MeshBasicMaterial({ color: def.color || styleCol, transparent: true, opacity: 0.72, side: DoubleSide })
             );
-            ring.position.set(sel.x, by + 0.08, sel.y);
+            ring.position.set(scx, by + 0.08, scy);
             this.previewGroup.add(ring);
           }
 
           // Floating 3D diamond beacon above selected tile
+          const ptrY = by + (span > 1 ? 2.15 : 1.8);
           const ptr = addPart(
             this.previewGroup,
             UNIT_CONE,
             new MeshBasicMaterial({ color: styleCol }),
-            sel.x,
-            by + 1.8,
-            sel.y,
+            scx,
+            ptrY,
+            scy,
             0.24,
             0.34,
             0.24,
@@ -1441,7 +1464,7 @@ export class WorldLayer3D {
             false,
             false
           );
-          ptr.userData.bobBaseY = by + 1.8;
+          ptr.userData.bobBaseY = ptrY;
           ptr.userData.isSelectPointer = true;
         }
       }

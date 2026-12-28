@@ -386,6 +386,24 @@ export const CITY_KNOWLEDGE = {
     summary: '采用 Y 形三翼与 27 级螺旋退台巧妙打散高空卡门涡街风振，将酒店、办公、观景与巨型音乐喷泉广场垂直折叠于高密 TOD 核心，成就现代工程巅峰。',
     ruleTip: 'Lv.5 国际名城终极冠冕！全城 +18 幸福、7.0 格超级辐射与每日 $440 巅峰文旅，支持举办国际庆典盛会！',
   },
+  lake_park: {
+    id: 'lake_park',
+    cat: 'leisure',
+    concept: '蓝绿空间与中央湖泊生态海绵系统',
+    en: 'Blue-Green Infrastructure & Urban Central Lakes',
+    city: '中国杭州西湖 · 美国纽约中央公园',
+    summary: '将大尺度水域湖面与生态林荫湿地融为一体，既能在暴雨时蓄滞雨水、炎夏缓解热岛效应，又为高密城区留出全龄共享的亲水慢行与休闲绿肺。',
+    ruleTip: '2×2 大型生态湖园！可直接落成于天然 2×2 湖面、岸线或陆地，强力吸污 32 点并辐射 5.6 格宜居幸福光环，涉水建造享额外滨水文旅加成！',
+  },
+  lake_palace: {
+    id: 'lake_palace',
+    cat: 'landmarks',
+    concept: '滨水城市客厅与湖心标志性建筑群',
+    en: 'Waterfront Civic Anchors & Lakeside Landmark Complexes',
+    city: '新加坡滨海湾 · 瑞士日内瓦湖岸',
+    summary: '以开阔水景为天然前庭，将宏伟玻璃穹顶、石柱廊桥与叠水喷泉嵌入城市核心水岸，把天然湖泊升级为全城最具辨识度的国际文旅会客厅。',
+    ruleTip: '2×2 湖心观澜地标！无需道路紧贴即可直接落成于 2×2 湖泊或岸线，涉水建造触发 +25% 湖心奇观文旅溢价与全城 +12 幸福，支持举办国际水岸盛会！',
+  },
 };
 
 export const KNOWLEDGE_ORDER = Object.keys(CITY_KNOWLEDGE);

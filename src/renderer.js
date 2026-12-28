@@ -13,6 +13,7 @@ import {
   OVERLAY_MODES,
   FACILITIES,
   FACILITY_MAP,
+  getFacilityFootprint,
   BUILDING_STYLES,
   MAYOR_TIERS,
   TAX_LEVELS,
@@ -414,7 +415,9 @@ export class Renderer {
       }
     }
 
-    this._renderBanners(ctx, game);
+    if (!game.pendingPlacement) {
+      this._renderBanners(ctx, game);
+    }
 
     if (game.overlay === 'visit_confirm') this._renderVisitConfirmModal(ctx, game, H);
     else if (game.overlay === 'policy') this._renderPolicyModal(ctx, game, H);
@@ -809,10 +812,33 @@ export class Renderer {
         const gy = s - gx;
         const tile = eng.tileAt(gx, gy);
         const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
-        if (sx < -tw * 3 || sx > W + tw * 3 || sy < -th * 6 || sy > H + th * 6) continue;
+        if (sx < -tw * 5 || sx > W + tw * 5 || sy < -th * 8 || sy > H + th * 8) continue;
 
-        if (tile.building) {
+        // 2×2 等大型多格建筑在对角线 s = rx + ry + 1 处一次性绘制（严格晚于全部 5 个后邻格 s <= rx+ry，严格早于全部 5 个前邻格 s >= rx+ry+2，杜绝前后穿模！）
+        if (tile.occupiedBy) {
+          const root = eng.tileAt(tile.occupiedBy.x, tile.occupiedBy.y);
+          if (root && root.building) {
+            const rDef = FACILITY_MAP[root.building.id];
+            const [fw, fh] = getFacilityFootprint(rDef);
+            const drawTrigger = fw > 1 ? gx === root.x + fw - 1 && gy === root.y : gx === root.x && gy === root.y + fh - 1;
+            if (drawTrigger) {
+              const [cx, cy] = eng.getFootprintCenter(root.x, root.y, rDef);
+              const [csx, csy] = this.gridToScreen(cx, cy, cam, H, W);
+              const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(root.idx);
+              ctx.save();
+              if (isUnderground) ctx.globalAlpha = 0.28;
+              if (bScale !== 1) {
+                ctx.translate(csx, csy);
+                ctx.scale(1, bScale);
+                ctx.translate(-csx, -csy);
+              }
+              this._drawFacility(ctx, csx, csy, tw, th, root.building, night, t, isBlueprint, isMacroLOD, root.x, root.y);
+              ctx.restore();
+            }
+          }
+        } else if (tile.building) {
           const def = FACILITY_MAP[tile.building.id];
+          const [fw, fh] = getFacilityFootprint(def);
           if (def && def.isRoad && (tile.building.elevation || 0) === 0 && (tile.terrain === 'water' || tile.building.isBridge)) {
             // 已在 B1 / B1.8 按精确画家深度序绘制
           } else if (!isBlueprint && !isMacroLOD && eng._hasTrafficLight && eng._hasTrafficLight(tile)) {
@@ -824,7 +850,7 @@ export class Renderer {
             elevatedRoadDraws.push([sx, sy, tile.building, tile.terrain === 'water', gx, gy]);
           } else if (def && def.isTrack && (tile.building.elevation || 0) > 0) {
             elevatedTrackDraws.push([sx, sy, tile.building, def, tile.terrain === 'water', gx, gy]);
-          } else if (def && !def.isRoad && !def.isTrack) {
+          } else if (def && !def.isRoad && !def.isTrack && fw === 1 && fh === 1) {
             const bScale = game.visitingShowcase ? 1 : game.vfx.getTileScale(tile.idx);
             ctx.save();
             if (isUnderground) ctx.globalAlpha = 0.28;
@@ -961,17 +987,20 @@ export class Renderer {
       if (game.pendingPlacement) {
         this._drawPendingPlacement(ctx, game, cam, H, t);
       } else if (game.selectedTile) {
-        const st = eng.tileAt(game.selectedTile.x, game.selectedTile.y);
+        const st = eng.resolveBuildingTile(game.selectedTile.x, game.selectedTile.y);
         if (st && st.building) {
           const sDef = FACILITY_MAP[st.building.id];
+          const [fw, fh] = getFacilityFootprint(sDef);
+          const [scx, scy] = eng.getFootprintCenter(st.x, st.y, sDef);
           if (sDef.radius) {
-            this._drawCoverageRing(ctx, st.x, st.y, sDef.radius, sDef.color, cam, H);
+            this._drawCoverageRing(ctx, scx, scy, sDef.radius, sDef.color, cam, H);
           }
-          const [ssx, ssy] = this.gridToScreen(st.x, st.y, cam, H, W);
+          const [ssx, ssy] = this.gridToScreen(scx, scy, cam, H, W);
           const spKey = resolveBuildingSpriteKey(st.building);
           const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
+          const baseLift = fw > 1 || fh > 1 ? th * Math.max(fw, fh) * 0.98 : th * 0.92;
           const roofLift = sp
-            ? tw * 2.0 * (sp.tileSpan || 1.22) * (sp.h / sp.w) * (sp.anchorY || 0.96) - th * 0.92 + 6
+            ? tw * 2.0 * (sp.tileSpan || 1.22) * (sp.h / sp.w) * (sp.anchorY || 0.96) - baseLift + 6
             : 28 * cam.zoom;
           const bob = Math.sin(t * 5.2) * 3.5;
           const py = ssy - roofLift - 10 + bob;
@@ -5768,28 +5797,48 @@ export class Renderer {
     ctx.restore();
   }
 
-  // 蓝图 3D 绿/红透明放置立方体 + 黄色角标 + 浮动 ✓/✕ 确认（完全复刻视频 00:19~01:08）
+  // 蓝图 3D 绿/红透明放置立方体 + 黄色角标 + 浮动 ✓/✕ 确认（支持 1×1 与 2×2 湖景大建筑！）
   _drawPendingPlacement(ctx, game, cam, H, t, onlyHud = false) {
     const pp = game.pendingPlacement;
     const eng = game.engine;
     const def = FACILITY_MAP[pp.facilityId];
     if (!def) return;
+    const [fw, fh] = getFacilityFootprint(def);
+    const isMulti = fw > 1 || fh > 1;
     const check = game.checkBlueprintPlacement(pp.x, pp.y, def.id);
-    const [sx, sy] = this.gridToScreen(pp.x, pp.y, cam, H);
+    const [cx, cy] = eng.getFootprintCenter(pp.x, pp.y, def);
+    const [sx, sy] = this.gridToScreen(cx, cy, cam, H);
     const tw = ISO_TW * cam.zoom;
     const th = ISO_TH * cam.zoom;
-    const boxH = 38 * cam.zoom;
+    const boxH = (isMulti ? 52 : 38) * cam.zoom;
 
     if (!onlyHud) {
       if (def.radius) {
-        this._drawCoverageRing(ctx, pp.x, pp.y, def.radius, check.ok ? def.color : '#EF4444', cam, H);
+        this._drawCoverageRing(ctx, cx, cy, def.radius, check.ok ? def.color : '#EF4444', cam, H);
+      }
+
+      // 多格大建筑（2×2）逐格高亮每块土地/湖面可建或冲突状态，直观零困惑！
+      if (isMulti && Array.isArray(check.cells)) {
+        for (const c of check.cells) {
+          const [csx, csy] = this.gridToScreen(c.x, c.y, cam, H);
+          isoDiamond(ctx, csx, csy, tw * 0.96, th * 0.96);
+          ctx.fillStyle = c.ok
+            ? c.isWater
+              ? 'rgba(56, 189, 248, 0.36)'
+              : 'rgba(74, 222, 128, 0.32)'
+            : 'rgba(239, 68, 68, 0.56)';
+          ctx.fill();
+          ctx.strokeStyle = c.ok ? (c.isWater ? '#7DD3FC' : '#86EFAC') : '#FCA5A5';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
       }
 
       // 3D 半透明体积放置盒（绿=可建，红=冲突/需靠路）
-      const fillTop = check.ok ? 'rgba(74, 222, 128, 0.32)' : 'rgba(248, 113, 113, 0.45)';
-      const fillL = check.ok ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.38)';
-      const fillR = check.ok ? 'rgba(22, 163, 74, 0.26)' : 'rgba(220, 38, 38, 0.44)';
-      isoBox(ctx, sx, sy, tw * 0.98, th * 0.98, boxH, fillTop, fillL, fillR, check.ok ? '#86EFAC' : '#FCA5A5');
+      const fillTop = check.ok ? 'rgba(74, 222, 128, 0.26)' : 'rgba(248, 113, 113, 0.42)';
+      const fillL = check.ok ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.36)';
+      const fillR = check.ok ? 'rgba(22, 163, 74, 0.24)' : 'rgba(220, 38, 38, 0.42)';
+      isoBox(ctx, sx, sy, tw * fw * 0.98, th * fh * 0.98, boxH, fillTop, fillL, fillR, check.ok ? '#86EFAC' : '#FCA5A5');
 
       // 预览实体 2.5D 高清建筑精灵
       ctx.save();
@@ -5800,7 +5849,17 @@ export class Renderer {
         sy,
         tw,
         th,
-        { id: def.id, level: 1, roadMask: 15, powered: true, watered: true, hasRoad: true, cleanTech: false },
+        {
+          id: def.id,
+          level: 1,
+          roadMask: 15,
+          powered: true,
+          watered: true,
+          hasRoad: true,
+          cleanTech: false,
+          isOverWater: !!check.isOverWater,
+          footprint: [fw, fh],
+        },
         0,
         t,
         false,
@@ -5810,14 +5869,14 @@ export class Renderer {
       );
       ctx.restore();
 
-      // 底座四向黄色指示三角（参考视频 00:20 绿盒四角箭头）
+      // 底座四向黄色指示角标
       if (check.ok) {
         ctx.fillStyle = '#FACC15';
         const pts = [
-          [sx, sy + th + 6],
-          [sx, sy - th - 6],
-          [sx - tw - 6, sy],
-          [sx + tw + 6, sy],
+          [sx, sy + th * fh + 6],
+          [sx, sy - th * fh - 6],
+          [sx - tw * fw - 6, sy],
+          [sx + tw * fw + 6, sy],
         ];
         for (const [ax, ay] of pts) {
           ctx.beginPath();
@@ -5832,7 +5891,7 @@ export class Renderer {
     if (check.ok && synPreview.tags.length) {
       ctx.save();
       for (const tag of synPreview.tags) {
-        if (tag.tx !== pp.x || tag.ty !== pp.y) {
+        if (Math.hypot(tag.tx - cx, tag.ty - cy) > 0.25) {
           const [nx, ny] = this.gridToScreen(tag.tx, tag.ty, cam, H);
           ctx.setLineDash([5, 4]);
           ctx.strokeStyle = tag.color;
@@ -5850,12 +5909,13 @@ export class Renderer {
       ctx.restore();
     }
 
+    const wfSuffix = check.waterfrontBonus && def.waterfrontBonusGen ? ` (+${def.waterfrontBonusGen}💧)` : check.isOverWater ? ' 🌊湖面' : '';
     const label = check.ok
-      ? `${def.short} -$${check.cost}${check.waterfrontBonus ? ' (+45💧)' : ''}`
+      ? `${isMulti ? `${fw}×${fh} ` : ''}${def.short} -$${check.cost}${wfSuffix}`
       : check.reason;
     ctx.font = `700 11px ${FONT}`;
-    const pw = Math.min(204, ctx.measureText(label).width + 20);
-    const py = sy - boxH - th - 14;
+    const pw = Math.min(232, ctx.measureText(label).width + 20);
+    const py = Math.max(72, Math.min(H - 190, sy - boxH - th * fh - 14));
     roundRect(ctx, sx - pw / 2, py - 11, pw, 22, 11);
     ctx.fillStyle = check.ok ? 'rgba(6, 78, 59, 0.92)' : 'rgba(153, 27, 27, 0.94)';
     ctx.fill();
@@ -5870,7 +5930,7 @@ export class Renderer {
     if (check.ok && synPreview.tags.length) {
       synPreview.tags.slice(0, 2).forEach((tag, idx) => {
         ctx.font = `700 10.5px ${FONT}`;
-        const twTag = Math.min(236, ctx.measureText(tag.text).width + 18);
+        const twTag = Math.min(248, ctx.measureText(tag.text).width + 18);
         const ty = py - 26 - idx * 23;
         roundRect(ctx, sx - twTag / 2, ty - 10, twTag, 20, 10);
         ctx.fillStyle = tag.kind === 'warn' ? 'rgba(120, 53, 15, 0.94)' : 'rgba(15, 23, 42, 0.9)';
@@ -5886,7 +5946,7 @@ export class Renderer {
 
     // 松手后右侧竖排大号光泽绿 ✓ / 红 ✕
     if (!pp.dragging) {
-      const bx = Math.max(48, Math.min(this.W - 44, sx + tw + 26));
+      const bx = Math.max(48, Math.min(this.W - 44, sx + tw * fw + 26));
       const by = Math.max(96, Math.min(H - 220, sy - 6));
       if (check.ok) {
         this._drawGlossyConfirmBtn(ctx, bx, by, '#22C55E', '✓', '确认建造', () => game.confirmPendingPlacement());
@@ -5906,22 +5966,52 @@ export class Renderer {
       return;
     }
 
+    const [fw, fh] = getFacilityFootprint(id);
+    const isMulti = fw > 1 || fh > 1;
     const spKey = resolveBuildingSpriteKey(b);
     const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
 
     if (sp) {
       ctx.save();
+      // 涉水建筑自动铺设沉水石砌滨水台基/栈台，杜绝悬浮感！
+      if (b.isOverWater && !isBlueprint) {
+        if (!isMulti) {
+          isoBox(
+            ctx,
+            sx,
+            sy + 4.5 * s,
+            tw * 1.0,
+            th * 1.0,
+            5.2 * s,
+            lerpColor('#EAE0CD', '#334155', night * 0.68),
+            lerpColor('#CDBFA3', '#1E293B', night * 0.72),
+            lerpColor('#B1A184', '#0F172A', night * 0.75)
+          );
+          if (!isMacroLOD) {
+            ctx.strokeStyle = night > 0.35 ? 'rgba(125,211,252,0.28)' : 'rgba(255,255,255,0.52)';
+            ctx.lineWidth = Math.max(0.8, 1.3 * s);
+            isoDiamond(ctx, sx, sy + 5.2 * s, tw * 1.06, th * 1.06);
+            ctx.stroke();
+          }
+        } else if (!isMacroLOD) {
+          ctx.strokeStyle = night > 0.35 ? 'rgba(125,211,252,0.3)' : 'rgba(255,255,255,0.48)';
+          ctx.lineWidth = Math.max(0.9, 1.5 * s);
+          isoDiamond(ctx, sx, sy + 3.2 * s, tw * fw * 1.03, th * fh * 1.03);
+          ctx.stroke();
+        }
+      }
       if (!isMacroLOD) {
         ctx.fillStyle = isBlueprint ? 'rgba(30, 64, 120, 0.12)' : 'rgba(12, 24, 38, 0.24)';
         ctx.beginPath();
-        ctx.ellipse(sx, sy + 2 * s, Math.max(0.5, tw * 0.88), Math.max(0.5, th * 0.82), 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy + 2 * s, Math.max(0.5, tw * fw * 0.88), Math.max(0.5, th * fh * 0.82), 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
       const drawW = tw * 2.0 * (sp.tileSpan || 1.22);
       const drawH = drawW * (sp.h / sp.w);
       const dx = sx - drawW * sp.anchorX;
-      const dy = sy + th * 0.92 - drawH * sp.anchorY;
+      const baseLift = isMulti ? th * Math.max(fw, fh) * 0.98 : th * 0.92;
+      const dy = sy + baseLift - drawH * sp.anchorY;
 
       if (isBlueprint) ctx.globalAlpha = 0.82;
       ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
@@ -6504,6 +6594,78 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(sx + 8 * s, sy - 4 * s - Math.sin(fp * Math.PI) * 8 * s, safeR(1.8 * s), 0, Math.PI * 2);
       ctx.fill();
+    } else if (id === 'lake_park') {
+      // 2×2 翠湖生态大公园：双侧碧波涟漪 + 飘落樱花微光 + 暮色湖心亭与园灯暖光
+      const rp1 = posMod(t * 0.52 + phase, 1);
+      const rp2 = posMod(t * 0.52 + phase + 0.5, 1);
+      ctx.strokeStyle = night > 0.35 ? `rgba(165, 243, 252, ${Math.sin(rp1 * Math.PI) * 0.36})` : `rgba(255, 255, 255, ${Math.sin(rp1 * Math.PI) * 0.58})`;
+      ctx.lineWidth = Math.max(0.8, 1.2 * s);
+      ctx.beginPath();
+      ctx.ellipse(sx - drawW * 0.16, dy + drawH * 0.48, safeR((4 + rp1 * 9) * s), safeR((2 + rp1 * 4.5) * s), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = night > 0.35 ? `rgba(165, 243, 252, ${Math.sin(rp2 * Math.PI) * 0.34})` : `rgba(255, 255, 255, ${Math.sin(rp2 * Math.PI) * 0.54})`;
+      ctx.beginPath();
+      ctx.ellipse(sx + drawW * 0.18, dy + drawH * 0.55, safeR((3.5 + rp2 * 8.5) * s), safeR((1.8 + rp2 * 4.2) * s), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (night > 0.25) {
+        const gA = Math.min(0.86, night * 0.9);
+        ctx.fillStyle = `rgba(254, 240, 138, ${gA})`;
+        // 湖心亭暖光 + 环湖路灯
+        ctx.beginPath();
+        ctx.arc(sx, dy + drawH * 0.47, safeR(4.6 * s), 0, Math.PI * 2);
+        for (const [lx, ly] of [[-0.29, 0.36], [0.31, 0.42], [-0.1, 0.72], [0.12, 0.72]]) {
+          ctx.moveTo(sx + drawW * lx + 2.2 * s, dy + drawH * ly);
+          ctx.arc(sx + drawW * lx, dy + drawH * ly, safeR(2.2 * s), 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+    } else if (id === 'lake_palace') {
+      // 2×2 湖心观澜宫殿：湖心喷泉动态水花 + 玻璃穹顶日间流光 + 暮色宫殿华灯与水面倒影
+      const fp = posMod(t * 1.45 + phase, 1);
+      const fx = sx;
+      const fy = dy + drawH * 0.66;
+      ctx.fillStyle = `rgba(224, 247, 255, ${(1 - fp) * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy - Math.sin(fp * Math.PI) * 11 * s, safeR(2.2 * s), 0, Math.PI * 2);
+      ctx.arc(fx - 5 * s * fp, fy + 1 * s - Math.sin(fp * Math.PI) * 7.5 * s, safeR(1.6 * s), 0, Math.PI * 2);
+      ctx.arc(fx + 5 * s * fp, fy + 1 * s - Math.sin(fp * Math.PI) * 7.5 * s, safeR(1.6 * s), 0, Math.PI * 2);
+      ctx.fill();
+      const rp = posMod(t * 0.48 + phase, 1);
+      ctx.strokeStyle = night > 0.35 ? `rgba(125, 211, 252, ${Math.sin(rp * Math.PI) * 0.42})` : `rgba(255, 255, 255, ${Math.sin(rp * Math.PI) * 0.56})`;
+      ctx.lineWidth = Math.max(0.8, 1.3 * s);
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 6 * s, safeR((8 + rp * 11) * s), safeR((3.8 + rp * 5.2) * s), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const shimmer = posMod(t * 0.5 + phase, 3.0);
+      if (shimmer < 0.8) {
+        const p = shimmer / 0.8;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.sin(p * Math.PI) * 0.55})`;
+        ctx.beginPath();
+        ctx.ellipse(sx + (p - 0.5) * 28 * s, dy + drawH * 0.16, safeR(8 * s), safeR(3.2 * s), -0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (night > 0.25) {
+        const gA = Math.min(0.88, night * 0.92);
+        // 天蓝穹顶通透夜光 + 宫殿柱廊与长桥暖金灯串
+        ctx.fillStyle = `rgba(125, 211, 252, ${gA * 0.42})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, dy + drawH * 0.17, safeR(19 * s), safeR(11 * s), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(254, 240, 138, ${gA})`;
+        for (const [lx, ly] of [
+          [-0.14, 0.37],
+          [0, 0.35],
+          [0.14, 0.37],
+          [-0.19, 0.46],
+          [0.19, 0.46],
+          [-0.39, 0.6],
+          [0.39, 0.6],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(sx + drawW * lx, dy + drawH * ly, safeR(2.6 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
     // 暮光/夜景：住宅、别墅、商业与酒店亮起温暖窗灯
@@ -6574,6 +6736,22 @@ export class Renderer {
       isoBox(ctx, sx, sy + 2 * s, tw * 0.66, th * 0.66, 20 * s, '#E0F2FE', '#38BDF8', '#0284C7');
       isoBox(ctx, sx, sy - 18 * s, tw * 0.44, th * 0.44, 28 * s, '#F0F9FF', '#7DD3FC', '#0369A1');
       isoBox(ctx, sx, sy - 46 * s, tw * 0.22, th * 0.22, 30 * s, '#FFFFFF', '#BAE6FD', '#0284C7');
+      return;
+    }
+    if (b.id === 'lake_park' || b.id === 'lake_palace') {
+      isoBox(ctx, sx, sy + 4 * s, tw * 1.92, th * 1.92, 6 * s, '#EFE6D5', '#D6C8AE', '#B6A68C');
+      isoDiamond(ctx, sx, sy + 1 * s, tw * 1.56, th * 1.56);
+      ctx.fillStyle = '#22D3EE';
+      ctx.fill();
+      if (b.id === 'lake_palace') {
+        isoBox(ctx, sx, sy - 10 * s, tw * 1.0, th * 0.86, 24 * s, '#F8FAFC', '#E2E8F0', '#CBD5E1');
+        ctx.fillStyle = '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(sx, sy - 34 * s, Math.max(4, 14 * s), Math.PI, 0);
+        ctx.fill();
+      } else {
+        isoBox(ctx, sx, sy - 2 * s, tw * 0.48, th * 0.48, 12 * s, '#0D9488', '#9A6B42', '#78350F');
+      }
       return;
     }
     const lv = b.level || 1;
@@ -9080,7 +9258,8 @@ export class Renderer {
           bg = '#0284C7';
         }
         if (!icon) continue;
-        const [sx, sy] = this.gridToScreen(tile.x, tile.y, cam, H);
+        const [wcx, wcy] = eng.getFootprintCenter(tile.x, tile.y, def);
+        const [sx, sy] = this.gridToScreen(wcx, wcy, cam, H);
         if (sx < -24 || sx > this.W + 24 || sy < -24 || sy > H + 24) continue;
         const wy = sy - 38 * cam.zoom + bob;
         ctx.save();
@@ -9102,13 +9281,25 @@ export class Renderer {
 
   _drawVFX(ctx, vfx, cam, H, hidePopups = false) {
     const s = cam.zoom;
-    // 蓝色建造全息光罩（视频 00:22）
+    // 蓝色建造全息光罩（视频 00:22，支持 1×1 与 2×2 大建筑全尺幅包覆）
     for (const h of vfx.holograms) {
       const p = h.t / h.dur;
       const [sx, sy] = this.gridToScreen(h.gx, h.gy, cam, H);
+      const fw = h.fw || 1;
+      const fh = h.fh || 1;
       ctx.save();
       ctx.globalAlpha = (1 - p) * 0.72;
-      isoBox(ctx, sx, sy, ISO_TW * s * (0.95 + p * 0.12), ISO_TH * s * (0.95 + p * 0.12), 42 * s * (1 - p * 0.3), '#7DD3FC', '#38BDF8', '#0284C7');
+      isoBox(
+        ctx,
+        sx,
+        sy,
+        ISO_TW * s * fw * (0.95 + p * 0.12),
+        ISO_TH * s * fh * (0.95 + p * 0.12),
+        (fw > 1 ? 56 : 42) * s * (1 - p * 0.3),
+        '#7DD3FC',
+        '#38BDF8',
+        '#0284C7'
+      );
       ctx.restore();
     }
     // 金色冲天建造光柱
@@ -10008,14 +10199,17 @@ export class Renderer {
         const tileOverlays = getTrackOverlays(tile);
         if (tileOverlays.length) {
           col = tileOverlays.some((ov) => FACILITY_MAP[ov.id]?.trackType === 'metro') ? '#22D3EE' : '#93C5FD';
-        } else if (tile.building) {
-          const def = FACILITY_MAP[tile.building.id];
+        } else if (tile.building || tile.occupiedBy) {
+          const rTile = tile.building ? tile : eng.resolveBuildingTile(gx, gy);
+          const def = rTile && rTile.building ? FACILITY_MAP[rTile.building.id] : null;
           if (def?.isTrack) col = def.trackType === 'metro' ? '#22D3EE' : '#93C5FD';
           else if (def?.isHighway) col = '#F97316';
           else if (def?.isRoad) col = '#CBD5E1';
           else if (def?.zone === 'R') col = '#22C55E';
           else if (def?.zone === 'C') col = '#3B82F6';
           else if (def?.zone === 'I') col = '#F59E0B';
+          else if (def?.id === 'lake_park') col = '#2DD4BF';
+          else if (def?.id === 'lake_palace') col = '#38BDF8';
           else col = '#E879F9';
         } else if (tile.terrain === 'water') {
           const wm = waterMeta[tile.idx];

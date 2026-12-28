@@ -7,6 +7,7 @@ import {
   OVERLAY_MODES,
   FACILITIES,
   FACILITY_MAP,
+  getFacilityFootprint,
   BASE_GRID_SIZE,
   CORE_OFFSET,
   SECTOR_SIZE,
@@ -35,7 +36,7 @@ export const PANEL_FACILITIES = {
   power: ['wind_turbine', 'substation', 'power_plant', 'solar_plant', 'fusion_dome'],
   water: ['water_tower', 'water_pump', 'water_plant'],
   services: ['fire_station', 'police_station', 'school', 'hospital', 'university'],
-  leisure: ['park', 'plaza', 'water_park', 'sports_arena', 'stadium'],
+  leisure: ['park', 'plaza', 'water_park', 'sports_arena', 'stadium', 'lake_park'],
   landmarks: [
     'aquarium',
     'grand_hotel',
@@ -47,6 +48,7 @@ export const PANEL_FACILITIES = {
     'opera_house',
     'statue_liberty',
     'burj_khalifa',
+    'lake_palace',
   ],
 };
 
@@ -323,14 +325,15 @@ export class Game {
     return 'normal';
   }
 
-  // 蓝图建造时的临路校验（绿盒=可建，红盒=阻挡或未紧邻道路）
+  // 蓝图建造时的临路校验（绿盒=可建，红盒=阻挡或未紧邻道路；涉水湖心建筑免陆路限制）
   checkBlueprintPlacement(x, y, facilityId) {
     if (!this.engine) return { ok: false, reason: '引擎未就绪' };
     const base = this.engine.canBuild(x, y, facilityId, { elevation: this.networkElevation });
     if (!base.ok) return base;
     const def = FACILITY_MAP[facilityId];
-    if (def && def.needsRoad && !this.engine.isAdjacentToRoad(x, y)) {
-      return { ok: false, reason: '需沿道路建造' };
+    const [fw, fh] = getFacilityFootprint(def);
+    if (def && def.needsRoad && !base.isOverWater && !this.engine.isAdjacentToRoad(x, y, fw, fh)) {
+      return { ok: false, reason: '需沿道路建造', footprint: [fw, fh], cells: base.cells };
     }
     return base;
   }
@@ -743,7 +746,7 @@ export class Game {
 
   openKnowledgeForSelected() {
     if (!this.selectedTile || !this.engine) return;
-    const tile = this.engine.tileAt(this.selectedTile.x, this.selectedTile.y);
+    const tile = this.engine.resolveBuildingTile(this.selectedTile.x, this.selectedTile.y);
     if (!tile || !tile.building) return;
     this.openAlmanac(tile.building.id, 'cards');
   }
@@ -998,9 +1001,10 @@ export class Game {
       const spot = this._findBestPlacementSpot(facId);
       if (spot) {
         this.pendingPlacement = { facilityId: facId, x: spot.x, y: spot.y, dragging: false };
-        const [sx, sy] = this.renderer.gridToScreen(spot.x, spot.y, this.camera, this.H, this.W);
+        const [pcx, pcy] = this.engine.getFootprintCenter(spot.x, spot.y, def);
+        const [sx, sy] = this.renderer.gridToScreen(pcx, pcy, this.camera, this.H, this.W);
         if (sx < 60 || sx > this.W - 60 || sy < 90 || sy > this.H - 185) {
-          this.panToTile(spot.x, spot.y);
+          this.panToTile(pcx, pcy);
         }
       }
     }
@@ -1008,6 +1012,8 @@ export class Game {
 
   _findBestPlacementSpot(facId) {
     if (!this.engine) return null;
+    const def = FACILITY_MAP[facId];
+    const [fw, fh] = getFacilityFootprint(def);
     // 1) 新手引导推荐地块优先
     if (this.guideline.active) {
       const st = this.guideline.currentStep;
@@ -1018,20 +1024,31 @@ export class Game {
         }
       }
     }
-    // 2) 锚定当前镜头视野中心，优先在玩家眼前寻找最近的合法临路地块（支持 48×48 全城扩建新区！）
+    // 2) 锚定当前镜头视野中心，优先在玩家眼前寻找最近合法地块；2×2 湖景大建筑优先智能吸附天然湖泊/水域！
     const centerCell = this.renderer.screenToGrid(this.W * 0.5, this.H * 0.42, this.camera, this.H, this.W);
     const [hx, hy] = this.engine.stats.cityHallPos;
     const cx = centerCell ? centerCell.x : hx;
     const cy = centerCell ? centerCell.y : hy + 1;
+    const prefersLake = !!(def && def.canBuildOnWater && (fw > 1 || fh > 1));
     let best = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
     for (const t of this.engine.grid) {
-      if (!t.unlocked || t.building) continue;
-      if (!this.checkBlueprintPlacement(t.x, t.y, facId).ok) continue;
-      const bonus = this.engine.isAdjacentToRoad(t.x, t.y) ? 0 : 8;
-      const d = Math.hypot(t.x - cx, t.y - cy) + bonus;
-      if (d < bestDist) {
-        bestDist = d;
+      if (!t.unlocked || t.building || t.occupiedBy) continue;
+      const chk = this.checkBlueprintPlacement(t.x, t.y, facId);
+      if (!chk.ok) continue;
+      const [fx, fy] = this.engine.getFootprintCenter(t.x, t.y, def);
+      let bonus = 0;
+      if (prefersLake) {
+        const wc = chk.waterCount || 0;
+        const total = fw * fh;
+        // 完整 2×2 湖泊最优先，其次半湖半岸，其次临水陆地，再次普通陆地
+        bonus = wc === total ? -26 : wc > 0 ? -14 : chk.waterfrontBonus ? -4 : 6;
+      } else {
+        bonus = this.engine.isAdjacentToRoad(t.x, t.y, fw, fh) ? 0 : 8;
+      }
+      const d = Math.hypot(fx - cx, fy - cy) + bonus;
+      if (d < bestScore) {
+        bestScore = d;
         best = { x: t.x, y: t.y };
       }
     }
@@ -1479,7 +1496,13 @@ export class Game {
 
     if (this.buildPanel && this.tool === 'build') {
       if (this.pendingPlacement) {
-        if (this.pendingPlacement.x === gx && this.pendingPlacement.y === gy) {
+        const [pw, ph] = getFacilityFootprint(this.pendingPlacement.facilityId);
+        const insidePending =
+          gx >= this.pendingPlacement.x &&
+          gx < this.pendingPlacement.x + pw &&
+          gy >= this.pendingPlacement.y &&
+          gy < this.pendingPlacement.y + ph;
+        if (insidePending) {
           this.confirmPendingPlacement();
         } else {
           this.pendingPlacement.x = gx;
@@ -1493,7 +1516,7 @@ export class Game {
       return;
     }
 
-    // 自由浏览模式：点击边界外未解锁领土直接唤起扩建确认卡；点击建筑弹出轻巧检视卡片
+    // 自由浏览模式：点击边界外未解锁领土直接唤起扩建确认卡；点击建筑（含 2×2 大建筑任意一格）弹出轻巧检视卡片
     const tile = this.engine.tileAt(gx, gy);
     if (tile && !tile.unlocked) {
       if (!this.guideline.active) {
@@ -1502,8 +1525,9 @@ export class Game {
       return;
     }
     this.selectedExpansion = null;
-    if (tile && tile.building) {
-      this.selectedTile = { x: gx, y: gy };
+    const root = this.engine.resolveBuildingTile(gx, gy);
+    if (root && root.building) {
+      this.selectedTile = { x: root.x, y: root.y };
       this.sound.playClick();
     } else {
       this.selectedTile = null;
@@ -1584,17 +1608,20 @@ export class Game {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H, this.W);
         this.hoverTile = cell;
 
-        if (
-          this.pendingPlacement &&
-          cell &&
-          Math.abs(cell.x - this.pendingPlacement.x) <= 1 &&
-          Math.abs(cell.y - this.pendingPlacement.y) <= 1
-        ) {
-          this._ptr.repositioningPending = true;
-          this.pendingPlacement.dragging = true;
-          this.pendingPlacement.x = cell.x;
-          this.pendingPlacement.y = cell.y;
-          return;
+        if (this.pendingPlacement && cell) {
+          const [pw, ph] = getFacilityFootprint(this.pendingPlacement.facilityId);
+          if (
+            cell.x >= this.pendingPlacement.x - 1 &&
+            cell.x <= this.pendingPlacement.x + pw &&
+            cell.y >= this.pendingPlacement.y - 1 &&
+            cell.y <= this.pendingPlacement.y + ph
+          ) {
+            this._ptr.repositioningPending = true;
+            this.pendingPlacement.dragging = true;
+            this._ptr.pendingDragOffX = clamp(cell.x - this.pendingPlacement.x, 0, pw - 1);
+            this._ptr.pendingDragOffY = clamp(cell.y - this.pendingPlacement.y, 0, ph - 1);
+            return;
+          }
         }
 
         // 道路/高速/轨交规划模式：按下并拖动拉出直线或曲线走廊！
@@ -1651,8 +1678,9 @@ export class Game {
       if (this._ptr.repositioningPending && this.pendingPlacement) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H, this.W);
         if (cell) {
-          this.pendingPlacement.x = cell.x;
-          this.pendingPlacement.y = cell.y;
+          const [pw, ph] = getFacilityFootprint(this.pendingPlacement.facilityId);
+          this.pendingPlacement.x = clamp(cell.x - (this._ptr.pendingDragOffX || 0), 0, MAX_GRID_SIZE - pw);
+          this.pendingPlacement.y = clamp(cell.y - (this._ptr.pendingDragOffY || 0), 0, MAX_GRID_SIZE - ph);
           this.hoverTile = cell;
         }
         this._ptr.lastX = x;

@@ -12,6 +12,7 @@ import {
   DAY_DURATION,
   FACILITIES,
   FACILITY_MAP,
+  getFacilityFootprint,
   WORLD_WONDER_IDS,
   LANDMARK_BUILD_IDS,
   BUILDING_STYLES,
@@ -289,6 +290,7 @@ export class CityEngine {
           terrain,
           unlocked: this.unlockedSectors.has(sectorId),
           building: null,
+          occupiedBy: null,
           trackOverlay: null,
           trackOverlay2: null,
         });
@@ -308,6 +310,7 @@ export class CityEngine {
   _makeBuilding(id, level = 1, elevation = null) {
     const def = FACILITY_MAP[id];
     const elev = elevation !== null && elevation !== undefined ? elevation : def?.defaultElevation || 0;
+    const [fw, fh] = getFacilityFootprint(def);
     return {
       id,
       level,
@@ -327,6 +330,8 @@ export class CityEngine {
       trackMask: 0,
       elevation: elev,
       isBridge: false,
+      isOverWater: false,
+      footprint: [fw, fh],
       synergies: [],
       coveredBuildings: 0,
       coveredPop: 0,
@@ -441,6 +446,7 @@ export class CityEngine {
           terrain,
           unlocked: this.unlockedSectors.has(sectorId),
           building: null,
+          occupiedBy: null,
           trackOverlay: null,
           trackOverlay2: null,
         });
@@ -451,19 +457,49 @@ export class CityEngine {
       for (const item of s.buildings) {
         if (!item || !FACILITY_MAP[item.id]) continue;
         const def = FACILITY_MAP[item.id];
+        const [fw, fh] = getFacilityFootprint(def);
         const nx = Math.floor(item.x) + shift;
         const ny = Math.floor(item.y) + shift;
         const t = this.tileAt(nx, ny);
         if (!t || !t.unlocked) continue;
-        if (t.terrain === 'water' && !def.canBridgeWater) continue;
+        // Validate full footprint for multi-tile buildings and water allowance
+        let footprintOk = true;
+        let hasWaterCell = false;
+        for (let dy = 0; dy < fh && footprintOk; dy++) {
+          for (let dx = 0; dx < fw; dx++) {
+            const ft = this.tileAt(nx + dx, ny + dy);
+            if (!ft || !ft.unlocked || ft.building || ft.occupiedBy) {
+              footprintOk = false;
+              break;
+            }
+            if (ft.terrain === 'water') {
+              hasWaterCell = true;
+              if (!def.canBridgeWater && !def.canBuildOnWater) {
+                footprintOk = false;
+                break;
+              }
+            }
+          }
+        }
+        if (!footprintOk) continue;
         const elev = Number.isFinite(item.elevation) ? item.elevation : def.defaultElevation || 0;
         const b = this._makeBuilding(item.id, clamp(Math.floor(item.level || 1), 1, 3), elev);
         b.pop = Math.max(0, Number(item.pop) || 0);
         b.jobs = Math.max(0, Number(item.jobs) || 0);
         b.growth = clamp(Number(item.growth) || 0, 0, 100);
         b.ecoFilter = !!item.ecoFilter;
-        b.isBridge = t.terrain === 'water' || !!item.isBridge;
+        b.isBridge = !!(def.canBridgeWater && (t.terrain === 'water' || item.isBridge));
+        b.isOverWater = !!(def.canBuildOnWater && (hasWaterCell || item.isOverWater));
         t.building = b;
+        if (fw > 1 || fh > 1) {
+          for (let dy = 0; dy < fh; dy++) {
+            for (let dx = 0; dx < fw; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const ft = this.tileAt(nx + dx, ny + dy);
+              if (ft) ft.occupiedBy = { x: nx, y: ny };
+            }
+          }
+        }
         if (!this.unlockedKnowledge.includes(item.id) && CITY_KNOWLEDGE[item.id]) {
           this.unlockedKnowledge.push(item.id);
         }
@@ -510,6 +546,7 @@ export class CityEngine {
           ecoFilter: !!t.building.ecoFilter,
           elevation: t.building.elevation || 0,
           isBridge: !!t.building.isBridge,
+          isOverWater: !!t.building.isOverWater,
         });
       }
       for (const ov of getTrackOverlays(t)) {
@@ -800,7 +837,69 @@ export class CityEngine {
     return this.grid[y * GRID_SIZE + x];
   }
 
-  isAdjacentToWater(x, y) {
+  resolveBuildingTile(x, y) {
+    const t = this.tileAt(x, y);
+    if (!t) return null;
+    if (t.building) return t;
+    if (t.occupiedBy) {
+      const root = this.tileAt(t.occupiedBy.x, t.occupiedBy.y);
+      if (root && root.building) return root;
+    }
+    return null;
+  }
+
+  getFootprintCells(x, y, facilityIdOrDef) {
+    const [w, h] = getFacilityFootprint(facilityIdOrDef);
+    const cells = [];
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        cells.push({ x: x + dx, y: y + dy });
+      }
+    }
+    return cells;
+  }
+
+  getFootprintCenter(x, y, facilityIdOrDef) {
+    const [w, h] = getFacilityFootprint(facilityIdOrDef);
+    return [x + (w - 1) * 0.5, y + (h - 1) * 0.5];
+  }
+
+  isFootprintTouchingWater(x, y, w = 1, h = 1) {
+    let waterCount = 0;
+    let adjWater = false;
+    const total = w * h;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const cx = x + dx;
+        const cy = y + dy;
+        const t = this.tileAt(cx, cy);
+        if (t && t.terrain === 'water') {
+          waterCount += 1;
+        }
+        for (const [nx, ny] of DIRS) {
+          const ox = cx + nx;
+          const oy = cy + ny;
+          if (ox >= x && ox < x + w && oy >= y && oy < y + h) continue;
+          const nb = this.tileAt(ox, oy);
+          if (nb && nb.terrain === 'water') adjWater = true;
+        }
+      }
+    }
+    return {
+      onWater: waterCount > 0,
+      allWater: waterCount === total,
+      adjWater,
+      waterCount,
+      hasWater: waterCount > 0 || adjWater,
+    };
+  }
+
+  isAdjacentToWater(x, y, w = 1, h = 1) {
+    if (w > 1 || h > 1) {
+      return this.isFootprintTouchingWater(x, y, w, h).hasWater;
+    }
+    const self = this.tileAt(x, y);
+    if (self && self.terrain === 'water') return true;
     for (const [dx, dy] of DIRS) {
       const n = this.tileAt(x + dx, y + dy);
       if (n && n.terrain === 'water') return true;
@@ -808,11 +907,20 @@ export class CityEngine {
     return false;
   }
 
-  isAdjacentToRoad(x, y) {
-    for (const [dx, dy] of DIRS) {
-      const n = this.tileAt(x + dx, y + dy);
-      if (n && n.building && (FACILITY_MAP[n.building.id].isRoad || n.building.id === 'city_hall')) {
-        return true;
+  isAdjacentToRoad(x, y, w = 1, h = 1) {
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const cx = x + dx;
+        const cy = y + dy;
+        for (const [nx, ny] of DIRS) {
+          const ox = cx + nx;
+          const oy = cy + ny;
+          if (ox >= x && ox < x + w && oy >= y && oy < y + h) continue;
+          const n = this.tileAt(ox, oy);
+          if (n && n.building && (FACILITY_MAP[n.building.id].isRoad || n.building.id === 'city_hall')) {
+            return true;
+          }
+        }
       }
     }
     return false;
@@ -850,19 +958,100 @@ export class CityEngine {
   canBuild(x, y, facilityId, opts = {}) {
     const def = FACILITY_MAP[facilityId];
     if (!def) return { ok: false, reason: '未知设施' };
+    const [fw, fh] = getFacilityFootprint(def);
+    const isMulti = fw > 1 || fh > 1;
+
+    if (isMulti) {
+      const cells = [];
+      let outOfBounds = false;
+      let hasLocked = false;
+      let hasOccupied = false;
+      let hasBadWater = false;
+      let waterCount = 0;
+
+      for (let dy = 0; dy < fh; dy++) {
+        for (let dx = 0; dx < fw; dx++) {
+          const cx = x + dx;
+          const cy = y + dy;
+          const ft = this.tileAt(cx, cy);
+          let cellOk = true;
+          let cellReason = '';
+          if (!ft) {
+            outOfBounds = true;
+            cellOk = false;
+            cellReason = '超出城市范围';
+          } else if (!ft.unlocked) {
+            hasLocked = true;
+            cellOk = false;
+            cellReason = '未解锁领土';
+          } else if (ft.building || ft.occupiedBy || getTrackOverlays(ft).length > 0) {
+            hasOccupied = true;
+            cellOk = false;
+            cellReason = '已有建筑或轨交';
+          } else if (ft.terrain === 'water') {
+            waterCount += 1;
+            if (!def.canBuildOnWater) {
+              hasBadWater = true;
+              cellOk = false;
+              cellReason = '不可建于水域';
+            }
+          }
+          cells.push({ x: cx, y: cy, ok: cellOk, reason: cellReason, isWater: !!(ft && ft.terrain === 'water') });
+        }
+      }
+
+      if (outOfBounds) return { ok: false, reason: '超出城市范围', footprint: [fw, fh], cells };
+      if (hasLocked) return { ok: false, reason: `该 ${fw}×${fh} 区域包含未扩建地块，请先扩建领土`, footprint: [fw, fh], cells };
+      if (hasBadWater) return { ok: false, reason: '水域不可直接建造该建筑', footprint: [fw, fh], cells };
+      if (hasOccupied) return { ok: false, reason: `该 ${fw}×${fh} 区域内已有建筑，请先拆除`, footprint: [fw, fh], cells };
+      if (def.tier > this.mayorTier) {
+        return { ok: false, reason: this.getTierUnlockHint(def.tier), footprint: [fw, fh], cells };
+      }
+      if (def.unique) {
+        const exists = this.grid.some((t) => t.building && t.building.id === facilityId);
+        if (exists) return { ok: false, reason: `${def.name} 全城仅可建 1 座`, footprint: [fw, fh], cells };
+      }
+      const cost = def.cost;
+      if (this.cash < cost) {
+        return { ok: false, reason: `资金不足（需要 $${cost}）`, cost, footprint: [fw, fh], cells };
+      }
+      const waterInfo = this.isFootprintTouchingWater(x, y, fw, fh);
+      return {
+        ok: true,
+        cost,
+        footprint: [fw, fh],
+        cells,
+        waterfrontBonus: waterInfo.hasWater,
+        isOverWater: waterCount > 0,
+        waterCount,
+        isBridge: false,
+        elevation: 0,
+        useTrackOverlay: false,
+        promoteTrackToOverlay: false,
+        updateTrackOverlayElevation: false,
+        updateTrackOverlaySlot: null,
+        isLevelCrossing: false,
+      };
+    }
+
     const tile = this.tileAt(x, y);
     if (!tile) return { ok: false, reason: '超出城市范围' };
     if (!tile.unlocked) return { ok: false, reason: '该地块尚未扩建解锁，请先扩建领土' };
+    if (tile.occupiedBy) {
+      return { ok: false, reason: '该地块已被大型建筑占用，请先拆除' };
+    }
 
     const rawElevation = def.supportsElevation
       ? opts && Number.isFinite(opts.elevation)
         ? clamp(Math.round(opts.elevation), -10, 10)
         : def.defaultElevation || 0
       : 0;
-    const isBridge = tile.terrain === 'water';
+    const isWaterTile = tile.terrain === 'water';
+    const isBridge = isWaterTile && !!def.canBridgeWater;
+    const isOverWater = isWaterTile && !def.canBridgeWater && !!def.canBuildOnWater;
     const elevation = isBridge && rawElevation < 0 ? 0 : rawElevation;
-    if (isBridge && !def.canBridgeWater) {
-      return { ok: false, reason: '水域不可直接建造（道路/高速/轨交可架桥跨越）' };
+    if (isWaterTile && !def.canBridgeWater && !def.canBuildOnWater) {
+      return { ok: false, reason: '水域不可直接建造（道路/轨交/滨水与湖景大建筑可建）' };
     }
     if (def.tier > this.mayorTier) {
       return { ok: false, reason: this.getTierUnlockHint(def.tier) };
@@ -971,8 +1160,11 @@ export class CityEngine {
     return {
       ok: true,
       cost,
+      footprint: [1, 1],
       waterfrontBonus,
       isBridge,
+      isOverWater,
+      waterCount: isWaterTile ? 1 : 0,
       elevation,
       useTrackOverlay,
       promoteTrackToOverlay,
@@ -987,6 +1179,7 @@ export class CityEngine {
     if (!check.ok) return { ok: false, reason: check.reason };
 
     const def = FACILITY_MAP[facilityId];
+    const [fw, fh] = getFacilityFootprint(def);
     const tile = this.tileAt(x, y);
     this.cash -= check.cost;
     if (!check.updateTrackOverlayElevation) {
@@ -996,6 +1189,8 @@ export class CityEngine {
     const popBefore = this.stats.population;
     const builtObj = this._makeBuilding(facilityId, 1, check.elevation);
     builtObj.isBridge = !!check.isBridge;
+    builtObj.isOverWater = !!check.isOverWater;
+    builtObj.footprint = [fw, fh];
     if (def.zone === 'R') builtObj.pop = def.popCap ? def.popCap[0] : 30;
     if (def.zone === 'C' || def.zone === 'I') builtObj.jobs = 12;
 
@@ -1019,6 +1214,15 @@ export class CityEngine {
         tile.trackOverlay2 = promoted[1] || null;
       }
       tile.building = builtObj;
+      if (fw > 1 || fh > 1) {
+        for (let dy = 0; dy < fh; dy++) {
+          for (let dx = 0; dx < fw; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const ft = this.tileAt(x + dx, y + dy);
+            if (ft) ft.occupiedBy = { x, y };
+          }
+        }
+      }
     }
 
     const firstKnowledgeUnlock = this.unlockKnowledge(facilityId);
@@ -1026,10 +1230,14 @@ export class CityEngine {
     this._syncAmbientEntities();
     const popDelta = Math.max(0, this.stats.population - popBefore);
     const style = BUILDING_STYLES[facilityId];
+    const [cx, cy] = this.getFootprintCenter(x, y, def);
     this.events.push({
       type: 'build',
-      x,
-      y,
+      x: cx,
+      y: cy,
+      anchorX: x,
+      anchorY: y,
+      footprint: [fw, fh],
       idx: tile.idx,
       facilityId,
       cost: check.cost,
@@ -1037,11 +1245,12 @@ export class CityEngine {
       isRoad: !!(def.isRoad || def.isTrack),
       isTrack: !!def.isTrack,
       isBridge: !!check.isBridge,
+      isOverWater: !!check.isOverWater,
       isLevelCrossing: !!check.isLevelCrossing,
       elevation: check.elevation || 0,
       popDelta,
       powerGen: def.powerGen || 0,
-      waterGen: (def.waterGen || 0) + (check.waterfrontBonus ? def.waterfrontBonusGen || 0 : 0),
+      waterGen: (def.waterGen || 0) + (check.waterfrontBonus && def.waterfrontBonusGen ? def.waterfrontBonusGen : 0),
       networkPulse: def.powerGen ? 'power' : def.waterGen ? 'water' : null,
       soundKind: style ? style.sound : null,
       firstKnowledgeUnlock,
@@ -1051,12 +1260,12 @@ export class CityEngine {
         '15min': '✨ 15分钟生活圈！',
         tod: '🚌 TOD 轨交赋能！',
         greenbelt: '🌳 绿肺隔离生效！',
-        waterfront: '🌊 滨水景观溢价！',
+        waterfront: builtObj.isOverWater ? '🌊 湖心水岸奇观！' : '🌊 滨水景观溢价！',
         innovation: '🔬 科创零碳转型！',
       };
       const topSyn = builtObj.synergies[0];
       if (synLabels[topSyn]) {
-        this.events.push({ type: 'synergy', x, y, label: synLabels[topSyn], color: def.accent || '#34D399' });
+        this.events.push({ type: 'synergy', x: cx, y: cy, label: synLabels[topSyn], color: def.accent || '#34D399' });
       }
     }
     this._checkUrbanDiscoveries();
@@ -1064,9 +1273,11 @@ export class CityEngine {
     return {
       ok: true,
       tile,
+      footprint: [fw, fh],
       cost: check.cost,
       waterfrontBonus: check.waterfrontBonus,
       isBridge: !!check.isBridge,
+      isOverWater: !!check.isOverWater,
       isLevelCrossing: !!check.isLevelCrossing,
       elevation: check.elevation || 0,
       firstKnowledgeUnlock,
@@ -1103,7 +1314,8 @@ export class CityEngine {
   bulldoze(x, y) {
     const tile = this.tileAt(x, y);
     const overlays = getTrackOverlays(tile);
-    if (!tile || (!tile.building && !overlays.length)) return { ok: false, reason: '该地块没有建筑' };
+    const root = this.resolveBuildingTile(x, y);
+    if (!tile || (!root && !overlays.length)) return { ok: false, reason: '该地块没有建筑' };
     // 若存在立体跨越轨交层，按自上而下顺序先拆除最高标高轨交，保留低层轨交与地面道路
     if (overlays.length > 0) {
       let removed = null;
@@ -1131,20 +1343,32 @@ export class CityEngine {
       this.events.push({ type: 'bulldoze', x, y, idx: tile.idx, refund, facilityId: tDef?.id || 'metro_track' });
       return { ok: true, refund };
     }
-    const def = FACILITY_MAP[tile.building.id];
+    const def = FACILITY_MAP[root.building.id];
     if (def.indestructible) return { ok: false, reason: `${def.name} 不可拆除` };
 
+    const [fw, fh] = getFacilityFootprint(def);
+    const [cx, cy] = this.getFootprintCenter(root.x, root.y, def);
     const refund = Math.round(def.cost * 0.5);
-    tile.building = null;
+    root.building = null;
+    if (fw > 1 || fh > 1) {
+      for (let dy = 0; dy < fh; dy++) {
+        for (let dx = 0; dx < fw; dx++) {
+          const ft = this.tileAt(root.x + dx, root.y + dy);
+          if (ft && ft.occupiedBy && ft.occupiedBy.x === root.x && ft.occupiedBy.y === root.y) {
+            ft.occupiedBy = null;
+          }
+        }
+      }
+    }
     this.cash += refund;
     this.recompute();
     this._syncAmbientEntities();
-    this.events.push({ type: 'bulldoze', x, y, idx: tile.idx, refund, facilityId: def.id });
+    this.events.push({ type: 'bulldoze', x: cx, y: cy, idx: root.idx, refund, facilityId: def.id, footprint: [fw, fh] });
     return { ok: true, refund };
   }
 
   getUpgradeInfo(x, y) {
-    const tile = this.tileAt(x, y);
+    const tile = this.resolveBuildingTile(x, y);
     if (!tile || !tile.building) return { canUpgrade: false, reason: '无建筑' };
     const b = tile.building;
     const def = FACILITY_MAP[b.id];
@@ -1177,12 +1401,13 @@ export class CityEngine {
   }
 
   upgradeBuilding(x, y) {
-    const info = this.getUpgradeInfo(x, y);
+    const tile = this.resolveBuildingTile(x, y);
+    if (!tile) return { ok: false, reason: '无建筑' };
+    const info = this.getUpgradeInfo(tile.x, tile.y);
     if (!info.canUpgrade) return { ok: false, reason: info.reason };
-    const tile = this.tileAt(x, y);
     const b = tile.building;
     if (info.upgradeToAvenue && b.id === 'road') {
-      return this.build(x, y, 'avenue');
+      return this.build(tile.x, tile.y, 'avenue');
     }
     this.cash -= info.cost;
     b.level += 1;
@@ -1269,10 +1494,10 @@ export class CityEngine {
   }
 
   hostFestival(x, y) {
-    const tile = this.tileAt(x, y);
-    const festIds = ['stadium', 'plaza', 'water_park', 'sports_arena', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'];
+    const tile = this.resolveBuildingTile(x, y);
+    const festIds = ['stadium', 'plaza', 'water_park', 'sports_arena', 'lake_park', 'lake_palace', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'];
     if (!tile || !tile.building || !festIds.includes(tile.building.id)) {
-      return { ok: false, reason: '仅市民广场、文体场馆及部分世界奇观地标支持举办城市盛会' };
+      return { ok: false, reason: '仅市民广场、文体场馆、大湖建筑及部分世界奇观支持举办城市盛会' };
     }
     if (this.festivalCooldown > 0) {
       return { ok: false, reason: `盛会筹备冷却中（还剩 ${this.festivalCooldown} 日）` };
@@ -1284,7 +1509,8 @@ export class CityEngine {
     this.activeBuffs.push({ daysLeft: 3, incomeMult: 1.25, happyBonus: 8 });
     this.recompute();
     const def = FACILITY_MAP[tile.building.id];
-    this.events.push({ type: 'festival', x, y, idx: tile.idx, cost, name: def.name });
+    const [cx, cy] = this.getFootprintCenter(tile.x, tile.y, def);
+    this.events.push({ type: 'festival', x: cx, y: cy, idx: tile.idx, cost, name: def.name });
     return { ok: true, cost };
   }
 
@@ -1352,19 +1578,46 @@ export class CityEngine {
     const def = FACILITY_MAP[facilityId];
     const tags = [];
     if (!def) return { tags };
+    const [fw, fh] = getFacilityFootprint(def);
+    const [cx, cy] = this.getFootprintCenter(x, y, def);
+    const waterInfo = this.isFootprintTouchingWater(x, y, fw, fh);
 
-    if (def.waterfrontBonusGen && this.isAdjacentToWater(x, y)) {
-      tags.push({ text: `🌊 滨水海绵取水 +${def.waterfrontBonusGen} kL`, color: '#38BDF8', kind: 'good', tx: x, ty: y });
-    } else if (
-      ['residential', 'villa', 'park', 'plaza', 'water_park', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty'].includes(facilityId) &&
-      this.isAdjacentToWater(x, y)
-    ) {
+    if (def.waterfrontBonusGen && waterInfo.hasWater) {
       tags.push({
-        text: def.worldWonder ? '🌊 滨水奇观 +18%文旅 · +12地价' : '🌊 滨水景观 +12地价',
+        text: waterInfo.onWater ? `🌊 湖面取水增产 +${def.waterfrontBonusGen} kL` : `🌊 滨水海绵取水 +${def.waterfrontBonusGen} kL`,
         color: '#38BDF8',
         kind: 'good',
-        tx: x,
-        ty: y,
+        tx: cx,
+        ty: cy,
+      });
+    } else if (facilityId === 'lake_palace' || facilityId === 'lake_park') {
+      if (waterInfo.onWater) {
+        tags.push({
+          text: facilityId === 'lake_palace' ? '🌊 湖心水岸奇观 +25%文旅 · +12地价' : '🌊 湖面生态融景 +25%文旅 · +12地价',
+          color: '#38BDF8',
+          kind: 'good',
+          tx: cx,
+          ty: cy,
+        });
+      } else if (waterInfo.adjWater) {
+        tags.push({ text: '🌊 滨水景湖联动 +18%文旅 · +12地价', color: '#38BDF8', kind: 'good', tx: cx, ty: cy });
+      } else {
+        tags.push({ text: `🏞 ${fw}×${fh} 陆地造湖生态大景`, color: '#2DD4BF', kind: 'good', tx: cx, ty: cy });
+      }
+    } else if (
+      ['residential', 'villa', 'park', 'plaza', 'water_park', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty'].includes(facilityId) &&
+      waterInfo.hasWater
+    ) {
+      tags.push({
+        text: waterInfo.onWater
+          ? '🌊 湖心筑台奇观 +18%文旅 · 免路直达'
+          : def.worldWonder
+            ? '🌊 滨水奇观 +18%文旅 · +12地价'
+            : '🌊 滨水景观 +12地价',
+        color: '#38BDF8',
+        kind: 'good',
+        tx: cx,
+        ty: cy,
       });
     }
     if (def.worldWonder) {
@@ -1503,10 +1756,11 @@ export class CityEngine {
 
   // 为每栋建筑生成定制化特化检视面板数据（驱动 9 类建筑专属工作室 UX）
   getBuildingInspectorData(x, y) {
-    const tile = this.tileAt(x, y);
+    const tile = this.resolveBuildingTile(x, y);
     if (!tile || !tile.building) return null;
     const b = tile.building;
     const def = FACILITY_MAP[b.id];
+    const [fw, fh] = getFacilityFootprint(def);
     const style = BUILDING_STYLES[b.id] || { arch: def.name, badge: '🏛', theme: def.color, soft: '#0F172A', uxRole: 'service' };
     const lvIdx = clamp((b.level || 1) - 1, 0, 2);
     const archName =
@@ -1583,6 +1837,14 @@ export class CityEngine {
         : '「自由火炬屹立城市门户！全城 +15 幸福；若临水布局更能额外激活 +18% 海港观光加成！」';
     } else if (b.id === 'burj_khalifa') {
       quote = '「世界第一云霄奇观封顶！Y 形银翼直破云层，携音乐喷泉与每日 $440 巅峰文旅傲视全球！」';
+    } else if (b.id === 'lake_park') {
+      quote = b.isOverWater
+        ? '「2×2 翠湖生态大公园与天然碧湖浑然一体！激活 +25% 湖心文旅溢价，强力净化 5.6 格空气并支持举办湖畔盛会！」'
+        : '「2×2 翠湖生态大公园自带碧波湖岛与拱桥樱花！强力净化周边 5.6 格空气，若落成于天然湖面更能触发 +25% 湖心奇观加成！」';
+    } else if (b.id === 'lake_palace') {
+      quote = b.isOverWater
+        ? '「2×2 湖心观澜宫殿屹立碧水中央！白石柱廊与玻璃穹顶映照湖光，已激活 +25% 湖心水岸奇观文旅溢价与全城 +12 幸福！」'
+        : '「2×2 湖心观澜宫殿携中庭碧湖与叠水喷泉落成！赋予全城 +12 幸福与 6.4 格文化绿意，建于天然湖面更享 +25% 湖心奇观加成！」';
     } else if (this._hasTrafficLight(tile)) {
       const sig = this.getTrafficLightState(x, y);
       const sigLabel = (st) => (st === 'green' ? '🟢绿灯' : st === 'yellow' ? '🟡黄灯' : '🔴红灯');
@@ -1627,8 +1889,8 @@ export class CityEngine {
         canRun: this.cash >= 120,
         desc: '永久减污 40%',
       };
-    } else if (['stadium', 'plaza', 'water_park', 'sports_arena', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'].includes(b.id)) {
-      const festTitle = def.worldWonder ? '🎆 国际盛会 $180' : '🎆 市民盛会 $180';
+    } else if (['stadium', 'plaza', 'water_park', 'sports_arena', 'lake_park', 'lake_palace', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'].includes(b.id)) {
+      const festTitle = def.worldWonder || b.id === 'lake_palace' ? '🎆 国际水岸盛会 $180' : '🎆 市民盛会 $180';
       specialAction = {
         kind: 'festival',
         label: this.festivalCooldown > 0 ? `🎆 冷却 ${this.festivalCooldown}日` : festTitle,
@@ -1652,7 +1914,8 @@ export class CityEngine {
       specialAction,
       upgradeInfo: this.getUpgradeInfo(x, y),
       knowledge: CITY_KNOWLEDGE[b.id] || null,
-      waterfrontBonus: !!(def.waterfrontBonusGen && this.isAdjacentToWater(x, y)),
+      waterfrontBonus: !!(def.waterfrontBonusGen && this.isAdjacentToWater(tile.x, tile.y, fw, fh)),
+      footprint: [fw, fh],
     };
   }
 
@@ -1880,8 +2143,11 @@ export class CityEngine {
         b.coveredBuildings = 0;
         b.coveredPop = 0;
         const def = FACILITY_MAP[b.id];
+        const [fw, fh] = getFacilityFootprint(def);
+        const wInfo = this.isFootprintTouchingWater(tile.x, tile.y, fw, fh);
+        b.isOverWater = !!(def.canBuildOnWater && wInfo.onWater);
         counts[b.id] = (counts[b.id] || 0) + 1;
-        if (b.isBridge || tile.terrain === 'water') bridgeTiles += 1;
+        if (b.isBridge || (def.canBridgeWater && tile.terrain === 'water')) bridgeTiles += 1;
 
         if (b.id === 'city_hall') {
           cityHallPos = [tile.x, tile.y];
@@ -1897,7 +2163,7 @@ export class CityEngine {
             powerFacilities += 1;
           }
           if (def.waterGen) {
-            waterSupply += def.waterGen + (def.waterfrontBonusGen && this.isAdjacentToWater(tile.x, tile.y) ? def.waterfrontBonusGen : 0);
+            waterSupply += def.waterGen + (def.waterfrontBonusGen && wInfo.hasWater ? def.waterfrontBonusGen : 0);
             waterFacilities += 1;
           }
         }
@@ -1943,7 +2209,7 @@ export class CityEngine {
           b.trackMask = tMask;
         }
 
-        if (def.serviceType === 'park') this._parkIndices.push(tile.idx);
+        if (def.serviceType === 'park' && !b.isOverWater) this._parkIndices.push(tile.idx);
         if (def.globalHappy) globalHappy += def.globalHappy;
         if (def.globalScrub) globalScrub += def.globalScrub;
         if (def.isUniversity) hasUniversity = true;
@@ -1998,13 +2264,22 @@ export class CityEngine {
       const b = tile.building;
       if (!b) continue;
       const def = FACILITY_MAP[b.id];
+      const [fw, fh] = getFacilityFootprint(def);
+      const [cx, cy] = this.getFootprintCenter(tile.x, tile.y, def);
 
-      if (def.needsRoad) {
-        b.hasRoad = this.isAdjacentToRoad(tile.x, tile.y);
+      if (def.needsRoad && !b.isOverWater) {
+        b.hasRoad = this.isAdjacentToRoad(tile.x, tile.y, fw, fh);
         let conn = false;
-        for (const [dx, dy] of DIRS) {
-          const nb = this.tileAt(tile.x + dx, tile.y + dy);
-          if (nb && connectedRoads[nb.idx]) conn = true;
+        for (let dy = 0; dy < fh && !conn; dy++) {
+          for (let dx = 0; dx < fw && !conn; dx++) {
+            for (const [nx, ny] of DIRS) {
+              const ox = tile.x + dx + nx;
+              const oy = tile.y + dy + ny;
+              if (ox >= tile.x && ox < tile.x + fw && oy >= tile.y && oy < tile.y + fh) continue;
+              const nb = this.tileAt(ox, oy);
+              if (nb && connectedRoads[nb.idx]) conn = true;
+            }
+          }
         }
         b.roadConnected = conn;
         if (!b.hasRoad) noRoadCount += 1;
@@ -2019,7 +2294,7 @@ export class CityEngine {
       powerDemand += pUse;
       waterDemand += wUse;
 
-      const distHall = Math.hypot(tile.x - cityHallPos[0], tile.y - cityHallPos[1]);
+      const distHall = Math.hypot(cx - cityHallPos[0], cy - cityHallPos[1]);
       consumers.push({ tile, b, pUse, wUse, distHall });
     }
 
@@ -2055,15 +2330,16 @@ export class CityEngine {
       if (!active && def.needsRoad) continue;
 
       if (def.radius && (def.serviceType || def.happyBonus || def.scrub || def.isUniversity || def.powerBoost)) {
+        const [cx, cy] = this.getFootprintCenter(tile.x, tile.y, def);
         const rad = def.radius;
-        const rCeil = Math.ceil(rad);
-        const y0 = Math.max(0, tile.y - rCeil);
-        const y1 = Math.min(MAX_GRID_SIZE - 1, tile.y + rCeil);
-        const x0 = Math.max(0, tile.x - rCeil);
-        const x1 = Math.min(MAX_GRID_SIZE - 1, tile.x + rCeil);
+        const rCeil = Math.ceil(rad + 1);
+        const y0 = Math.max(0, Math.floor(cy - rCeil));
+        const y1 = Math.min(MAX_GRID_SIZE - 1, Math.ceil(cy + rCeil));
+        const x0 = Math.max(0, Math.floor(cx - rCeil));
+        const x1 = Math.min(MAX_GRID_SIZE - 1, Math.ceil(cx + rCeil));
         for (let y = y0; y <= y1; y++) {
           for (let x = x0; x <= x1; x++) {
-            const d = Math.hypot(x - tile.x, y - tile.y);
+            const d = Math.hypot(x - cx, y - cy);
             if (d > rad) continue;
             const falloff = 1 - (d / (rad + 0.6)) * 0.5;
             const idx = y * MAX_GRID_SIZE + x;
@@ -2186,9 +2462,11 @@ export class CityEngine {
           synergyCounts.greenbelt += 1;
           synHappy += 4;
         }
+        const [fw, fh] = getFacilityFootprint(def);
+        const bWaterfront = this.isAdjacentToWater(tile.x, tile.y, fw, fh);
         if (
-          isWaterfront &&
-          ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty'].includes(b.id)
+          bWaterfront &&
+          ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty', 'lake_park', 'lake_palace'].includes(b.id)
         ) {
           b.synergies.push('waterfront');
           synergyCounts.waterfront += 1;
@@ -2227,13 +2505,14 @@ export class CityEngine {
       if (!b) continue;
       const def = FACILITY_MAP[b.id];
       if (!def.radius || (!def.serviceType && !def.isUniversity && b.id !== 'city_hall')) continue;
+      const [cx, cy] = this.getFootprintCenter(tile.x, tile.y, def);
       let covB = 0;
       let covP = 0;
-      const rCeil = Math.ceil(def.radius);
-      const y0 = Math.max(0, tile.y - rCeil);
-      const y1 = Math.min(MAX_GRID_SIZE - 1, tile.y + rCeil);
-      const x0 = Math.max(0, tile.x - rCeil);
-      const x1 = Math.min(MAX_GRID_SIZE - 1, tile.x + rCeil);
+      const rCeil = Math.ceil(def.radius + 1);
+      const y0 = Math.max(0, Math.floor(cy - rCeil));
+      const y1 = Math.min(MAX_GRID_SIZE - 1, Math.ceil(cy + rCeil));
+      const x0 = Math.max(0, Math.floor(cx - rCeil));
+      const x1 = Math.min(MAX_GRID_SIZE - 1, Math.ceil(cx + rCeil));
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           if (x === tile.x && y === tile.y) continue;
@@ -2241,7 +2520,7 @@ export class CityEngine {
           if (!other || !other.building) continue;
           const od = FACILITY_MAP[other.building.id];
           if (!od.zone) continue;
-          if (Math.hypot(x - tile.x, y - tile.y) <= def.radius) {
+          if (Math.hypot(x - cx, y - cy) <= def.radius) {
             covB += 1;
             covP += Math.round(other.building.pop || other.building.jobs || 0);
           }
@@ -2313,7 +2592,12 @@ export class CityEngine {
       facilityUpkeep += def.upkeep || 0;
 
       if (def.tourism && b.powered && b.watered && b.hasRoad) {
-        const wfTour = (b.synergies || []).includes('waterfront') ? 1.18 : 1.0;
+        const hasWf = (b.synergies || []).includes('waterfront');
+        const wfTour = hasWf
+          ? (b.id === 'lake_palace' || b.id === 'lake_park') && b.isOverWater
+            ? 1.25
+            : 1.18
+          : 1.0;
         tourismRev += def.tourism * tourMult * wfTour;
       }
 

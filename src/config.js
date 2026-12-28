@@ -162,6 +162,7 @@ export const BUILDING_STYLES = {
   water_park: { arch: '热带螺旋滑道水上乐园', badge: '🎢', theme: '#06B6D4', soft: '#155E75', sound: 'leisure', uxRole: 'leisure' },
   sports_arena: { arch: '蓝馆国际网球水上竞技场', badge: '🎾', theme: '#2563EB', soft: '#1E3A8A', sound: 'leisure', uxRole: 'leisure' },
   stadium: { arch: '银弧流线型国际体育中心', badge: '🏟', theme: '#E11D48', soft: '#881337', sound: 'landmark', uxRole: 'leisure' },
+  lake_park: { arch: '2×2 翠湖岛亭生态大公园', badge: '🏞', theme: '#0D9488', soft: '#134E4A', sound: 'leisure', uxRole: 'leisure' },
   city_hall: {
     arch: '新古典议政厅 · 金顶议会大厦',
     lvArch: ['新古典柱廊市政厅', '双翼钟楼古典市政大厦', '鎏金穹顶国际议政厅'],
@@ -181,6 +182,7 @@ export const BUILDING_STYLES = {
   opera_house: { arch: '悉尼滨海白瓷贝壳帆拱歌剧院', badge: '🎭', theme: '#0EA5E9', soft: '#0C4A6E', sound: 'landmark', uxRole: 'landmark' },
   statue_liberty: { arch: '纽约星堡绿铜火炬自由纪念碑', badge: '🗽', theme: '#10B981', soft: '#064E3B', sound: 'landmark', uxRole: 'landmark' },
   burj_khalifa: { arch: '迪拜Y形螺旋云霄超级摩天塔', badge: '🏙', theme: '#38BDF8', soft: '#082F49', sound: 'landmark', uxRole: 'landmark' },
+  lake_palace: { arch: '2×2 玻璃穹顶湖心观澜宫殿', badge: '🏯', theme: '#0EA5E9', soft: '#0C4A6E', sound: 'landmark', uxRole: 'landmark' },
 };
 
 export const TAX_LEVELS = [
@@ -557,14 +559,15 @@ export const FACILITIES = [
     cost: 420,
     upkeep: 16,
     tier: 1,
+    canBuildOnWater: true,
     waterGen: 145,
     waterfrontBonusGen: 45,
     powerUse: 10,
     waterUse: 0,
     color: '#0284C7',
     accent: '#7DD3FC',
-    tag: '+145💧 临水+',
-    desc: '大型现代化净水泵站；紧邻河道或海岸建造时额外增产 +45 kL！',
+    tag: '+145💧 临水/湖面+',
+    desc: '大型现代化净水泵站；紧邻河道/海岸或直接建于湖面之上均可额外增产 +45 kL！',
   },
   {
     id: 'water_plant',
@@ -574,6 +577,7 @@ export const FACILITIES = [
     cost: 720,
     upkeep: 26,
     tier: 2,
+    canBuildOnWater: true,
     waterGen: 260,
     waterfrontBonusGen: 60,
     powerUse: 16,
@@ -582,8 +586,8 @@ export const FACILITIES = [
     radius: 3.2,
     color: '#0284C7',
     accent: '#7DD3FC',
-    tag: '+260💧 净水吸污',
-    desc: '六罐综合水务与污水净化中心：巨量供水且临水再增 +60 kL，同时强力净化 3.2 格污染！',
+    tag: '+260💧 净水可涉水',
+    desc: '六罐综合水务与污水净化中心：巨量供水且临水/湖面建造再增 +60 kL，同时强力净化 3.2 格污染！',
   },
 
   // ---- 4. 公共服务 (5) ----
@@ -735,6 +739,7 @@ export const FACILITIES = [
     upkeep: 18,
     tier: 2,
     needsRoad: true,
+    canBuildOnWater: true,
     powerUse: 10,
     waterUse: 14,
     serviceType: 'park',
@@ -744,8 +749,8 @@ export const FACILITIES = [
     tourism: 62,
     color: '#06B6D4',
     accent: '#67E8F9',
-    tag: '+16☺ 螺旋滑道',
-    desc: '热带螺旋滑道水上乐园：深受亲子游客青睐，临水建造享额外观光加成并支持举办夏日盛会！',
+    tag: '+16☺ 螺旋滑道·可涉水',
+    desc: '热带螺旋滑道水上乐园：深受亲子游客青睐，临水或直接建于湖面均享额外观光加成并支持举办夏日盛会！',
   },
   {
     id: 'sports_arena',
@@ -788,6 +793,30 @@ export const FACILITIES = [
     tag: '全城+8☺ 赛事创收',
     desc: '现代化综合体育场，承接大型赛事与演唱会，带来可观文旅收入！',
   },
+  {
+    id: 'lake_park',
+    cat: 'leisure',
+    name: '翠湖生态大公园',
+    short: '翠湖公园',
+    cost: 680,
+    upkeep: 20,
+    tier: 1,
+    footprint: [2, 2],
+    canBuildOnWater: true,
+    needsRoad: false,
+    powerUse: 8,
+    waterUse: 6,
+    serviceType: 'park',
+    radius: 5.6,
+    globalHappy: 6,
+    happyBonus: 20,
+    scrub: 32,
+    tourism: 92,
+    color: '#0D9488',
+    accent: '#5EEAD4',
+    tag: '2×2大湖·可建湖面',
+    desc: '2×2 大型生态湖滨公园：环抱碧波湖心亭、双拱木桥与樱花垂柳，既可直接建于天然湖泊/水域之上，也能在陆地造湖成景！',
+  },
 
   // ---- 6. 城市地标 (5：含开局市政厅 + 4 座可建地标奇观) ----
   {
@@ -821,6 +850,7 @@ export const FACILITIES = [
     upkeep: 22,
     tier: 1,
     needsRoad: true,
+    canBuildOnWater: true,
     powerUse: 12,
     waterUse: 12,
     serviceType: 'edu',
@@ -830,8 +860,8 @@ export const FACILITIES = [
     tourism: 85,
     color: '#0284C7',
     accent: '#BAE6FD',
-    tag: '地标·全城+5☺',
-    desc: '波浪玻璃穹顶科技海洋馆：兼具科普教育与滨海观光魅力，紧邻水域建造文旅收益 +18%！',
+    tag: '地标·可建湖面+18%',
+    desc: '波浪玻璃穹顶科技海洋馆：兼具科普教育与滨海观光魅力，临水或直接建于湖面文旅收益 +18%！',
   },
   {
     id: 'grand_hotel',
@@ -977,6 +1007,7 @@ export const FACILITIES = [
     unique: true,
     worldWonder: true,
     needsRoad: true,
+    canBuildOnWater: true,
     powerUse: 22,
     waterUse: 14,
     serviceType: 'park',
@@ -987,8 +1018,8 @@ export const FACILITIES = [
     tourism: 310,
     color: '#0EA5E9',
     accent: '#E0F2FE',
-    tag: '悉尼奇观·临水+18%',
-    desc: '悉尼港白瓷风帆贝壳艺术殿堂：辐射 6.0 格文化绿意，紧邻河流或海湾建造文旅收益暴增 +18% 并支持举办艺术盛会！',
+    tag: '悉尼奇观·可建水岸+18%',
+    desc: '悉尼港白瓷风帆贝壳艺术殿堂：辐射 6.0 格文化绿意，临水或直接筑台建于湖海之上文旅收益暴增 +18% 并支持举办艺术盛会！',
   },
   {
     id: 'statue_liberty',
@@ -1001,6 +1032,7 @@ export const FACILITIES = [
     unique: true,
     worldWonder: true,
     needsRoad: true,
+    canBuildOnWater: true,
     powerUse: 18,
     waterUse: 10,
     serviceType: 'park',
@@ -1011,8 +1043,8 @@ export const FACILITIES = [
     tourism: 325,
     color: '#10B981',
     accent: '#A7F3D0',
-    tag: '纽约奇观·临水+18%',
-    desc: '纽约港星堡绿铜火炬门户纪念碑：高举金色自由之焰迎接八方来客，紧邻海岸建造享 +18% 滨水文旅溢价与 +15 全城幸福！',
+    tag: '纽约奇观·可建湖岛+18%',
+    desc: '纽约港星堡绿铜火炬门户纪念碑：高举金色自由之焰迎接八方来客，临海或直接建于湖心海湾享 +18% 滨水文旅溢价与 +15 全城幸福！',
   },
   {
     id: 'burj_khalifa',
@@ -1036,12 +1068,43 @@ export const FACILITIES = [
     tag: 'Lv.5 终极奇观·+$440',
     desc: '迪拜世界第一高楼终极云霄奇观：Y 形螺旋玻璃银翼直刺苍穹，配音乐喷泉与夜景流光，带来全城 +18 幸福与每日 $440 巅峰文旅！',
   },
+  {
+    id: 'lake_palace',
+    cat: 'landmarks',
+    name: '湖心观澜宫殿',
+    short: '湖心宫殿',
+    cost: 1580,
+    upkeep: 38,
+    tier: 2,
+    unique: true,
+    footprint: [2, 2],
+    canBuildOnWater: true,
+    needsRoad: false,
+    powerUse: 20,
+    waterUse: 14,
+    serviceType: 'park',
+    scrub: 22,
+    globalHappy: 12,
+    radius: 6.4,
+    happyBonus: 22,
+    tourism: 245,
+    color: '#0EA5E9',
+    accent: '#7DD3FC',
+    tag: '2×2湖心奇观·涉水+25%',
+    desc: '2×2 宏伟滨水地标宫殿：白石柱廊、天蓝玻璃穹顶与碧水喷泉双桥映照，可直接建于天然湖心、岸线或陆地，涉水落成额外享 +25% 文旅溢价！',
+  },
 ];
 
 export const WORLD_WONDER_IDS = FACILITIES.filter((f) => f.worldWonder).map((f) => f.id);
 export const LANDMARK_BUILD_IDS = FACILITIES.filter((f) => f.cat === 'landmarks' && f.id !== 'city_hall').map((f) => f.id);
 
 export const FACILITY_MAP = Object.fromEntries(FACILITIES.map((f) => [f.id, f]));
+
+export function getFacilityFootprint(idOrDef) {
+  const def = typeof idOrDef === 'string' ? FACILITY_MAP[idOrDef] : idOrDef;
+  const fp = def && Array.isArray(def.footprint) ? def.footprint : null;
+  return fp && fp.length === 2 ? [fp[0], fp[1]] : [1, 1];
+}
 
 // 5 级市长头衔与里程碑解锁
 export const MAYOR_TIERS = [
@@ -1098,7 +1161,7 @@ export const MAYOR_TIERS = [
     en: 'MEGAPOLIS',
     popReq: 1050,
     happyReq: 82,
-    anyFacilityReq: ['tower', 'central_park', 'grand_hotel', 'eiffel_tower', 'tokyo_tower', 'big_ben', 'opera_house', 'statue_liberty'],
+    anyFacilityReq: ['tower', 'central_park', 'grand_hotel', 'lake_palace', 'eiffel_tower', 'tokyo_tower', 'big_ben', 'opera_house', 'statue_liberty'],
     grant: 10000,
     badgeColor: '#F43F5E',
     reqText: '人口 ≥ 1050 · 幸福 ≥ 82% · 建成至少 1 座高阶地标',
@@ -1140,9 +1203,9 @@ export const MAYOR_QUESTS = [
     reward: 800,
     check: (s) =>
       s.counts.fire_station >= 1 &&
-      (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0) >= 2,
+      (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0) + (s.counts.lake_park || 0) >= 2,
     progress: (s) =>
-      `消防${Math.min(1, s.counts.fire_station)}/1 文娱${Math.min(2, (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0))}/2`,
+      `消防${Math.min(1, s.counts.fire_station)}/1 文娱${Math.min(2, (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0) + (s.counts.lake_park || 0))}/2`,
   },
   {
     id: 'expand_land',

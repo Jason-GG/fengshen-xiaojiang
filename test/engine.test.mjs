@@ -36,7 +36,7 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：7大类41项设施(含6座世界著名奇观)、48×48版图(36区)、8大视图、全40项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：7大类43项设施(含6座世界著名奇观与2座2×2大湖建筑)、48×48版图(36区)、8大视图、全42项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
@@ -44,7 +44,7 @@ test('配置完整性：7大类41项设施(含6座世界著名奇观)、48×48�
   assert.equal(LAND_SECTORS.length, 32);
   assert.equal(CATEGORIES.length, 7);
   assert.equal(OVERLAY_MODES.length, 8);
-  assert.equal(FACILITIES.length, 41);
+  assert.equal(FACILITIES.length, 43);
   assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
@@ -101,6 +101,8 @@ test('配置完整性：7大类41项设施(含6座世界著名奇观)、48×48�
     'opera_house',
     'statue_liberty',
     'burj_khalifa',
+    'lake_park',
+    'lake_palace',
   ]) {
     assert.equal(resolveBuildingSpriteKey({ id: newId, level: 1 }), newId);
     assert.ok(SPRITE_MANIFEST.sprites[newId], `新建筑 ${newId} 应存在独立 2.5D 图集精灵`);
@@ -1232,4 +1234,80 @@ test('2.5D 跨河公路桥引桥坡道高度分段线性插值：桥台接缝齐
   assert.equal(interpRoadLift(0, 0, 0.5), 0);
   assert.equal(interpRoadLift(0, BRIDGE_LIFT, -0.5), 0);
   assert.equal(interpRoadLift(0, BRIDGE_LIFT, 1.5), BRIDGE_LIFT);
+});
+
+test('2×2 大湖建筑（翠湖大公园 / 湖心观澜宫殿）与滨水建筑涉水建造：全湖面/半湖半岸/陆地造湖、多格防冲突、任意格检视拆除与存档无损恢复', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(77) });
+  eng.mayorTier = 5;
+  eng.cash = 50000;
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'fusion_dome');
+  eng.build(CORE_OFFSET + 1, CORE_OFFSET + 2, 'water_plant');
+
+  // 1) 直接在晴湾中心 2×2 天然内湾湖 (29..30, 29..30) 建造 2×2 湖心观澜宫殿（无需道路紧贴）
+  const lakeCheck = eng.canBuild(29, 29, 'lake_palace');
+  assert.equal(lakeCheck.ok, true, '2×2 湖心宫殿应可直接建造在晴湾中心 2×2 湖面上');
+  assert.equal(lakeCheck.isOverWater, true);
+  assert.equal(lakeCheck.waterCount, 4);
+  assert.deepEqual(lakeCheck.footprint, [2, 2]);
+
+  const builtPalace = eng.build(29, 29, 'lake_palace');
+  assert.equal(builtPalace.ok, true);
+  assert.equal(builtPalace.isOverWater, true);
+  assert.equal(eng.stats.counts.lake_palace, 1, '2×2 建筑不应重复计数');
+  assert.equal(eng.tileAt(29, 29).building.id, 'lake_palace');
+  assert.deepEqual(eng.tileAt(30, 29).occupiedBy, { x: 29, y: 29 });
+  assert.deepEqual(eng.tileAt(29, 30).occupiedBy, { x: 29, y: 29 });
+  assert.deepEqual(eng.tileAt(30, 30).occupiedBy, { x: 29, y: 29 });
+  assert.equal(eng.tileAt(29, 29).building.hasRoad, true, '湖心宫殿无需紧贴陆路也不应触发无路告警');
+  assert.ok(eng.tileAt(29, 29).building.synergies.includes('waterfront'), '涉水落成应自动激活滨水/湖心奇观协同');
+
+  // 2) 占用冲突防护：不能在其他 3 格上重复建造 1×1 或 2×2 建筑
+  assert.equal(eng.canBuild(30, 30, 'road').ok, false, '被 2×2 大建筑占用的副格不可被道路覆盖');
+  assert.equal(eng.canBuild(28, 29, 'lake_park').ok, false, '与现有 2×2 建筑部分重叠的 2×2 放置必须被拦截');
+
+  // 3) 点击 2×2 任意副格均可完整检视与举办盛会
+  const insp = eng.getBuildingInspectorData(30, 30);
+  assert.ok(insp && insp.b.id === 'lake_palace', '点击 2×2 任意副格应解析回主建筑检视数据');
+  assert.deepEqual(insp.footprint, [2, 2]);
+  assert.equal(eng.hostFestival(30, 29).ok, true, '点击副格也应可举办国际水岸盛会');
+
+  // 4) 陆地造湖：在开阔 2×2 陆地建造翠湖生态大公园
+  const landSpot = eng.grid.find(
+    (t) =>
+      t.unlocked &&
+      t.terrain !== 'water' &&
+      eng.canBuild(t.x, t.y, 'lake_park').ok &&
+      !eng.canBuild(t.x, t.y, 'lake_park').isOverWater
+  );
+  assert.ok(landSpot, '中心区应存在可建 2×2 翠湖公园的陆地地块');
+  const builtPark = eng.build(landSpot.x, landSpot.y, 'lake_park');
+  assert.equal(builtPark.ok, true);
+  assert.equal(builtPark.isOverWater, false);
+  assert.equal(eng.stats.counts.lake_park, 1);
+
+  // 5) 存档导出与恢复：2×2 建筑的 anchor 与 3 个 occupiedBy 副格均无损还原
+  const saved = eng.exportState();
+  const restored = new CityEngine({ savedCity: saved });
+  assert.equal(restored.stats.counts.lake_palace, 1);
+  assert.equal(restored.stats.counts.lake_park, 1);
+  assert.equal(restored.tileAt(29, 29).building.id, 'lake_palace');
+  assert.equal(restored.tileAt(29, 29).building.isOverWater, true);
+  assert.deepEqual(restored.tileAt(30, 30).occupiedBy, { x: 29, y: 29 });
+
+  // 6) 从副格拆除 2×2 建筑后，4 格全部清空，随后可在半湖半岸 (28, 29) 建造 2×2 翠湖公园，并可在剩余湖格 (30, 29) 涉水建造悉尼歌剧院！
+  const bd = restored.bulldoze(30, 30);
+  assert.equal(bd.ok, true, '从 2×2 副格应可整座拆除并退还半价');
+  assert.equal(restored.tileAt(29, 29).building, null);
+  assert.equal(restored.tileAt(30, 30).occupiedBy, null);
+
+  const mixedCheck = restored.canBuild(28, 29, 'lake_park');
+  assert.equal(mixedCheck.ok, true, '2×2 翠湖公园应支持半岸半湖跨水建造');
+  assert.equal(mixedCheck.isOverWater, true);
+  assert.equal(mixedCheck.waterCount, 2);
+  assert.equal(restored.build(28, 29, 'lake_park').ok, true);
+
+  const waterOpera = restored.build(30, 29, 'opera_house');
+  assert.equal(waterOpera.ok, true, '悉尼歌剧院应支持直接筑台建于湖面之上');
+  assert.equal(waterOpera.isOverWater, true);
+  assert.equal(restored.tileAt(30, 29).building.hasRoad, true, '涉水落成的奇观建筑应通过水岸栈台免陆路告警');
 });

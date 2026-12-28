@@ -536,6 +536,26 @@ export const SPRITE_MANIFEST = {
       "anchorX": 0.499,
       "anchorY": 0.96,
       "tileSpan": 1.34
+    },
+    "lake_park": {
+      "sheet": "buildings",
+      "x": 4,
+      "y": 1769,
+      "w": 356,
+      "h": 209,
+      "anchorX": 0.499,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "lake_palace": {
+      "sheet": "buildings",
+      "x": 368,
+      "y": 1769,
+      "w": 356,
+      "h": 277,
+      "anchorX": 0.499,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
     }
   }
 };
