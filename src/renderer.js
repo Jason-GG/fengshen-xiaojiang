@@ -7707,37 +7707,58 @@ export class Renderer {
     ctx.save();
     const dayVis = Math.max(0, 1 - night * 1.15);
     const duskMix = Math.min(1, Math.max(0, (night - 0.15) * 1.8));
-    // 无缝单路径手绘立体积云（平底天蓝/暮紫底影 + 单次垂直渐变冠层，零圆环重叠接缝）
+    // 无缝单路径手绘立体积云（柔和地面飘影 + 平底天蓝/暮紫底影 + 立体暖金冠层高光 + 柔光银边，零圆环重叠接缝）
     for (const c of vfx.clouds) {
-      const a = Math.min(0.48, c.alpha * 2.5) * (0.35 + 0.65 * dayVis);
+      const a = Math.min(0.86, Math.max(0.68, c.alpha * 6.8)) * (0.48 + 0.52 * dayVis);
       if (a <= 0.01) continue;
       const cx = (c.x / 540) * (this.W + 120) - 60;
       const cy = c.y;
       const r = c.r;
 
+      // Subtle offset soft ground shadow beneath each drifting 2.5D cloud to sell vivid altitude
+      ctx.save();
+      ctx.fillStyle = `rgba(15, 42, 72, ${(a * 0.24).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx + r * 0.42, cy + r * 1.15, r * 1.18, r * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(cx - r * 1.18, cy + r * 0.24);
-      ctx.quadraticCurveTo(cx - r * 1.48, cy + r * 0.06, cx - r * 1.04, cy - r * 0.14);
-      ctx.quadraticCurveTo(cx - r * 0.92, cy - r * 0.54, cx - r * 0.36, cy - r * 0.44);
-      ctx.quadraticCurveTo(cx - r * 0.08, cy - r * 0.82, cx + r * 0.38, cy - r * 0.48);
-      ctx.quadraticCurveTo(cx + r * 0.92, cy - r * 0.56, cx + r * 1.04, cy - r * 0.14);
-      ctx.quadraticCurveTo(cx + r * 1.46, cy + r * 0.06, cx + r * 1.14, cy + r * 0.24);
+      ctx.moveTo(cx - r * 1.24, cy + r * 0.24);
+      ctx.quadraticCurveTo(cx - r * 1.54, cy + r * 0.06, cx - r * 1.08, cy - r * 0.14);
+      ctx.quadraticCurveTo(cx - r * 0.98, cy - r * 0.56, cx - r * 0.42, cy - r * 0.46);
+      ctx.quadraticCurveTo(cx - r * 0.16, cy - r * 0.9, cx + r * 0.34, cy - r * 0.54);
+      ctx.quadraticCurveTo(cx + r * 0.88, cy - r * 0.64, cx + r * 1.08, cy - r * 0.16);
+      ctx.quadraticCurveTo(cx + r * 1.52, cy + r * 0.05, cx + r * 1.2, cy + r * 0.24);
       ctx.closePath();
 
-      const g = ctx.createLinearGradient(cx, cy - r * 0.78, cx, cy + r * 0.26);
+      const g = ctx.createLinearGradient(cx - r * 0.18, cy - r * 0.86, cx + r * 0.1, cy + r * 0.28);
       if (duskMix > 0.35) {
-        g.addColorStop(0.0, `rgba(255, 226, 178, ${(a * 0.96).toFixed(3)})`);
-        g.addColorStop(0.58, `rgba(244, 152, 140, ${(a * 0.86).toFixed(3)})`);
-        g.addColorStop(1.0, `rgba(122, 108, 166, ${(a * 0.76).toFixed(3)})`);
+        g.addColorStop(0.0, `rgba(255, 236, 184, ${(a * 0.98).toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(248, 158, 134, ${(a * 0.9).toFixed(3)})`);
+        g.addColorStop(1.0, `rgba(104, 92, 156, ${(a * 0.8).toFixed(3)})`);
       } else {
-        g.addColorStop(0.0, `rgba(255, 253, 248, ${(a * 0.98).toFixed(3)})`);
-        g.addColorStop(0.65, `rgba(238, 247, 255, ${(a * 0.88).toFixed(3)})`);
-        g.addColorStop(1.0, `rgba(164, 212, 246, ${(a * 0.74).toFixed(3)})`);
+        g.addColorStop(0.0, `rgba(255, 253, 245, ${(a * 0.99).toFixed(3)})`);
+        g.addColorStop(0.58, `rgba(240, 248, 255, ${(a * 0.91).toFixed(3)})`);
+        g.addColorStop(1.0, `rgba(150, 204, 246, ${(a * 0.78).toFixed(3)})`);
       }
-      ctx.shadowColor = duskMix > 0.35 ? `rgba(255, 210, 165, ${(a * 0.32).toFixed(3)})` : `rgba(255, 255, 255, ${(a * 0.35).toFixed(3)})`;
-      ctx.shadowBlur = Math.max(4, r * 0.24);
+      ctx.shadowColor = duskMix > 0.35 ? `rgba(255, 224, 170, ${(a * 0.4).toFixed(3)})` : `rgba(255, 255, 255, ${(a * 0.42).toFixed(3)})`;
+      ctx.shadowBlur = Math.max(5, r * 0.26);
       ctx.fillStyle = g;
+      ctx.fill();
+
+      // Sunlit cauliflower crown rim highlight filled directly on the seamless cloud path (zero clip-mask overhead!)
+      ctx.shadowBlur = 0;
+      const hi = ctx.createRadialGradient(cx + r * 0.08, cy - r * 0.62, r * 0.05, cx + r * 0.06, cy - r * 0.48, r * 0.85);
+      if (duskMix > 0.35) {
+        hi.addColorStop(0.0, `rgba(255, 246, 208, ${(a * 0.58).toFixed(3)})`);
+        hi.addColorStop(1.0, 'rgba(255, 220, 170, 0)');
+      } else {
+        hi.addColorStop(0.0, `rgba(255, 254, 248, ${(a * 0.66).toFixed(3)})`);
+        hi.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+      }
+      ctx.fillStyle = hi;
       ctx.fill();
       ctx.restore();
     }

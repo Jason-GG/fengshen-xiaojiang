@@ -754,219 +754,567 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     }
 
     // =========================================================================
-    // 4. INDUSTRIAL (Lv.1 Brick Sawtooth | Lv.2 Silver Sawtooth | Lv.3/CleanTech S-Curved Eco-Campus!)
+    // 4. INDUSTRIAL (Lv.1 Heritage Brick Craft Workshop | Lv.2 Precision Smart-Assembly Plant | Lv.3/CleanTech 4-Archetype Vivid Innovation & Tech-Manufacturing Park!)
     // =========================================================================
     case 'industrial': {
+      const labGlass = pal.textured('techLabGlass', {
+        roughness: 0.16,
+        metalness: 0.28,
+        emissiveTex: 'techLabEmissive',
+        emissiveColor: '#FFF3D6',
+        nightScale: 1.08,
+      });
+
       if (cleanTech || lv >= 3) {
-        // Atlas Row 7 Col 4: Iconic S-curved white futuristic eco-campus with high-seg pill wings,
-        // 3D aluminum mullions & brise-soleil fins, steel skybridge V-trusses, detailed reflection pond & 3 eco-roof variants!
-        const vIdx = variant % 3;
-        const ecoGlass = pal.textured('curtainGlass', {
-          roughness: 0.16,
-          metalness: 0.28,
-          emissiveTex: 'glassEmissive',
-          emissiveColor: '#BAE6FD',
-          nightScale: 0.56,
-        });
-        const slabW = pal.std('#FFFFFF', 0.44, 0.08);
-        const aluFin = pal.std('#D8E3EE', 0.34, 0.46);
-        const roofGrass = pal.std('#5DB844', 0.84);
-        const teakDeck = pal.std('#B57A4A', 0.74, 0.05);
-        const roofGlass = pal.std('#7DD3FC', 0.14, 0.3, { transparent: true, opacity: 0.46, depthWrite: false });
-        const lilyPad = pal.std('#34A853', 0.78);
-        const cafeUmb = pal.std(vIdx === 1 ? '#0EA5E9' : vIdx === 2 ? '#F59E0B' : '#22C55E', 0.5);
+        // 4 genuinely distinct, vivid, multi-story high-tech industrial / smart-innovation campus archetypes
+        // Distributed via ((gx + gy * 2) & 3) so NO two adjacent tiles (orthogonal or diagonal) ever repeat!
+        const vIdx = variant & 3;
+        const clearGlass = pal.std('#5AC8F5', 0.1, 0.34, { transparent: true, opacity: 0.36, depthWrite: false });
+        const roofGrass = pal.std('#44B03C', 0.84, 0.02);
+        const teakDeck = pal.std('#B57642', 0.74, 0.05);
+        const lilyPad = pal.std('#2FA34A', 0.78);
+        const cyanGlow = pal.std('#38BDF8', 0.18, 0.22, { emissive: '#22D3EE', emissiveIntensity: 0.65, nightWindow: true, baseEmissive: 0.38, nightScale: 0.95 });
+        const amberAcc = pal.std('#F59E0B', 0.4, 0.22, { emissive: '#D97706', emissiveIntensity: 0.14 });
+        const solarMat = pal.textured('solarGrid', { roughness: 0.22, metalness: 0.44 });
+        const atriumRoom = pal.std('#F7ECD5', 0.7, 0.04, { emissive: '#FFE7A8', emissiveIntensity: 0.26, nightWindow: true, baseEmissive: 0.26, nightScale: 0.56 });
 
-        b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Travertine courtyard walkways, benches & bollard lamps
-        b.box(paverMat || stoneMat, 0.04, 0.064, 0.02, 0.14, 0.012, 0.76, -0.28, 0, 0, false, true);
-        b.box(paverMat || stoneMat, 0.08, 0.064, 0.34, 0.58, 0.012, 0.11, 0, 0, 0, false, true);
-        b.addBench(0.28, 0.068, 0.36, 0, 0.9);
-        b.addBollardLamp(0.18, 0.068, 0.39, 0.85);
-        b.addBollardLamp(-0.02, 0.068, 0.39, 0.85);
-        b.addBollardLamp(0.36, 0.068, -0.02, 0.85);
-
-        // Detailed courtyard reflection pond: sculpted stone coping, teak viewing boardwalk, lily pads & animated water jet!
-        b.ellCyl(stoneMat, -0.2, 0.065, 0.25, 0.34, 0.02, 0.22, 20, -0.25, false, true);
-        b.ellCyl(poolCyan, -0.2, 0.074, 0.25, 0.29, 0.014, 0.18, 20, -0.25, false, true);
-        // Teak viewing boardwalk extending onto pond edge
-        b.box(teakDeck, -0.06, 0.084, 0.29, 0.13, 0.014, 0.075, -0.25);
-        b.cyl(lilyPad, -0.27, 0.084, 0.27, 0.028, 0.005, 8, 0, 0, 0, false, false);
-        b.cyl(lilyPad, -0.15, 0.084, 0.19, 0.024, 0.005, 8, 0, 0, 0, false, false);
-        b.cyl(stoneMat, -0.21, 0.086, 0.24, 0.022, 0.018, 10);
-        b.addAnimated((group, p, animated) => {
-          const sprayMat = p.std('#E0F2FE', 0.12, 0.1, { transparent: true, opacity: 0.72, emissive: '#BAE6FD', emissiveIntensity: 0.22 });
-          const m = makeMesh(UNIT_CYL_8, sprayMat, -0.21, 0.125, 0.24, 0.02, 0.075, 0.02, 0, 0, 0, false, false);
-          group.add(m);
-          animated.push({ type: 'spray', mesh: m, phase: 0.7 });
-        });
-
-        const buildCurvedWing = (cx, cz, len, wid, floors, rotY) => {
-          const fh = 0.095;
-          let y = 0.062;
-          const cR = Math.cos(rotY);
-          const sR = Math.sin(rotY);
-          const pt = (lx, ly, lz) => [cx + lx * cR + lz * sR, ly, cz - lx * sR + lz * cR];
-          for (let f = 0; f < floors; f++) {
-            // Protruding white cantilevered rounded floor slab
-            b.addGeo(pillSlabGeo(len + 0.038, wid + 0.038, 0.02), slabW, cx, y, cz, 1, 1, 1, rotY);
-            // Recessed wrap-around panoramic turquoise glass ribbon
-            b.addGeo(pillSlabGeo(len - 0.012, wid - 0.012, fh - 0.02), ecoGlass, cx, y + 0.02, cz, 1, 1, 1, rotY);
-            y += fh;
-          }
-          // 3D vertical exterior aluminum mullions & angled brise-soleil sunshade fins along both curved facades!
-          const totH = floors * fh;
-          const halfStraight = Math.max(0.04, (len - wid) * 0.5);
-          for (let i = -3; i <= 3; i++) {
-            const lx = (i / 3) * halfStraight;
-            for (const sz of [-1, 1]) {
-              const [fx, fy, fz] = pt(lx, 0.062 + totH * 0.5, sz * (wid * 0.5 + 0.006));
-              b.box(aluFin, fx, fy, fz, 0.011, totH, 0.024, rotY + sz * 0.24);
-            }
-          }
-          // Curved end-cap mullions
-          for (const sx of [-1, 1]) {
-            for (const ang of [-0.7, 0, 0.7]) {
-              const lx = sx * (halfStraight + Math.cos(ang) * (wid * 0.5 + 0.004));
-              const lz = Math.sin(ang) * (wid * 0.5 + 0.004);
-              const [fx, fy, fz] = pt(lx, 0.062 + totH * 0.5, lz);
-              b.box(aluFin, fx, fy, fz, 0.012, totH, 0.018, rotY - ang);
-            }
-          }
-          // Roof white parapet overhang + stone curb + glass safety balustrade + green sky-meadow roof park
-          b.addGeo(pillSlabGeo(len + 0.046, wid + 0.046, 0.024), slabW, cx, y, cz, 1, 1, 1, rotY);
-          b.addGeo(pillSlabGeo(len - 0.01, wid - 0.01, 0.036), roofGlass, cx, y + 0.024, cz, 1, 1, 1, rotY);
-          b.addGeo(pillSlabGeo(len - 0.034, wid - 0.034, 0.022), roofGrass, cx, y + 0.022, cz, 1, 1, 1, rotY);
-          return y + 0.044;
-        };
-
-        // Twin elongated rounded wings + SEE-THROUGH curved ground entrance atrium + elevated transparent skybridge with 3D engineers inside!
-        const top1 = buildCurvedWing(-0.12, -0.22, 0.56, 0.25, 3, -0.28);
-        const top2 = buildCurvedWing(0.12, 0.2, 0.56, 0.25, 2, -0.28);
-        const atriumRoom = pal.std('#ECFDF5', 0.68, 0.04, { emissive: '#D1FAE5', emissiveIntensity: 0.22, nightWindow: true, baseEmissive: 0.22, nightScale: 0.48 });
-        // Ground-floor curved SEE-THROUGH glazed entrance atrium under Wing 2 with 2 engineers inside
-        b.box(atriumRoom, 0.14, 0.072, 0.33, 0.18, 0.012, 0.1, -0.28, 0, 0, false, true);
-        b.addPerson(0.11, 0.076, 0.335, 0.3, '#0EA5E9', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
-        b.addPerson(0.18, 0.076, 0.32, -0.5, '#10B981', '#334155', '#FDE2C4', '#3B2314', 0.72, 'walk');
-        b.addGeo(pillSlabGeo(0.22, 0.14, 0.09), roofGlass, 0.14, 0.064, 0.33, 1, 1, 1, -0.28);
-        b.addGeo(pillSlabGeo(0.25, 0.16, 0.018), slabW, 0.14, 0.154, 0.33, 1, 1, 1, -0.28);
-
-        // Elevated connecting SEE-THROUGH glass skybridge with angled steel V-trusses & 3D engineers walking across!
-        b.cyl(steelMat, -0.06, 0.13, -0.03, 0.015, 0.14, 8, 0, 0.28, 0);
-        b.cyl(steelMat, 0.0, 0.13, -0.01, 0.015, 0.14, 8, 0, -0.28, 0);
-        b.cyl(steelMat, 0.06, 0.13, 0.02, 0.015, 0.14, 8, 0, 0.28, 0);
-        b.box(steelMat, 0.0, 0.19, -0.01, 0.42, 0.016, 0.09, -1.05);
-        b.addGeo(pillSlabGeo(0.46, 0.19, 0.02), slabW, 0.0, 0.195, -0.01, 1, 1, 1, -1.05);
-        b.addPerson(-0.02, 0.215, -0.06, 0.5, '#F97316', '#1E293B', '#F5CBA7', '#0F172A', 0.68, 'walk');
-        b.addPerson(0.03, 0.215, 0.05, -2.5, '#3B82F6', '#334155', '#FDE2C4', '#3B2314', 0.68, 'walk');
-        b.addGeo(pillSlabGeo(0.43, 0.16, 0.08), roofGlass, 0.0, 0.215, -0.01, 1, 1, 1, -1.05);
-        b.addGeo(pillSlabGeo(0.48, 0.2, 0.022), slabW, 0.0, 0.295, -0.01, 1, 1, 1, -1.05);
-        b.addGeo(pillSlabGeo(0.4, 0.14, 0.018), roofGrass, 0.0, 0.316, -0.01, 1, 1, 1, -1.05);
-
-        // Teak sky-deck + café umbrella + people on rooftop deck + modern eco-tech rooftop billboard on Wing 2!
-        b.box(teakDeck, 0.04, top2 + 0.006, 0.18, 0.15, 0.012, 0.11, -0.28);
-        b.cyl(steelMat, 0.04, top2 + 0.045, 0.18, 0.006, 0.075, 6);
-        b.cone(cafeUmb, 0.04, top2 + 0.09, 0.18, 0.058, 0.028, false);
-        b.addPerson(-0.01, top2 + 0.012, 0.19, 0.4, '#EC4899', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
-        b.addPerson(0.11, top2 + 0.012, 0.16, -0.6, '#22C55E', '#334155', '#FDE2C4', '#3B2314', 0.72, 'stand');
-        b.addRooftopHvac(0.24, top2, 0.22, 0.72, -0.28);
-        b.addRooftopBillboard(0.12, top2, 0.29, 0.28, 0.135, -0.28, vIdx === 1 ? 'adTech' : 'adAuto');
-
-        // 3 deterministic eco-roof signature variants on Wing 1!
         if (vIdx === 0) {
-          // Variant 0: Curved glass botanical atrium dome crowning the eco-campus
-          b.sphere(roofGlass, -0.1, top1 + 0.01, -0.21, 0.16, 0.11, 0.14);
-          b.torus(aluFin, -0.1, top1 + 0.008, -0.21, 0.16, 0.14, 0.08, -0.28, Math.PI / 2, 0);
-          b.addRooftopHvac(-0.27, top1, -0.26, 0.72, -0.28);
-        } else if (vIdx === 1) {
-          // Variant 1: Angled sapphire solar PV banks on aluminum racks
-          const solarMat = pal.textured('solarGrid', { roughness: 0.22, metalness: 0.42 });
-          for (const ox of [-0.19, -0.04]) {
-            b.box(steelMat, ox, top1 + 0.02, -0.21, 0.09, 0.028, 0.07, -0.28);
-            b.box(solarMat, ox, top1 + 0.044, -0.21, 0.11, 0.012, 0.11, -0.28, 0.34, 0);
+          // -----------------------------------------------------------------
+          // VARIANT 0: Bio-Tech & Eco-R&D Flagship Campus (Warm Pearl-Ivory + Champagne-Gold + Geodesic Crystal Biodome + Reflection Pond!)
+          // -----------------------------------------------------------------
+          const ivory = pal.std('#F5EFE3', 0.52, 0.08);
+          const goldRib = pal.std('#D9AD52', 0.28, 0.6);
+          const deepTeal = pal.std('#0F6D7A', 0.38, 0.28);
+          const coralUmb = pal.std('#F97316', 0.52);
+
+          b.box(paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+          b.box(lawn, -0.24, 0.058, 0.2, 0.36, 0.014, 0.42, 0, 0, 0, false, true);
+          b.box(lawn, 0.26, 0.058, -0.24, 0.32, 0.014, 0.34, 0, 0, 0, false, true);
+
+          // Courtyard turquoise reflection pond + teak viewing deck + animated sparkling fountain spray!
+          b.ellCyl(stoneMat, -0.22, 0.068, 0.22, 0.31, 0.018, 0.22, 16, -0.18, false, true);
+          b.ellCyl(poolCyan, -0.22, 0.075, 0.22, 0.26, 0.012, 0.17, 16, -0.18, false, true);
+          b.box(teakDeck, -0.08, 0.084, 0.26, 0.12, 0.014, 0.08, -0.18);
+          b.cyl(lilyPad, -0.28, 0.083, 0.24, 0.028, 0.005, 8, 0, 0, 0, false, false);
+          b.cyl(lilyPad, -0.17, 0.083, 0.17, 0.024, 0.005, 8, 0, 0, 0, false, false);
+          b.cyl(stoneMat, -0.22, 0.086, 0.21, 0.022, 0.018, 10);
+          b.addAnimated((group, p, animated) => {
+            const sprayWrap = new Group();
+            sprayWrap.position.set(-0.22, 0.128, 0.21);
+            const sprayMat = p.std('#E0F2FE', 0.12, 0.1, { transparent: true, opacity: 0.78, emissive: '#7DD3FC', emissiveIntensity: 0.28 });
+            const m = makeMesh(UNIT_CYL_8, sprayMat, 0, 0, 0, 0.022, 0.085, 0.022, 0, 0, 0, false, false);
+            sprayWrap.add(m);
+            group.add(sprayWrap);
+            animated.push({ type: 'spray', mesh: sprayWrap, phase: 0.6 });
+          });
+
+          // Main 5-story Bio-R&D Tower ([-0.12, -0.14], height ~0.84) with double-height see-through atrium & champagne-gold brise-soleil!
+          const tx = -0.12, tz = -0.14, tw = 0.5, td = 0.38;
+          // Double-height see-through ground lobby & robotics display room with 3D engineers inside
+          b.box(atriumRoom, tx, 0.128, tz - 0.03, tw - 0.08, 0.12, td - 0.08);
+          b.box(atriumRoom, tx, 0.068, tz, tw - 0.04, 0.012, td - 0.04, 0, 0, 0, false, true);
+          b.addPerson(tx - 0.1, 0.074, tz + 0.13, 0.3, '#0EA5E9', '#1E293B', '#F5CBA7', '#0F172A', 0.74, 'stand');
+          b.addPerson(tx + 0.08, 0.074, tz + 0.14, -0.45, '#10B981', '#334155', '#FDE2C4', '#3B2314', 0.74, 'walk');
+          b.box(clearGlass, tx, 0.128, tz + td * 0.5, tw - 0.04, 0.124, 0.01, 0, 0, 0, false, false);
+          b.box(clearGlass, tx + tw * 0.5, 0.128, tz, 0.01, 0.124, td - 0.04, 0, 0, 0, false, false);
+          b.box(clearGlass, tx - tw * 0.5, 0.128, tz, 0.01, 0.124, td - 0.04, 0, 0, 0, false, false);
+          // 4 upper laboratory floors of deep gleaming techLabGlass + crisp cantilevered warm-ivory slabs
+          const coreY0 = 0.195, coreH = 0.58;
+          b.box(labGlass, tx, coreY0 + coreH * 0.5, tz, tw - 0.02, coreH, td - 0.02);
+          for (let f = 0; f <= 4; f++) {
+            const sy = coreY0 + f * (coreH / 4);
+            b.box(ivory, tx, sy, tz, tw + 0.042, 0.024, td + 0.042);
           }
-          b.addRooftopHvac(0.06, top1, -0.17, 0.7, -0.28);
+          // Vertical champagne-gold architectural mullions & deep-teal accent corner columns
+          for (const cx of [-tw * 0.5, tw * 0.5]) {
+            for (const cz of [-td * 0.5, td * 0.5]) {
+              b.box(deepTeal, tx + cx, 0.068 + (coreY0 + coreH - 0.068) * 0.5, tz + cz, 0.038, coreY0 + coreH - 0.068, 0.038);
+            }
+          }
+          for (const ox of [-0.14, 0, 0.14]) {
+            b.box(goldRib, tx + ox, coreY0 + coreH * 0.5, tz + td * 0.5 + 0.008, 0.014, coreH, 0.022);
+            b.box(goldRib, tx + ox, coreY0 + coreH * 0.5, tz - td * 0.5 - 0.008, 0.014, coreH, 0.022);
+          }
+          // Glowing cyan roofline crown band & lush green sky-garden deck
+          const roofY1 = coreY0 + coreH + 0.014;
+          b.box(cyanGlow, tx, roofY1 - 0.006, tz, tw + 0.048, 0.012, td + 0.048, 0, 0, 0, false, false);
+          b.box(roofGrass, tx, roofY1 + 0.01, tz, tw - 0.04, 0.02, td - 0.04);
+          // Iconic Geodesic Crystal Botanical Biodome crowning the Bio-R&D Tower with crisp metallic arches!
+          b.cyl(goldRib, tx - 0.02, roofY1 + 0.024, tz, 0.15, 0.022, 16);
+          b.sphere(clearGlass, tx - 0.02, roofY1 + 0.045, tz, 0.26, 0.21, 0.24, false, false);
+          for (const ang of [0, Math.PI / 4, Math.PI / 2, (Math.PI * 3) / 4]) {
+            b.torus(goldRib, tx - 0.02, roofY1 + 0.045, tz, 0.265, 0.215, 0.065, ang, 0, 0, false, false);
+          }
+          b.addMiniTree(tx - 0.04, roofY1 + 0.02, tz, 0.36, 'oak');
+          b.addRooftopHvac(tx + 0.18, roofY1 + 0.018, tz - 0.08, 0.72, 0);
+
+          // Connected 3-story Curved Eco-Studio Wing ([0.18, 0.22], height ~0.46) + Suspended Glazed Skybridge!
+          const wx = 0.18, wz = 0.22;
+          b.addGeo(pillSlabGeo(0.42, 0.24, 0.36), labGlass, wx, 0.068, wz, 1, 1, 1, -0.2);
+          for (let f = 0; f <= 3; f++) {
+            b.addGeo(pillSlabGeo(0.46, 0.27, 0.022), f === 3 ? goldRib : ivory, wx, 0.064 + f * 0.12, wz, 1, 1, 1, -0.2);
+          }
+          const roofY2 = 0.448;
+          b.addGeo(pillSlabGeo(0.4, 0.22, 0.02), roofGrass, wx, roofY2 - 0.002, wz, 1, 1, 1, -0.2);
+          // Teak sky-lounge + bright coral café umbrella + engineers on Wing 2 roof
+          b.box(teakDeck, wx - 0.04, roofY2 + 0.016, wz, 0.16, 0.012, 0.11, -0.2);
+          b.cyl(steelMat, wx - 0.04, roofY2 + 0.056, wz, 0.006, 0.072, 6);
+          b.cone(coralUmb, wx - 0.04, roofY2 + 0.1, wz, 0.06, 0.028, false);
+          b.addPerson(wx + 0.04, roofY2 + 0.02, wz + 0.01, -0.5, '#EC4899', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
+          b.addWallBillboard(wx, 0.22, wz + 0.145, 0.26, 0.095, -0.2, 'adIndustTech', 0.34);
+
+          // Elevated see-through steel-truss skybridge linking Tower & Wing
+          b.box(deepTeal, 0.06, 0.295, 0.04, 0.16, 0.02, 0.18, -0.2);
+          b.box(clearGlass, 0.06, 0.35, 0.04, 0.14, 0.09, 0.16, -0.2, 0, 0, false, false);
+          b.box(ivory, 0.06, 0.4, 0.04, 0.17, 0.018, 0.19, -0.2);
+          b.addPerson(0.06, 0.305, 0.04, 0.2, '#F59E0B', '#1E293B', '#FDE2C4', '#3B2314', 0.68, 'walk');
+
+          // Lush flowering cherry + emerald oak courtyard trees, bench & bollard lamps
+          b.addMiniTree(0.34, 0.062, -0.26, 0.56, 'cherry');
+          b.addMiniTree(-0.36, 0.062, -0.02, 0.5, 'oak');
+          b.addMiniTree(0.34, 0.062, 0.04, 0.42, 'oak');
+          b.addBench(0.02, 0.064, 0.38, 0, 0.9);
+          b.addBollardLamp(-0.08, 0.064, 0.4, 0.88);
+          b.addBollardLamp(0.14, 0.064, 0.4, 0.88);
+        } else if (vIdx === 1) {
+          // -----------------------------------------------------------------
+          // VARIANT 1: Semiconductor & AI Robotics Smart Factory (Slate-Navy Exoskeleton + Sawtooth Cleanroom + Twin Cryo Silos + Spinning Radar Dish!)
+          // -----------------------------------------------------------------
+          const navyFrame = pal.std('#24364E', 0.42, 0.52);
+          const silverPanel = pal.std('#DCE5EE', 0.44, 0.32);
+          const skyRoof = pal.std('#3BA6DC', 0.26, 0.32);
+          const siloMetal = pal.std('#CBD6E2', 0.26, 0.66);
+          const tealBand = pal.std('#0D9488', 0.38, 0.26);
+
+          b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+          // Clean smart-logistics yard with yellow-amber loading bay stripes
+          b.box(pal.std('#334155', 0.78), 0.14, 0.064, 0.28, 0.46, 0.008, 0.22, 0, 0, 0, false, true);
+          b.box(amberAcc, 0.14, 0.069, 0.38, 0.44, 0.006, 0.016, 0, 0, 0, false, false);
+          b.box(amberAcc, 0.14, 0.069, 0.18, 0.44, 0.006, 0.016, 0, 0, 0, false, false);
+
+          // Asymmetric 3-Bay Glazed Sawtooth Cleanroom Hall (left-front: [-0.14, 0.08], height ~0.55)
+          const hx = -0.14, hz = 0.08, hw = 0.52, hd = 0.46, hh = 0.34;
+          b.box(silverPanel, hx, 0.062 + hh * 0.5, hz, hw, hh, hd);
+          // Deep navy structural I-beam exoskeleton pilasters & vibrant amber brand frieze
+          for (const ox of [-hw * 0.5, -hw * 0.16, hw * 0.16, hw * 0.5]) {
+            b.box(navyFrame, hx + ox, 0.062 + hh * 0.5, hz + hd * 0.5 + 0.006, 0.028, hh + 0.02, 0.022);
+            b.box(navyFrame, hx + ox, 0.062 + hh * 0.5, hz - hd * 0.5 - 0.006, 0.028, hh + 0.02, 0.022);
+          }
+          b.box(navyFrame, hx, 0.062 + hh + 0.012, hz, hw + 0.036, 0.026, hd + 0.036);
+          b.box(amberAcc, hx, 0.062 + hh - 0.026, hz, hw + 0.02, 0.022, hd + 0.02);
+          // Gleaming cleanroom glass ribbon windows revealing labs & technicians inside
+          b.box(labGlass, hx, 0.24, hz + hd * 0.5 + 0.006, hw - 0.08, 0.13, 0.012);
+          b.box(labGlass, hx - hw * 0.5 - 0.006, 0.24, hz, 0.012, 0.13, hd - 0.08);
+          // 3 true ExtrudeGeometry sawtooth bays with sapphire solar-coated slopes & bright glazed clerestories!
+          const bayW = hw / 3;
+          for (let i = 0; i < 3; i++) {
+            const bx = hx - hw * 0.5 + (i + 0.5) * bayW;
+            b.addGeo(sawtoothBayGeo(bayW - 0.008, 0.14, hd - 0.02, 0.25), silverPanel, bx, 0.062 + hh + 0.022, hz);
+            b.box(i === 1 ? solarMat : skyRoof, bx + 0.024, 0.062 + hh + 0.1, hz, 0.12, 0.012, hd - 0.05, 0, 0, -0.78);
+            b.box(cyanGlow, bx - 0.056, 0.062 + hh + 0.09, hz, 0.012, 0.105, hd - 0.06, 0, 0, -0.32, false, false);
+          }
+
+          // 5-Story Cleanroom Control & AI Tower (back-right: [0.21, -0.15], height ~0.88)
+          const cx = 0.21, cz = -0.15, cw = 0.36, cd = 0.42, ch = 0.78;
+          b.box(labGlass, cx, 0.062 + ch * 0.5, cz, cw - 0.02, ch, cd - 0.02);
+          for (const sx of [-cw * 0.5, cw * 0.5]) {
+            for (const sz of [-cd * 0.5, cd * 0.5]) {
+              b.box(navyFrame, cx + sx, 0.062 + ch * 0.5, cz + sz, 0.038, ch + 0.02, 0.038);
+            }
+          }
+          for (let f = 1; f <= 4; f++) {
+            b.box(silverPanel, cx, 0.062 + f * 0.155, cz, cw + 0.028, 0.022, cd + 0.028);
+          }
+          b.box(navyFrame, cx, 0.062 + ch + 0.015, cz, cw + 0.044, 0.032, cd + 0.044);
+          b.box(tealBand, cx, 0.062 + ch + 0.035, cz, cw + 0.02, 0.014, cd + 0.02);
+          // Rooftop solar bank + double-sided illuminated FUTURE AI billboard + animated spinning telemetry radar dish!
+          b.box(solarMat, cx - 0.07, 0.062 + ch + 0.062, cz - 0.08, 0.13, 0.012, 0.14, 0, 0.32, 0);
+          b.addRooftopBillboard(cx, 0.062 + ch + 0.038, cz + 0.12, 0.3, 0.14, 0, 'adTech');
+          b.addAnimated((group, p, animated, gx, gy) => {
+            const dishWrap = new Group();
+            dishWrap.position.set(cx + 0.09, 0.062 + ch + 0.095, cz - 0.08);
+            const post = makeMesh(UNIT_CYL_8, p.std('#334155', 0.4, 0.6), 0, -0.025, 0, 0.022, 0.06, 0.022);
+            const dish = makeMesh(UNIT_CYL_12, p.std('#F1F5F9', 0.28, 0.45), 0, 0.022, 0.012, 0.11, 0.016, 0.11, 0, 0.95, 0);
+            const feed = makeMesh(UNIT_SPHERE_12, p.std('#22D3EE', 0.2, 0.2, { emissive: '#06B6D4', emissiveIntensity: 0.9 }), 0, 0.036, 0.035, 0.024, 0.024, 0.024, 0, 0, 0, false, false);
+            dishWrap.add(post, dish, feed);
+            group.add(dishWrap);
+            animated.push({ type: 'skimmer', mesh: dishWrap, phase: gx * 0.6 + gy * 0.9 });
+          });
+
+          // Twin Gleaming Cryogenic / Ultrapure Process Silos + Overhead Stainless Pipe Bridge (back-left)
+          for (const [sx, sz, sh] of [[-0.31, -0.28, 0.42], [-0.15, -0.3, 0.36]]) {
+            b.cyl(siloMetal, sx, 0.062 + sh * 0.5, sz, 0.064, sh, 12);
+            b.sphere(siloMetal, sx, 0.062 + sh, sz, 0.128, 0.075, 0.128);
+            b.cyl(amberAcc, sx, 0.062 + sh * 0.72, sz, 0.067, 0.026, 12);
+            b.cyl(tealBand, sx, 0.062 + sh * 0.26, sz, 0.067, 0.022, 12);
+          }
+          // Overhead steel pipe links connecting silos to cleanroom & tower
+          b.cyl(siloMetal, -0.23, 0.34, -0.29, 0.018, 0.18, 8, 0, 0, Math.PI / 2);
+          b.cyl(siloMetal, -0.15, 0.31, -0.19, 0.018, 0.2, 8, 0, Math.PI / 2, 0);
+          b.cyl(siloMetal, 0.02, 0.35, -0.24, 0.02, 0.28, 8, 0, 0, Math.PI / 2);
+
+          // Autonomous electric cargo shuttle, clean logistics crates, hi-vis engineers & perimeter cypress trees
+          b.addVehicle(0.14, 0.068, 0.28, 0.0, '#0D9488', 'van');
+          b.box(pal.std('#0284C7', 0.45, 0.25), 0.34, 0.098, 0.16, 0.085, 0.065, 0.075);
+          b.box(amberAcc, 0.34, 0.148, 0.16, 0.07, 0.042, 0.065, 0.18);
+          b.addPerson(0.28, 0.068, 0.33, -0.7, '#F59E0B', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
+          b.addPerson(-0.02, 0.068, 0.36, 0.4, '#0EA5E9', '#334155', '#FDE2C4', '#3B2314', 0.76, 'walk');
+          b.addMiniTree(-0.37, 0.062, 0.36, 0.5, 'cypress');
+          b.addMiniTree(0.38, 0.062, -0.37, 0.5, 'oak');
+          b.addBollardLamp(-0.24, 0.064, 0.4, 0.85);
+          b.addBollardLamp(0.38, 0.064, 0.39, 0.85);
+        } else if (vIdx === 2) {
+          // -----------------------------------------------------------------
+          // VARIANT 2: Green Energy & Aerospace Engineering Campus (Warm Terracotta-Copper + Bronze Louvers + Aerodynamic Wing Crown + Spinning Micro-Turbine!)
+          // -----------------------------------------------------------------
+          const terra = pal.std('#C96A43', 0.58, 0.16);
+          const warmWhite = pal.std('#FAF6EE', 0.46, 0.08);
+          const bronze = pal.std('#7A5638', 0.34, 0.54);
+          const cobalt = pal.std('#1D4ED8', 0.32, 0.36);
+
+          b.box(paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+          b.box(lawn, 0.24, 0.058, 0.22, 0.34, 0.014, 0.34, 0, 0, 0, false, true);
+
+          // Ground Double-Height See-Through Aerospace Exhibition Atrium (front-center) with glowing cyan turbine model & engineers!
+          b.box(atriumRoom, -0.06, 0.132, -0.08, 0.46, 0.13, 0.38);
+          b.box(atriumRoom, -0.06, 0.068, 0.02, 0.54, 0.012, 0.5, 0, 0, 0, false, true);
+          b.cyl(bronze, -0.06, 0.1, 0.16, 0.048, 0.048, 12);
+          b.sphere(cyanGlow, -0.06, 0.145, 0.16, 0.056, 0.056, 0.056, false, false);
+          b.addPerson(-0.17, 0.074, 0.17, 0.6, '#EA580C', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
+          b.addPerson(0.06, 0.074, 0.18, -0.65, '#2563EB', '#334155', '#FDE2C4', '#3B2314', 0.76, 'wave');
+          b.box(clearGlass, -0.06, 0.132, 0.275, 0.54, 0.13, 0.01, 0, 0, 0, false, false);
+          b.box(clearGlass, 0.215, 0.132, 0.02, 0.01, 0.13, 0.5, 0, 0, 0, false, false);
+          b.box(clearGlass, -0.335, 0.132, 0.02, 0.01, 0.13, 0.5, 0, 0, 0, false, false);
+          b.box(terra, -0.06, 0.204, 0.02, 0.59, 0.026, 0.55);
+
+          // Lower 2-Story Engineering Podium (y = 0.215..0.52)
+          b.box(labGlass, -0.08, 0.365, -0.04, 0.52, 0.3, 0.44);
+          for (const fy of [0.36, 0.515]) {
+            b.box(warmWhite, -0.08, fy, -0.04, 0.57, 0.024, 0.49);
+          }
+          for (const ox of [-0.34, -0.17, 0.0, 0.18]) {
+            b.box(terra, ox, 0.365, 0.185, 0.036, 0.31, 0.036);
+            b.box(terra, ox, 0.365, -0.265, 0.036, 0.31, 0.036);
+          }
+          // Mid-Height Cantilevered Sky-Garden Terrace on front ledge (y = 0.525)
+          b.box(teakDeck, -0.04, 0.532, 0.13, 0.44, 0.014, 0.13);
+          b.box(clearGlass, -0.04, 0.562, 0.198, 0.44, 0.044, 0.008, 0, 0, 0, false, false);
+          b.box(bronze, -0.04, 0.586, 0.198, 0.45, 0.008, 0.012, 0, 0, 0, false, false);
+          b.addMiniTree(0.12, 0.538, 0.13, 0.34, 'oak');
+          b.addPerson(-0.14, 0.538, 0.14, 0.2, '#10B981', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
+
+          // Upper 3-Story Stepped Terracotta-and-Glass Tower ([-0.14, -0.13], y = 0.52..0.95)
+          const utx = -0.14, utz = -0.13, utw = 0.42, utd = 0.32, uth = 0.42;
+          b.box(labGlass, utx, 0.525 + uth * 0.5, utz, utw - 0.02, uth, utd - 0.02);
+          for (let f = 1; f <= 3; f++) {
+            b.box(f === 3 ? terra : warmWhite, utx, 0.525 + f * 0.14, utz, utw + 0.04, 0.024, utd + 0.04);
+          }
+          for (const bx of [-0.14, 0, 0.14]) {
+            b.box(bronze, utx + bx, 0.525 + uth * 0.5, utz + utd * 0.5 + 0.008, 0.016, uth, 0.024);
+            b.box(bronze, utx + bx, 0.525 + uth * 0.5, utz - utd * 0.5 - 0.008, 0.016, uth, 0.024);
+          }
+          // Sculpted Aerodynamic Cantilevered Solar-Wing Canopy + Spinning Vertical-Axis Helix Micro-Wind Turbine!
+          const crownY = 0.96;
+          b.box(warmWhite, utx + 0.03, crownY + 0.034, utz, utw + 0.12, 0.022, utd + 0.08, 0, 0, 0.08);
+          b.box(bronze, utx + 0.03, crownY + 0.046, utz, utw + 0.1, 0.008, utd + 0.06, 0, 0, 0.08);
+          b.box(solarMat, utx + 0.03, crownY + 0.054, utz, utw + 0.06, 0.01, utd + 0.02, 0, 0, 0.08);
+          b.addRooftopHvac(utx + 0.12, crownY + 0.054, utz + 0.04, 0.65, 0);
+          b.addAnimated((group, p, animated, gx, gy) => {
+            const rotor = new Group();
+            rotor.position.set(utx - 0.08, crownY + 0.145, utz - 0.02);
+            const shaft = makeMesh(UNIT_CYL_8, p.std('#334155', 0.4, 0.6), 0, -0.02, 0, 0.016, 0.16, 0.016);
+            const ringT = makeMesh(UNIT_TORUS, p.std('#38BDF8', 0.25, 0.4, { emissive: '#0EA5E9', emissiveIntensity: 0.35 }), 0, 0.04, 0, 0.11, 0.11, 0.08, 0, Math.PI / 2, 0);
+            const ringB = makeMesh(UNIT_TORUS, p.std('#38BDF8', 0.25, 0.4), 0, -0.04, 0, 0.11, 0.11, 0.08, 0, Math.PI / 2, 0);
+            rotor.add(shaft, ringT, ringB);
+            const bladeMat = p.std('#F8FAFC', 0.35, 0.15);
+            for (let i = 0; i < 3; i++) {
+              const a = (i * Math.PI * 2) / 3;
+              const bl = makeMesh(UNIT_BOX, bladeMat, Math.cos(a) * 0.052, 0, Math.sin(a) * 0.052, 0.012, 0.11, 0.032, -a + 0.35, 0, 0.18);
+              rotor.add(bl);
+            }
+            group.add(rotor);
+            animated.push({ type: 'fountain', mesh: rotor, phase: gx + gy });
+          });
+
+          // Double-sided rooftop EV/Clean-Energy billboard + cozy warm courtyard café & golden autumn + emerald trees!
+          b.addRooftopBillboard(0.24, 0.22, -0.18, 0.28, 0.135, Math.PI / 2, 'adAuto');
+          b.box(teakDeck, 0.27, 0.068, 0.24, 0.2, 0.012, 0.18);
+          b.cyl(bronze, 0.27, 0.11, 0.24, 0.007, 0.08, 6);
+          b.cone(amberAcc, 0.27, 0.158, 0.24, 0.068, 0.032, false);
+          b.addPerson(0.22, 0.074, 0.26, 0.5, '#F43F5E', '#1E293B', '#F5CBA7', '#0F172A', 0.74, 'sit');
+          b.addPlanterBox(-0.26, 0.064, 0.36, 0.14, 0.044, 0.036, '#F59E0B');
+          b.addPlanterBox(0.06, 0.064, 0.36, 0.14, 0.044, 0.036, '#FB7185');
+          b.addMiniTree(0.35, 0.062, 0.05, 0.56, 'gold');
+          b.addMiniTree(-0.37, 0.062, -0.32, 0.52, 'oak');
+          b.addBollardLamp(-0.1, 0.064, 0.4, 0.88);
+          b.addBollardLamp(0.36, 0.064, 0.36, 0.88);
         } else {
-          // Variant 2: Rooftop timber eco-pergola & sky-lounge benches
-          b.box(teakDeck, -0.12, top1 + 0.006, -0.22, 0.22, 0.012, 0.13, -0.28);
-          b.addPergola(-0.12, top1 + 0.012, -0.22, 0.18, 0.11, 0.076, '#A46A3D', -0.28);
-          b.addBench(-0.12, top1 + 0.012, -0.22, -0.28, 0.85);
-          b.addRooftopHvac(-0.27, top1, -0.26, 0.7, -0.28);
-        }
+          // -----------------------------------------------------------------
+          // VARIANT 3: Quantum Cloud & Vertical Agri-Tech Center (Terraced Cylindrical Glass Tower + Emerald-Gold Sky-Garden Rings + Glowing Lantern Crown!)
+          // -----------------------------------------------------------------
+          const pearl = pal.std('#F1F5F9', 0.45, 0.1);
+          const emerald = pal.std('#0D9488', 0.34, 0.36);
+          const champGold = pal.std('#E2B857', 0.26, 0.62);
+          const bloomPink = pal.std('#F472B6', 0.65, 0.04);
 
-        // Lush miniature trees on rooftop parks & courtyard
-        b.addMiniTree(-0.28, top1, -0.26, 0.32, 'oak');
-        b.addMiniTree(0.05, top1, -0.17, 0.3, 'oak');
-        b.addMiniTree(0.24, top2, 0.24, 0.34, 'oak');
-        b.addMiniTree(0.35, 0.06, -0.24, 0.52, 'oak');
-        b.addMiniTree(-0.36, 0.06, 0.06, 0.46, 'oak');
+          b.box(paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+          b.box(lawn, -0.22, 0.058, 0.22, 0.38, 0.014, 0.38, 0, 0, 0, false, true);
+
+          // Iconic 3-Tier Stepped Cylindrical Quantum & Vertical-Farm Tower ([-0.12, -0.12], height ~0.98)
+          const qx = -0.12, qz = -0.12;
+          const tiers = [
+            { y0: 0.064, h: 0.3, r: 0.255 },
+            { y0: 0.364, h: 0.28, r: 0.205 },
+            { y0: 0.644, h: 0.24, r: 0.155 },
+          ];
+          for (let t = 0; t < tiers.length; t++) {
+            const tr = tiers[t];
+            b.cyl(labGlass, qx, tr.y0 + tr.h * 0.5, qz, tr.r, tr.h, 16);
+            // Protruding pearl-white & champagne-gold circular sky-garden collar rings
+            b.cyl(pearl, qx, tr.y0 + tr.h, qz, tr.r + 0.036, 0.024, 16);
+            b.cyl(champGold, qx, tr.y0 + tr.h + 0.014, qz, tr.r + 0.04, 0.008, 16);
+            // Lush green vertical-farm garden ring + floral accents on terrace setbacks
+            if (t < 2) {
+              b.cyl(roofGrass, qx, tr.y0 + tr.h + 0.02, qz, tr.r + 0.02, 0.018, 16);
+              for (let k = 0; k < 6; k++) {
+                const a = (k * Math.PI * 2) / 6 + t * 0.5;
+                b.sphere(k % 2 === 0 ? bloomPink : amberAcc, qx + Math.cos(a) * (tr.r + 0.005), tr.y0 + tr.h + 0.034, qz + Math.sin(a) * (tr.r + 0.005), 0.024, 0.018, 0.024, false, false);
+              }
+            }
+            // 8 vertical emerald-teal structural exoskeleton fins hugging each cylindrical tier
+            for (let i = 0; i < 8; i++) {
+              const a = (i * Math.PI * 2) / 8 + t * 0.2;
+              b.box(emerald, qx + Math.cos(a) * (tr.r + 0.006), tr.y0 + tr.h * 0.5, qz + Math.sin(a) * (tr.r + 0.006), 0.015, tr.h + 0.01, 0.022, -a);
+            }
+          }
+          // Luminous Glazed Cyan-Emerald Skylight Lantern Cupola + Spire
+          b.cyl(cyanGlow, qx, 0.925, qz, 0.11, 0.075, 16, 0, 0, 0, false, false);
+          b.cyl(champGold, qx, 0.968, qz, 0.125, 0.016, 16);
+          b.cyl(pearl, qx, 1.03, qz, 0.01, 0.12, 6);
+
+          // Connected 2-Story Automated Prototyping & Cooling Annex ([0.22, 0.14], height ~0.36)
+          const ax = 0.22, az = 0.14;
+          b.box(pearl, ax, 0.2, az, 0.34, 0.27, 0.42);
+          b.box(labGlass, ax, 0.21, az + 0.214, 0.28, 0.15, 0.01);
+          b.box(labGlass, ax + 0.174, 0.21, az, 0.01, 0.15, 0.34);
+          b.box(emerald, ax, 0.34, az, 0.365, 0.024, 0.445);
+          b.addWallBillboard(ax, 0.31, az + 0.222, 0.27, 0.088, 0, 'adIndustTech', 0.34);
+          // Rooftop chilled-water eco-cooler with subtle rising feathered vapor wisp
+          b.cyl(steelMat, ax, 0.388, az - 0.05, 0.075, 0.072, 12);
+          b.cyl(emerald, ax, 0.426, az - 0.05, 0.082, 0.012, 12);
+          b.addRooftopHvac(ax, 0.352, az + 0.11, 0.78, 0);
+          b.addAnimated((group, p, animated, gx, gy) => {
+            const wispTex = p.tex ? p.tex.get('cloudWisp') : null;
+            if (!wispTex) return;
+            for (let k = 0; k < 2; k++) {
+              const wm = new SpriteMaterial({ map: wispTex, color: new Color('#F2FAFF'), transparent: true, opacity: 0.22, depthWrite: false, fog: true });
+              const sp = new Sprite(wm);
+              sp.position.set(ax, 0.45, az - 0.05);
+              sp.scale.set(0.08, 0.06, 1);
+              group.add(sp);
+              animated.push({ type: 'smoke', isSprite: true, mesh: sp, mat: wm, ownMat: wm, baseX: ax, baseY: 0.44, baseZ: az - 0.05, phase: (k * 0.5 + (gx + gy) * 0.17) % 1 });
+            }
+          });
+
+          // Shimmering Front Lotus Pond + Stone Stepping Pads + Animated Water Fountain + Cherry & Oak Trees!
+          b.ellCyl(stoneMat, -0.2, 0.068, 0.26, 0.32, 0.018, 0.22, 16, 0.2, false, true);
+          b.ellCyl(poolCyan, -0.2, 0.075, 0.26, 0.27, 0.012, 0.17, 16, 0.2, false, true);
+          b.cyl(lilyPad, -0.27, 0.083, 0.28, 0.026, 0.005, 8, 0, 0, 0, false, false);
+          b.cyl(lilyPad, -0.14, 0.083, 0.22, 0.024, 0.005, 8, 0, 0, 0, false, false);
+          b.addAnimated((group, p, animated) => {
+            const sprayWrap = new Group();
+            sprayWrap.position.set(-0.2, 0.124, 0.26);
+            const sprayMat = p.std('#E0F2FE', 0.12, 0.1, { transparent: true, opacity: 0.76, emissive: '#7DD3FC', emissiveIntensity: 0.26 });
+            const m = makeMesh(UNIT_CYL_8, sprayMat, 0, 0, 0, 0.02, 0.08, 0.02, 0, 0, 0, false, false);
+            sprayWrap.add(m);
+            group.add(sprayWrap);
+            animated.push({ type: 'spray', mesh: sprayWrap, phase: 1.9 });
+          });
+          b.addPerson(-0.02, 0.066, 0.31, -0.5, '#0EA5E9', '#1E293B', '#F5CBA7', '#0F172A', 0.74, 'stand');
+          b.addMiniTree(0.32, 0.062, -0.28, 0.54, 'cherry');
+          b.addMiniTree(-0.37, 0.062, 0.04, 0.48, 'oak');
+          b.addMiniTree(-0.02, 0.062, 0.38, 0.38, 'oak');
+          b.addBollardLamp(0.06, 0.064, 0.4, 0.85);
+          b.addBollardLamp(0.34, 0.064, 0.39, 0.85);
+        }
       } else if (lv === 2) {
-        // Atlas Row 6 Col 3: Modern silver-white & sky-blue 4-bay asymmetric sawtooth clean factory + delivery van
-        const wall = pal.std('#ECF3F8', 0.52, 0.16);
-        const trim = pal.std('#CBD8E3', 0.58, 0.2);
-        const roofSky = pal.std('#52B4E0', 0.26, 0.28);
-        const glass = pal.glass('#78CFF2', '#BAE6FD', 0.48);
+        // Lv.2: Precision Smart-Assembly Plant (2 variants: Amber-Cobalt vs Teal-Cobalt livery + Silos + See-Through Engineering Office + Double-Sided Sign!)
+        const vIdx = variant & 1;
+        const wall = pal.std('#E9F1F7', 0.5, 0.18);
+        const frameCol = pal.std('#253A52', 0.42, 0.5);
+        const livery = pal.std(vIdx === 0 ? '#F59E0B' : '#0D9488', 0.38, 0.22);
+        const amberTrim = pal.std('#F59E0B', 0.38, 0.24);
+        const roofSky = pal.std('#2487C8', 0.24, 0.34);
+        const siloMat = pal.std('#CBD6E2', 0.26, 0.64);
+        const officeRoom = pal.std('#F7ECD5', 0.7, 0.04, { emissive: '#FFE7A8', emissiveIntensity: 0.26, nightWindow: true, baseEmissive: 0.26, nightScale: 0.65 });
+        const officeGlass = pal.std('#7DD3FC', 0.1, 0.34, { transparent: true, opacity: 0.34, depthWrite: false });
+        const dockDark = pal.std('#1F2D3D', 0.72);
 
         b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Main factory hall
-        b.box(wall, -0.02, 0.21, -0.06, 0.76, 0.29, 0.54);
-        b.box(trim, -0.02, 0.36, -0.06, 0.78, 0.022, 0.56);
-        // 4 true asymmetric ExtrudeGeometry sawtooth bays with angled skylight glazing!
-        const bayW = 0.185;
+        // Painted loading apron & bold yellow safety stripe
+        b.box(pal.std('#475569', 0.8), 0.16, 0.064, 0.32, 0.46, 0.008, 0.18, 0, 0, 0, false, true);
+        b.box(amberTrim, 0.16, 0.069, 0.4, 0.44, 0.006, 0.018, 0, 0, 0, false, false);
+
+        // Main precision factory hall with bold steel bay pilasters & vivid amber/teal industrial livery frieze
+        b.box(wall, -0.06, 0.225, -0.06, 0.68, 0.32, 0.52);
+        b.box(frameCol, -0.06, 0.395, -0.06, 0.71, 0.028, 0.55);
+        b.box(livery, -0.06, 0.358, -0.06, 0.7, 0.034, 0.54);
+        b.box(amberTrim, -0.06, 0.088, -0.06, 0.695, 0.018, 0.535);
+        for (const px of [-0.4, -0.17, 0.06, 0.28]) {
+          b.box(frameCol, px, 0.225, 0.205, 0.028, 0.33, 0.022);
+          b.box(frameCol, px, 0.225, -0.325, 0.028, 0.33, 0.022);
+        }
+
+        // 4 true asymmetric ExtrudeGeometry sawtooth bays with deep sapphire roofs & crisp clerestory glazing!
+        const bayW = 0.165;
         for (let i = 0; i < 4; i++) {
-          const bx = -0.3 + i * bayW;
-          b.addGeo(sawtoothBayGeo(bayW - 0.008, 0.145, 0.53, 0.24), wall, bx, 0.365, -0.06);
-          // Gleaming sky-blue angled roof panels on long slope
-          b.box(roofSky, bx + 0.028, 0.445, -0.06, 0.135, 0.014, 0.51, 0, 0, -0.78);
-          // Vertical-ish bright glass skylight strip on steep face
-          b.box(glass, bx - 0.066, 0.435, -0.06, 0.014, 0.12, 0.48, 0, 0, -0.3);
+          const bx = -0.31 + i * bayW;
+          b.addGeo(sawtoothBayGeo(bayW - 0.008, 0.155, 0.51, 0.24), wall, bx, 0.405, -0.06);
+          b.box(roofSky, bx + 0.026, 0.49, -0.06, 0.125, 0.015, 0.49, 0, 0, -0.78);
+          b.box(labGlass, bx - 0.06, 0.48, -0.06, 0.014, 0.125, 0.46, 0, 0, -0.3);
         }
-        // Horizontal recessed factory ribbon windows
-        b.box(glass, -0.02, 0.26, 0.215, 0.68, 0.072, 0.012);
-        b.box(glass, 0.365, 0.26, -0.06, 0.012, 0.072, 0.44);
-        // Clean glass office entrance vestibule + loading dock canopy + factory brand billboard
-        b.box(wall, -0.22, 0.14, 0.26, 0.24, 0.16, 0.12);
-        b.box(glass, -0.22, 0.14, 0.322, 0.18, 0.11, 0.01);
-        b.box(steelMat, 0.18, 0.19, 0.25, 0.24, 0.018, 0.09);
-        b.addRooftopBillboard(-0.14, 0.365, 0.19, 0.32, 0.14, 0, 'adAuto');
-        // Parked blue delivery van
-        b.addVehicle(0.18, 0.062, 0.35, 0.0, '#0284C7', 'van');
+        // Horizontal lit factory ribbon windows & recessed roller loading dock door + amber-trimmed steel canopy
+        b.box(labGlass, -0.06, 0.275, 0.206, 0.6, 0.09, 0.012);
+        b.box(labGlass, -0.406, 0.275, -0.06, 0.012, 0.09, 0.42);
+        b.box(dockDark, 0.14, 0.135, 0.206, 0.18, 0.135, 0.012);
+        b.box(frameCol, 0.14, 0.215, 0.255, 0.24, 0.018, 0.1);
+        b.box(amberTrim, 0.14, 0.226, 0.302, 0.24, 0.012, 0.014);
+
+        // Double-height see-through glass engineering office vestibule with 3D engineers inside
+        b.box(officeRoom, -0.22, 0.145, 0.24, 0.22, 0.14, 0.1);
+        b.addPerson(-0.26, 0.075, 0.28, 0.3, '#0284C7', '#1E293B', '#F5CBA7', '#0F172A', 0.72, 'stand');
+        b.addPerson(-0.18, 0.075, 0.28, -0.4, '#10B981', '#334155', '#FDE2C4', '#3B2314', 0.72, 'walk');
+        b.box(officeGlass, -0.22, 0.145, 0.312, 0.24, 0.145, 0.01, 0, 0, 0, false, false);
+        b.box(frameCol, -0.22, 0.224, 0.26, 0.27, 0.022, 0.12);
+        b.box(livery, -0.22, 0.24, 0.26, 0.25, 0.014, 0.11);
+
+        // Twin brushed-steel industrial silos + bold flanged overhead stainless pipe bridge on right flank
+        for (const [sx, sz, sh] of [[0.35, -0.22, 0.46], [0.35, -0.02, 0.4]]) {
+          b.cyl(siloMat, sx, 0.062 + sh * 0.5, sz, 0.064, sh, 12);
+          b.sphere(siloMat, sx, 0.062 + sh, sz, 0.128, 0.072, 0.128);
+          b.cyl(amberTrim, sx, 0.062 + sh * 0.74, sz, 0.068, 0.028, 12);
+          b.cyl(frameCol, sx, 0.062 + sh * 0.28, sz, 0.067, 0.018, 12);
+        }
+        b.cyl(siloMat, 0.35, 0.36, -0.12, 0.026, 0.22, 8, 0, Math.PI / 2, 0);
+        b.cyl(frameCol, 0.35, 0.36, -0.12, 0.032, 0.024, 8, 0, Math.PI / 2, 0);
+        b.cyl(siloMat, 0.28, 0.36, -0.18, 0.026, 0.16, 8, 0, 0, Math.PI / 2);
+
+        // Double-sided corporate billboard mounted cleanly on the front parapet wall (ZERO sawtooth intersection!)
+        b.box(frameCol, -0.14, 0.48, 0.2, 0.28, 0.13, 0.024);
+        b.addRooftopBillboard(-0.14, 0.545, 0.2, 0.32, 0.145, 0, vIdx === 0 ? 'adAuto' : 'adTech');
+        b.addVehicle(0.16, 0.068, 0.33, 0.0, vIdx === 0 ? '#0284C7' : '#0D9488', 'van');
+        b.box(pal.std('#EA580C', 0.54, 0.2), 0.35, 0.1, 0.18, 0.09, 0.07, 0.08);
+        b.addMiniTree(-0.37, 0.062, 0.34, 0.46, 'oak');
+        b.box(hedge, -0.34, 0.088, 0.39, 0.14, 0.048, 0.045);
+        b.addBollardLamp(-0.04, 0.064, 0.39, 0.85);
       } else {
-        // Lv.1: Atlas Row 7 Col 3 — Red-brick 3-bay sawtooth workshop + brick chimney + colorful shipping containers!
-        const brick = pal.textured('redBrick', { roughness: 0.78 });
-        const slate = pal.std('#475569', 0.68, 0.2);
-        const dockDark = pal.std('#293548', 0.75);
-        const iron = pal.std('#334155', 0.5, 0.45);
+        // Lv.1: Heritage Red-Brick Craft & Manufacturing Workshop (2 lively yard variants + Corrugated Containers + Gantry Crane + Feathered Chimney Vapor + Workers!)
+        const vIdx = variant & 1;
+        const brick = pal.textured('redBrick', { roughness: 0.76 });
+        const limestone = pal.std('#EAE0D0', 0.68, 0.06);
+        const slate = pal.std('#3E4F63', 0.62, 0.24);
+        const dockDark = pal.std('#1E293B', 0.75);
+        const iron = pal.std('#334155', 0.46, 0.52);
+        const craneYel = pal.std('#EAB308', 0.44, 0.28);
 
         b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
-        // Main red-brick factory hall + side loading wing
-        b.box(brick, -0.08, 0.19, -0.08, 0.66, 0.26, 0.5);
-        b.box(brick, 0.28, 0.15, -0.06, 0.16, 0.18, 0.42);
-        b.addGeo(gableRoofGeo(0.44, 0.08, 0.18), slate, 0.28, 0.24, -0.06, 1, 1, 1, Math.PI / 2);
+        // Yellow-striped loading apron
+        b.box(pal.std('#475569', 0.82), -0.1, 0.063, 0.28, 0.48, 0.008, 0.2, 0, 0, 0, false, true);
+        b.box(craneYel, -0.1, 0.068, 0.375, 0.46, 0.005, 0.014, 0, 0, 0, false, false);
 
-        // 3 true asymmetric ExtrudeGeometry sawtooth bays + glowing clerestory skylights!
-        const bayW = 0.21;
+        // Main red-brick factory hall + limestone pilasters on front, back & side walls + gabled annex (mirrored per variant!)
+        const mSign = vIdx === 0 ? 1 : -1;
+        const hallX = -0.08 * mSign;
+        b.box(brick, hallX, 0.205, -0.08, 0.64, 0.29, 0.48);
+        for (const px of [-0.32, -0.1, 0.12, 0.32]) {
+          b.box(limestone, hallX + px, 0.205, 0.162, 0.028, 0.3, 0.022);
+          b.box(limestone, hallX + px, 0.205, -0.322, 0.028, 0.3, 0.022);
+        }
+        for (const wx of [-0.21, 0.01, 0.21]) {
+          b.box(limestone, hallX + wx, 0.255, -0.324, 0.12, 0.068, 0.012);
+          b.box(warmWin, hallX + wx, 0.255, -0.33, 0.096, 0.052, 0.008);
+        }
+        // Visible side-wall workshop windows, door & crates so camera-facing angles always show rich industrial life!
+        b.box(limestone, hallX - 0.322 * mSign, 0.25, -0.08, 0.012, 0.072, 0.3);
+        b.box(warmWin, hallX - 0.329 * mSign, 0.25, -0.08, 0.008, 0.054, 0.26);
+        b.box(dockDark, hallX - 0.324 * mSign, 0.125, -0.18, 0.012, 0.12, 0.11);
+        b.box(limestone, hallX, 0.354, -0.08, 0.67, 0.02, 0.51);
+        b.box(brick, 0.3 * mSign, 0.155, -0.06, 0.16, 0.19, 0.4);
+        b.addGeo(gableRoofGeo(0.42, 0.085, 0.18), slate, 0.3 * mSign, 0.25, -0.06, 1, 1, 1, Math.PI / 2);
+
+        // 3 true asymmetric ExtrudeGeometry sawtooth bays + glowing clerestory skylights & ridge vents!
+        const bayW = 0.205;
         for (let i = 0; i < 3; i++) {
-          const bx = -0.29 + i * bayW;
-          b.addGeo(sawtoothBayGeo(bayW - 0.008, 0.135, 0.49, 0.22), slate, bx, 0.318, -0.08);
-          b.box(warmWin, bx - 0.076, 0.382, -0.08, 0.014, 0.105, 0.44, 0, 0, -0.32);
+          const bx = hallX - 0.205 + i * bayW;
+          b.addGeo(sawtoothBayGeo(bayW - 0.008, 0.145, 0.47, 0.22), slate, bx, 0.362, -0.08);
+          b.box(warmWin, bx - 0.072, 0.43, -0.08, 0.014, 0.11, 0.42, 0, 0, -0.32);
+          b.cyl(iron, bx - 0.04, 0.515, -0.08, 0.014, 0.028, 8);
         }
 
-        // Recessed roller dock doors & industrial windows
-        b.box(dockDark, -0.22, 0.13, 0.175, 0.14, 0.13, 0.014);
-        b.box(dockDark, -0.02, 0.13, 0.175, 0.14, 0.13, 0.014);
-        b.box(warmWin, -0.22, 0.245, 0.174, 0.12, 0.048, 0.01);
-        b.box(warmWin, -0.02, 0.245, 0.174, 0.12, 0.048, 0.01);
-        b.box(warmWin, 0.16, 0.22, 0.174, 0.1, 0.056, 0.01);
+        // Recessed ribbed roller dock doors + steel rain canopy + framed warm industrial windows
+        b.box(dockDark, hallX - 0.16, 0.135, 0.165, 0.14, 0.135, 0.014);
+        b.box(dockDark, hallX + 0.04, 0.135, 0.165, 0.14, 0.135, 0.014);
+        b.box(iron, hallX - 0.06, 0.212, 0.205, 0.38, 0.016, 0.085, 0, 0.18, 0);
+        for (const wx of [-0.18, 0.02, 0.21]) {
+          b.box(limestone, hallX + wx, 0.268, 0.164, 0.125, 0.064, 0.012);
+          b.box(warmWin, hallX + wx, 0.268, 0.171, 0.1, 0.048, 0.008);
+        }
 
-        // Tall slim brick chimney stack with iron rings
-        b.addGeo(taperedCylGeo(0.026, 0.04, 0.48, 10), brick, 0.28, 0.42, -0.24);
-        b.cyl(iron, 0.28, 0.56, -0.24, 0.032, 0.018, 10);
-        b.cyl(iron, 0.28, 0.65, -0.24, 0.03, 0.016, 10);
+        // Tall corbeled brick chimney stack with iron tension rings + 3 clearly visible feathered steam wisps!
+        const chX = 0.29 * mSign, chZ = -0.25;
+        b.box(limestone, chX, 0.1, chZ, 0.11, 0.08, 0.11);
+        b.addGeo(taperedCylGeo(0.028, 0.044, 0.54, 12), brick, chX, 0.41, chZ);
+        b.cyl(iron, chX, 0.54, chZ, 0.036, 0.018, 10);
+        b.cyl(iron, chX, 0.65, chZ, 0.033, 0.018, 10);
+        b.cyl(limestone, chX, 0.682, chZ, 0.035, 0.016, 10);
+        b.addAnimated((group, p, animated, gx, gy) => {
+          const wispTex = p.tex ? p.tex.get('cloudWisp') : null;
+          if (!wispTex) return;
+          for (let k = 0; k < 3; k++) {
+            const wm = new SpriteMaterial({ map: wispTex, color: new Color('#F7FBFF'), transparent: true, opacity: 0.38, depthWrite: false, fog: true });
+            const puff = new Sprite(wm);
+            puff.position.set(chX, 0.74 + k * 0.12, chZ);
+            puff.scale.set(0.15, 0.12, 1);
+            group.add(puff);
+            animated.push({ type: 'smoke', isSprite: true, mesh: puff, mat: wm, ownMat: wm, baseX: chX, baseY: 0.72, baseZ: chZ, phase: (k / 3 + (gx + gy) * 0.13) % 1 });
+          }
+        });
+        // Rear-corner crates & worker so both street & back sides look lively
+        b.box(pal.std('#C68B59', 0.78), hallX - 0.14, 0.09, -0.37, 0.09, 0.056, 0.065);
+        b.addPerson(hallX + 0.04, 0.066, -0.37, Math.PI, '#F59E0B', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
 
-        // Stacked corrugated shipping containers on concrete yard
-        b.box(pal.std('#0284C7', 0.56, 0.2), 0.04, 0.115, 0.33, 0.21, 0.105, 0.1);
-        b.box(pal.std('#EA580C', 0.58, 0.18), 0.27, 0.115, 0.33, 0.19, 0.105, 0.1);
-        b.box(pal.std('#0D9488', 0.55, 0.2), 0.14, 0.22, 0.33, 0.19, 0.095, 0.095, 0.06);
+        // Stacked 3D-framed colorful corrugated shipping containers
+        const addContainer = (cx2, cy2, cz2, colHex, ry2 = 0) => {
+          const cMat = pal.std(colHex, 0.52, 0.24);
+          b.box(cMat, cx2, cy2, cz2, 0.2, 0.1, 0.095, ry2);
+          // Crisp corner steel rails & corrugation ribs
+          for (let r = -2; r <= 2; r++) {
+            b.box(iron, cx2 + r * 0.038, cy2, cz2 + 0.049, 0.008, 0.092, 0.006, ry2, 0, 0, false, false);
+          }
+        };
+        addContainer(0.05, 0.114, 0.33, '#0284C7');
+        addContainer(0.28, 0.114, 0.33, '#EA580C');
+        addContainer(0.16, 0.214, 0.33, '#0D9488', 0.05);
+
+        if (vIdx === 0) {
+          // Variant 0: Overhead yellow steel yard gantry crane spanning container bay + hi-vis workers!
+          for (const gx of [-0.07, 0.39]) {
+            b.box(craneYel, gx, 0.205, 0.25, 0.018, 0.29, 0.018);
+            b.box(craneYel, gx, 0.205, 0.4, 0.018, 0.29, 0.018);
+            b.box(craneYel, gx, 0.345, 0.325, 0.02, 0.02, 0.17);
+          }
+          b.box(craneYel, 0.16, 0.352, 0.325, 0.48, 0.024, 0.044);
+          b.box(iron, 0.16, 0.325, 0.325, 0.07, 0.032, 0.052);
+          b.addPerson(-0.24, 0.068, 0.3, 0.4, '#F59E0B', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
+          b.addPerson(-0.14, 0.068, 0.34, -0.5, '#2563EB', '#334155', '#FDE2C4', '#3B2314', 0.76, 'walk');
+        } else {
+          // Variant 1: Delivery truck parked at loading bay + wooden crate/pallet stack + hi-vis worker!
+          b.addVehicle(-0.22, 0.068, 0.31, 0.0, '#D97706', 'van');
+          b.box(pal.std('#B57A4A', 0.78), -0.36, 0.09, 0.22, 0.08, 0.055, 0.08);
+          b.box(pal.std('#C68B59', 0.78), -0.36, 0.135, 0.22, 0.065, 0.04, 0.065, 0.25);
+          b.addPerson(-0.06, 0.068, 0.32, 0.3, '#F59E0B', '#1E293B', '#F5CBA7', '#0F172A', 0.76, 'stand');
+        }
+        b.addBollardLamp(-0.38, 0.064, 0.38, 0.85);
       }
       break;
     }

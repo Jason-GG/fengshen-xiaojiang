@@ -38,10 +38,12 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
       : id === 'residential' && lv >= 3
         ? tileSeed
         : id === 'industrial' && (cleanTech || lv >= 3)
-          ? tileSeed
-          : isCorner
-            ? 1
-            : 0;
+          ? (gx + gy * 2) & 3
+          : id === 'industrial'
+            ? (gx + gy) & 1
+            : isCorner
+              ? 1
+              : 0;
   const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}`;
 
   const tpl = pal.getTemplate(tplKey, (builder) => {

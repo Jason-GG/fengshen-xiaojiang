@@ -1189,6 +1189,96 @@ export class TextureKit {
           }
         }, { repeat: true });
 
+      // 29c) Vivid High-Tech Industrial & R&D Lab Curtain-Wall Glass (deep sapphire-cyan glazing with lit labs, monitors & engineers!)
+      case 'techLabGlass':
+        return buildTex(512, 512, (ctx, w, h) => {
+          const bg = ctx.createLinearGradient(0, 0, 0, h);
+          bg.addColorStop(0, '#0C436B');
+          bg.addColorStop(0.5, '#156A99');
+          bg.addColorStop(1, '#0F4D78');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, w, h);
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              const seed = row * 23 + col * 11 + 5;
+              const isWarmLab = (seed % 3) === 0;
+              // Deep architectural glass bay with brightly illuminated R&D laboratory interior
+              const rg = ctx.createLinearGradient(x + 4, y + 8, x + 4, y + cell - 4);
+              if (isWarmLab) {
+                rg.addColorStop(0, '#FFF3D1');
+                rg.addColorStop(0.58, '#DFC496');
+                rg.addColorStop(1, '#7A5E42');
+              } else {
+                rg.addColorStop(0, '#DDF9FF');
+                rg.addColorStop(0.56, '#7ACCE3');
+                rg.addColorStop(1, '#1E5573');
+              }
+              ctx.fillStyle = rg;
+              ctx.fillRect(x + 4, y + 9, cell - 8, cell - 13);
+              // Luminous ceiling LED light strip
+              ctx.fillStyle = isWarmLab ? '#FFFBEB' : '#E0FDFF';
+              ctx.fillRect(x + 12, y + 11, cell - 24, 4);
+              // Cleanroom lab bench + glowing dual cyan/emerald telemetry screen
+              ctx.fillStyle = '#1E293B';
+              ctx.fillRect(x + 8, y + cell - 18, cell - 16, 12);
+              ctx.fillStyle = (seed % 2) === 0 ? '#22D3EE' : '#34D399';
+              ctx.fillRect(x + 11, y + cell - 30, 16, 11);
+              if ((seed % 4) !== 1) {
+                // Clearly readable engineer in white/teal/amber lab gear working at console
+                ctx.fillStyle = (seed % 3) === 1 ? '#F59E0B' : (seed % 3) === 2 ? '#0D9488' : '#F8FAFC';
+                ctx.fillRect(x + 35, y + cell - 30, 11, 15);
+                ctx.fillStyle = '#F5CBA7';
+                ctx.beginPath();
+                ctx.arc(x + 40.5, y + cell - 35, 4.4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0F172A';
+                ctx.fillRect(x + 36.5, y + cell - 40, 8, 3.5);
+              }
+              // Crisp sapphire-sky architectural glass sheen overlay
+              const sg = ctx.createLinearGradient(x + 4, y + 9, x + cell - 4, y + cell - 4);
+              sg.addColorStop(0, 'rgba(186, 236, 255, 0.34)');
+              sg.addColorStop(0.45, 'rgba(14, 116, 168, 0.24)');
+              sg.addColorStop(1, 'rgba(7, 54, 88, 0.36)');
+              ctx.fillStyle = sg;
+              ctx.fillRect(x + 4, y + 9, cell - 8, cell - 13);
+            }
+            // Deep navy spandrel band + crisp brushed-aluminum horizontal transom
+            ctx.fillStyle = '#0E2E4A';
+            ctx.fillRect(0, y, w, 6);
+            ctx.fillStyle = '#DCEAF6';
+            ctx.fillRect(0, y + 6, w, 3);
+          }
+          for (let x = 0; x < w; x += cell) {
+            ctx.fillStyle = '#CFE3F4';
+            ctx.fillRect(x, 0, 4, h);
+          }
+        }, { repeat: true });
+
+      case 'techLabEmissive':
+        return buildTex(512, 512, (ctx, w, h) => {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, w, h);
+          const cell = 64;
+          for (let row = 0; row < h / cell; row++) {
+            const y = row * cell;
+            for (let col = 0; col < w / cell; col++) {
+              const x = col * cell;
+              const seed = row * 23 + col * 11 + 5;
+              if ((seed % 6) === 5) continue;
+              const isWarmLab = (seed % 2) === 0;
+              ctx.fillStyle = isWarmLab ? '#FFE28A' : '#74F0FF';
+              ctx.fillRect(x + 5, y + 10, cell - 10, cell - 15);
+              ctx.fillStyle = '#1E293B';
+              ctx.fillRect(x + 10, y + cell - 17, cell - 20, 9);
+              ctx.fillStyle = isWarmLab ? '#FFFCE6' : '#E0FDFF';
+              ctx.fillRect(x + 12, y + 12, cell - 24, 5);
+            }
+          }
+        }, { repeat: true });
+
       // 30) High-Speed Express Bullet Train Side Livery (CRH/Fuxing: pearl-white + cobalt/crimson speed bands + dark panoramic windows & sliding doors!)
       case 'trainExpressSide':
         return buildTex(512, 128, (ctx, w, h) => {
@@ -2187,25 +2277,105 @@ export class TextureKit {
           ctx.fillText('中心医院 · EMERGENCY', 58, 57);
         }, { repeat: false });
 
-      // Soft radial-feathered organic cloud/steam wisp for 3D volumetric cloud rims & gentle power-plant vapor
+      case 'adIndustTech':
+        return buildTex(256, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#092138');
+          g.addColorStop(0.52, '#0F6C7A');
+          g.addColorStop(1, '#0EA5E9');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#34D399';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(5, 5, w - 10, h - 10);
+          // Hexagonal microchip & clean-energy core emblem
+          ctx.strokeStyle = '#6EE7B7';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 - Math.PI / 6;
+            const px = 48 + Math.cos(a) * 26;
+            const py = h * 0.5 + Math.sin(a) * 26;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(48, h * 0.5, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('SMART LAB', 86, 46);
+          ctx.fillStyle = '#A7F3D0';
+          ctx.font = 'bold 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText('零碳智造 · ECO TECH', 86, 84);
+        }, { repeat: false });
+
+      // Soft high-res radial-feathered multi-puff organic cloud/steam wisp for 3D volumetric cloud rims, cirrus & gentle vapor
       case 'cloudWisp':
-        return buildTex(128, 128, (ctx, w, h) => {
+        return buildTex(256, 256, (ctx, w, h) => {
           ctx.clearRect(0, 0, w, h);
           const puffs = [
-            [w * 0.5, h * 0.52, w * 0.44, 0.72],
-            [w * 0.36, h * 0.54, w * 0.3, 0.48],
-            [w * 0.65, h * 0.53, w * 0.3, 0.46],
-            [w * 0.49, h * 0.38, w * 0.28, 0.52],
+            [w * 0.5, h * 0.53, w * 0.42, 0.54],
+            [w * 0.34, h * 0.56, w * 0.31, 0.42],
+            [w * 0.67, h * 0.55, w * 0.31, 0.4],
+            [w * 0.48, h * 0.37, w * 0.29, 0.46],
+            [w * 0.36, h * 0.42, w * 0.22, 0.32],
+            [w * 0.62, h * 0.41, w * 0.22, 0.32],
+            [w * 0.22, h * 0.59, w * 0.19, 0.22],
+            [w * 0.78, h * 0.58, w * 0.19, 0.22],
+            [w * 0.51, h * 0.61, w * 0.34, 0.28],
           ];
           for (const [px, py, rad, peak] of puffs) {
-            const g = ctx.createRadialGradient(px, py, rad * 0.04, px, py, rad);
+            const g = ctx.createRadialGradient(px, py, rad * 0.03, px, py, rad);
             g.addColorStop(0.0, `rgba(255, 255, 255, ${peak})`);
-            g.addColorStop(0.42, `rgba(255, 255, 255, ${(peak * 0.58).toFixed(3)})`);
-            g.addColorStop(0.75, `rgba(255, 255, 255, ${(peak * 0.16).toFixed(3)})`);
+            g.addColorStop(0.36, `rgba(255, 255, 255, ${(peak * 0.64).toFixed(3)})`);
+            g.addColorStop(0.7, `rgba(255, 255, 255, ${(peak * 0.18).toFixed(3)})`);
             g.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(px, py, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }, { repeat: false, srgb: true });
+
+      // Crisp feathery windswept high-altitude cirrus streak filaments for 3D horizon skies
+      case 'cloudCirrus':
+        return buildTex(256, 64, (ctx, w, h) => {
+          ctx.clearRect(0, 0, w, h);
+          const strands = [
+            [w * 0.12, h * 0.52, w * 0.88, h * 0.42, 11, 0.88],
+            [w * 0.06, h * 0.62, w * 0.74, h * 0.5, 8, 0.72],
+            [w * 0.28, h * 0.36, w * 0.94, h * 0.3, 7, 0.68],
+            [w * 0.2, h * 0.56, w * 0.82, h * 0.58, 6, 0.56],
+          ];
+          for (const [x0, y0, x1, y1, lw, peak] of strands) {
+            const g = ctx.createLinearGradient(x0, y0, x1, y1);
+            g.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+            g.addColorStop(0.24, `rgba(255, 255, 255, ${(peak * 0.78).toFixed(3)})`);
+            g.addColorStop(0.54, `rgba(255, 255, 255, ${peak})`);
+            g.addColorStop(0.82, `rgba(255, 255, 255, ${(peak * 0.55).toFixed(3)})`);
+            g.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+            ctx.strokeStyle = g;
+            ctx.lineWidth = lw;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 6, x1, y1);
+            ctx.stroke();
+          }
+          // Bright feathered cotton knots along primary filament
+          for (const [px, py, rad, a] of [[w * 0.38, h * 0.48, 18, 0.62], [w * 0.58, h * 0.44, 16, 0.58], [w * 0.7, h * 0.39, 13, 0.46]]) {
+            const rg = ctx.createRadialGradient(px, py, 1, px, py, rad);
+            rg.addColorStop(0, `rgba(255, 255, 255, ${a})`);
+            rg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.ellipse(px, py, rad * 1.6, rad * 0.55, -0.06, 0, Math.PI * 2);
             ctx.fill();
           }
         }, { repeat: false, srgb: true });

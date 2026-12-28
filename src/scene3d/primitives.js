@@ -900,26 +900,31 @@ export class MeshBuilder {
 
     const legH = 0.062;
     const boardY = legH + h * 0.5;
-    // Vertical steel legs & rear diagonal A-frame braces
+    // Vertical steel legs & slim base gussets (centered so both front & back graphic faces stay 100% unobstructed!)
     for (const sx of [-w * 0.34, w * 0.34]) {
-      const [lx, ly, lz] = pt(sx, legH * 0.5 + h * 0.25, -0.006);
-      this.box(frame, lx, ly, lz, 0.015, legH + h * 0.5, 0.015, ry);
-      this.strut(frame, pt(sx, 0, -0.078), pt(sx, legH + h * 0.68, -0.012), 0.007);
+      const [lx, ly, lz] = pt(sx, legH * 0.5 + h * 0.25, 0);
+      this.box(frame, lx, ly, lz, 0.016, legH + h * 0.5, 0.016, ry);
+      const [fx0, fy0, fz0] = pt(sx, 0.008, 0);
+      this.box(trim, fx0, fy0, fz0, 0.032, 0.014, 0.038, ry, 0, 0, false, false);
     }
     // Outer beveled billboard cabinet & crisp silver rim
     const [bx, by, bz] = pt(0, boardY, 0);
     this.box(frame, bx, by, bz, w + 0.024, h + 0.024, 0.02, ry);
     this.box(trim, bx, by + h * 0.5 + 0.012, bz, w + 0.03, 0.008, 0.026, ry, 0, 0, false, false);
     this.box(trim, bx, by - h * 0.5 - 0.012, bz, w + 0.03, 0.008, 0.026, ry, 0, 0, false, false);
-    // Crisp front advertisement graphic plane (+Z local face)
+    // Double-sided crisp illuminated advertisement planes (+Z front & -Z back) so 360° orbit never shows a blank gray back!
     const [px, py, pz] = pt(0, boardY, 0.012);
     this.addGeo(UNIT_PLANE_Z, adMat, px, py, pz, w, h, 1, ry, 0, 0, false, false);
-    // 3 miniature overhanging gooseneck billboard floodlights
-    for (const gx of [-w * 0.3, 0, w * 0.3]) {
-      const [ax, ay, az] = pt(gx, boardY + h * 0.5 + 0.016, 0.024);
-      this.box(frame, ax, ay, az, 0.008, 0.008, 0.044, ry, 0, 0, false, false);
-      const [fx, fy, fz] = pt(gx, boardY + h * 0.5 + 0.008, 0.044);
-      this.box(lampGlow, fx, fy, fz, 0.024, 0.008, 0.014, ry, 0.35, 0, false, false);
+    const [rx, ry2, rz] = pt(0, boardY, -0.012);
+    this.addGeo(UNIT_PLANE_Z, adMat, rx, ry2, rz, w, h, 1, ry + Math.PI, 0, 0, false, false);
+    // Miniature overhanging gooseneck billboard floodlights on both front & rear crowns
+    for (const side of [1, -1]) {
+      for (const gx of [-w * 0.28, w * 0.28]) {
+        const [ax, ay, az] = pt(gx, boardY + h * 0.5 + 0.016, side * 0.022);
+        this.box(frame, ax, ay, az, 0.008, 0.008, 0.038, ry, 0, 0, false, false);
+        const [fx, fy, fz] = pt(gx, boardY + h * 0.5 + 0.008, side * 0.04);
+        this.box(lampGlow, fx, fy, fz, 0.024, 0.008, 0.014, ry, side * 0.35, 0, false, false);
+      }
     }
   }
 

@@ -45,22 +45,22 @@ const _euler = new Euler(0, 0, 0, 'YXZ');
 const _pos = new Vector3();
 const _scl = new Vector3();
 
-const _DAY_LOW = new Color('#B5DCF8');
-const _DAY_MID = new Color('#EFF7FE');
-const _DAY_HIGH = new Color('#FFFDF7');
+const _DAY_LOW = new Color('#62A9F2');
+const _DAY_MID = new Color('#F0F8FF');
+const _DAY_HIGH = new Color('#FFFFFF');
 const _DAY_RIM = new Color('#FFFFFF');
 
-const _DUSK_LOW = new Color('#625890');
-const _DUSK_MID = new Color('#F29186');
-const _DUSK_HIGH = new Color('#FFDFAA');
-const _DUSK_RIM = new Color('#FFEBC4');
+const _DUSK_LOW = new Color('#473B8C');
+const _DUSK_MID = new Color('#FB8F70');
+const _DUSK_HIGH = new Color('#FFEBA6');
+const _DUSK_RIM = new Color('#FFF9DF');
 
-const _NIGHT_LOW = new Color('#3C547A');
-const _NIGHT_MID = new Color('#7496C2');
-const _NIGHT_HIGH = new Color('#B6CEE8');
-const _NIGHT_RIM = new Color('#CBDDF2');
+const _NIGHT_LOW = new Color('#293E64');
+const _NIGHT_MID = new Color('#6488BA');
+const _NIGHT_HIGH = new Color('#BDD7F4');
+const _NIGHT_RIM = new Color('#E6F3FF');
 
-const _SUN_DIR = new Vector3(0.56, 0.72, 0.41).normalize();
+const _SUN_DIR = new Vector3(0.58, 0.72, 0.38).normalize();
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -75,179 +75,353 @@ function smoothstep(edge0, edge1, x) {
 // 1. Sculpted 3D Volumetric Cumulus Cloud Archetypes (4 organic shapes, 9–16 lobes)
 // =========================================================================
 const CLOUD_ARCHETYPE_LOBES = [
-  // Archetype 0: Classic fair-weather puffy cumulus (11 lobes)
+  // Archetype 0: Classic fair-weather billowing cauliflower cumulus (distinct plump shoulders + offset lofty crown)
   [
-    [-1.75, -0.18, 0.12, 1.12, 0.62, 0.96],
-    [-0.92, -0.14, 0.42, 1.24, 0.72, 1.06],
-    [0.05, -0.12, 0.18, 1.42, 0.78, 1.18],
-    [1.06, -0.15, 0.34, 1.22, 0.68, 1.02],
-    [1.82, -0.22, -0.05, 1.02, 0.56, 0.88],
-    [-0.78, -0.16, -0.46, 1.16, 0.66, 0.98],
-    [0.58, -0.18, -0.48, 1.22, 0.68, 1.02],
-    [-0.86, 0.44, 0.04, 0.98, 0.76, 0.88],
-    [0.12, 0.68, -0.04, 1.18, 0.94, 1.04],
-    [0.98, 0.38, 0.06, 0.94, 0.72, 0.86],
-    [-0.22, 0.96, 0.08, 0.74, 0.62, 0.68],
+    [-2.05, -0.1, 0.08, 0.88, 0.54, 0.78],
+    [-1.12, -0.08, 0.36, 1.02, 0.62, 0.9],
+    [0.08, -0.06, 0.22, 1.14, 0.66, 0.98],
+    [1.22, -0.08, 0.28, 0.98, 0.58, 0.86],
+    [2.16, -0.14, -0.06, 0.74, 0.46, 0.68],
+    [-0.78, -0.1, -0.44, 0.94, 0.58, 0.82],
+    [0.64, -0.1, -0.44, 0.96, 0.58, 0.84],
+    [-1.24, 0.56, 0.04, 0.78, 0.74, 0.74],
+    [-0.22, 0.96, 0.12, 0.94, 0.94, 0.86],
+    [0.82, 0.68, -0.06, 0.82, 0.78, 0.76],
+    [-0.44, 1.48, 0.06, 0.62, 0.6, 0.58],
+    [0.34, 1.24, -0.1, 0.58, 0.56, 0.54],
   ],
-  // Archetype 1: Soaring cumulus tower / billowing castle cloud (14 lobes)
+  // Archetype 1: Dramatic soaring cathedral / castle cumulus (asymmetric towering twin cauliflower spires)
   [
-    [-2.05, -0.22, 0.08, 1.16, 0.6, 1.02],
-    [-1.12, -0.16, 0.52, 1.32, 0.72, 1.12],
-    [0.02, -0.14, 0.32, 1.52, 0.82, 1.28],
-    [1.18, -0.16, 0.44, 1.28, 0.7, 1.08],
-    [2.08, -0.24, 0.02, 1.08, 0.58, 0.94],
-    [-1.08, -0.18, -0.52, 1.24, 0.68, 1.06],
-    [0.16, -0.16, -0.58, 1.38, 0.74, 1.16],
-    [1.24, -0.2, -0.46, 1.18, 0.64, 0.98],
-    [-1.05, 0.42, 0.02, 1.04, 0.78, 0.94],
-    [-0.12, 0.74, 0.14, 1.26, 1.02, 1.12],
-    [0.96, 0.48, -0.04, 1.06, 0.82, 0.96],
-    [0.24, 1.12, -0.06, 0.96, 0.86, 0.88],
-    [-0.56, 0.96, -0.12, 0.78, 0.68, 0.74],
-    [0.08, 1.46, 0.04, 0.68, 0.58, 0.64],
+    [-2.38, -0.14, 0.06, 0.86, 0.5, 0.76],
+    [-1.34, -0.08, 0.4, 1.06, 0.62, 0.92],
+    [-0.08, -0.06, 0.28, 1.2, 0.68, 1.04],
+    [1.18, -0.08, 0.34, 1.04, 0.62, 0.9],
+    [2.24, -0.14, 0.02, 0.8, 0.48, 0.72],
+    [-1.08, -0.1, -0.48, 0.98, 0.6, 0.86],
+    [0.42, -0.1, -0.52, 1.08, 0.64, 0.92],
+    [-1.58, 0.6, 0.04, 0.82, 0.76, 0.76],
+    [-0.42, 1.08, 0.14, 0.98, 1.02, 0.9],
+    [0.92, 0.78, -0.04, 0.86, 0.84, 0.8],
+    [-0.62, 1.72, 0.06, 0.74, 0.74, 0.68],
+    [0.24, 1.46, -0.08, 0.68, 0.68, 0.64],
+    [1.36, 0.44, 0.1, 0.62, 0.54, 0.58],
+    [-0.48, 2.22, 0.02, 0.52, 0.48, 0.5],
   ],
-  // Archetype 2: Elongated breezy trade-wind cumulus bank (12 lobes)
+  // Archetype 2: Breezy twin-peak trade-wind cloud bank (two distinct puffy peaks separated by a sunlit saddle!)
   [
-    [-2.65, -0.22, 0.05, 1.18, 0.54, 0.92],
-    [-1.62, -0.16, 0.34, 1.32, 0.64, 1.02],
-    [-0.45, -0.14, 0.16, 1.46, 0.7, 1.08],
-    [0.72, -0.15, 0.32, 1.38, 0.68, 1.04],
-    [1.82, -0.18, 0.14, 1.26, 0.6, 0.96],
-    [2.72, -0.24, -0.08, 1.04, 0.5, 0.84],
-    [-1.35, -0.18, -0.38, 1.22, 0.6, 0.94],
-    [0.12, -0.16, -0.44, 1.34, 0.64, 1.02],
-    [1.42, -0.2, -0.36, 1.16, 0.56, 0.92],
-    [-1.12, 0.36, 0.04, 1.02, 0.68, 0.88],
-    [0.18, 0.54, -0.02, 1.18, 0.8, 0.96],
-    [1.36, 0.34, 0.06, 0.96, 0.64, 0.82],
+    [-2.85, -0.16, 0.04, 0.82, 0.46, 0.72],
+    [-1.82, -0.1, 0.28, 1.04, 0.58, 0.88],
+    [-0.62, -0.12, 0.14, 1.06, 0.56, 0.88],
+    [0.64, -0.12, 0.26, 1.04, 0.56, 0.88],
+    [1.82, -0.1, 0.14, 1.04, 0.58, 0.86],
+    [2.82, -0.16, -0.06, 0.76, 0.44, 0.68],
+    [-1.36, -0.12, -0.36, 0.96, 0.54, 0.8],
+    [1.26, -0.12, -0.36, 0.96, 0.54, 0.8],
+    [-1.62, 0.68, 0.04, 0.84, 0.82, 0.76],
+    [-1.36, 1.24, 0.08, 0.58, 0.56, 0.54],
+    [-0.08, 0.34, -0.02, 0.76, 0.52, 0.7],
+    [1.38, 0.78, -0.04, 0.88, 0.88, 0.78],
+    [1.64, 1.38, 0.04, 0.6, 0.58, 0.56],
   ],
-  // Archetype 3: Grand horizon cumulus cluster for mountain & ocean skyline (16 lobes)
+  // Archetype 3: Grand 3-peak panoramic horizon cumulus ridge (sculpted multi-tower skyline formation)
   [
-    [-3.15, -0.26, 0.12, 1.38, 0.68, 1.18],
-    [-2.02, -0.18, 0.62, 1.56, 0.8, 1.32],
-    [-0.68, -0.14, 0.42, 1.72, 0.88, 1.42],
-    [0.78, -0.14, 0.56, 1.66, 0.84, 1.38],
-    [2.12, -0.18, 0.34, 1.48, 0.76, 1.24],
-    [3.18, -0.26, -0.04, 1.24, 0.62, 1.06],
-    [-1.88, -0.2, -0.64, 1.48, 0.76, 1.26],
-    [-0.36, -0.16, -0.74, 1.64, 0.84, 1.36],
-    [1.14, -0.18, -0.66, 1.54, 0.78, 1.28],
-    [2.38, -0.22, -0.52, 1.32, 0.66, 1.12],
-    [-1.82, 0.5, 0.06, 1.24, 0.88, 1.08],
-    [-0.56, 0.82, 0.14, 1.44, 1.12, 1.24],
-    [0.84, 0.72, -0.06, 1.36, 1.02, 1.18],
-    [2.04, 0.44, 0.04, 1.12, 0.78, 0.98],
-    [-0.24, 1.38, -0.04, 1.04, 0.92, 0.94],
-    [0.72, 1.24, 0.1, 0.92, 0.82, 0.86],
+    [-3.25, -0.16, 0.1, 0.96, 0.54, 0.86],
+    [-2.08, -0.1, 0.46, 1.18, 0.66, 1.02],
+    [-0.72, -0.08, 0.36, 1.26, 0.7, 1.08],
+    [0.68, -0.08, 0.44, 1.28, 0.72, 1.1],
+    [2.05, -0.1, 0.28, 1.16, 0.66, 0.98],
+    [3.18, -0.16, -0.04, 0.9, 0.52, 0.82],
+    [-1.82, -0.12, -0.54, 1.12, 0.64, 0.96],
+    [-0.24, -0.1, -0.58, 1.2, 0.68, 1.02],
+    [1.26, -0.12, -0.54, 1.14, 0.64, 0.96],
+    [-2.18, 0.76, 0.06, 0.94, 0.9, 0.86],
+    [-2.04, 1.38, 0.1, 0.62, 0.6, 0.58],
+    [-0.92, 0.56, 0.14, 0.84, 0.72, 0.78],
+    [0.44, 1.14, -0.04, 1.08, 1.12, 0.98],
+    [0.74, 1.88, 0.06, 0.78, 0.78, 0.72],
+    [0.24, 2.26, -0.04, 0.56, 0.52, 0.52],
+    [2.26, 0.72, 0.06, 0.9, 0.84, 0.82],
   ],
 ];
 
+// Single-sheet smooth-min (smin) ellipsoid SDF isosurface extractor (Surface Nets + analytical Newton projection)
+// Preserves every distinct plump cauliflower cumulus puff with silky concave fillets, ZERO dumpling swelling,
+// ZERO polygon facets, ZERO internal intersecting lobes, and ZERO double-alpha seams!
 function buildCloudArchetype(lobes, seed) {
-  const baseSphere = new SphereGeometry(1, 14, 10);
-  const posAttr = baseSphere.getAttribute('position');
-  const normAttr = baseSphere.getAttribute('normal');
-  const idxAttr = baseSphere.getIndex();
-  const triCount = idxAttr ? idxAttr.count : posAttr.count;
   const baseFloor = -0.34;
+  const kUnion = 0.14;
+  const kBase = 0.22;
 
-  const keptPos = [];
-  const keptLocalNorm = [];
+  let bMinX = Infinity, bMaxX = -Infinity;
+  let bMinY = Infinity, bMaxY = -Infinity;
+  let bMinZ = Infinity, bMaxZ = -Infinity;
+  for (let i = 0; i < lobes.length; i++) {
+    const [lx, ly, lz, rx, ry, rz] = lobes[i];
+    if (lx - rx < bMinX) bMinX = lx - rx;
+    if (lx + rx > bMaxX) bMaxX = lx + rx;
+    if (ly - ry < bMinY) bMinY = ly - ry;
+    if (ly + ry > bMaxY) bMaxY = ly + ry;
+    if (lz - rz < bMinZ) bMinZ = lz - rz;
+    if (lz + rz > bMaxZ) bMaxZ = lz + rz;
+  }
+  bMinY = Math.max(bMinY, baseFloor - 0.14);
+  const pad = 0.34;
+  bMinX -= pad; bMaxX += pad;
+  bMinY -= pad * 0.65; bMaxY += pad;
+  bMinZ -= pad; bMaxZ += pad;
 
-  let minX = Infinity, maxX = -Infinity;
-  let minY = Infinity, maxY = -Infinity;
-  let minZ = Infinity, maxZ = -Infinity;
-
-  const evalVert = (lobe, vi, outP, outN) => {
-    const [lx, ly, lz, rx, ry, rz] = lobe;
-    const ux = posAttr.getX(vi);
-    const uy = posAttr.getY(vi);
-    const uz = posAttr.getZ(vi);
-    const nx = normAttr.getX(vi);
-    const ny = normAttr.getY(vi);
-    const nz = normAttr.getZ(vi);
-
-    let vx = lx + ux * rx;
-    let vy = ly + uy * ry;
-    let vz = lz + uz * rz;
-
-    // Gentle deterministic organic cotton-billow displacement
-    const wave =
-      0.052 * Math.sin(vx * 2.05 + seed * 1.7) * Math.cos(vz * 1.85 - seed * 0.9) +
-      0.032 * Math.sin(vy * 3.1 + vx * 1.35 + seed);
-    vx += nx * wave * rx;
-    vy += ny * wave * ry * 0.85;
-    vz += nz * wave * rz;
-
-    // Smooth flat-bottomed cumulus condensation base
-    if (vy < baseFloor) {
-      vy = baseFloor + (vy - baseFloor) * 0.22;
+  // Positive inside cloud, negative outside (negated smooth-union SDF)
+  const evalField = (x, y, z) => {
+    let d = 1e6;
+    for (let i = 0; i < lobes.length; i++) {
+      const l = lobes[i];
+      const rx = l[3], ry = l[4], rz = l[5];
+      const dx = (x - l[0]) / rx;
+      const dy = (y - l[1]) / ry;
+      const dz = (z - l[2]) / rz;
+      const k0 = Math.hypot(dx, dy, dz);
+      const k1 = Math.hypot(dx / rx, dy / ry, dz / rz) || 1e-4;
+      const di = k0 < 1e-5 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1.0)) / k1;
+      if (i === 0) {
+        d = di;
+      } else {
+        const h = Math.max(kUnion - Math.abs(d - di), 0) / kUnion;
+        d = Math.min(d, di) - h * h * kUnion * 0.25;
+      }
     }
-
-    outP.set(vx, vy, vz);
-    outN.set(nx / rx, (vy < baseFloor + 0.05 ? Math.min(ny, -0.55) : ny) / ry, nz / rz).normalize();
+    // Crisp organic cauliflower sub-billows on sunlit upper flanks
+    if (d < 0.32) {
+      const upMask = smoothstep(baseFloor, baseFloor + 0.52, y);
+      const wave =
+        (0.055 * Math.sin(x * 3.05 + seed * 1.4) * Math.cos(z * 2.85 - seed * 0.8) * Math.cos(y * 2.55 + 0.3) +
+          0.026 * Math.sin(x * 5.2 - z * 4.6 + seed * 2.1) * Math.sin(y * 4.2 + seed)) *
+        (0.2 + 0.8 * upMask);
+      d -= wave;
+    }
+    // Smooth cushioned flat condensation base (smax with y >= baseFloor plane)
+    const dPlane = baseFloor - y;
+    const hb = Math.max(kBase - Math.abs(d - dPlane), 0) / kBase;
+    d = Math.max(d, dPlane) + hb * hb * kBase * 0.25;
+    return -d;
   };
 
-  const p0 = new Vector3(), p1 = new Vector3(), p2 = new Vector3();
-  const n0 = new Vector3(), n1 = new Vector3(), n2 = new Vector3();
+  const evalGrad = (x, y, z, out) => {
+    const e = 0.018;
+    const gx = (evalField(x + e, y, z) - evalField(x - e, y, z)) / (2 * e);
+    const gy = (evalField(x, y + e, z) - evalField(x, y - e, z)) / (2 * e);
+    const gz = (evalField(x, y, z + e) - evalField(x, y, z - e)) / (2 * e);
+    out.set(gx, gy, gz);
+    return out;
+  };
 
-  for (let li = 0; li < lobes.length; li++) {
-    const lobe = lobes[li];
-    for (let i = 0; i < triCount; i += 3) {
-      const i0 = idxAttr ? idxAttr.getX(i) : i;
-      const i1 = idxAttr ? idxAttr.getX(i + 1) : i + 1;
-      const i2 = idxAttr ? idxAttr.getX(i + 2) : i + 2;
+  const nx = 32;
+  const ny = 22;
+  const nz = 22;
+  const stepX = (bMaxX - bMinX) / (nx - 1);
+  const stepY = (bMaxY - bMinY) / (ny - 1);
+  const stepZ = (bMaxZ - bMinZ) / (nz - 1);
 
-      evalVert(lobe, i0, p0, n0);
-      evalVert(lobe, i1, p1, n1);
-      evalVert(lobe, i2, p2, n2);
-
-      // Watertight interior-triangle culling: only discard if ALL 3 vertices AND centroid lie strictly inside another lobe
-      const cx = (p0.x + p1.x + p2.x) / 3;
-      const cy = (p0.y + p1.y + p2.y) / 3;
-      const cz = (p0.z + p1.z + p2.z) / 3;
-      let buried = false;
-      for (let oi = 0; oi < lobes.length; oi++) {
-        if (oi === li) continue;
-        const [ox, oy, oz, orx, ory, orz] = lobes[oi];
-        const inLobe = (px, py, pz) => {
-          const dx = (px - ox) / orx;
-          const dy = (py - oy) / ory;
-          const dz = (pz - oz) / orz;
-          return dx * dx + dy * dy + dz * dz < 0.96;
-        };
-        if (inLobe(cx, cy, cz) && inLobe(p0.x, p0.y, p0.z) && inLobe(p1.x, p1.y, p1.z) && inLobe(p2.x, p2.y, p2.z)) {
-          buried = true;
-          break;
-        }
-      }
-      if (buried) continue;
-
-      const pts = [p0, p1, p2];
-      const nms = [n0, n1, n2];
-      for (let k = 0; k < 3; k++) {
-        const pt = pts[k];
-        const nm = nms[k];
-        keptPos.push(pt.x, pt.y, pt.z);
-        keptLocalNorm.push(nm.x, nm.y, nm.z);
-        if (pt.x < minX) minX = pt.x;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.y < minY) minY = pt.y;
-        if (pt.y > maxY) maxY = pt.y;
-        if (pt.z < minZ) minZ = pt.z;
-        if (pt.z > maxZ) maxZ = pt.z;
+  const fIdx = (ix, iy, iz) => ix + nx * (iy + ny * iz);
+  const field = new Float32Array(nx * ny * nz);
+  for (let iz = 0; iz < nz; iz++) {
+    const z = bMinZ + iz * stepZ;
+    for (let iy = 0; iy < ny; iy++) {
+      const y = bMinY + iy * stepY;
+      const base = nx * (iy + ny * iz);
+      for (let ix = 0; ix < nx; ix++) {
+        field[base + ix] = evalField(bMinX + ix * stepX, y, z);
       }
     }
   }
-  baseSphere.dispose();
 
-  const vertCount = keptPos.length / 3;
-  const positions = new Float32Array(keptPos);
-  const normals = new Float32Array(keptPos.length);
-  const colors = new Float32Array(keptPos.length);
-  const shadeMeta = new Float32Array(vertCount * 3); // [h01, sunDot, rim]
+  const cNx = nx - 1;
+  const cNy = ny - 1;
+  const cNz = nz - 1;
+  const cIdx = (cx, cy, cz) => cx + cNx * (cy + cNy * cz);
+  const cellVert = new Int32Array(cNx * cNy * cNz).fill(-1);
+
+  const CUBE_EDGES = [
+    [0, 1], [2, 3], [4, 5], [6, 7],
+    [0, 2], [1, 3], [4, 6], [5, 7],
+    [0, 4], [1, 5], [2, 6], [3, 7],
+  ];
+  const CORNER_OFF = [
+    [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0],
+    [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
+  ];
+  const cVals = new Float32Array(8);
+  const vPos = [];
+  const gTmp = new Vector3();
+
+  for (let cz = 0; cz < cNz; cz++) {
+    for (let cy = 0; cy < cNy; cy++) {
+      for (let cx = 0; cx < cNx; cx++) {
+        let mask = 0;
+        for (let k = 0; k < 8; k++) {
+          const co = CORNER_OFF[k];
+          const v = field[fIdx(cx + co[0], cy + co[1], cz + co[2])];
+          cVals[k] = v;
+          if (v >= 0) mask |= 1 << k;
+        }
+        if (mask === 0 || mask === 255) continue;
+
+        let sx = 0, sy = 0, sz = 0, cnt = 0;
+        for (let e = 0; e < 12; e++) {
+          const a = CUBE_EDGES[e][0];
+          const b = CUBE_EDGES[e][1];
+          const va = cVals[a];
+          const vb = cVals[b];
+          if ((va >= 0) === (vb >= 0)) continue;
+          const t = clamp(va / (va - vb), 0.02, 0.98);
+          const ca = CORNER_OFF[a];
+          const cb = CORNER_OFF[b];
+          sx += ca[0] + (cb[0] - ca[0]) * t;
+          sy += ca[1] + (cb[1] - ca[1]) * t;
+          sz += ca[2] + (cb[2] - ca[2]) * t;
+          cnt++;
+        }
+        if (!cnt) continue;
+
+        let px = bMinX + (cx + sx / cnt) * stepX;
+        let py = bMinY + (cy + sy / cnt) * stepY;
+        let pz = bMinZ + (cz + sz / cnt) * stepZ;
+
+        // 1-step analytical Newton projection onto exact F(p) = 0 surface for ultra-silky curvature
+        const fv = evalField(px, py, pz);
+        evalGrad(px, py, pz, gTmp);
+        const g2 = gTmp.lengthSq();
+        if (g2 > 1e-6) {
+          const step = clamp(fv / g2, -stepX * 0.45, stepX * 0.45);
+          px -= gTmp.x * step;
+          py -= gTmp.y * step;
+          pz -= gTmp.z * step;
+        }
+
+        const vid = vPos.length / 3;
+        cellVert[cIdx(cx, cy, cz)] = vid;
+        vPos.push(px, py, pz);
+      }
+    }
+  }
+
+  const indices = [];
+  const pushQuad = (a, b, c, d, flip) => {
+    if (a < 0 || b < 0 || c < 0 || d < 0) return;
+    if (!flip) {
+      indices.push(a, b, c, a, c, d);
+    } else {
+      indices.push(a, c, b, a, d, c);
+    }
+  };
+
+  // Emit outward-CCW quads across all sign-changing interior grid edges
+  for (let iz = 1; iz < nz - 1; iz++) {
+    for (let iy = 1; iy < ny - 1; iy++) {
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const v0 = field[fIdx(ix, iy, iz)];
+        const v1 = field[fIdx(ix + 1, iy, iz)];
+        if ((v0 >= 0) === (v1 >= 0)) continue;
+        pushQuad(
+          cellVert[cIdx(ix, iy - 1, iz - 1)],
+          cellVert[cIdx(ix, iy, iz - 1)],
+          cellVert[cIdx(ix, iy, iz)],
+          cellVert[cIdx(ix, iy - 1, iz)],
+          v0 < 0
+        );
+      }
+    }
+  }
+  for (let iz = 1; iz < nz - 1; iz++) {
+    for (let iy = 0; iy < ny - 1; iy++) {
+      for (let ix = 1; ix < nx - 1; ix++) {
+        const v0 = field[fIdx(ix, iy, iz)];
+        const v1 = field[fIdx(ix, iy + 1, iz)];
+        if ((v0 >= 0) === (v1 >= 0)) continue;
+        pushQuad(
+          cellVert[cIdx(ix - 1, iy, iz - 1)],
+          cellVert[cIdx(ix - 1, iy, iz)],
+          cellVert[cIdx(ix, iy, iz)],
+          cellVert[cIdx(ix, iy, iz - 1)],
+          v0 < 0
+        );
+      }
+    }
+  }
+  for (let iz = 0; iz < nz - 1; iz++) {
+    for (let iy = 1; iy < ny - 1; iy++) {
+      for (let ix = 1; ix < nx - 1; ix++) {
+        const v0 = field[fIdx(ix, iy, iz)];
+        const v1 = field[fIdx(ix, iy, iz + 1)];
+        if ((v0 >= 0) === (v1 >= 0)) continue;
+        pushQuad(
+          cellVert[cIdx(ix - 1, iy - 1, iz)],
+          cellVert[cIdx(ix, iy - 1, iz)],
+          cellVert[cIdx(ix, iy, iz)],
+          cellVert[cIdx(ix - 1, iy, iz)],
+          v0 < 0
+        );
+      }
+    }
+  }
+
+  const vertCount = vPos.length / 3;
+  const positions = new Float32Array(vPos);
+
+  // 1-pass gentle Laplacian smoothing + exact surface re-projection to eliminate every trace of grid faceting
+  const adjSum = new Float32Array(vertCount * 3);
+  const adjCnt = new Uint16Array(vertCount);
+  for (let i = 0; i < indices.length; i += 3) {
+    const tri = [indices[i], indices[i + 1], indices[i + 2]];
+    for (let k = 0; k < 3; k++) {
+      const u = tri[k];
+      const v = tri[(k + 1) % 3];
+      adjSum[u * 3] += positions[v * 3];
+      adjSum[u * 3 + 1] += positions[v * 3 + 1];
+      adjSum[u * 3 + 2] += positions[v * 3 + 2];
+      adjCnt[u]++;
+      adjSum[v * 3] += positions[u * 3];
+      adjSum[v * 3 + 1] += positions[u * 3 + 1];
+      adjSum[v * 3 + 2] += positions[u * 3 + 2];
+      adjCnt[v]++;
+    }
+  }
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < vertCount; i++) {
+    const o = i * 3;
+    if (adjCnt[i] > 0) {
+      const inv = 1 / adjCnt[i];
+      let px = positions[o] * 0.62 + adjSum[o] * inv * 0.38;
+      let py = positions[o + 1] * 0.62 + adjSum[o + 1] * inv * 0.38;
+      let pz = positions[o + 2] * 0.62 + adjSum[o + 2] * inv * 0.38;
+      const fv = evalField(px, py, pz);
+      evalGrad(px, py, pz, gTmp);
+      const g2 = gTmp.lengthSq();
+      if (g2 > 1e-6) {
+        const step = clamp(fv / g2, -stepX * 0.35, stepX * 0.35);
+        px -= gTmp.x * step;
+        py -= gTmp.y * step;
+        pz -= gTmp.z * step;
+      }
+      positions[o] = px;
+      positions[o + 1] = py;
+      positions[o + 2] = pz;
+    }
+    if (positions[o] < minX) minX = positions[o];
+    if (positions[o] > maxX) maxX = positions[o];
+    if (positions[o + 1] < minY) minY = positions[o + 1];
+    if (positions[o + 1] > maxY) maxY = positions[o + 1];
+    if (positions[o + 2] < minZ) minZ = positions[o + 2];
+    if (positions[o + 2] > maxZ) maxZ = positions[o + 2];
+  }
+
+  const normals = new Float32Array(vertCount * 3);
+  const colors = new Float32Array(vertCount * 3);
+  const shadeMeta = new Float32Array(vertCount * 4); // [h01, sunDot, rim, ao]
 
   const envCx = (minX + maxX) * 0.5;
-  const envCy = minY + (maxY - minY) * 0.36;
+  const envCy = minY + (maxY - minY) * 0.34;
   const envCz = (minZ + maxZ) * 0.5;
   const envRx = Math.max(0.5, (maxX - minX) * 0.5);
   const envRy = Math.max(0.35, (maxY - minY) * 0.55);
@@ -260,7 +434,13 @@ function buildCloudArchetype(lobes, seed) {
     const vy = positions[o + 1];
     const vz = positions[o + 2];
 
-    // Blend local billow normal (32%) with smooth macro cloud-hull normal (68%) for seamless painterly volume
+    // Analytical outward normal (-grad F) blended with smooth macro hull normal for luminous painterly volume
+    evalGrad(vx, vy, vz, gTmp);
+    const gl = gTmp.length() || 1;
+    const lnx = -gTmp.x / gl;
+    const lny = -gTmp.y / gl;
+    const lnz = -gTmp.z / gl;
+
     const ex = (vx - envCx) / envRx;
     const ey = (vy - envCy) / envRy;
     const ez = (vz - envCz) / envRz;
@@ -269,31 +449,36 @@ function buildCloudArchetype(lobes, seed) {
     const hny = ey / elen;
     const hnz = ez / elen;
 
-    const bnx = keptLocalNorm[o] * 0.32 + hnx * 0.68;
-    const bny = keptLocalNorm[o + 1] * 0.32 + hny * 0.68;
-    const bnz = keptLocalNorm[o + 2] * 0.32 + hnz * 0.68;
+    const bnx = lnx * 0.52 + hnx * 0.48;
+    const bny = lny * 0.52 + hny * 0.48;
+    const bnz = lnz * 0.52 + hnz * 0.48;
     const blen = Math.hypot(bnx, bny, bnz) || 1;
-    const nx = bnx / blen;
-    const ny = bny / blen;
-    const nz = bnz / blen;
+    const nxv = bnx / blen;
+    const nyv = bny / blen;
+    const nzv = bnz / blen;
 
-    normals[o] = nx;
-    normals[o + 1] = ny;
-    normals[o + 2] = nz;
+    normals[o] = nxv;
+    normals[o + 1] = nyv;
+    normals[o + 2] = nzv;
 
     const h01 = clamp((vy - minY) * invSpanY, 0, 1);
-    const sunDot = clamp((nx * _SUN_DIR.x + ny * _SUN_DIR.y + nz * _SUN_DIR.z) * 0.5 + 0.5, 0, 1);
-    const rim = clamp(Math.pow(1 - Math.abs(ny), 1.35) * (0.4 + 0.6 * sunDot) * (0.3 + 0.7 * h01), 0, 1);
+    const sunDot = clamp((nxv * _SUN_DIR.x + nyv * _SUN_DIR.y + nzv * _SUN_DIR.z) * 0.5 + 0.5, 0, 1);
+    // Crevice AO: convex billow peaks align with hull normal (bright), concave folds tilt away (cool sky-shadow tint)
+    const ao = clamp((lnx * hnx + lny * hny + lnz * hnz) * 0.5 + 0.5, 0.25, 1);
+    const rim = clamp(Math.pow(1 - Math.abs(nyv), 1.25) * (0.42 + 0.58 * sunDot) * (0.35 + 0.65 * h01), 0, 1);
 
-    shadeMeta[o] = h01;
-    shadeMeta[o + 1] = sunDot;
-    shadeMeta[o + 2] = rim;
+    const m = i * 4;
+    shadeMeta[m] = h01;
+    shadeMeta[m + 1] = sunDot;
+    shadeMeta[m + 2] = rim;
+    shadeMeta[m + 3] = ao;
   }
 
   const geo = new BufferGeometry();
   geo.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   geo.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
   geo.computeBoundingSphere();
 
   return {
@@ -324,22 +509,25 @@ function paintCloudArchetypeColors(arch, mode, night) {
   const arr = colAttr.array;
   const meta = arch.shadeMeta;
   const count = arch.vertCount;
-  const rimBoost = mode === 'dusk' ? 0.52 : 0.24;
+  const rimBoost = mode === 'dusk' ? 0.62 : 0.36;
 
   for (let i = 0; i < count; i++) {
     const o = i * 3;
-    const h01 = meta[o];
-    const sunDot = meta[o + 1];
-    const rim = meta[o + 2];
+    const m = i * 4;
+    const h01 = meta[m];
+    const sunDot = meta[m + 1];
+    const rim = meta[m + 2];
+    const ao = meta[m + 3];
 
-    const lit = clamp(h01 * 0.64 + sunDot * 0.36, 0, 1);
-    if (lit < 0.48) {
-      _cTmp.copy(_colLow).lerp(_colMid, lit / 0.48);
+    // Sculpted painterly 3-stop shading: luminous sky-blue/violet shadow underbelly -> bright cotton mid -> sunlit crown + crisp silver lining
+    const lit = clamp((h01 * 0.56 + sunDot * 0.44) * (0.62 + 0.38 * ao), 0, 1);
+    if (lit < 0.56) {
+      _cTmp.copy(_colLow).lerp(_colMid, smoothstep(0.06, 0.56, lit));
     } else {
-      _cTmp.copy(_colMid).lerp(_colHigh, (lit - 0.48) / 0.52);
+      _cTmp.copy(_colMid).lerp(_colHigh, smoothstep(0.56, 1.0, lit));
     }
     if (rim > 0.01) {
-      _cTmp.lerp(_colRim, clamp(rim * rimBoost, 0, 0.65));
+      _cTmp.lerp(_colRim, clamp(rim * rimBoost, 0, 0.75));
     }
     arr[o] = _cTmp.r;
     arr[o + 1] = _cTmp.g;
@@ -508,8 +696,9 @@ export class SkyAtmosphere3D {
     });
 
     const wispTex = pal?.tex ? pal.tex.get('cloudWisp') : null;
+    const cirrusTex = pal?.tex ? pal.tex.get('cloudCirrus') : wispTex;
     this._clouds = [];
-    this._initClouds(wispTex);
+    this._initClouds(wispTex, cirrusTex);
 
     // 2) Build 4-draw-call articulated instanced bird flocks (~21 birds across 4 natural flocks)
     const bp = buildBirdGeometryPack();
@@ -563,7 +752,7 @@ export class SkyAtmosphere3D {
     this._syncCloudPalette('day', 0);
   }
 
-  _initClouds(wispTex) {
+  _initClouds(wispTex, cirrusTex = wispTex) {
     // Shared depth-only prepass material: ensures ZERO inner-bubble overdraw seams even during smooth alpha fades!
     this._cloudDepthMat = new MeshBasicMaterial({
       colorWrite: false,
@@ -573,45 +762,43 @@ export class SkyAtmosphere3D {
     });
     this._ownedDisposables.push(this._cloudDepthMat);
 
-    // Layer A: Drifting fair-weather clouds across the outer 48x48 city, parks & coastal bay (y = 7.8..11.4)
+    // Layer A: High-altitude drifting fair-weather cumulus (y = 15.5..21.5) — well ABOVE street/medium zoom cameras
+    // so clouds frame wide panoramas & macro orbits gracefully without ever obscuring foreground city blocks!
     const citySpecs = [
-      { x: 4, y: 8.2, z: 4, sx: 0.56, sy: 0.52, sz: 0.54, ry: 0.25, arch: 0, vx: 0.28, vz: 0.07, bob: 0.2 },
-      { x: 38, y: 9.2, z: 4, sx: 0.62, sy: 0.56, sz: 0.58, ry: -0.4, arch: 1, vx: 0.26, vz: 0.07, bob: 0.24 },
-      { x: 6, y: 9.6, z: 44, sx: 0.58, sy: 0.54, sz: 0.56, ry: 0.72, arch: 2, vx: 0.3, vz: 0.08, bob: 0.22 },
-      { x: 48, y: 8.4, z: 46, sx: 0.6, sy: 0.54, sz: 0.58, ry: -0.85, arch: 0, vx: 0.28, vz: 0.08, bob: 0.18 },
-      { x: 20, y: 10.6, z: 6, sx: 0.58, sy: 0.54, sz: 0.56, ry: 0.15, arch: 2, vx: 0.25, vz: 0.06, bob: 0.24 },
-      { x: -4, y: 8.6, z: 22, sx: 0.56, sy: 0.52, sz: 0.54, ry: 1.05, arch: 0, vx: 0.3, vz: 0.08, bob: 0.2 },
-      { x: 52, y: 9.4, z: 18, sx: 0.64, sy: 0.58, sz: 0.6, ry: -0.22, arch: 1, vx: 0.27, vz: 0.07, bob: 0.26 },
-      { x: 28, y: 7.9, z: 54, sx: 0.68, sy: 0.6, sz: 0.64, ry: 0.48, arch: 2, vx: 0.32, vz: 0.09, bob: 0.22 },
-      { x: 12, y: 11.2, z: 52, sx: 0.62, sy: 0.56, sz: 0.6, ry: -0.62, arch: 0, vx: 0.29, vz: 0.08, bob: 0.22 },
-      { x: 42, y: 10.8, z: 32, sx: 0.54, sy: 0.5, sz: 0.52, ry: 1.32, arch: 0, vx: 0.28, vz: 0.08, bob: 0.2 },
+      { x: 2, y: 16.2, z: 2, sx: 0.72, sy: 0.62, sz: 0.68, ry: 0.25, arch: 0, vx: 0.26, vz: 0.06, bob: 0.2 },
+      { x: 42, y: 17.8, z: 0, sx: 0.78, sy: 0.68, sz: 0.72, ry: -0.4, arch: 1, vx: 0.24, vz: 0.06, bob: 0.24 },
+      { x: 4, y: 18.4, z: 48, sx: 0.74, sy: 0.64, sz: 0.7, ry: 0.72, arch: 2, vx: 0.28, vz: 0.07, bob: 0.22 },
+      { x: 50, y: 16.8, z: 48, sx: 0.76, sy: 0.66, sz: 0.72, ry: -0.85, arch: 0, vx: 0.26, vz: 0.07, bob: 0.18 },
+      { x: 22, y: 19.8, z: -2, sx: 0.82, sy: 0.7, sz: 0.76, ry: 0.15, arch: 2, vx: 0.23, vz: 0.05, bob: 0.24 },
+      { x: -8, y: 17.2, z: 24, sx: 0.74, sy: 0.64, sz: 0.7, ry: 1.05, arch: 0, vx: 0.27, vz: 0.07, bob: 0.2 },
+      { x: 56, y: 18.2, z: 18, sx: 0.8, sy: 0.7, sz: 0.74, ry: -0.22, arch: 1, vx: 0.25, vz: 0.06, bob: 0.26 },
+      { x: 28, y: 15.8, z: 58, sx: 0.84, sy: 0.72, sz: 0.78, ry: 0.48, arch: 2, vx: 0.29, vz: 0.08, bob: 0.22 },
+      { x: 14, y: 21.2, z: 54, sx: 0.8, sy: 0.68, sz: 0.74, ry: -0.62, arch: 0, vx: 0.26, vz: 0.07, bob: 0.22 },
     ];
 
-    // Layer B: Multi-altitude distant horizon cumulus banks ringing the mountains (N/W) & ocean (S/E)
-    // Lower horizon rim deck (y = 4.2..5.8) fills the upper sky band in low-pitch skyline views;
-    // Upper cumulus deck (y = 8.8..13.8) crowns wide panoramas & macro orbits
+    // Layer B: Multi-altitude panoramic horizon cumulus banks ringing the mountains (N/W) & ocean (S/E)
     const horizonSpecs = [
       // Northern & NE skyline horizon rim (clearly framed above mountains & bay across x = -18..62)
-      { x: -15, y: 4.8, z: -17, sx: 1.06, sy: 0.88, sz: 0.94, ry: 0.18, arch: 3, vx: 0.14, vz: 0.03 },
-      { x: 0, y: 5.2, z: -19, sx: 1.18, sy: 0.98, sz: 1.02, ry: -0.14, arch: 1, vx: 0.13, vz: 0.02 },
-      { x: 16, y: 4.7, z: -18, sx: 1.16, sy: 0.94, sz: 1.0, ry: 0.26, arch: 3, vx: 0.15, vz: 0.03 },
-      { x: 32, y: 4.5, z: -17, sx: 1.14, sy: 0.92, sz: 0.98, ry: -0.22, arch: 2, vx: 0.14, vz: 0.02 },
-      { x: 46, y: 4.2, z: -12, sx: 1.12, sy: 0.9, sz: 0.96, ry: -0.45, arch: 1, vx: 0.14, vz: 0.03 },
-      { x: 56, y: 4.0, z: -1, sx: 1.08, sy: 0.88, sz: 0.94, ry: 0.65, arch: 3, vx: 0.15, vz: 0.04 },
+      { x: -16, y: 5.0, z: -18, sx: 1.12, sy: 0.92, sz: 0.98, ry: 0.18, arch: 3, vx: 0.14, vz: 0.03 },
+      { x: 0, y: 5.6, z: -20, sx: 1.24, sy: 1.04, sz: 1.06, ry: -0.14, arch: 1, vx: 0.13, vz: 0.02 },
+      { x: 16, y: 5.1, z: -19, sx: 1.22, sy: 0.98, sz: 1.04, ry: 0.26, arch: 3, vx: 0.15, vz: 0.03 },
+      { x: 32, y: 4.9, z: -18, sx: 1.18, sy: 0.96, sz: 1.02, ry: -0.22, arch: 2, vx: 0.14, vz: 0.02 },
+      { x: 47, y: 4.6, z: -13, sx: 1.16, sy: 0.94, sz: 1.0, ry: -0.45, arch: 1, vx: 0.14, vz: 0.03 },
+      { x: 58, y: 4.5, z: -2, sx: 1.14, sy: 0.92, sz: 0.98, ry: 0.65, arch: 3, vx: 0.15, vz: 0.04 },
       // Western & SW mountain/bay horizon rim
-      { x: -19, y: 4.9, z: 2, sx: 1.12, sy: 0.92, sz: 1.0, ry: 1.35, arch: 3, vx: 0.12, vz: 0.05 },
-      { x: -20, y: 5.2, z: 20, sx: 1.18, sy: 0.96, sz: 1.04, ry: 1.68, arch: 1, vx: 0.11, vz: 0.04 },
-      { x: -18, y: 4.8, z: 38, sx: 1.08, sy: 0.9, sz: 0.96, ry: 1.42, arch: 2, vx: 0.14, vz: 0.05 },
+      { x: -20, y: 5.2, z: 2, sx: 1.18, sy: 0.96, sz: 1.04, ry: 1.35, arch: 3, vx: 0.12, vz: 0.05 },
+      { x: -21, y: 5.6, z: 20, sx: 1.24, sy: 1.02, sz: 1.08, ry: 1.68, arch: 1, vx: 0.11, vz: 0.04 },
+      { x: -19, y: 5.1, z: 38, sx: 1.14, sy: 0.94, sz: 1.0, ry: 1.42, arch: 2, vx: 0.14, vz: 0.05 },
       // Southern & Eastern ocean horizon rim
-      { x: 8, y: 4.7, z: 59, sx: 1.12, sy: 0.92, sz: 1.0, ry: 0.12, arch: 3, vx: 0.17, vz: 0.03 },
-      { x: 28, y: 5.0, z: 61, sx: 1.2, sy: 0.98, sz: 1.04, ry: -0.22, arch: 3, vx: 0.16, vz: 0.02 },
-      { x: 58, y: 4.6, z: 36, sx: 1.12, sy: 0.92, sz: 0.98, ry: 1.22, arch: 3, vx: 0.14, vz: 0.04 },
-      { x: 59, y: 4.4, z: 14, sx: 1.1, sy: 0.9, sz: 0.96, ry: 1.56, arch: 1, vx: 0.14, vz: 0.04 },
-      // Soaring upper horizon cumulus deck for wide macro & high-altitude panoramas (y = 8.8..13.8)
-      { x: 10, y: 10.6, z: -26, sx: 1.38, sy: 1.2, sz: 1.18, ry: 0.08, arch: 3, vx: 0.12, vz: 0.02 },
-      { x: 46, y: 9.8, z: -24, sx: 1.32, sy: 1.14, sz: 1.14, ry: -0.24, arch: 1, vx: 0.13, vz: 0.02 },
-      { x: -24, y: 11.4, z: 14, sx: 1.34, sy: 1.18, sz: 1.16, ry: 1.5, arch: 3, vx: 0.11, vz: 0.04 },
-      { x: 48, y: 12.6, z: 64, sx: 1.36, sy: 1.18, sz: 1.16, ry: 0.34, arch: 1, vx: 0.15, vz: 0.03 },
+      { x: 8, y: 5.0, z: 60, sx: 1.18, sy: 0.96, sz: 1.04, ry: 0.12, arch: 3, vx: 0.17, vz: 0.03 },
+      { x: 28, y: 5.4, z: 62, sx: 1.26, sy: 1.04, sz: 1.08, ry: -0.22, arch: 3, vx: 0.16, vz: 0.02 },
+      { x: 59, y: 5.0, z: 36, sx: 1.18, sy: 0.96, sz: 1.02, ry: 1.22, arch: 3, vx: 0.14, vz: 0.04 },
+      { x: 60, y: 4.8, z: 14, sx: 1.16, sy: 0.94, sz: 1.0, ry: 1.56, arch: 1, vx: 0.14, vz: 0.04 },
+      // Soaring upper horizon cumulus deck for wide macro & high-altitude panoramas (y = 9.8..14.6)
+      { x: 10, y: 11.2, z: -27, sx: 1.44, sy: 1.26, sz: 1.22, ry: 0.08, arch: 3, vx: 0.12, vz: 0.02 },
+      { x: 46, y: 10.4, z: -25, sx: 1.38, sy: 1.18, sz: 1.18, ry: -0.24, arch: 1, vx: 0.13, vz: 0.02 },
+      { x: -25, y: 12.0, z: 14, sx: 1.4, sy: 1.22, sz: 1.2, ry: 1.5, arch: 3, vx: 0.11, vz: 0.04 },
+      { x: 48, y: 13.2, z: 65, sx: 1.42, sy: 1.22, sz: 1.2, ry: 0.34, arch: 1, vx: 0.15, vz: 0.03 },
     ];
 
     const addCloud = (sp, isHorizon, idx) => {
@@ -619,12 +806,12 @@ export class SkyAtmosphere3D {
       const mat = new MeshLambertMaterial({
         color: '#FFFFFF',
         vertexColors: true,
-        emissive: new Color('#FFFFFF'),
+        emissive: new Color('#B8DCFF'),
         emissiveIntensity: 0.18,
         transparent: false,
         opacity: 1,
         depthWrite: true,
-        fog: true,
+        fog: !isHorizon,
       });
       this._ownedDisposables.push(mat);
 
@@ -632,7 +819,7 @@ export class SkyAtmosphere3D {
       grp.position.set(sp.x, sp.y, sp.z);
       grp.rotation.y = sp.ry || 0;
 
-      // Depth-only prepass mesh (enabled only when cloud is alpha-fading so interior lobe intersections never bleed through!)
+      // Depth-only prepass mesh ensures zero self-occlusion alpha artifacts on any concave silhouette folds during fade
       const depthMesh = new Mesh(arch.geo, this._cloudDepthMat);
       depthMesh.scale.set(sp.sx, sp.sy, sp.sz);
       depthMesh.castShadow = false;
@@ -650,12 +837,13 @@ export class SkyAtmosphere3D {
 
       const radius = Math.max(arch.halfW * sp.sx, arch.halfH * sp.sy, arch.halfD * sp.sz);
 
-      // Subtle soft radial-feathered mist rim sprites around cloud flanks for airy transitions
+      // Feathery multi-puff cotton mist rim sprites tucked gently along flanks & crown edges for soft painterly bloom
       const wispMats = [];
       if (wispTex) {
         const wispOffsets = [
-          [-arch.halfW * 0.8 * sp.sx, -0.06 * sp.sy, 0.1 * sp.sz, arch.halfW * 0.88 * sp.sx, arch.halfH * 1.05 * sp.sy],
-          [arch.halfW * 0.78 * sp.sx, -0.04 * sp.sy, -0.1 * sp.sz, arch.halfW * 0.86 * sp.sx, arch.halfH * 1.02 * sp.sy],
+          [-arch.halfW * 0.72 * sp.sx, -0.04 * sp.sy, 0.12 * sp.sz, arch.halfW * 0.96 * sp.sx, arch.halfH * 1.12 * sp.sy],
+          [arch.halfW * 0.7 * sp.sx, -0.02 * sp.sy, -0.1 * sp.sz, arch.halfW * 0.94 * sp.sx, arch.halfH * 1.08 * sp.sy],
+          [0.04 * sp.sx, arch.halfH * 0.36 * sp.sy, 0.05 * sp.sz, arch.halfW * 0.88 * sp.sx, arch.halfH * 0.92 * sp.sy],
         ];
         for (let k = 0; k < wispOffsets.length; k++) {
           const [wx, wy, wz, wsx, wsy] = wispOffsets[k];
@@ -663,7 +851,7 @@ export class SkyAtmosphere3D {
             map: wispTex,
             color: new Color('#FFFFFF'),
             transparent: true,
-            opacity: isHorizon ? 0.18 : 0.2,
+            opacity: isHorizon ? 0.24 : 0.22,
             depthWrite: false,
             fog: true,
           });
@@ -698,6 +886,38 @@ export class SkyAtmosphere3D {
 
     citySpecs.forEach((sp, i) => addCloud(sp, false, i));
     horizonSpecs.forEach((sp, i) => addCloud(sp, true, i + 20));
+
+    // Layer C: Crisp windswept sunlit cirrus filament streaks framed visibly in the open sky gaps between horizon cumulus
+    this._cirrus = [];
+    if (cirrusTex) {
+      const cirrusSpecs = [
+        { x: -24, y: 5.7, z: -20, sx: 11.5, sy: 1.55, phase: 0.2 },
+        { x: -8, y: 6.1, z: -21, sx: 12.0, sy: 1.65, phase: 1.1 },
+        { x: 8, y: 5.8, z: -20, sx: 11.5, sy: 1.6, phase: 2.0 },
+        { x: 24, y: 6.2, z: -20, sx: 12.0, sy: 1.65, phase: 2.9 },
+        { x: 42, y: 5.5, z: -15, sx: 11.0, sy: 1.5, phase: 3.7 },
+        { x: -21, y: 5.9, z: 11, sx: 12.0, sy: 1.6, phase: 4.4 },
+        { x: 59, y: 5.8, z: 24, sx: 12.0, sy: 1.6, phase: 5.1 },
+        { x: 18, y: 6.0, z: 62, sx: 12.5, sy: 1.65, phase: 5.8 },
+      ];
+      for (const cs of cirrusSpecs) {
+        const cm = new SpriteMaterial({
+          map: cirrusTex,
+          color: new Color('#FFFFFF'),
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          fog: false,
+        });
+        this._ownedDisposables.push(cm);
+        const sp = new Sprite(cm);
+        sp.position.set(cs.x, cs.y, cs.z);
+        sp.scale.set(cs.sx, cs.sy, 1);
+        sp.renderOrder = 8;
+        this.cloudGroup.add(sp);
+        this._cirrus.push({ sprite: sp, mat: cm, baseX: cs.x, baseY: cs.y, baseZ: cs.z, phase: cs.phase });
+      }
+    }
   }
 
   _initBirdFlocks() {
@@ -831,13 +1051,15 @@ export class SkyAtmosphere3D {
       paintCloudArchetypeColors(this._archetypes[i], mode, night);
     }
 
-    // Match volumetric scattering emissive + rim mist sprite tint to lighting mode
+    // Match sky-bounce ambient emissive to lighting mode: cool sky-blue in day & twilight lavender-indigo in dusk
+    // so shadowed cumulus undersides retain rich cerulean / violet hue instead of washing out!
     const isDusk = mode === 'dusk';
     const n = isDusk ? 0 : clamp(night, 0, 1);
-    const emHex = isDusk ? '#D46E4E' : n > 0.45 ? '#3D5B87' : '#F4F9FF';
-    const emInt = isDusk ? 0.42 : 0.18 + n * 0.08;
-    const wispHex = isDusk ? '#FDBA8C' : n > 0.45 ? '#8FB0D8' : '#FFFFFF';
-    const nightOpacityScale = isDusk ? 1.0 : 1 - n * 0.24;
+    const emHex = isDusk ? '#524990' : n > 0.45 ? '#355482' : '#AED6FA';
+    const emInt = isDusk ? 0.24 : 0.18 - n * 0.04;
+    const wispHex = isDusk ? '#FFD0A0' : n > 0.45 ? '#9AC0E8' : '#FFFFFF';
+    const cirrusHex = isDusk ? '#FFDBA4' : n > 0.45 ? '#B8D4F4' : '#FFFDF9';
+    const nightOpacityScale = isDusk ? 1.0 : 1 - n * 0.22;
 
     for (let i = 0; i < this._clouds.length; i++) {
       const c = this._clouds[i];
@@ -846,6 +1068,13 @@ export class SkyAtmosphere3D {
       c._litOpacity = c.baseOpacity * nightOpacityScale;
       for (let k = 0; k < c.wispMats.length; k++) {
         c.wispMats[k].color.set(wispHex);
+      }
+    }
+    if (this._cirrus) {
+      const cOp = isDusk ? 0.84 : 0.78 * (1 - n * 0.55);
+      for (let i = 0; i < this._cirrus.length; i++) {
+        this._cirrus[i].mat.color.set(cirrusHex);
+        this._cirrus[i].mat.opacity = cOp;
       }
     }
   }
@@ -897,8 +1126,8 @@ export class SkyAtmosphere3D {
       const y = c.baseY + Math.sin(time * 0.35 + c.phase) * c.bobAmp;
       c.group.position.set(x, y, z);
 
-      // Smooth camera-proximity fade measured to cloud surface (d < 7.5 -> 0 at d <= 3.8)
-      // + foreground lens clearance so no cloud ever bloats in front of buildings
+      // Unconditional camera-proximity + optical-axis sightline clearance:
+      // NO cloud ever drifts between the camera and city buildings as a ghostly translucent smudge at any zoom level!
       let fade = 1;
       if (camPos) {
         const dx = x - camPos.x;
@@ -906,24 +1135,23 @@ export class SkyAtmosphere3D {
         const dz = z - camPos.z;
         const dist = Math.hypot(dx, dy, dz);
         const surfDist = Math.max(0, dist - c.radius);
-        fade = smoothstep(3.8, 7.5, surfDist);
+        fade = smoothstep(5.5, 11.0, surfDist);
 
         if (!c.isHorizon && fade > 0.01) {
           _vToCloud.set(dx, dy, dz);
           const proj = _vToCloud.dot(_vDir);
-          // Fade out city clouds drifting right in front of the telephoto lens between camera & city
-          if (proj > 0 && proj < camToTargetDist * 0.92 && dist < 21.0) {
-            fade *= smoothstep(10.5, 20.5, dist);
-          }
-          // Extra close-up sightline clearance when zoomed into streets
-          if (fade > 0.01 && camToTargetDist < 24 && proj > 0 && proj < camToTargetDist * 0.92) {
-            const perp = Math.sqrt(Math.max(0, dist * dist - proj * proj));
-            fade *= smoothstep(c.radius + 1.4, c.radius + 5.0, perp);
+          if (proj > 0 && proj < camToTargetDist * 0.98) {
+            // Completely clear the foreground corridor between camera & city target regardless of zoom distance
+            fade *= smoothstep(16.0, 28.0, dist);
+            if (fade > 0.01) {
+              const perp = Math.sqrt(Math.max(0, dist * dist - proj * proj));
+              fade *= smoothstep(c.radius + 3.2, c.radius + 8.5, perp);
+            }
           }
         }
       }
 
-      if (fade <= 0.01) {
+      if (fade <= 0.015) {
         c.group.visible = false;
         continue;
       }
@@ -935,12 +1163,22 @@ export class SkyAtmosphere3D {
         c.mat.depthWrite = !needsBlend;
         c.mat.needsUpdate = true;
       }
-      // Enable depth-only prepass during translucent fade/night so internal lobe overlaps NEVER show seams!
       c.depthMesh.visible = needsBlend;
       c.mat.opacity = needsBlend ? alpha : 1;
       const wAlpha = wispBase * fade * alpha;
       for (let k = 0; k < c.wispMats.length; k++) {
         c.wispMats[k].opacity = wAlpha;
+      }
+    }
+
+    if (this._cirrus) {
+      for (let i = 0; i < this._cirrus.length; i++) {
+        const cr = this._cirrus[i];
+        cr.sprite.position.set(
+          cr.baseX + Math.sin(time * 0.012 + cr.phase) * 9.0,
+          cr.baseY + Math.sin(time * 0.22 + cr.phase) * 0.25,
+          cr.baseZ + Math.cos(time * 0.01 + cr.phase) * 3.0
+        );
       }
     }
   }
