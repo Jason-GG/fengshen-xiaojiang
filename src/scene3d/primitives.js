@@ -34,6 +34,7 @@ import { TextureKit } from './textures.js';
 // Shared unit geometries
 export const UNIT_BOX = new BoxGeometry(1, 1, 1);
 export const UNIT_PLANE_Z = new PlaneGeometry(1, 1);
+export const UNIT_PLANE_XZ = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 export const UNIT_CYL_6 = new CylinderGeometry(0.5, 0.5, 1, 6);
 export const UNIT_CYL_8 = new CylinderGeometry(0.5, 0.5, 1, 8);
 export const UNIT_CYL_12 = new CylinderGeometry(0.5, 0.5, 1, 12);
@@ -404,22 +405,44 @@ export class MaterialPalette {
     this.waters = [];
   }
 
+  _mkMat(key, params) {
+    const mat = new MeshStandardMaterial(params);
+    mat.userData._cacheKey = key;
+    this._cache.set(key, mat);
+    return mat;
+  }
+
   std(hex, roughness = 0.72, metalness = 0.08, opts = {}) {
-    const key = `s:${hex}:${roughness}:${metalness}:${opts.emissive || ''}:${opts.opacity ?? 1}:${!!opts.transparent}:${!!opts.doubleSide}:${opts.depthWrite ?? true}`;
+    const autoMicro =
+      !opts.bumpMap && !opts.bumpTex && !opts.noMicroBump &&
+      roughness >= 0.52 && metalness <= 0.22 &&
+      !opts.transparent && !opts.emissive && !opts.water && !opts.beacon;
+    const bTex = opts.bumpTex || (autoMicro ? 'microGrainBump' : '');
+    const bScale = opts.bumpScale ?? (autoMicro ? 0.008 : 0.02);
+    const rTex = opts.roughnessTex || '';
+    const envI = opts.envMapIntensity ?? (metalness >= 0.4 ? 1.25 : roughness >= 0.65 && metalness < 0.15 ? 0.72 : 0.95);
+    const key = `s:${hex}:${roughness}:${metalness}:${opts.emissive || ''}:${opts.opacity ?? 1}:${+!!opts.transparent}:${+!!opts.doubleSide}:${opts.depthWrite ?? 1}:${bTex || opts.bumpMap?.uuid || ''}:${bScale}:${rTex || opts.roughnessMap?.uuid || ''}:${envI}:${+!!opts.polygonOffset}`;
     if (this._cache.has(key)) return this._cache.get(key);
-    const mat = new MeshStandardMaterial({
+    const bumpMap = opts.bumpMap || (bTex ? this.tex.get(bTex) : null);
+    const roughnessMap = opts.roughnessMap || (rTex ? this.tex.get(rTex) : null);
+    const mat = this._mkMat(key, {
       color: new Color(hex),
       roughness,
       metalness,
-      emissive: opts.emissive ? new Color(opts.emissive) : new Color(0x000000),
+      bumpMap,
+      bumpScale: bumpMap ? bScale : 0,
+      roughnessMap,
+      envMapIntensity: envI,
+      emissive: new Color(opts.emissive || 0x000000),
       emissiveIntensity: opts.emissiveIntensity || 0,
       transparent: !!opts.transparent,
       opacity: opts.opacity ?? 1,
       side: opts.doubleSide ? DoubleSide : FrontSide,
       depthWrite: opts.depthWrite ?? true,
+      polygonOffset: !!opts.polygonOffset,
+      polygonOffsetFactor: opts.polygonOffsetFactor ?? 0,
+      polygonOffsetUnits: opts.polygonOffsetUnits ?? 0,
     });
-    mat.userData._cacheKey = key;
-    this._cache.set(key, mat);
     if (opts.nightWindow) this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.65, baseEmissive: opts.baseEmissive ?? 0.03 });
     if (opts.beacon) this.beacons.push(mat);
     if (opts.water) this.waters.push(mat);
@@ -427,45 +450,58 @@ export class MaterialPalette {
   }
 
   textured(texName, opts = {}) {
-    const key = `t:${texName}:${opts.color || '#FFFFFF'}:${opts.roughness ?? 0.65}:${opts.metalness ?? 0.1}:${opts.emissiveTex || ''}:${opts.emissiveColor || ''}:${opts.nightScale ?? ''}:${opts.baseEmissive ?? ''}:${!!opts.nightWindow}:${opts.opacity ?? 1}:${!!opts.transparent}:${!!opts.doubleSide}`;
+    const autoPbr = opts.autoPbr !== false;
+    const isGlassTex = autoPbr && !opts.roughnessMap && !opts.roughnessTex && this.tex.isGlassFacade(texName);
+    const bScale = opts.bumpScale ?? (isGlassTex ? 0.016 : 0.022);
+    const envI = opts.envMapIntensity ?? (isGlassTex ? 1.28 : (opts.metalness ?? 0.1) >= 0.35 ? 1.2 : 0.85);
+    const key = `t:${texName}:${opts.color || '#FFF'}:${opts.roughness ?? 0.65}:${opts.metalness ?? 0.1}:${opts.emissiveTex || ''}:${opts.emissiveColor || ''}:${opts.nightScale ?? ''}:${opts.baseEmissive ?? ''}:${+!!opts.nightWindow}:${opts.opacity ?? 1}:${+!!opts.transparent}:${+!!opts.doubleSide}:${opts.depthWrite ?? 1}:${opts.bumpTex || opts.bumpMap?.uuid || ''}:${bScale}:${opts.roughnessTex || opts.roughnessMap?.uuid || ''}:${envI}:${+autoPbr}:${+!!opts.polygonOffset}`;
     if (this._cache.has(key)) return this._cache.get(key);
     const map = this.tex.get(texName);
+    const bumpMap = opts.bumpMap || (opts.bumpTex ? this.tex.get(opts.bumpTex) : autoPbr ? this.tex.getBump(texName) : null);
+    const roughnessMap =
+      opts.roughnessMap || (opts.roughnessTex ? this.tex.get(opts.roughnessTex) : autoPbr ? this.tex.getRoughness(texName) : null);
     const emissiveMap = opts.emissiveTex === 'self' ? map : opts.emissiveTex ? this.tex.get(opts.emissiveTex) : null;
-    const hasEmissive = !!(emissiveMap || opts.emissiveColor || opts.nightWindow);
+    const hasEm = !!(emissiveMap || opts.emissiveColor || opts.nightWindow);
     const baseEm = opts.baseEmissive ?? (emissiveMap ? 0.04 : 0);
-    const mat = new MeshStandardMaterial({
+    const mat = this._mkMat(key, {
       color: new Color(opts.color || '#FFFFFF'),
-      map: map || null,
-      roughness: opts.roughness ?? 0.65,
+      map,
+      bumpMap,
+      bumpScale: bumpMap ? bScale : 0,
+      roughnessMap,
+      roughness: roughnessMap && isGlassTex ? 1.0 : (opts.roughness ?? 0.65),
       metalness: opts.metalness ?? 0.1,
-      emissive: hasEmissive ? new Color(opts.emissiveColor || '#FFEFA8') : new Color(0x000000),
-      emissiveMap: emissiveMap || null,
+      envMapIntensity: envI,
+      emissive: new Color(hasEm ? (opts.emissiveColor || '#FFEFA8') : 0x000000),
+      emissiveMap,
       emissiveIntensity: opts.emissiveIntensity ?? baseEm,
       transparent: !!opts.transparent,
       opacity: opts.opacity ?? 1,
       side: opts.doubleSide ? DoubleSide : FrontSide,
+      depthWrite: opts.depthWrite ?? true,
+      polygonOffset: !!opts.polygonOffset,
+      polygonOffsetFactor: opts.polygonOffsetFactor ?? 0,
+      polygonOffsetUnits: opts.polygonOffsetUnits ?? 0,
     });
-    mat.userData._cacheKey = key;
-    this._cache.set(key, mat);
-    if (emissiveMap || opts.nightWindow) {
-      this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.72, baseEmissive: baseEm });
-    }
+    if (emissiveMap || opts.nightWindow) this.nightWindows.push({ mat, nightScale: opts.nightScale ?? 0.72, baseEmissive: baseEm });
     return mat;
   }
 
-  glass(hex = '#5BC6E8', nightGlow = '#FEF08A', nightScale = 0.58) {
-    const key = `g:${hex}:${nightGlow}:${nightScale}`;
+  glass(hex = '#5BC6E8', nightGlow = '#FEF08A', nightScale = 0.58, opts = {}) {
+    const r = opts.roughness ?? 0.10, m = opts.metalness ?? 0.36, envI = opts.envMapIntensity ?? 1.65;
+    const key = `g:${hex}:${nightGlow}:${nightScale}:${r}:${m}:${envI}:${opts.opacity ?? 1}:${+!!opts.transparent}`;
     if (this._cache.has(key)) return this._cache.get(key);
-    const mat = new MeshStandardMaterial({
+    const mat = this._mkMat(key, {
       color: new Color(hex),
-      roughness: 0.18,
-      metalness: 0.28,
+      roughness: r,
+      metalness: m,
+      envMapIntensity: envI,
       emissive: new Color(nightGlow),
-      emissiveIntensity: 0.03,
+      emissiveIntensity: opts.baseEmissive ?? 0.03,
+      transparent: !!opts.transparent,
+      opacity: opts.opacity ?? 1,
     });
-    mat.userData._cacheKey = key;
-    this._cache.set(key, mat);
-    this.nightWindows.push({ mat, nightScale });
+    this.nightWindows.push({ mat, nightScale, baseEmissive: opts.baseEmissive ?? 0.03 });
     return mat;
   }
 
@@ -980,14 +1016,34 @@ export class MeshBuilder {
     this.addGeo(UNIT_PLANE_Z, adMat, rx, ry2, rz, w, h, 1, ry + Math.PI, 0, 0, false, false);
   }
 
-  // Lush 2.5D-matched miniature trees merged cleanly into static geometry
+  // Lightweight feathered contact ambient-occlusion ground shadow skirt (grounds plinths, walls & trees cleanly)
+  addContactAo(x, y, z, w = 0.92, d = w, opacity = 0.4, ry = 0) {
+    const aoMat = this.pal.textured('contactAo', {
+      autoPbr: false,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    this.addGeo(UNIT_PLANE_XZ, aoMat, x, y + 0.004, z, w, 1, d, ry, 0, 0, false, false);
+  }
+
+  // Lush painterly organic miniature trees with foliageCanopy PBR skin + contact AO pad
   addMiniTree(x, y, z, scale = 1, kind = 'oak') {
     const pal = this.pal;
-    const trunk = pal.std('#7D5233', 0.88);
+    const trunk = pal.std('#6D4930', 0.92, 0.02);
+    const leaf = (color, roughness = 0.86) =>
+      pal.textured('foliageCanopy', { color, roughness, metalness: 0.01, bumpScale: 0.026, envMapIntensity: 0.62 });
+    this.addContactAo(x, y, z, 0.26 * scale, 0.26 * scale, 0.28);
     if (kind === 'palm') {
       this.cyl(trunk, x, y + 0.14 * scale, z, 0.019 * scale, 0.28 * scale, 6, 0, 0.1, 0.06);
-      const frond = pal.std('#34A853', 0.76);
-      const frondHi = pal.std('#52C462', 0.76);
+      const frond = leaf('#318442', 0.82);
+      const frondHi = leaf('#4F9E4C', 0.8);
       for (let i = 0; i < 6; i++) {
         const a = (i * Math.PI * 2) / 6 + 0.25;
         this.box(
@@ -1007,29 +1063,29 @@ export class MeshBuilder {
     }
     if (kind === 'cypress') {
       this.cyl(trunk, x, y + 0.045 * scale, z, 0.018 * scale, 0.09 * scale, 6);
-      this.addGeo(UNIT_CONE_8, pal.std('#2A7830', 0.84), x, y + 0.2 * scale, z, 0.125 * scale, 0.28 * scale, 0.125 * scale);
-      this.sphere(pal.std('#3B8F3B', 0.82), x, y + 0.11 * scale, z, 0.11 * scale, 0.1 * scale, 0.11 * scale);
+      this.addGeo(UNIT_CONE_8, leaf('#245E2D', 0.88), x, y + 0.2 * scale, z, 0.125 * scale, 0.28 * scale, 0.125 * scale);
+      this.sphere(leaf('#36763A', 0.86), x, y + 0.11 * scale, z, 0.11 * scale, 0.1 * scale, 0.11 * scale);
       return;
     }
     this.cyl(trunk, x, y + 0.075 * scale, z, 0.023 * scale, 0.15 * scale, 6);
     if (kind === 'cherry') {
-      const pink = pal.std('#F48FB1', 0.78);
-      const soft = pal.std('#FCE4EC', 0.74);
-      const deep = pal.std('#E56B96', 0.8);
+      const pink = leaf('#EE8CAE', 0.82);
+      const soft = leaf('#FCE2EC', 0.78);
+      const deep = leaf('#D8668F', 0.84);
       this.sphere(deep, x, y + 0.17 * scale, z, 0.2 * scale, 0.14 * scale, 0.2 * scale);
       this.sphere(pink, x + 0.045 * scale, y + 0.215 * scale, z - 0.03 * scale, 0.16 * scale, 0.13 * scale, 0.16 * scale);
       this.sphere(soft, x - 0.045 * scale, y + 0.22 * scale, z + 0.035 * scale, 0.14 * scale, 0.12 * scale, 0.14 * scale);
       this.sphere(pink, x, y + 0.25 * scale, z, 0.12 * scale, 0.1 * scale, 0.12 * scale);
     } else if (kind === 'gold') {
-      const amber = pal.std('#E09120', 0.8);
-      const sun = pal.std('#F5C142', 0.76);
+      const amber = leaf('#CC7F22', 0.84);
+      const sun = leaf('#E9B340', 0.8);
       this.sphere(amber, x, y + 0.18 * scale, z, 0.2 * scale, 0.15 * scale, 0.2 * scale);
       this.sphere(sun, x + 0.045 * scale, y + 0.225 * scale, z - 0.03 * scale, 0.14 * scale, 0.12 * scale, 0.14 * scale);
       this.sphere(sun, x - 0.04 * scale, y + 0.2 * scale, z + 0.035 * scale, 0.12 * scale, 0.1 * scale, 0.12 * scale);
     } else {
-      const leafDark = pal.std('#3A8D34', 0.82);
-      const leafMid = pal.std('#57AE3F', 0.8);
-      const leafLight = pal.std('#76C852', 0.78);
+      const leafDark = leaf('#2F6E31', 0.88);
+      const leafMid = leaf('#498B3B', 0.86);
+      const leafLight = leaf('#6DA84B', 0.84);
       this.sphere(leafDark, x, y + 0.175 * scale, z, 0.2 * scale, 0.15 * scale, 0.2 * scale);
       this.sphere(leafMid, x + 0.048 * scale, y + 0.215 * scale, z - 0.032 * scale, 0.145 * scale, 0.12 * scale, 0.145 * scale);
       this.sphere(leafLight, x - 0.048 * scale, y + 0.21 * scale, z + 0.03 * scale, 0.13 * scale, 0.11 * scale, 0.13 * scale);

@@ -23,6 +23,8 @@ import {
   SRGBColorSpace,
   ACESFilmicToneMapping,
   PCFShadowMap,
+  PCFSoftShadowMap,
+  PMREMGenerator,
 } from 'three';
 import { MAX_GRID_SIZE, FACILITY_MAP, getFacilityFootprint } from '../config.js';
 import { getTrackOverlays } from '../engine.js';
@@ -35,14 +37,20 @@ const GROUND_PLANE = new Plane(new Vector3(0, 1, 0), 0);
 const _v3 = new Vector3();
 const _ndc = new Vector2();
 const _hit = new Vector3();
-const _skyDay = new Color('#8AD6F5');
-const _skyDusk = new Color('#F59E0B');
-const _skyNight = new Color('#0B192E');
+const _skyDay = new Color('#84C8EA');
+const _skyNight = new Color('#0A1628');
+const _fogDay = new Color('#B9DFF2');
+const _fogDusk = new Color('#2D3456');
 const _skyCur = new Color();
-const _sunDay = new Color('#FFF8EB');
-const _sunDusk = new Color('#FDBA74');
-const _sunNight = new Color('#93C5FD');
+const _fogCur = new Color();
+const _sunDay = new Color('#FFF0D6');
+const _sunDusk = new Color('#FFAD66');
+const _sunNight = new Color('#8AB8F0');
 const _sunCur = new Color();
+const _hemiSkyDay = new Color('#BFE2FF');
+const _hemiSkyNight = new Color('#2B4A78');
+const _hemiGndDay = new Color('#8E846C');
+const _hemiGndNight = new Color('#162238');
 
 export class Scene3D {
   constructor(canvas, options = {}) {
@@ -110,23 +118,22 @@ export class Scene3D {
       this.renderer.setPixelRatio(1);
       this.renderer.outputColorSpace = SRGBColorSpace;
       this.renderer.toneMapping = ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.04;
+      this.renderer.toneMappingExposure = 1.0;
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = PCFShadowMap;
       this.renderer.autoClear = true;
 
       this.scene = new Scene();
-      this.scene.background = new Color('#8AD6F5');
-      this.scene.fog = new Fog('#A8DFF7', 66, 195);
+      this.scene.background = new Color('#84C8EA');
+      this.scene.fog = new Fog('#B9DFF2', 46, 162);
 
       // Architectural diorama telephoto FOV (30 deg) preserves crisp 2.5D-like building proportions while enabling 360° 3D orbit!
       this.camera = new PerspectiveCamera(30, 16 / 9, 0.5, 260);
 
-      // Crisp high-contrast architectural lighting rig: warm sunlit key + cool sky shadow contrast (matches 2.5D buildings-atlas vibrancy!)
-      this.hemi = new HemisphereLight('#DCEFFF', '#7FA862', 0.78);
+      // Photographic warm-sun / cool-sky architectural lighting rig with realistic warm earth bounce
+      this.hemi = new HemisphereLight('#BFE2FF', '#8E846C', 0.68);
       this.scene.add(this.hemi);
 
-      this.fill = new DirectionalLight('#BFDFF8', 0.28);
+      this.fill = new DirectionalLight('#9EC8EC', 0.26);
       this.fill.position.set(-28, 22, -24);
       this.scene.add(this.fill);
 
@@ -137,20 +144,21 @@ export class Scene3D {
       );
       this._isSoftwareGl = /swiftshader|llvmpipe|software|mesa/i.test(glRendererStr);
       const useHighRes = !isWechatEnv && !this._isSoftwareGl;
-      this.sun = new DirectionalLight('#FFF4DF', 1.85);
-      this.sun.position.set(36, 48, 30);
+      this.renderer.shadowMap.type = useHighRes ? PCFSoftShadowMap : PCFShadowMap;
+      this.sun = new DirectionalLight('#FFF0D6', 2.02);
+      this.sun.position.set(36, 46, 30);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.width = useHighRes ? 2048 : 1024;
       this.sun.shadow.mapSize.height = useHighRes ? 2048 : 1024;
       this.sun.shadow.camera.near = 6;
-      this.sun.shadow.camera.far = 130;
-      const d = 22;
-      this.sun.shadow.camera.left = -d;
-      this.sun.shadow.camera.right = d;
-      this.sun.shadow.camera.top = d;
-      this.sun.shadow.camera.bottom = -d;
-      this.sun.shadow.bias = -0.00025;
-      this.sun.shadow.normalBias = 0.02;
+      this.sun.shadow.camera.far = 128;
+      this._shadowD = 16;
+      this.sun.shadow.camera.left = -this._shadowD;
+      this.sun.shadow.camera.right = this._shadowD;
+      this.sun.shadow.camera.top = this._shadowD;
+      this.sun.shadow.camera.bottom = -this._shadowD;
+      this.sun.shadow.bias = -0.0002;
+      this.sun.shadow.normalBias = 0.025;
       this.scene.add(this.sun);
       this.scene.add(this.sun.target);
 
@@ -159,11 +167,22 @@ export class Scene3D {
         const hwAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
         this.pal.tex.setMaxAnisotropy(useHighRes ? hwAniso : 1);
       }
-      // Bind lightweight procedural sky-to-horizon equirectangular PBR reflection environment map
-      this._envTex = this.pal.tex ? this.pal.tex.get('skyEnvMap') : null;
-      if (this._envTex) {
+      // Prefilter sunlit sky-dome equirectangular map via PMREMGenerator for roughness-aware PBR IBL reflections
+      this._envRT = null;
+      this._envTex = null;
+      const rawEnv = this.pal.tex ? this.pal.tex.get('skyEnvMap') : null;
+      if (rawEnv) {
+        try {
+          const pmrem = new PMREMGenerator(this.renderer);
+          pmrem.compileEquirectangularShader();
+          this._envRT = pmrem.fromEquirectangular(rawEnv);
+          this._envTex = this._envRT.texture;
+          pmrem.dispose();
+        } catch (e) {
+          this._envTex = rawEnv;
+        }
         this.scene.environment = this._envTex;
-        this.scene.environmentIntensity = 0.65;
+        this.scene.environmentIntensity = 0.82;
       }
       this.world = new WorldLayer3D(this.pal);
       this.buildingsGroup = new Group();
@@ -263,9 +282,19 @@ export class Scene3D {
     this.camera.lookAt(tx, 0, tz);
     this.camera.updateMatrixWorld();
 
-    // Keep shadow frustum centered around active target for crisp building shadows everywhere on 48x48
+    // Keep tight shadow frustum centered around active target for razor-sharp building & tree shadows across zoom levels
     this.sun.target.position.set(tx, 0, tz);
     this.sun.target.updateMatrixWorld();
+    const sd = Math.max(12, Math.min(25, dist * 0.56));
+    if (Math.abs(sd - this._shadowD) > 0.8) {
+      this._shadowD = sd;
+      const sc = this.sun.shadow.camera;
+      sc.left = -sd;
+      sc.right = sd;
+      sc.top = sd;
+      sc.bottom = -sd;
+      sc.updateProjectionMatrix();
+    }
   }
 
   getGroundPanVectors(cam) {
@@ -320,40 +349,55 @@ export class Scene3D {
 
     if (bpMode === 'underground') {
       _skyCur.set('#2B241E');
+      _fogCur.copy(_skyCur);
     } else if (bpMode === 'power' || bpMode === 'water' || bpMode === 'zone') {
       _skyCur.set('#B4CCF0');
+      _fogCur.copy(_skyCur);
     } else if (isExplicitInfoView) {
       _skyCur.set('#1B2D44');
+      _fogCur.copy(_skyCur);
     } else if (mode === 'dusk') {
-      // Dramatic deep twilight sky so glowing city windows, beacons, and car headlights pop!
-      _skyCur.set('#172546');
+      // Dramatic deep twilight sky with warm atmospheric horizon mist so lit windows & vehicles pop
+      _skyCur.set('#1A2748');
+      _fogCur.copy(_fogDusk);
     } else {
       _skyCur.copy(_skyDay).lerp(_skyNight, night);
+      _fogCur.copy(_fogDay).lerp(_skyNight, night);
     }
 
     this.scene.background.copy(_skyCur);
-    this.scene.fog.color.copy(_skyCur);
+    this.scene.fog.color.copy(_fogCur);
+    this.scene.fog.near = bpMode === 'underground' ? 54 : 46;
+    this.scene.fog.far = bpMode === 'underground' ? 185 : 162;
 
     if (mode === 'dusk') {
       _sunCur.copy(_sunDusk);
-      this.sun.intensity = 0.78;
-      this.sun.position.set(tx + 34, 15, tz + 10);
-      this.hemi.color.set('#3B6998');
-      this.hemi.groundColor.set('#1E3A5F');
+      this.sun.intensity = 0.94;
+      this.sun.position.set(tx + 34, 14, tz + 10);
+      this.hemi.color.set('#4A6FA5');
+      this.hemi.groundColor.set('#3A2F3D');
       this.hemi.intensity = 0.48;
-      if (this.fill) this.fill.intensity = 0.16;
-      if (this._envTex) this.scene.environmentIntensity = 0.34;
+      if (this.fill) {
+        this.fill.position.set(tx - 24, 16, tz - 18);
+        this.fill.intensity = 0.18;
+      }
+      if (this._envTex) this.scene.environmentIntensity = 0.40;
+      this.renderer.toneMappingExposure = 1.05;
     } else {
       _sunCur.copy(_sunDay).lerp(_sunNight, night);
-      this.sun.intensity = 1.85 - night * 1.25;
-      this.sun.position.set(tx + 24, 36 - night * 8, tz + 18);
-      this.hemi.color.set('#DCEFFF').lerp(new Color('#3B6998'), night);
-      this.hemi.groundColor.set('#7FA862').lerp(new Color('#1E3A5F'), night);
-      this.hemi.intensity = 0.78 - night * 0.42;
-      if (this.fill) this.fill.intensity = 0.28 - night * 0.18;
-      if (this._envTex) {
-        this.scene.environmentIntensity = bpMode === 'underground' ? 0.16 : 0.66 - night * 0.42;
+      this.sun.intensity = 2.02 - night * 1.44;
+      this.sun.position.set(tx + 26, 35 - night * 7, tz + 18);
+      this.hemi.color.copy(_hemiSkyDay).lerp(_hemiSkyNight, night);
+      this.hemi.groundColor.copy(_hemiGndDay).lerp(_hemiGndNight, night);
+      this.hemi.intensity = 0.68 - night * 0.34;
+      if (this.fill) {
+        this.fill.position.set(tx - 26, 20, tz - 22);
+        this.fill.intensity = 0.26 - night * 0.16;
       }
+      if (this._envTex) {
+        this.scene.environmentIntensity = bpMode === 'underground' ? 0.18 : 0.82 - night * 0.56;
+      }
+      this.renderer.toneMappingExposure = 1.0 + night * 0.06;
     }
     this.sun.color.copy(_sunCur);
   }
@@ -617,6 +661,8 @@ export class Scene3D {
     if (!this.ready) return;
     this._clearAllBuildings();
     if (this.scene) this.scene.environment = null;
+    this._envRT?.dispose();
+    this._envRT = null;
     this._envTex = null;
     this.sky?.dispose();
     this.traffic?.dispose();

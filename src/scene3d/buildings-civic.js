@@ -416,11 +416,13 @@ function addAnimatedFountainSpray(b, fx, fy, fz, radius = 0.04, height = 0.11) {
 
 export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
   const {
+    tx, st, as, bm, wc, pp, ms, cp, ws,
     whiteMat,
     creamMat,
     stoneMat,
     concrete,
     steelMat,
+    roofMat,
     lawn,
     hedge,
     goldMat,
@@ -434,13 +436,15 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 13. FIRE STATION (Atlas Row 3 Col 4: Crimson Brick + Tall Hose Tower + 3 Engine Bays + 3D Fire Engine)
     // =========================================================================
     case 'fire_station': {
-      const brick = pal.textured('redBrick', { roughness: 0.74 });
-      const limestone = pal.std('#F3E8D4', 0.66);
-      const bayRed = pal.std('#991B1B', 0.58, 0.15);
+      const brick = tx('redBrick', null, 0.74);
+      const limestone = as('#EFE4D0', 0.72);
+      const bayRed = pal.std('#991B1B', 0.5, 0.22);
       const darkBay = pal.std('#1E293B', 0.85);
-      const roofGravel = pal.std('#94A3B8', 0.82);
+      const roofGravel = roofMat;
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.addContactAo(0.06, 0.061, -0.05, 0.74, 0.6, 0.3);
+      b.addContactAo(-0.27, 0.061, -0.22, 0.28, 0.28, 0.28);
       // Main crimson brick firehouse hall + limestone belt & top cornice
       b.box(brick, 0.06, 0.25, -0.05, 0.66, 0.37, 0.52);
       b.box(limestone, 0.06, 0.245, -0.05, 0.685, 0.024, 0.545);
@@ -495,13 +499,16 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 14. POLICE STATION (Atlas Row 3 Col 5: Symmetrical White & Royal-Blue Precinct + Full 360° Multi-Pane Windows + Stepped Hipped Roof + Portico + Patrol Cruisers!)
     // =========================================================================
     case 'police_station': {
-      const cobalt = pal.std('#2458C8', 0.42, 0.22);
-      const deepBlue = pal.std('#1A3FA0', 0.46, 0.24);
-      const facadeW = pal.std('#F5F7FA', 0.56, 0.05);
-      const trimStone = pal.std('#E2E8F0', 0.62, 0.06);
+      const cobalt = pal.std('#2458C8', 0.38, 0.26);
+      const deepBlue = pal.std('#1A3FA0', 0.42, 0.28);
+      const cobaltRoof = ms('#4B7BD8', 0.54, 0.18);
+      const deepBlueRoof = ms('#3960B8', 0.56, 0.2);
+      const facadeW = st('#F3F5F8', 0.62);
+      const trimStone = as('#E2E7EE', 0.7);
       const winGlass = pal.glass('#24628F', '#BAE6FD', 0.62);
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.addContactAo(0, 0.061, -0.07, 0.84, 0.58, 0.32);
       // Symmetrical civic wings + raised central headquarters block + limestone base plinth
       b.box(trimStone, 0, 0.088, -0.07, 0.79, 0.056, 0.53);
       b.box(facadeW, 0, 0.285, -0.07, 0.76, 0.42, 0.5);
@@ -513,9 +520,9 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       b.box(cobalt, 0, 0.282, -0.07, 0.785, 0.026, 0.525);
       // Crisp white eave cornices + stepped royal-blue sloped mansard/hipped roof caps (matching Atlas Row 3 Col 5!)
       b.box(facadeW, 0, 0.502, -0.07, 0.8, 0.026, 0.54);
-      b.addGeo(mansardFrustumGeo(0.68, 0.42, 0.79, 0.53, 0.075), cobalt, 0, 0.515, -0.07);
+      b.addGeo(mansardFrustumGeo(0.68, 0.42, 0.79, 0.53, 0.075), cobaltRoof, 0, 0.515, -0.07);
       b.box(facadeW, 0, 0.606, -0.07, 0.39, 0.026, 0.58);
-      b.addGeo(mansardFrustumGeo(0.28, 0.45, 0.38, 0.56, 0.085), deepBlue, 0, 0.618, -0.07);
+      b.addGeo(mansardFrustumGeo(0.28, 0.45, 0.38, 0.56, 0.085), deepBlueRoof, 0, 0.618, -0.07);
 
       // Deeply recessed cobalt-framed multi-pane windows on ALL 4 facades (front +Z, rear -Z, left -X, right +X!)
       const addPoliceWinZ = (wx, wy, wz, sign) => {
@@ -635,8 +642,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 16. HOSPITAL (Atlas Row 3 Col 2: Crisp White & Mint L-Wing + Sun-Breakers + Panoramic Elevator + Twin Helipads + ER!)
     // =========================================================================
     case 'hospital': {
-      const clinWhite = pal.std('#F7FBFC', 0.46, 0.08);
-      const mint = pal.std('#2FA8A2', 0.42, 0.16);
+      const clinWhite = st('#F5F9FA', 0.54, 0.05, 0.012);
+      const mint = pal.std('#2FA8A2', 0.4, 0.18);
       const darkWinFrame = pal.std('#1E3A52', 0.44, 0.28);
       const crossRed = pal.std('#E11D48', 0.36, 0.12, { emissive: '#E11D48', emissiveIntensity: 0.35, nightWindow: true });
       const padBeacon = pal.std('#FBBF24', 0.22, 0.1, { emissive: '#F59E0B', emissiveIntensity: 0.9, nightWindow: true });
@@ -651,8 +658,10 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const elevGlass = pal.std('#67E8F9', 0.12, 0.32, { transparent: true, opacity: 0.36, depthWrite: false, emissive: '#A5F3FC', emissiveIntensity: 0.12, nightWindow: true });
 
       b.box(shared.paverMat || concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.addContactAo(-0.11, 0.061, -0.15, 0.7, 0.5, 0.32);
+      b.addContactAo(0.18, 0.061, 0.11, 0.44, 0.5, 0.3);
       // Marked ambulance apron parking bays in front of ER portico
-      const apronDark = pal.std('#475569', 0.84, 0.04);
+      const apronDark = tx('roadAsphalt', null, 0.86);
       b.box(apronDark, -0.09, 0.064, 0.365, 0.34, 0.008, 0.14, 0, 0, 0, false, true);
       for (const bx of [-0.24, -0.09, 0.06]) {
         b.box(clinWhite, bx, 0.069, 0.365, 0.01, 0.004, 0.12, 0, 0, 0, false, false);
@@ -694,9 +703,11 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
         return y0 + totH + 0.072;
       };
 
-      // Stepped L-wing main hospital wards
+      // Stepped L-wing main hospital wards + textured commercial ballast-gravel rooftop membranes
       const yMain = buildWardBlock(-0.11, -0.15, 0.62, 0.42, 5, 0.145);
       const yWing = buildWardBlock(0.18, 0.11, 0.36, 0.42, 4, 0.145);
+      b.box(roofMat, -0.11, yMain + 0.003, -0.15, 0.56, 0.004, 0.36, 0, 0, 0, false, true);
+      b.box(roofMat, 0.18, yWing + 0.003, 0.11, 0.31, 0.004, 0.36, 0, 0, 0, false, true);
 
       // Protruding panoramic glazed exterior elevator shaft with LIVE animated lit glass elevator cab & passengers!
       b.box(clinWhite, 0.01, 0.44, 0.075, 0.095, 0.74, 0.075);
@@ -794,9 +805,9 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 17. UNIVERSITY (Atlas Row 4 Col 1: Classical Domed Limestone Hall + Curved Modern Glass Library + Quad!)
     // =========================================================================
     case 'university': {
-      const stone = pal.textured('ashlarStone', { roughness: 0.66 });
+      const stone = as(null, 0.66);
       const libGlass = pal.textured('curtainGlass', { roughness: 0.22, metalness: 0.24, emissiveTex: 'glassEmissive', nightScale: 0.52 });
-      const tealDome = pal.std('#34A0A4', 0.42, 0.34);
+      const tealDome = cp('#9BE0CE', 0.42, 0.36, 1.2);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Quad stone walkways
@@ -842,9 +853,9 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     case 'park': {
       const wood = pal.std('#A13C27', 0.72);
       const railWood = pal.std('#C24930', 0.7);
-      const boulder = pal.std('#94A3B8', 0.85);
+      const boulder = wc('#959DA6', 0.88);
       const lily = pal.std('#38A149', 0.78);
-      const gravel = pal.std('#DDD3C0', 0.88, 0.02);
+      const gravel = tx('roofGravel', '#DDD3BE', 0.92);
       const koiOrange = pal.std('#F97316', 0.4, 0.1);
       const koiWhite = pal.std('#FFFBEB', 0.4, 0.08);
 
@@ -894,8 +905,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 19. PLAZA (Refined Sunlit Travertine Civic Fountain Plaza: Sculpted Polychrome Cube Monument, Tiered Reflecting Pool, Floral Planters & Warm Promenade)
     // =========================================================================
     case 'plaza': {
-      const travertine = pal.std('#EFE6D5', 0.72);
-      const sandstoneTrim = pal.std('#D9CBB3', 0.76);
+      const travertine = pp('#F2EADE', 0.74);
+      const sandstoneTrim = as('#DDD0B8', 0.78);
       const flowerCoral = pal.std('#FB7185', 0.62);
       const flowerGold = pal.std('#FBBF24', 0.62);
       const flowerLavender = pal.std('#A78BFA', 0.62);
@@ -982,11 +993,11 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 20. WATER PARK (Luxury Multi-Level Tropical Resort: Lighthouse Wave-Canopy Tower, Infinity Waterfall, 3 Smooth Slides, Bobbing Rings & Guests!)
     // =========================================================================
     case 'water_park': {
-      const slideCyan = pal.std('#0284C7', 0.2, 0.24);
-      const slideCoral = pal.std('#F97316', 0.22, 0.2);
-      const slideGold = pal.std('#FACC15', 0.24, 0.18);
-      const deck = pal.std('#F3EADB', 0.78);
-      const terraceStone = pal.std('#E7DCC8', 0.72);
+      const slideCyan = pal.std('#0284C7', 0.14, 0.24, { envMapIntensity: 1.55 });
+      const slideCoral = pal.std('#F97316', 0.14, 0.2, { envMapIntensity: 1.55 });
+      const slideGold = pal.std('#FACC15', 0.16, 0.18, { envMapIntensity: 1.5 });
+      const deck = pp('#F0E6D6', 0.78);
+      const terraceStone = as('#E5DAC6', 0.76);
       const timber = pal.std('#9A6B42', 0.76);
       const tealTrim = pal.std('#06B6D4', 0.34, 0.22);
       const sailWhite = pal.std('#FFFFFF', 0.42, 0.08, { doubleSide: true });
@@ -1128,9 +1139,9 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       const bowlOuter = pal.textured('stadiumFacade', { roughness: 0.34, metalness: 0.16 });
       const seatCrowd = pal.textured('stadiumSeats', { roughness: 0.72 });
       const concourseGlass = pal.glass('#2563EB', '#BAE6FD', 0.68);
-      const sailGlass = pal.std('#38BDF8', 0.15, 0.24, { transparent: true, opacity: 0.74, doubleSide: true });
+      const sailGlass = pal.std('#38BDF8', 0.12, 0.3, { transparent: true, opacity: 0.74, doubleSide: true, envMapIntensity: 1.65 });
       const awningBlue = pal.std('#1D4ED8', 0.34, 0.22);
-      const concourseStone = pal.std('#E8EDF3', 0.7);
+      const concourseStone = pp('#E6EBF0', 0.74);
       const scoreGlow = pal.textured('stadiumJumbotron', { roughness: 0.2, emissive: '#38BDF8', emissiveIntensity: 0.66, nightWindow: true });
       const marqueeGlow = pal.std('#38BDF8', 0.18, 0.14, { emissive: '#38BDF8', emissiveIntensity: 0.8, nightWindow: true });
       const floodGlow = pal.std('#FEF9C3', 0.15, 0.1, { emissive: '#FEF08A', emissiveIntensity: 0.95, nightWindow: true });
@@ -1206,14 +1217,15 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     case 'stadium': {
       const pitch = pal.textured('stadiumPitch', { roughness: 0.76 });
       const facadeMat = pal.textured('stadiumFacade', {
-        roughness: 0.32,
-        metalness: 0.16,
+        roughness: 0.26,
+        metalness: 0.22,
+        envMapIntensity: 1.35,
         emissive: '#38BDF8',
         emissiveIntensity: 0.18,
         nightWindow: true,
       });
       const seatCrowd = pal.textured('stadiumSeats', { roughness: 0.74 });
-      const archGlass = pal.std('#38BDF8', 0.16, 0.26, { transparent: true, opacity: 0.74, doubleSide: true });
+      const archGlass = pal.std('#38BDF8', 0.12, 0.32, { transparent: true, opacity: 0.74, doubleSide: true, envMapIntensity: 1.75 });
       const concourseGlass = pal.glass('#38BDF8', '#FEF08A', 0.68);
       const adBoard = pal.std('#38BDF8', 0.18, 0.12, { emissive: '#0EA5E9', emissiveIntensity: 0.75, nightWindow: true });
       const jumboScreen = pal.textured('stadiumJumbotron', {
@@ -1372,8 +1384,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 23. CITY HALL (Lv.1 Teal-Cupola Capitol | Lv.2 Wide Classical Hall | Lv.3 Golden-Domed Palace + Fountain!)
     // =========================================================================
     case 'city_hall': {
-      const stone = pal.textured('ashlarStone', { roughness: 0.64 });
-      const tealRoof = pal.std('#34A0A4', 0.4, 0.3);
+      const stone = as(null, 0.64);
+      const tealRoof = cp('#9AE0CE', 0.42, 0.34, 1.2);
       const slateRoof = pal.textured('mansardSlate', { roughness: 0.62 });
       const clockMat = pal.textured('clockFace', { roughness: 0.35 });
       const baseH = lv === 1 ? 0.36 : lv === 2 ? 0.42 : 0.48;
@@ -1439,7 +1451,7 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       } else {
         // Lv.3: Atlas Row 2 Col 3 — Magnificent Golden-Domed Capitol Palace + front circular turquoise fountain + cypresses!
         // Balustrade parapet + illuminated colonnaded circular drum + ribbed warmly-uplit golden dome + lantern spire!
-        const litGold = pal.std('#EAB848', 0.26, 0.62, { emissive: '#D98E1A', emissiveIntensity: 0.04, nightWindow: true, nightScale: 0.36 });
+        const litGold = bm('#F0C04E', 0.22, 0.8, 1.65, { emissiveColor: '#D98E1A', baseEmissive: 0.04, nightWindow: true, nightScale: 0.36 });
         b.box(whiteMat, 0, roofY + 0.022, -0.08, 0.74, 0.044, 0.46);
         b.cyl(warmWin, 0, roofY + 0.14, -0.08, 0.214, 0.18, 18);
         b.cyl(whiteMat, 0, roofY + 0.055, -0.08, 0.228, 0.04, 18);
@@ -1476,7 +1488,7 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     case 'aquarium': {
       const waveGlass = pal.textured('curtainGlass', { roughness: 0.18, metalness: 0.26, emissiveTex: 'glassEmissive', nightScale: 0.56 });
       const deckWood = pal.std('#C9A87C', 0.76);
-      const roofCyan = pal.std('#5AC8FA', 0.22, 0.22, { transparent: true, opacity: 0.76 });
+      const roofCyan = pal.std('#5AC8FA', 0.12, 0.3, { transparent: true, opacity: 0.76, envMapIntensity: 1.65 });
 
       b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Warm coastal boardwalk deck
@@ -1587,8 +1599,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 27. TOWER (Atlas Row 1 Col 2: Concave LatheGeometry Flared Shaft + Spiral Ramp + Rotating Crystal Geodesic Orb!)
     // =========================================================================
     case 'tower': {
-      const towerBlue = pal.std('#3E88D4', 0.32, 0.3);
-      const rampBlue = pal.std('#8FD3F4', 0.42, 0.2);
+      const towerBlue = bm('#4692DC', 0.24, 0.48, 1.45);
+      const rampBlue = pal.std('#8FD3F4', 0.36, 0.24);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Landscaped circular base plaza & sweeping elevated spiral entrance ramp!
@@ -1642,9 +1654,9 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 28. BUS STOP (Atlas Row 6 Col 4: True Curved Arched Sky-Glass Vault Canopy + 3D Blue City Bus!)
     // =========================================================================
     case 'bus_stop': {
-      const archGlass = pal.std('#68D3F0', 0.18, 0.22, { transparent: true, opacity: 0.7, doubleSide: true });
-      const asphalt = pal.std('#475569', 0.84);
-      const curb = pal.std('#FACC15', 0.65);
+      const archGlass = pal.std('#68D3F0', 0.14, 0.28, { transparent: true, opacity: 0.7, doubleSide: true, envMapIntensity: 1.55 });
+      const asphalt = tx('roadAsphalt', null, 0.84);
+      const curb = pal.std('#EAB308', 0.65);
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       b.box(asphalt, 0, 0.066, 0.02, 0.82, 0.012, 0.44, 0, 0, 0, false, true);
@@ -1672,8 +1684,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 29. METRO STATION (Modern Elevated Skytrain Hub matching 2.5D Sprite 1-to-1: Granite Arrival Plaza + Glazed Escalator Hall + Y-Piers + PSD Platforms + Winged Ribbed Cyan Skylight Canopy + Illuminated 'M' Totem!)
     // =========================================================================
     case 'metro_station': {
-      const granite = pal.std('#E5E9F0', 0.72, 0.04);
-      const yPierMat = pal.std('#D6CFC2', 0.74, 0.05);
+      const granite = pp('#E4E8EE', 0.76);
+      const yPierMat = wc('#D4CEC3', 0.8);
       const curtainGlass = pal.textured('curtainGlass', {
         roughness: 0.16,
         metalness: 0.28,
@@ -1811,9 +1823,9 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 30. RAIL HUB (Modern High-Speed Multimodal Terminal: Sculpted White Wave Canopy + Curved Diagrid Cyan Skylight + Clear Through-Rail Portals + Glowing Transit Totem!)
     // =========================================================================
     case 'rail_hub': {
-      const granite = pal.std('#E5E9F0', 0.72, 0.04);
-      const darkTrack = pal.std('#475569', 0.84, 0.12);
-      const railSilver = pal.std('#CBD5E1', 0.35, 0.58);
+      const granite = pp('#E4E8EE', 0.76);
+      const darkTrack = tx('roofGravel', '#6E747E', 0.92);
+      const railSilver = bm('#D4DCE6', 0.28, 0.76, 1.35);
       const tactile = pal.std('#FACC15', 0.62);
       const curtainGlass = pal.textured('curtainGlass', {
         roughness: 0.16,
@@ -1937,18 +1949,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 31. EIFFEL TOWER (Paris: Curved 4-Leg Wrought-Iron Lattice + Base Arches + 2 Decks + Golden Beacon!)
     // =========================================================================
     case 'eiffel_tower': {
-      const ironMat = pal.std('#8F6A47', 0.44, 0.52, {
-        emissive: '#D97706',
-        emissiveIntensity: 0.02,
-        nightWindow: true,
-        nightScale: 0.28,
-      });
-      const darkIron = pal.std('#5C4330', 0.52, 0.48, {
-        emissive: '#B45309',
-        emissiveIntensity: 0.01,
-        nightWindow: true,
-        nightScale: 0.16,
-      });
+      const ironMat = bm('#99714C', 0.36, 0.68, 1.3, { emissiveColor: '#D97706', baseEmissive: 0.02, nightWindow: true, nightScale: 0.28 });
+      const darkIron = bm('#644933', 0.42, 0.66, 1.2, { emissiveColor: '#B45309', baseEmissive: 0.01, nightWindow: true, nightScale: 0.16 });
       const warmGlow = pal.std('#FDE68A', 0.22, 0.18, {
         emissive: '#F59E0B',
         emissiveIntensity: 0.1,
@@ -2035,8 +2037,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 32. TOKYO TOWER (Tokyo: Iconic International Orange-Red & White Banded Lattice + FootTown + Twin Decks!)
     // =========================================================================
     case 'tokyo_tower': {
-      const tokyoRed = pal.std('#EE3E2B', 0.36, 0.36);
-      const tokyoWhite = pal.std('#F8FAFC', 0.38, 0.24);
+      const tokyoRed = bm('#EB3B26', 0.26, 0.56, 1.45);
+      const tokyoWhite = bm('#F5F7FA', 0.28, 0.48, 1.35);
       const redGlow = pal.std('#FB923C', 0.22, 0.18, {
         emissive: '#F97316',
         emissiveIntensity: 0.08,
@@ -2046,6 +2048,7 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
 
       // Light-granite Shiba Park plaza & FootTown 2-story visitor pavilion
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.addContactAo(0, 0.061, 0, 0.54, 0.54, 0.32);
       b.box(tokyoWhite, 0, 0.135, 0, 0.44, 0.145, 0.44);
       b.box(warmWin, 0, 0.13, 0, 0.452, 0.075, 0.36);
       b.box(tokyoRed, 0, 0.218, 0, 0.46, 0.026, 0.46);
@@ -2105,10 +2108,10 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 33. BIG BEN (London: Neo-Gothic Elizabeth Tower + 4 Gilded Clock Dials + Stepped Belfry Spire + Palace of Westminster!)
     // =========================================================================
     case 'big_ben': {
-      const limestone = pal.std('#E2C27E', 0.66, 0.06);
-      const sandDark = pal.std('#B68E4C', 0.72, 0.08);
-      const slateTex = pal.textured('mansardSlate', { color: '#94A3B8', roughness: 0.52, metalness: 0.28 });
-      const ironDark = pal.std('#293443', 0.46, 0.42);
+      const limestone = as('#E8CC8E', 0.72, 0.04, 0.76, 0.024);
+      const sandDark = as('#BC9654', 0.78, 0.05, 0.72, 0.026);
+      const slateTex = ms('#7D90A8', 0.48, 0.34, 1.15, 0.028);
+      const ironDark = bm('#2B3748', 0.38, 0.68, 1.25);
       const shaftMat = pal.textured('bigBenShaft', {
         roughness: 0.68,
         metalness: 0.06,
@@ -2141,6 +2144,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       // Thames riverside stone embankment & Parliament Square lawn
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       b.box(stoneMat, 0, 0.068, 0, 0.82, 0.024, 0.78, 0, 0, 0, false, true);
+      b.addContactAo(-0.21, 0.08, 0.02, 0.48, 0.55, 0.32);
+      b.addContactAo(0.15, 0.08, 0, 0.42, 0.42, 0.34);
       b.box(sandDark, 0, 0.088, 0.38, 0.82, 0.022, 0.022);
 
       // Attached Palace of Westminster Neo-Gothic wing (-X side)
@@ -2267,33 +2272,13 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 34. SYDNEY OPERA HOUSE (Sydney: Double-Curved Ceramic Vault Sail Shells + Recessed Glass + Bennelong Podium!)
     // =========================================================================
     case 'opera_house': {
-      const harborWater = pal.std('#1689C6', 0.14, 0.16, { emissive: '#0369A1', emissiveIntensity: 0.16, water: true });
-      const podiumTop = pal.std('#E2C8A5', 0.7, 0.04);
-      const podiumBase = pal.std('#BE9F79', 0.76, 0.04);
+      const harborWater = ws('#2597CE', 0.08, 0.22, 1.6, '#0A557A', 0.16, 0.024);
+      const podiumTop = pp('#E4CCA9', 0.72, 0.018);
+      const podiumBase = wc('#C1A37F', 0.8, 0.04);
       const concourseDark = pal.std('#243547', 0.45, 0.25);
-      const ceramicMain = pal.textured('operaTiles', {
-        color: '#FFFFFF',
-        roughness: 0.2,
-        metalness: 0.12,
-        emissiveColor: '#FEF3C7',
-        nightWindow: true,
-        nightScale: 0.22,
-      });
-      const ceramicCream = pal.textured('operaTiles', {
-        color: '#F2EDE4',
-        roughness: 0.24,
-        metalness: 0.1,
-        emissiveColor: '#FDE68A',
-        nightWindow: true,
-        nightScale: 0.18,
-      });
-      const operaGlassMat = pal.textured('operaGlass', {
-        roughness: 0.18,
-        metalness: 0.34,
-        emissiveTex: 'operaGlassEmissive',
-        emissiveColor: '#FDBA4D',
-        nightScale: 0.86,
-      });
+      const ceramicMain = tx('operaTiles', '#FFFFFF', 0.14, 0.18, 1.65, 0.018, { emissiveColor: '#FEF3C7', nightWindow: true, nightScale: 0.22 });
+      const ceramicCream = tx('operaTiles', '#F5EFE4', 0.18, 0.14, 1.5, 0.018, { emissiveColor: '#FDE68A', nightWindow: true, nightScale: 0.18 });
+      const operaGlassMat = tx('operaGlass', null, 0.1, 0.48, 1.8, undefined, { emissiveTex: 'operaGlassEmissive', emissiveColor: '#FDBA4D', nightScale: 0.86 });
 
       // Deep Sydney Harbour water perimeter + Bennelong Point monumental two-tier rose-granite podium
       b.box(harborWater, 0, 0.052, 0, 0.9, 0.02, 0.9, 0, 0, 0, false, true);
@@ -2348,12 +2333,12 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 35. STATUE OF LIBERTY (New York: 11-Point Fort Wood Star + Ionic Colonnade Pedestal + Sculpted Draped Copper Lady & Torch!)
     // =========================================================================
     case 'statue_liberty': {
-      const patina = pal.std('#60C0A4', 0.42, 0.32);
-      const patinaLight = pal.std('#7ED4BB', 0.38, 0.3);
-      const patinaDark = pal.std('#42957D', 0.46, 0.34);
-      const bronzeDark = pal.std('#315A50', 0.48, 0.46);
-      const granite = pal.std('#D9D1C2', 0.72, 0.06);
-      const graniteDark = pal.std('#B5AC9C', 0.76, 0.06);
+      const patina = cp('#E8FFF7', 0.4, 0.34, 1.3);
+      const patinaLight = cp('#F8FFFD', 0.36, 0.32, 1.35, 0.018);
+      const patinaDark = cp('#BCE0D3', 0.46, 0.36, 1.2, 0.024);
+      const bronzeDark = bm('#395C50', 0.38, 0.62, 1.25);
+      const granite = as('#DDD5C7', 0.76, 0.04, undefined, 0.022);
+      const graniteDark = as('#BCB3A3', 0.8, 0.04, undefined, 0.024);
       const loggiaCore = pal.std('#2A3947', 0.55, 0.18, {
         emissive: '#FDE68A',
         emissiveIntensity: 0.04,
@@ -2378,6 +2363,7 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       }
 
       // Authentic 11-pointed star Fort Wood granite bastion + parapet coping + inner rampart deck
+      b.addContactAo(0, 0.063, 0, 0.76, 0.76, 0.34);
       b.addGeo(fortWoodStarGeo(0.355, 0.238, 0.142, 11), graniteDark, 0, 0.064, 0);
       b.addGeo(fortWoodStarGeo(0.362, 0.244, 0.018, 11), granite, 0, 0.204, 0);
       b.addGeo(fortWoodStarGeo(0.265, 0.202, 0.032, 11), granite, 0, 0.214, 0);
@@ -2492,14 +2478,8 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 36. BURJ KHALIFA (Dubai: Y-Shaped 3-Wing Spiraling Setback Supertall + Fountain Plaza + Telescoping Spire!)
     // =========================================================================
     case 'burj_khalifa': {
-      const glassFacade = pal.textured('curtainGlass', {
-        roughness: 0.14,
-        metalness: 0.36,
-        emissiveTex: 'glassEmissive',
-        emissiveColor: '#BAE6FD',
-        nightScale: 0.78,
-      });
-      const silverFin = pal.std('#E2E8F0', 0.24, 0.68);
+      const glassFacade = tx('curtainGlass', null, 0.1, 0.46, 1.85, undefined, { emissiveTex: 'glassEmissive', emissiveColor: '#BAE6FD', nightScale: 0.78 });
+      const silverFin = bm('#E8EEF5', 0.2, 0.78, 1.55);
       const cyanRibbon = pal.std('#38BDF8', 0.18, 0.3, {
         emissive: '#0EA5E9',
         emissiveIntensity: 0.12,
@@ -2576,22 +2556,14 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 37. LAKE PARK (2x2 Grand Central Lake Park: Natural Turquoise Lake, Island Pagoda Pavilion, Twin Cedar Bridges, Rowboats, Willows & Sakura!)
     // =========================================================================
     case 'lake_park': {
-      const curbMat = pal.std('#E8DEC8', 0.78);
-      const pathMat = pal.std('#EDE4D1', 0.8);
-      const bankSand = pal.std('#DFC99B', 0.86);
-      const lakeWater = pal.std('#22C9DB', 0.12, 0.14, {
-        emissive: '#0891B2',
-        emissiveIntensity: 0.22,
-        water: true,
-      });
-      const lakeDeep = pal.std('#0E9EB8', 0.16, 0.16, {
-        emissive: '#0E7490',
-        emissiveIntensity: 0.16,
-        water: true,
-      });
+      const curbMat = as('#E8DEC8', 0.78);
+      const pathMat = pp('#EFE6D4', 0.8);
+      const bankSand = tx('sandShore', '#E6D4AC', 0.9);
+      const lakeWater = ws('#36CFE0', 0.08, 0.18, 1.6, '#0A6E8C', 0.18, 0.024);
+      const lakeDeep = ws('#189EBE', 0.1, 0.2, 1.5, '#095A74', 0.14, 0.024);
       const cedar = pal.std('#9C5D32', 0.74);
       const cedarDark = pal.std('#7A4422', 0.78);
-      const tealRoof = pal.std('#168A9C', 0.42, 0.22);
+      const tealRoof = cp('#78D4DE', 0.36, 0.32, 1.25);
       const lilyMat = pal.std('#4ADE80', 0.72);
       const lotusMat = pal.std('#FBCFE8', 0.56);
       const flowerCoral = pal.std('#FB7185', 0.62);
@@ -2734,22 +2706,19 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
     // 38. LAKE PALACE (2x2 Lakeside Grand Water Palace: Pearl-White Colonnade, Luminous Sky-Blue Glass Conservatory Dome, Tiered Marble Lake Fountain, Twin Arched Bridges & Boats!)
     // =========================================================================
     case 'lake_palace': {
-      const travertine = pal.std('#F3EAD8', 0.68);
-      const sandstone = pal.std('#DFD0B5', 0.74);
-      const marbleWhite = pal.std('#FAF8F2', 0.52, 0.08);
-      const roofSand = pal.std('#E7D6B8', 0.72);
-      const domeGlass = pal.std('#66C7F4', 0.14, 0.28, {
+      const travertine = as('#F3EAD8', 0.7, 0.04, undefined, 0.018);
+      const sandstone = as('#DFD0B5', 0.76, 0.04, undefined, 0.02);
+      const marbleWhite = st('#FBF9F4', 0.42, 0.08, 0.01, 1.0);
+      const roofSand = tx('roofGravel', '#DFCFAF', 0.82);
+      const domeGlass = pal.std('#66C7F4', 0.08, 0.38, {
+        envMapIntensity: 1.85,
         emissive: '#38BDF8',
-        emissiveIntensity: 0.26,
+        emissiveIntensity: 0.24,
         nightWindow: true,
         nightScale: 0.85,
       });
-      const domeRib = pal.std('#F8FAFC', 0.36, 0.32);
-      const palaceWater = pal.std('#24CEE2', 0.1, 0.16, {
-        emissive: '#0891B2',
-        emissiveIntensity: 0.24,
-        water: true,
-      });
+      const domeRib = bm('#F8FAFC', 0.26, 0.54, 1.4);
+      const palaceWater = ws('#3BD4E8', 0.07, 0.2, 1.65, '#0A6E8C', 0.18, 0.022);
       const lampGlow = pal.std('#FEF9C3', 0.14, 0.08, {
         emissive: '#FDE047',
         emissiveIntensity: 0.96,
@@ -2809,6 +2778,7 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       });
 
       // Elevated Upper Palace Terrace & Sweeping Grand Marble Staircase
+      b.addContactAo(0, 0.086, -0.46, 1.58, 0.76, 0.3);
       b.box(travertine, 0, 0.145, -0.46, 1.48, 0.12, 0.68);
       for (let st = 0; st < 5; st++) {
         b.box(marbleWhite, 0, 0.095 + st * 0.022, -0.02 - st * 0.04, 0.44, 0.022, 0.052);

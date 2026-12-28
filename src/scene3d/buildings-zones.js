@@ -107,12 +107,14 @@ function addRes3Tier(b, mats, cx, y0, cz, w, d, floors, floorH = 0.135) {
 
 export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
   const {
+    tx, st, as, bm, wc, ms,
     whiteMat,
     creamMat,
     stoneMat,
     paverMat,
     concrete,
     steelMat,
+    roofMat,
     lawn,
     hedge,
     goldMat,
@@ -128,13 +130,13 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     case 'residential': {
       if (lv === 1) {
         // Atlas Row 6 Col 5: Twin gabled terracotta cottages + picket fence + driveway + 3D red car + oaks
-        const wall = pal.std(variant % 2 === 0 ? '#FFF7E6' : '#FDF2DA', 0.72);
-        const roof = pal.textured('terracottaRoof', { roughness: 0.72 });
-        const trim = pal.std('#FFFFFF', 0.56);
+        const wall = st(variant % 2 === 0 ? '#F9F0DF' : '#F4E6CC', 0.74);
+        const roof = tx('terracottaRoof', null, 0.72);
+        const trim = pal.std('#F9F7F2', 0.56);
         const shutter = pal.std('#3E7B5A', 0.72);
         const door = pal.std('#8B4A2B', 0.76);
-        const brick = pal.std('#B5523B', 0.78);
-        const drive = pal.std('#CBD5E1', 0.84);
+        const brick = tx('redBrick', null, 0.8);
+        const drive = tx('sidewalkConcrete', '#CED4DC', 0.86);
 
         b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
         // Stone driveway & garden walkways
@@ -151,6 +153,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           const cos = Math.cos(ry), sin = Math.sin(ry);
           const wp = (lx, ly, lz) => [cx + lx * cos + lz * sin, 0.06 + ly, cz - lx * sin + lz * cos];
           // Base foundation & main walls
+          b.addContactAo(cx, 0.061, cz, cw + 0.09, cd + 0.09, 0.3, ry);
           b.box(stoneMat, cx, 0.075, cz, cw + 0.015, 0.03, cd + 0.015, ry);
           b.box(wall, cx, 0.09 + ch * 0.5, cz, cw, ch, cd, ry);
           // True ExtrudeGeometry pitched gable roof with eaves overhang
@@ -197,13 +200,15 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
       } else if (lv === 2) {
         // Atlas Row 4 Col 5: L-shaped Haussmann terracotta brick mansion with stone quoins, cornices,
         // recessed Parisian windows + Juliette balconies, sloped slate mansard roof with 3D dormers & chimneys!
-        const brick = pal.textured('brickWall', { roughness: 0.76 });
-        const slate = pal.textured('mansardSlate', { roughness: 0.64 });
-        const quoin = pal.std('#F3E8D4', 0.7);
-        const iron = pal.std('#2D3A4B', 0.45, 0.55);
+        const brick = tx('brickWall', null, 0.76);
+        const slate = ms(null, 0.64, 0.1);
+        const quoin = as('#EFE5D1', 0.74);
+        const iron = bm('#2E3A4A', 0.42, 0.65);
         const roofTrim = pal.std('#E7DEC9', 0.65);
 
         b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+        b.addContactAo(-0.04, 0.061, -0.17, 0.82, 0.46, 0.3);
+        b.addContactAo(-0.22, 0.061, 0.15, 0.46, 0.48, 0.3);
         // Paved corner garden courtyard
         b.box(stoneMat, 0.19, 0.064, 0.19, 0.38, 0.012, 0.38, 0, 0, 0, false, true);
         b.box(hedge, 0.36, 0.09, 0.19, 0.04, 0.055, 0.34);
@@ -302,8 +307,8 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         const flowerCol = vIdx === 1 ? '#60A5FA' : vIdx === 2 ? '#FACC15' : '#F472B6';
 
         const res3Mats = {
-          cream: pal.std(creamCol, 0.6, 0.06),
-          slabEdge: pal.std(slabCol, 0.48, 0.07),
+          cream: st(creamCol, 0.64),
+          slabEdge: st(slabCol, 0.56, 0.05),
           warmWin: pal.textured('res3InteriorGlass', {
             roughness: 0.16,
             metalness: 0.28,
@@ -319,9 +324,9 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           clampMat: pal.std('#475569', 0.34, 0.56),
           flowerCol,
         };
-        const bronzeMat = pal.std('#6E563B', 0.36, 0.52);
-        const sunLawn = pal.std('#65BE3F', 0.84, 0.02);
-        const sunShrub = pal.std('#47A230', 0.82, 0.02);
+        const bronzeMat = bm('#785E42', 0.32, 0.66, 1.35);
+        const sunLawn = tx('siteLawn', '#C6DC90', 0.88, 0.01);
+        const sunShrub = tx('foliageCanopy', '#6EB656', 0.86, 0.01);
         const deckWood = pal.std('#BA8453', 0.74, 0.04);
         const umbrellaMat = pal.std(umbrellaCol, 0.52, 0.06);
 
@@ -331,6 +336,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         const lobbyGlass = pal.std('#7DD3FC', 0.1, 0.34, { transparent: true, opacity: 0.32, depthWrite: false });
         const deskWood = pal.std('#8A5532', 0.68, 0.06);
         b.box(paverMat || stoneMat, 0, 0.072, 0, 0.84, 0.036, 0.82, 0, 0, 0, false, true);
+        b.addContactAo(0, 0.09, -0.02, 0.78, 0.74, 0.32);
         b.box(res3Mats.slabEdge, 0, 0.078, 0.4, 0.34, 0.018, 0.06, 0, 0, 0, false, true);
         // Warm illuminated recessed lobby interior back core + reception counter + real 3D residents visible through front glass!
         b.box(lobbyRoom, 0, 0.145, -0.07, 0.54, 0.105, 0.44);
@@ -441,13 +447,15 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 2. VILLA (Atlas Row 5 Col 3: Mediterranean Stucco Mansion + Hipped/Gabled Terracotta Roof + Pool + Palms)
     // =========================================================================
     case 'villa': {
-      const stucco = pal.std('#FCF3E3', 0.72);
-      const terra = pal.textured('terracottaRoof', { roughness: 0.72 });
-      const travertine = pal.std('#F3ECE0', 0.7);
+      const stucco = st('#F8EEDB', 0.74);
+      const terra = tx('terracottaRoof', null, 0.72);
+      const travertine = as('#EFE7D8', 0.74);
       const wood = pal.std('#8A5032', 0.76);
       const sunBlue = pal.std('#0EA5E9', 0.52);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+      b.addContactAo(-0.08, 0.061, -0.15, 0.58, 0.42, 0.3);
+      b.addContactAo(0.25, 0.061, -0.14, 0.32, 0.36, 0.26);
       // Low landscaped stone perimeter hedge along rear/sides
       b.box(hedge, -0.41, 0.085, 0, 0.045, 0.06, 0.82);
       b.box(hedge, 0, 0.085, -0.41, 0.82, 0.06, 0.045);
@@ -526,15 +534,16 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     case 'commercial': {
       if (lv === 1) {
         // Atlas Row 5 Col 5: Parisian L-corner café & boutique with angled striped awnings, bistro tables & ornate cornice
-        const facade = pal.std('#F5E6C8', 0.7);
-        const trim = pal.std('#FFFDF7', 0.6);
+        const facade = st('#F0DFC0', 0.74);
+        const trim = pal.std('#FAF6EE', 0.6);
         const shopGlow = pal.std('#FDE68A', 0.32, 0.1, { emissive: '#F59E0B', emissiveIntensity: 0.28, nightWindow: true });
-        const awnG = pal.textured('awningGreen', { roughness: 0.68 });
-        const awnO = pal.textured('awningOrange', { roughness: 0.68 });
+        const awnG = tx('awningGreen', null, 0.68);
+        const awnO = tx('awningOrange', null, 0.68);
         const wood = pal.std('#7C472B', 0.76);
-        const roofMat = pal.std('#C6A882', 0.78);
+        const cafeRoof = tx('roofGravel', '#BBA68A', 0.88);
 
         b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+        b.addContactAo(-0.06, 0.061, -0.06, 0.74, 0.7, 0.3);
         // Main corner café mass with recessed ground shopfront
         b.box(facade, -0.06, 0.29, -0.06, 0.64, 0.46, 0.6);
         // Corner pilasters & horizontal belt cornice
@@ -545,7 +554,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         // Ornate projecting top cornice + parapet wall
         b.box(trim, -0.06, 0.53, -0.06, 0.71, 0.036, 0.67);
         b.box(facade, -0.06, 0.568, -0.06, 0.65, 0.045, 0.61);
-        b.box(roofMat, -0.06, 0.578, -0.06, 0.58, 0.02, 0.54);
+        b.box(cafeRoof, -0.06, 0.578, -0.06, 0.58, 0.02, 0.54);
 
         // See-through warm café display shopfronts showing barista & customers inside + illuminated café signboards!
         const cafeRoom = pal.std('#FCEFD5', 0.7, 0.04, { emissive: '#FDE68A', emissiveIntensity: 0.28, nightWindow: true, baseEmissive: 0.28, nightScale: 0.56 });
@@ -594,8 +603,8 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.box(hedge, -0.34, 0.09, 0.34, 0.1, 0.05, 0.06);
       } else if (lv === 2) {
         // Atlas Row 1 Col 4: Contemporary terracotta-pier & recessed sky-blue curtain-glass office tower!
-        const terra = pal.textured('brickWall', { roughness: 0.72 });
-        const terraSmooth = pal.std('#CC714A', 0.68);
+        const terra = tx('brickWall', null, 0.72);
+        const terraSmooth = st('#C86D47', 0.72);
         const glass = pal.textured('curtainGlass', {
           roughness: 0.22,
           metalness: 0.24,
@@ -607,6 +616,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         const lobbyGlass = pal.std('#7DD3FC', 0.1, 0.34, { transparent: true, opacity: 0.32, depthWrite: false });
 
         b.box(stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
+        b.addContactAo(0, 0.061, 0, 0.78, 0.74, 0.34);
         // Recessed sky-blue curtain-wall glass inner core (starts above see-through ground lobby!)
         b.box(glass, 0, 0.605, 0, 0.62, 0.81, 0.58);
         // Ground-floor double-height SEE-THROUGH glass atrium lobby with office workers inside!
@@ -645,7 +655,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         b.box(terraSmooth, 0, 1.045, -0.315, 0.71, 0.06, 0.04);
         b.box(terraSmooth, 0.335, 1.045, 0, 0.04, 0.06, 0.66);
         b.box(terraSmooth, -0.335, 1.045, 0, 0.04, 0.06, 0.66);
-        b.box(creamMat, 0, 1.022, 0, 0.64, 0.02, 0.6);
+        b.box(roofMat, 0, 1.022, 0, 0.64, 0.02, 0.6);
         // Mechanical HVAC units + green roof planter + rooftop steel-framed advertisement billboard!
         b.box(concrete, -0.14, 1.075, -0.12, 0.19, 0.085, 0.16);
         b.box(steelMat, -0.14, 1.12, -0.12, 0.14, 0.015, 0.12);
@@ -662,14 +672,16 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           emissiveColor: '#9CE3FC',
           nightScale: 0.6,
         });
-        const helipad = pal.textured('helipadH', { roughness: 0.52 });
-        const trimWhite = pal.std('#F8FAFC', 0.44, 0.12);
-        const plazaStep = pal.std('#E7EDF4', 0.65);
+        const helipad = tx('helipadH', null, 0.52);
+        const trimWhite = bm('#F4F6F9', 0.32, 0.4, 1.25);
+        const plazaStep = tx('sidewalkConcrete', '#E3E8EE', 0.74);
 
         // Monumental stepped travertine plaza podium stairs + double-height lobby colonnade & glass entrance canopy
         b.box(paverMat || plazaStep, 0, 0.068, 0, 0.88, 0.048, 0.88, 0, 0, 0, false, true);
         b.box(trimWhite, 0, 0.11, 0, 0.8, 0.042, 0.8);
         b.box(plazaStep, 0, 0.148, 0, 0.72, 0.036, 0.72);
+        b.addContactAo(-0.14, 0.165, -0.06, 0.52, 0.44, 0.32);
+        b.addContactAo(0.18, 0.165, 0.11, 0.48, 0.48, 0.3);
         // Recessed double-height SEE-THROUGH glazed lobby entrance with 3D office workers inside + cantilevered glass marquee!
         const lobbyRoom = pal.std('#F5EAD4', 0.7, 0.04, { emissive: '#FFE8B0', emissiveIntensity: 0.24, nightWindow: true, baseEmissive: 0.24, nightScale: 0.56 });
         const canopyGlass = pal.std('#7DD3FC', 0.12, 0.3, { transparent: true, opacity: 0.36, depthWrite: false });
@@ -770,21 +782,21 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
         // Distributed via ((gx + gy * 2) & 3) so NO two adjacent tiles (orthogonal or diagonal) ever repeat!
         const vIdx = variant & 3;
         const clearGlass = pal.std('#5AC8F5', 0.1, 0.34, { transparent: true, opacity: 0.36, depthWrite: false });
-        const roofGrass = pal.std('#44B03C', 0.84, 0.02);
+        const roofGrass = tx('siteLawn', '#B4D182', 0.88, 0.01);
         const teakDeck = pal.std('#B57642', 0.74, 0.05);
         const lilyPad = pal.std('#2FA34A', 0.78);
         const cyanGlow = pal.std('#38BDF8', 0.18, 0.22, { emissive: '#22D3EE', emissiveIntensity: 0.65, nightWindow: true, baseEmissive: 0.38, nightScale: 0.95 });
         const amberAcc = pal.std('#F59E0B', 0.4, 0.22, { emissive: '#D97706', emissiveIntensity: 0.14 });
-        const solarMat = pal.textured('solarGrid', { roughness: 0.22, metalness: 0.44 });
+        const solarMat = tx('solarGrid', null, 0.22, 0.44);
         const atriumRoom = pal.std('#F7ECD5', 0.7, 0.04, { emissive: '#FFE7A8', emissiveIntensity: 0.26, nightWindow: true, baseEmissive: 0.26, nightScale: 0.56 });
 
         if (vIdx === 0) {
           // -----------------------------------------------------------------
           // VARIANT 0: Bio-Tech & Eco-R&D Flagship Campus (Warm Pearl-Ivory + Champagne-Gold + Geodesic Crystal Biodome + Reflection Pond!)
           // -----------------------------------------------------------------
-          const ivory = pal.std('#F5EFE3', 0.52, 0.08);
-          const goldRib = pal.std('#D9AD52', 0.28, 0.6);
-          const deepTeal = pal.std('#0F6D7A', 0.38, 0.28);
+          const ivory = st('#F3EDE0', 0.58, 0.05);
+          const goldRib = bm('#DFB354', 0.26, 0.72, 1.45);
+          const deepTeal = bm('#147280', 0.34, 0.44, 1.2);
           const coralUmb = pal.std('#F97316', 0.52);
 
           b.box(paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
@@ -880,15 +892,15 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           // -----------------------------------------------------------------
           // VARIANT 1: Semiconductor & AI Robotics Smart Factory (Slate-Navy Exoskeleton + Sawtooth Cleanroom + Twin Cryo Silos + Spinning Radar Dish!)
           // -----------------------------------------------------------------
-          const navyFrame = pal.std('#24364E', 0.42, 0.52);
-          const silverPanel = pal.std('#DCE5EE', 0.44, 0.32);
-          const skyRoof = pal.std('#3BA6DC', 0.26, 0.32);
-          const siloMetal = pal.std('#CBD6E2', 0.26, 0.66);
+          const navyFrame = bm('#273950', 0.38, 0.6);
+          const silverPanel = bm('#DCE5EE', 0.36, 0.48, 1.25);
+          const skyRoof = pal.std('#3BA6DC', 0.22, 0.38, { envMapIntensity: 1.35 });
+          const siloMetal = bm('#D4DEE8', 0.24, 0.74, 1.45);
           const tealBand = pal.std('#0D9488', 0.38, 0.26);
 
           b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
           // Clean smart-logistics yard with yellow-amber loading bay stripes
-          b.box(pal.std('#334155', 0.78), 0.14, 0.064, 0.28, 0.46, 0.008, 0.22, 0, 0, 0, false, true);
+          b.box(tx('roadAsphalt', null, 0.86), 0.14, 0.064, 0.28, 0.46, 0.008, 0.22, 0, 0, 0, false, true);
           b.box(amberAcc, 0.14, 0.069, 0.38, 0.44, 0.006, 0.016, 0, 0, 0, false, false);
           b.box(amberAcc, 0.14, 0.069, 0.18, 0.44, 0.006, 0.016, 0, 0, 0, false, false);
 
@@ -967,9 +979,9 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           // -----------------------------------------------------------------
           // VARIANT 2: Green Energy & Aerospace Engineering Campus (Warm Terracotta-Copper + Bronze Louvers + Aerodynamic Wing Crown + Spinning Micro-Turbine!)
           // -----------------------------------------------------------------
-          const terra = pal.std('#C96A43', 0.58, 0.16);
-          const warmWhite = pal.std('#FAF6EE', 0.46, 0.08);
-          const bronze = pal.std('#7A5638', 0.34, 0.54);
+          const terra = st('#C96A43', 0.64, 0.1);
+          const warmWhite = st('#F8F3EA', 0.56, 0.05);
+          const bronze = bm('#805A3B', 0.3, 0.68, 1.4);
           const cobalt = pal.std('#1D4ED8', 0.32, 0.36);
 
           b.box(paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
@@ -1052,9 +1064,9 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
           // -----------------------------------------------------------------
           // VARIANT 3: Quantum Cloud & Vertical Agri-Tech Center (Terraced Cylindrical Glass Tower + Emerald-Gold Sky-Garden Rings + Glowing Lantern Crown!)
           // -----------------------------------------------------------------
-          const pearl = pal.std('#F1F5F9', 0.45, 0.1);
-          const emerald = pal.std('#0D9488', 0.34, 0.36);
-          const champGold = pal.std('#E2B857', 0.26, 0.62);
+          const pearl = st('#EFF3F7', 0.54, 0.08);
+          const emerald = bm('#119588', 0.32, 0.48, 1.25);
+          const champGold = bm('#E6BD5A', 0.24, 0.74, 1.45);
           const bloomPink = pal.std('#F472B6', 0.65, 0.04);
 
           b.box(paverMat || stoneMat, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
@@ -1140,19 +1152,19 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
       } else if (lv === 2) {
         // Lv.2: Precision Smart-Assembly Plant (2 variants: Amber-Cobalt vs Teal-Cobalt livery + Silos + See-Through Engineering Office + Double-Sided Sign!)
         const vIdx = variant & 1;
-        const wall = pal.std('#E9F1F7', 0.5, 0.18);
-        const frameCol = pal.std('#253A52', 0.42, 0.5);
+        const wall = st('#E8EFF5', 0.58, 0.1);
+        const frameCol = bm('#273C54', 0.38, 0.58);
         const livery = pal.std(vIdx === 0 ? '#F59E0B' : '#0D9488', 0.38, 0.22);
         const amberTrim = pal.std('#F59E0B', 0.38, 0.24);
-        const roofSky = pal.std('#2487C8', 0.24, 0.34);
-        const siloMat = pal.std('#CBD6E2', 0.26, 0.64);
+        const roofSky = pal.std('#2487C8', 0.22, 0.38, { envMapIntensity: 1.35 });
+        const siloMat = bm('#D4DEE8', 0.24, 0.72, 1.45);
         const officeRoom = pal.std('#F7ECD5', 0.7, 0.04, { emissive: '#FFE7A8', emissiveIntensity: 0.26, nightWindow: true, baseEmissive: 0.26, nightScale: 0.65 });
         const officeGlass = pal.std('#7DD3FC', 0.1, 0.34, { transparent: true, opacity: 0.34, depthWrite: false });
         const dockDark = pal.std('#1F2D3D', 0.72);
 
         b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
         // Painted loading apron & bold yellow safety stripe
-        b.box(pal.std('#475569', 0.8), 0.16, 0.064, 0.32, 0.46, 0.008, 0.18, 0, 0, 0, false, true);
+        b.box(tx('roadAsphalt', null, 0.86), 0.16, 0.064, 0.32, 0.46, 0.008, 0.18, 0, 0, 0, false, true);
         b.box(amberTrim, 0.16, 0.069, 0.4, 0.44, 0.006, 0.018, 0, 0, 0, false, false);
 
         // Main precision factory hall with bold steel bay pilasters & vivid amber/teal industrial livery frieze
@@ -1210,16 +1222,16 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
       } else {
         // Lv.1: Heritage Red-Brick Craft & Manufacturing Workshop (2 lively yard variants + Corrugated Containers + Gantry Crane + Feathered Chimney Vapor + Workers!)
         const vIdx = variant & 1;
-        const brick = pal.textured('redBrick', { roughness: 0.76 });
-        const limestone = pal.std('#EAE0D0', 0.68, 0.06);
-        const slate = pal.std('#3E4F63', 0.62, 0.24);
+        const brick = tx('redBrick', null, 0.76);
+        const limestone = as('#E8DEC8', 0.74);
+        const slate = ms('#6E8096', 0.66, 0.16);
         const dockDark = pal.std('#1E293B', 0.75);
-        const iron = pal.std('#334155', 0.46, 0.52);
+        const iron = bm('#384658', 0.42, 0.62);
         const craneYel = pal.std('#EAB308', 0.44, 0.28);
 
         b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
         // Yellow-striped loading apron
-        b.box(pal.std('#475569', 0.82), -0.1, 0.063, 0.28, 0.48, 0.008, 0.2, 0, 0, 0, false, true);
+        b.box(tx('roadAsphalt', null, 0.86), -0.1, 0.063, 0.28, 0.48, 0.008, 0.2, 0, 0, 0, false, true);
         b.box(craneYel, -0.1, 0.068, 0.375, 0.46, 0.005, 0.014, 0, 0, 0, false, false);
 
         // Main red-brick factory hall + limestone pilasters on front, back & side walls + gabled annex (mirrored per variant!)
@@ -1324,7 +1336,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // =========================================================================
     case 'wind_turbine': {
       const fenceMat = pal.std('#94A3B8', 0.6, 0.35);
-      const padMat = pal.std('#DCE4EC', 0.78);
+      const padMat = tx('sidewalkConcrete', '#DCE2E8', 0.84);
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Light perimeter wire fence posts along front/sides
       b.addPicketFence(fenceMat, -0.42, 0.42, 0.42, 0.42, 0.06, 0.05, 0.14);
@@ -1334,7 +1346,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
       b.box(padMat, -0.14, 0.064, 0.14, 0.28, 0.012, 0.12, -0.65, 0, 0, false, true);
       // White-and-slate transformer switchgear cabin
       b.box(whiteMat, -0.26, 0.125, 0.24, 0.18, 0.12, 0.14);
-      b.addGeo(gableRoofGeo(0.2, 0.045, 0.16), pal.std('#475569', 0.65), -0.26, 0.185, 0.24);
+      b.addGeo(gableRoofGeo(0.2, 0.045, 0.16), ms('#75859B', 0.66), -0.26, 0.185, 0.24);
       b.box(steelMat, -0.26, 0.115, 0.313, 0.055, 0.08, 0.01);
 
       // True tapered white tubular tower mast + streamlined nacelle + rear cooler + animated 3-blade rotor
@@ -1373,11 +1385,11 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 6. SUBSTATION (Atlas Row 2 Col 4: Twin Open X-Braced 3D Steel Lattice Pylons + Sagging Cables + Transformers!)
     // =========================================================================
     case 'substation': {
-      const pylonMat = pal.std('#7D8FA3', 0.42, 0.58);
+      const pylonMat = bm('#8697AA', 0.38, 0.66, 1.3);
       const wireMat = pal.std('#334155', 0.5, 0.6);
       const ceramic = pal.std('#D97706', 0.38, 0.25, { emissive: '#F59E0B', emissiveIntensity: 0.22 });
-      const transGrey = pal.std('#64748B', 0.55, 0.42);
-      const gravel = pal.std('#D6DCE3', 0.85);
+      const transGrey = bm('#6E7D90', 0.48, 0.52);
+      const gravel = tx('roofGravel', '#C8CED4', 0.92);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       b.box(gravel, 0, 0.064, 0, 0.78, 0.016, 0.78, 0, 0, 0, false, true);
@@ -1432,10 +1444,10 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 7. POWER PLANT (Atlas Row 2 Col 1: Brick Turbine Hall + Steel-Truss Boiler + Twin Striped Stacks + Rising Smoke!)
     // =========================================================================
     case 'power_plant': {
-      const brick = pal.textured('redBrick', { roughness: 0.78 });
-      const darkSteel = pal.std('#3E4C5E', 0.58, 0.42);
-      const redStripe = pal.std('#DC2626', 0.62);
-      const pipeMat = pal.std('#94A3B8', 0.42, 0.55);
+      const brick = tx('redBrick', null, 0.78);
+      const darkSteel = bm('#4B596A', 0.46, 0.58);
+      const redStripe = pal.std('#DC2626', 0.58, 0.12);
+      const pipeMat = bm('#9BA8B8', 0.34, 0.68);
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Red-brick turbine generator hall with pitched roof & arched windows
@@ -1519,11 +1531,11 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 8. SOLAR PLANT (Atlas Row 8 Col 1: 3 Long Continuous Deep-Sapphire PV Array Banks + Steel Trusses + Inverter Station!)
     // =========================================================================
     case 'solar_plant': {
-      const pv = pal.textured('solarGrid', { roughness: 0.16, metalness: 0.44 });
-      const rackMat = pal.std('#64748B', 0.44, 0.58);
-      const frameAlum = pal.std('#E2E8F0', 0.38, 0.45);
-      const pad = pal.std('#DCE4EC', 0.82);
-      const invBlue = pal.std('#2563EB', 0.42, 0.22);
+      const pv = tx('solarGrid', null, 0.16, 0.44);
+      const rackMat = bm('#6E7D90', 0.4, 0.64);
+      const frameAlum = bm('#E2E8F0', 0.3, 0.58);
+      const pad = tx('sidewalkConcrete', '#DCE2E8', 0.86);
+      const invBlue = pal.std('#2563EB', 0.36, 0.28);
 
       b.box(lawn, 0, 0.05, 0, 0.9, 0.018, 0.9, 0, 0, 0, false, true);
       b.box(pad, 0, 0.06, 0, 0.82, 0.018, 0.82, 0, 0, 0, false, true);
@@ -1557,7 +1569,7 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
       // Crisp white-and-blue inverter control substation building with cooling vents & blue accent band
       b.box(whiteMat, 0.27, 0.16, -0.25, 0.25, 0.19, 0.22);
       b.box(invBlue, 0.27, 0.242, -0.25, 0.264, 0.024, 0.234);
-      b.box(concrete, 0.27, 0.262, -0.25, 0.26, 0.018, 0.23);
+      b.box(roofMat, 0.27, 0.262, -0.25, 0.26, 0.018, 0.23);
       // Louvered equipment doors & windows on front & sides
       b.box(coolWin, 0.27, 0.17, -0.136, 0.14, 0.065, 0.01);
       b.box(rackMat, 0.398, 0.155, -0.25, 0.01, 0.095, 0.12);
@@ -1571,8 +1583,8 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // =========================================================================
     case 'fusion_dome': {
       const plasma = pal.std('#22D3EE', 0.14, 0.28, { emissive: '#06B6D4', emissiveIntensity: 0.95, beacon: true });
-      const teal = pal.std('#0E9F9E', 0.35, 0.32);
-      const pearl = pal.std('#F8FBFE', 0.34, 0.14);
+      const teal = bm('#149898', 0.3, 0.5, 1.3);
+      const pearl = bm('#F2F6FA', 0.28, 0.34, 1.35);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Stepped circular white concrete plaza
@@ -1606,9 +1618,9 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 10. WATER TOWER (Atlas Row 3 Col 1: Open X-Braced 4-Leg Steel Lattice Trestle + LatheGeometry Tank!)
     // =========================================================================
     case 'water_tower': {
-      const tankBlue = pal.std('#2563EB', 0.38, 0.22);
-      const trussMat = pal.std('#7D8FA3', 0.44, 0.56);
-      const catwalk = pal.std('#CBD5E1', 0.5, 0.4);
+      const tankBlue = pal.std('#2158C6', 0.26, 0.4, { envMapIntensity: 1.25 });
+      const trussMat = bm('#8697AA', 0.38, 0.64, 1.3);
+      const catwalk = pal.std('#CBD5E1', 0.42, 0.48);
 
       b.box(lawn, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // Concrete corner footings + small pump house
@@ -1637,12 +1649,12 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 11. WATER PUMP (Atlas Row 6 Col 2: Gleaming Silver Sphere Vessel + Ribbed Silos + Vivid Turquoise Clarifiers + Control House!)
     // =========================================================================
     case 'water_pump': {
-      const silver = pal.std('#E5EDF5', 0.22, 0.68);
-      const darkSteel = pal.std('#475569', 0.42, 0.62);
-      const pipe = pal.std('#94A3B8', 0.34, 0.64);
-      const basinWall = pal.std('#F1F5F9', 0.64);
-      const vividWater = pal.std('#16C4E8', 0.12, 0.14, { emissive: '#0891B2', emissiveIntensity: 0.24, water: true });
-      const blueTrim = pal.std('#0284C7', 0.38, 0.25);
+      const silver = bm('#E2EAF2', 0.22, 0.76, 1.45);
+      const darkSteel = bm('#4B596A', 0.38, 0.68);
+      const pipe = bm('#9BA8B8', 0.3, 0.7);
+      const basinWall = wc('#EBEEF2', 0.76);
+      const vividWater = poolCyan;
+      const blueTrim = pal.std('#0284C7', 0.34, 0.3);
 
       b.box(lawn, 0, 0.05, 0, 0.9, 0.018, 0.9, 0, 0, 0, false, true);
       b.box(concrete, 0, 0.06, 0, 0.84, 0.02, 0.84, 0, 0, 0, false, true);
@@ -1697,9 +1709,9 @@ export function buildZoneOrUtility(b, pal, id, lv, cleanTech, variant, shared) {
     // 12. WATER PLANT (Atlas Row 5 Col 2: 5 Gleaming Silver Silos + 3 Clarifiers w/ Skimmers + Blue-Roof Pump House!)
     // =========================================================================
     case 'water_plant': {
-      const silver = pal.std('#DEE6F0', 0.26, 0.64);
-      const pipe = pal.std('#94A3B8', 0.38, 0.58);
-      const blueRoof = pal.std('#2563EB', 0.44, 0.2);
+      const silver = bm('#E0E8F0', 0.24, 0.74, 1.45);
+      const pipe = bm('#9BA8B8', 0.32, 0.66);
+      const blueRoof = ms('#4278DE', 0.52, 0.2);
 
       b.box(concrete, 0, 0.052, 0, 0.88, 0.02, 0.88, 0, 0, 0, false, true);
       // 5 tall gleaming silver filtration silos with domed tops & interconnecting pipes

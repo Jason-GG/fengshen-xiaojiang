@@ -31,7 +31,7 @@ import {
   getFacilityFootprint,
   BUILDING_STYLES,
 } from '../config.js';
-import { createBuildingMesh } from './models.js';
+import { createBuildingMesh, texMat } from './models.js';
 import { getTrackOverlays, getTrafficLightPoles } from '../engine.js';
 
 export const ELEV_Y = {
@@ -54,6 +54,8 @@ UNIT_PLANE.rotateX(-Math.PI / 2);
 
 const _dummy = new Object3D();
 const _col = new Color();
+const _waterDay = new Color('#36A6CE');
+const _waterNight = new Color('#0B2C4A');
 const _up = new Vector3(0, 1, 0);
 const _pA = new Vector3();
 const _pB = new Vector3();
@@ -128,6 +130,7 @@ export class WorldLayer3D {
     this.waterMesh = null;
     this.waterMat = null;
     this.waterTex = null;
+    this.waterBump = null;
     this.boats = [];
     this.crossingGates = [];
     this.trafficLightSlots = [];
@@ -153,23 +156,27 @@ export class WorldLayer3D {
     // Deep seabed plane under entire 48x48 + surrounding bay
     const seabed = new Mesh(
       new PlaneGeometry(175, 175).rotateX(-Math.PI / 2),
-      pal.std('#166284', 0.9, 0.02)
+      pal.std('#125070', 0.92, 0.02)
     );
     seabed.position.set(mid, -0.52, mid);
     seabed.receiveShadow = true;
     this.surroundingGroup.add(seabed);
 
-    // Shimmering animated ocean & river surface matched to 2.5D's turquoise-cerulean bay (subtle luminous sheen prevents black night ponds!)
+    // Shimmering animated ocean & river surface with waterBump ripples & calibrated PMREM sky sheen
     this.waterTex = pal.tex ? pal.tex.get('waterSurface') : null;
+    this.waterBump = pal.tex ? pal.tex.get('waterBump') : null;
     this.waterMat = new MeshStandardMaterial({
-      color: new Color('#38BBE0'),
+      color: _waterDay.clone(),
       map: this.waterTex || null,
-      emissive: new Color('#0E4E70'),
-      emissiveIntensity: 0.22,
-      roughness: 0.16,
-      metalness: 0.16,
+      bumpMap: this.waterBump || null,
+      bumpScale: 0.032,
+      emissive: new Color('#0A3C58'),
+      emissiveIntensity: 0.16,
+      roughness: 0.09,
+      metalness: 0.22,
+      envMapIntensity: 1.55,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.93,
     });
     this.waterMesh = new Mesh(
       new PlaneGeometry(170, 170).rotateX(-Math.PI / 2),
@@ -181,11 +188,15 @@ export class WorldLayer3D {
 
     // Surrounding natural sunlit landmass on North (-z) & West (-x) margins (with coastal bay on South/East)
     const meadowTex = pal.tex ? pal.tex.get('meadowGrass') : null;
+    const meadowBump = pal.tex ? pal.tex.get('meadowBump') : null;
     const landMat = new MeshStandardMaterial({
-      color: new Color('#8FC07E'),
+      color: new Color('#B9CF8B'),
       map: meadowTex || null,
-      roughness: 0.9,
+      bumpMap: meadowBump || null,
+      bumpScale: 0.022,
+      roughness: 0.92,
       metalness: 0.01,
+      envMapIntensity: 0.62,
     });
     const northLand = new Mesh(new BoxGeometry(120, 0.55, 38), landMat);
     northLand.position.set(mid - 8, -0.275, -19.5);
@@ -198,9 +209,10 @@ export class WorldLayer3D {
     this.surroundingGroup.add(westLand);
 
     // Scenic coastal sailboats gliding across the Southern & Eastern sunny bay (faithful to 2.5D world!)
-    const hullMat = pal.std('#F8FAFC', 0.45, 0.1);
-    const sailMat = pal.std('#FFFFFF', 0.55, 0.02);
-    const trimMat = pal.std('#0284C7', 0.45, 0.15);
+    const tx = (n, c, r, m, e, b, x) => texMat(pal, n, c, r, m, e, b, x);
+    const hullMat = pal.std('#F6F4EE', 0.22, 0.16, { envMapIntensity: 1.25 });
+    const sailMat = tx('stuccoWall', '#FCFBF7', 0.78, 0.01);
+    const trimMat = pal.std('#0369A1', 0.26, 0.28, { envMapIntensity: 1.2 });
     const boatSpecs = [
       { bx: 24, bz: MAX_GRID_SIZE + 2.8, ax: 3.0, az: 0.45, spd: 0.22, ph: 0 },
       { bx: 39, bz: MAX_GRID_SIZE + 2.4, ax: 2.5, az: 0.4, spd: 0.18, ph: 1.8 },
@@ -217,10 +229,10 @@ export class WorldLayer3D {
       this.boats.push({ group: bg, ...sp });
     }
 
-    // Scenic layered natural mountain range along distant North & West horizon (multi-ridge organic silhouettes)
-    const mtnBase = pal.std('#4E8744', 0.9);
-    const mtnMid = pal.std('#5F9254', 0.88);
-    const mtnPeak = pal.std('#D8E6EE', 0.82);
+    // Scenic layered natural mountain range along distant North & West horizon (textured organic silhouettes)
+    const mtnBase = tx('foliageCanopy', '#74A866', 0.92, 0.01, 0.58, 0.03);
+    const mtnMid = tx('foliageCanopy', '#88BC74', 0.9, 0.01, 0.6, 0.028);
+    const mtnPeak = tx('stuccoWall', '#DCE6EE', 0.84, 0.02, 0.78, 0.02);
     const mtnSpots = [
       [-10, -8, 9, 4.8], [2, -10, 11, 6.0], [16, -9, 10, 5.2], [30, -10, 12, 6.4], [44, -9, 9, 4.6],
       [-11, 6, 9, 4.8], [-12, 20, 10, 5.4], [-11, 34, 8.5, 4.4], [-10, 46, 8, 4.0],
@@ -233,9 +245,9 @@ export class WorldLayer3D {
     }
 
     // Western Regional Perimeter Expressway (matches engine.highwayCars at gx = -1.55 / -2.15, gy = -2..50)
-    const hwDeck = pal.std('#334155', 0.82);
-    const hwLine = pal.std('#FACC15', 0.55);
-    const hwGuard = pal.std('#CBD5E1', 0.7);
+    const hwDeck = tx('highwayAsphalt', null, 0.84, 0.05, 0.72, 0.024);
+    const hwLine = pal.std('#EAB308', 0.62, 0.04);
+    const hwGuard = tx('weatheredConcrete', '#D2D5D0', 0.84, 0.05);
     addPart(this.surroundingGroup, UNIT_BOX, hwDeck, -1.85, 0.04, mid, 1.35, 0.08, MAX_GRID_SIZE + 14, 0, 0, 0, false, true);
     addPart(this.surroundingGroup, UNIT_BOX, hwLine, -1.85, 0.086, mid, 0.06, 0.01, MAX_GRID_SIZE + 14, 0, 0, 0, false, false);
     addPart(this.surroundingGroup, UNIT_BOX, hwGuard, -2.52, 0.1, mid, 0.06, 0.12, MAX_GRID_SIZE + 14, 0, 0, 0, true, false);
@@ -295,14 +307,18 @@ export class WorldLayer3D {
       }
     }
 
-    // 1) Organic sunlit meadow land plinths (NO harsh checkerboard — uses seamless meadowGrass CanvasTexture + soft natural drift!)
+    // 1) Organic sunlit meadow land plinths (seamless meadowGrass + meadowBump + natural sunlit olive/meadow drift!)
     if (landTiles.length > 0) {
       const landGeo = new BoxGeometry(1.005, 0.55, 1.005);
       const meadowTex = this.pal.tex ? this.pal.tex.get('meadowGrass') : null;
+      const meadowBump = this.pal.tex ? this.pal.tex.get('meadowBump') : null;
       const landMat = new MeshStandardMaterial({
         map: meadowTex || null,
-        roughness: 0.88,
+        bumpMap: meadowBump || null,
+        bumpScale: 0.022,
+        roughness: 0.92,
         metalness: 0.01,
+        envMapIntensity: 0.62,
       });
       const inst = new InstancedMesh(landGeo, landMat, landTiles.length);
       inst.receiveShadow = true;
@@ -321,23 +337,23 @@ export class WorldLayer3D {
         _dummy.updateMatrix();
         inst.setMatrixAt(i, _dummy.matrix);
 
-        // Soft macro organic meadow tone drift (matches 2.5D painterly grass, zero chess-board artifacts!)
+        // Soft macro organic sunlit meadow/olive tone drift (vivid & natural, zero neon/chessboard artifacts)
         const wave = Math.sin(tile.x * 0.22 + tile.y * 0.16) * 0.5 + Math.cos(tile.x * 0.13 - tile.y * 0.19) * 0.5;
         const nearWater = eng.isAdjacentToWater(tile.x, tile.y);
         if (isSand) {
-          _col.set('#F7E8BD');
+          _col.set('#EFE0B6');
         } else if (!tile.unlocked) {
-          _col.set(isHill ? '#7EA672' : wave > 0.2 ? '#8AB77E' : '#83B078');
+          _col.set(isHill ? '#8FA876' : wave > 0.2 ? '#A0B984' : '#96B07D');
         } else if (isHill) {
-          _col.set(wave > 0.15 ? '#96CE7B' : '#8EC674');
+          _col.set(wave > 0.15 ? '#BED48E' : '#B2CA85');
         } else if (nearWater) {
-          _col.set('#B4DC8A');
+          _col.set('#D8DC9D');
         } else {
-          _col.set(wave > 0.25 ? '#B1E286' : wave < -0.25 ? '#A2D479' : '#AADB80');
+          _col.set(wave > 0.25 ? '#D4E09C' : wave < -0.25 ? '#C2D28B' : '#CCD994');
         }
         inst.setColorAt(i, _col);
 
-        // Natural sandy coastal beach shelves & white shoreline foam ribbons where land meets water
+        // Natural sandy coastal beach shelves & soft feathered seafoam edges where land meets water
         if (nearWater) {
           const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
           for (const [dx, dz] of dirs) {
@@ -353,8 +369,8 @@ export class WorldLayer3D {
               foamPlacements.push({
                 x: tile.x + dx * 0.72,
                 z: tile.y + dz * 0.72,
-                sx: dx !== 0 ? 0.14 : 1.06,
-                sz: dz !== 0 ? 0.14 : 1.06,
+                sx: dx !== 0 ? 0.2 : 1.24,
+                sz: dz !== 0 ? 0.2 : 1.24,
               });
             }
           }
@@ -366,13 +382,7 @@ export class WorldLayer3D {
 
       // Sloped warm sandy beach & riverbank collar
       if (shorePlacements.length > 0) {
-        const sandTex = this.pal.tex ? this.pal.tex.get('sandShore') : null;
-        const shoreMat = new MeshStandardMaterial({
-          color: new Color('#EEDBB0'),
-          map: sandTex || null,
-          roughness: 0.9,
-          metalness: 0.02,
-        });
+        const shoreMat = texMat(this.pal, 'sandShore', '#EBD9B2', 0.92, 0.01, 0.62, 0.018);
         const sInst = new InstancedMesh(UNIT_BOX, shoreMat, shorePlacements.length);
         sInst.receiveShadow = true;
         for (let i = 0; i < shorePlacements.length; i++) {
@@ -387,18 +397,20 @@ export class WorldLayer3D {
         this.terrainGroup.add(sInst);
       }
 
-      // Delicate white coastal surf foam strips along water edges
+      // Soft feathered coastal surf foam transition along water edges (zero hard rectangular stripes)
       if (foamPlacements.length > 0) {
+        const foamTex = this.pal.tex ? this.pal.tex.get('cloudWisp') : null;
         const foamMat = new MeshBasicMaterial({
-          color: new Color('#E6FAFF'),
+          color: new Color('#ECF9FD'),
+          map: foamTex || null,
           transparent: true,
-          opacity: 0.52,
+          opacity: foamTex ? 0.48 : 0.32,
           depthWrite: false,
         });
         const fInst = new InstancedMesh(UNIT_PLANE, foamMat, foamPlacements.length);
         for (let i = 0; i < foamPlacements.length; i++) {
           const fp = foamPlacements[i];
-          _dummy.position.set(fp.x, ELEV_Y.WATER + 0.018, fp.z);
+          _dummy.position.set(fp.x, ELEV_Y.WATER + 0.016, fp.z);
           _dummy.scale.set(fp.sx, 1, fp.sz);
           _dummy.rotation.set(0, 0, 0);
           _dummy.updateMatrix();
@@ -413,7 +425,7 @@ export class WorldLayer3D {
     const moundTiles = hillTiles.filter((t) => !t.building && ((t.x * 13 + t.y * 29) % 3 !== 0));
     if (moundTiles.length > 0) {
       const hillGeo = new SphereGeometry(0.65, 10, 6);
-      const hillMat = this.pal.std('#68B145', 0.9);
+      const hillMat = texMat(this.pal, 'meadowGrass', '#BED28C', 0.92, 0.01, 0.62, 0.024, { bumpTex: 'meadowBump' });
       const hInst = new InstancedMesh(hillGeo, hillMat, moundTiles.length);
       hInst.receiveShadow = true;
       for (let i = 0; i < moundTiles.length; i++) {
@@ -429,11 +441,12 @@ export class WorldLayer3D {
       this.terrainGroup.add(hInst);
     }
 
-    // 3) Instanced lush 2.5D-style rounded leafy trees (trunks + twin sunlit spherical foliage puffs!)
+    // 3) Instanced lush painterly leafy trees with organic foliageCanopy PBR skin!
     if (treePlacements.length > 0) {
-      const trunkInst = new InstancedMesh(UNIT_CYL, this.pal.std('#7D5233', 0.9), treePlacements.length);
-      const crownInst = new InstancedMesh(UNIT_SPHERE, new MeshStandardMaterial({ roughness: 0.82, metalness: 0.02 }), treePlacements.length);
-      const crownTopInst = new InstancedMesh(UNIT_SPHERE, new MeshStandardMaterial({ roughness: 0.8, metalness: 0.02 }), treePlacements.length);
+      const trunkInst = new InstancedMesh(UNIT_CYL, this.pal.std('#6D4930', 0.92, 0.02), treePlacements.length);
+      const canopyMat = texMat(this.pal, 'foliageCanopy', null, 0.88, 0.01, 0.6, 0.028);
+      const crownInst = new InstancedMesh(UNIT_SPHERE, canopyMat, treePlacements.length);
+      const crownTopInst = new InstancedMesh(UNIT_SPHERE, canopyMat, treePlacements.length);
       crownInst.castShadow = true;
       crownTopInst.castShadow = true;
 
@@ -451,14 +464,14 @@ export class WorldLayer3D {
         _dummy.scale.set(0.42 * sc, 0.34 * sc, 0.42 * sc);
         _dummy.updateMatrix();
         crownInst.setMatrixAt(i, _dummy.matrix);
-        _col.set(tp.gold ? '#DF9226' : '#3B8D35');
+        _col.set(tp.gold ? '#F2AD3E' : '#74C05A');
         crownInst.setColorAt(i, _col);
 
         _dummy.position.set(tp.x + 0.06 * sc, tp.y + 0.46 * sc, tp.z - 0.05 * sc);
         _dummy.scale.set(0.3 * sc, 0.26 * sc, 0.3 * sc);
         _dummy.updateMatrix();
         crownTopInst.setMatrixAt(i, _dummy.matrix);
-        _col.set(tp.gold ? '#F4BD3C' : '#65BA44');
+        _col.set(tp.gold ? '#FFE066' : '#A4DE76');
         crownTopInst.setColorAt(i, _col);
       }
       trunkInst.instanceMatrix.needsUpdate = true;
@@ -524,35 +537,36 @@ export class WorldLayer3D {
     this.tunnelMeshes = [];
 
     const pal = this.pal;
-    const asphalt = pal.std('#334155', 0.84);
-    const hwAsphalt = pal.std('#1E293B', 0.8);
-    const sidewalk = pal.std('#CBD5E1', 0.86);
-    const concrete = pal.std('#94A3B8', 0.8);
-    const dashYellow = pal.std('#FACC15', 0.55);
-    const dashWhite = pal.std('#F8FAFC', 0.6);
-    const medianCurb = pal.std('#E7E0D2', 0.78);
-    const medianGreen = pal.std('#47A843', 0.84);
-    const aveTrunk = pal.std('#7D5233', 0.88);
-    const aveCrownDark = pal.std('#3A8D34', 0.82);
-    const aveCrownLight = pal.std('#68BE47', 0.78);
-    const lampPostMat = pal.std('#334155', 0.5, 0.5);
+    const tx = (n, c, r, m, e, b) => texMat(pal, n, c, r, m, e, b);
+    const asphalt = tx('roadAsphalt', null, 0.84, 0.04, 0.72, 0.024);
+    const hwAsphalt = tx('highwayAsphalt', null, 0.82, 0.05, 0.76, 0.024);
+    const sidewalk = tx('sidewalkConcrete', null, 0.88, 0.02, 0.68, 0.018);
+    const concrete = tx('weatheredConcrete', '#C8CBC6', 0.84, 0.04, 0.7, 0.022);
+    const dashYellow = pal.std('#EAB308', 0.64, 0.04);
+    const dashWhite = pal.std('#EDEAE0', 0.68, 0.02);
+    const medianCurb = tx('sidewalkConcrete', '#E6DFD1', 0.82, 0.03);
+    const medianGreen = tx('siteLawn', '#C4DA92', 0.88, 0.01);
+    const aveTrunk = pal.std('#6D4930', 0.92, 0.02);
+    const aveCrownDark = tx('foliageCanopy', '#6AB452', 0.88, 0.01, 0.62, 0.026);
+    const aveCrownLight = tx('foliageCanopy', '#98D66B', 0.84, 0.01, 0.64, 0.024);
+    const lampPostMat = tx('brushedMetal', '#384658', 0.44, 0.62);
     const lampGlowMat = pal.std('#FEF08A', 0.2, 0.05, { emissive: '#FDE047', emissiveIntensity: 0.9, nightWindow: true, nightScale: 1.35 });
     const signalBoxMat = pal.std('#0F172A', 0.52, 0.35);
     const signalTrimMat = pal.std('#1E293B', 0.48, 0.42);
     const lensItems = [];
     const haloItems = [];
-    const ballast = pal.std('#78716C', 0.92);
-    const sleeperMat = pal.std('#57534E', 0.88);
-    const railSteel = pal.std('#E2E8F0', 0.3, 0.82);
-    const metroGirder = pal.std('#9FB0C4', 0.52, 0.24);
-    const metroAccent = pal.std('#06B6D4', 0.34, 0.32);
-    const bridgeBlue = pal.std('#2563EB', 0.45, 0.45);
-    const bridgeGirder = pal.std('#8A9BAE', 0.74, 0.16);
-    const bridgePierMat = pal.std('#BAC6D4', 0.78, 0.08);
-    const bridgeArchWhite = pal.std('#F8FAFC', 0.36, 0.26);
-    const bridgeCableSteel = pal.std('#E2E8F0', 0.28, 0.65);
-    const bridgeOrange = pal.std('#F97316', 0.4, 0.22);
-    const bridgeFoam = pal.std('#F0FDFF', 0.4, 0.0, { transparent: true, opacity: 0.82 });
+    const ballast = tx('roofGravel', '#A3998F', 0.94, 0.02, 0.55, 0.032);
+    const sleeperMat = pal.std('#574A40', 0.9, 0.04);
+    const railSteel = tx('brushedMetal', '#D8E0E8', 0.28, 0.82, 1.35);
+    const metroGirder = tx('weatheredConcrete', '#BCC4CE', 0.72, 0.14);
+    const metroAccent = pal.std('#0FA4BE', 0.3, 0.38, { envMapIntensity: 1.25 });
+    const bridgeBlue = tx('brushedMetal', '#2864D4', 0.36, 0.52, 1.25);
+    const bridgeGirder = tx('weatheredConcrete', '#A5B0BC', 0.78, 0.12);
+    const bridgePierMat = tx('weatheredConcrete', '#CDD3DA', 0.82, 0.06);
+    const bridgeArchWhite = tx('brushedMetal', '#F2F4F7', 0.34, 0.32, 1.15);
+    const bridgeCableSteel = pal.std('#D8E0E8', 0.26, 0.78, { envMapIntensity: 1.35 });
+    const bridgeOrange = pal.std('#EA6818', 0.34, 0.32, { envMapIntensity: 1.2 });
+    const bridgeFoam = pal.std('#E8F8FC', 0.45, 0.0, { transparent: true, opacity: 0.56 });
     const redMat = pal.std('#EF4444', 0.42);
     const whiteMat = pal.std('#F8FAFC', 0.5);
     const tunnelRailMat = new MeshStandardMaterial({
@@ -1502,13 +1516,15 @@ export class WorldLayer3D {
   animate(eng, night, bpMode, time, dt) {
     // Shimmer ocean/river water smoothly with day/night cycle + gently glide bay sailboats
     if (this.waterMat) {
-      const dayCol = new Color('#36B7DA');
-      const nightCol = new Color('#0E3554');
-      this.waterMat.color.copy(dayCol).lerp(nightCol, night);
+      this.waterMat.color.copy(_waterDay).lerp(_waterNight, night);
       this.waterMesh.position.y = ELEV_Y.WATER + Math.sin(time * 1.45) * 0.012;
       if (this.waterTex) {
-        this.waterTex.offset.x = (time * 0.018) % 1;
-        this.waterTex.offset.y = (time * 0.012) % 1;
+        this.waterTex.offset.x = (time * 0.016) % 1;
+        this.waterTex.offset.y = (time * 0.011) % 1;
+      }
+      if (this.waterBump) {
+        this.waterBump.offset.x = ((-time * 0.013) % 1 + 1) % 1;
+        this.waterBump.offset.y = (time * 0.018) % 1;
       }
     }
     for (const b of this.boats) {

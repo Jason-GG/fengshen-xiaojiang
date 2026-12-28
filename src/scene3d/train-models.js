@@ -3,6 +3,7 @@
 // bogies/wheels, rooftop HVAC & diamond pantographs, glowing headlights/taillights, and inter-car gangways
 import { ExtrudeGeometry, Shape, Group } from 'three';
 import { MeshBuilder, instantiateTemplate, UNIT_BOX, UNIT_CYL_8 } from './primitives.js';
+import { texMat } from './models.js';
 
 const _trainGeoCache = new Map();
 function cachedTrainGeo(key, fn) {
@@ -171,36 +172,38 @@ function addDiamondPantograph(b, steelMat, insulatorMat, yBase, zCenter) {
 }
 
 function buildTrainTemplates(pal) {
-  const pearlWhite = pal.std('#F8FAFC', 0.24, 0.28);
-  const metroWhite = pal.std('#F1F5F9', 0.28, 0.3);
-  const silverRoof = pal.std('#CBD5E1', 0.34, 0.42);
-  const hvacGrey = pal.std('#94A3B8', 0.42, 0.38);
-  const darkSkirt = pal.std('#1E293B', 0.72, 0.24);
-  const bogieMat = pal.std('#111827', 0.78, 0.32);
-  const wheelMat = pal.std('#64748B', 0.35, 0.72);
-  const cockpitGlass = pal.std('#0C192C', 0.1, 0.55, { emissive: '#1E3A5F', emissiveIntensity: 0.16 });
-  const expressBlue = pal.std('#1D4ED8', 0.28, 0.32);
-  const expressRed = pal.std('#DC2626', 0.3, 0.26);
-  const metroCyan = pal.std('#06B6D4', 0.26, 0.3);
-  const metroDeep = pal.std('#0369A1', 0.28, 0.32);
-  const pantoSteel = pal.std('#475569', 0.32, 0.7);
-  const insulatorMat = pal.std('#B45309', 0.45, 0.15);
+  const pearlWhite = pal.std('#F6F8FB', 0.16, 0.34, { envMapIntensity: 1.65 });
+  const metroWhite = pal.std('#EDF2F7', 0.18, 0.36, { envMapIntensity: 1.6 });
+  const silverRoof = texMat(pal, 'brushedMetal', '#CBD5E1', 0.26, 0.68, 1.45);
+  const hvacGrey = texMat(pal, 'brushedMetal', '#9BA7B6', 0.34, 0.56, 1.25);
+  const darkSkirt = pal.std('#1E293B', 0.76, 0.24);
+  const bogieMat = pal.std('#111827', 0.82, 0.32);
+  const wheelMat = pal.std('#64748B', 0.24, 0.84, { envMapIntensity: 1.45 });
+  const cockpitGlass = pal.std('#091524', 0.05, 0.78, { envMapIntensity: 1.95, emissive: '#16304E', emissiveIntensity: 0.14 });
+  const expressBlue = pal.std('#1D4ED8', 0.16, 0.38, { envMapIntensity: 1.6 });
+  const expressRed = pal.std('#DC2626', 0.18, 0.36, { envMapIntensity: 1.6 });
+  const metroCyan = pal.std('#06B6D4', 0.16, 0.38, { envMapIntensity: 1.6 });
+  const metroDeep = pal.std('#0369A1', 0.18, 0.4, { envMapIntensity: 1.55 });
+  const pantoSteel = pal.std('#475569', 0.24, 0.82, { envMapIntensity: 1.45 });
+  const insulatorMat = pal.std('#B45309', 0.4, 0.18);
   const headLightMat = pal.std('#FEF9C3', 0.1, 0.05, { emissive: '#FEF08A', emissiveIntensity: 1.45, nightWindow: true, nightScale: 1.2 });
   const tailLightMat = pal.std('#EF4444', 0.15, 0.05, { emissive: '#FF2D2D', emissiveIntensity: 1.35 });
   const destBarMat = pal.std('#38BDF8', 0.15, 0.1, { emissive: '#22D3EE', emissiveIntensity: 1.15 });
-  const gangwayMat = pal.std('#1E293B', 0.85, 0.12);
-  const gangwayRib = pal.std('#334155', 0.8, 0.15);
+  const gangwayMat = pal.std('#1E293B', 0.88, 0.08);
+  const gangwayRib = pal.std('#334155', 0.84, 0.12);
 
   const expressSideMat = pal.textured('trainExpressSide', {
-    roughness: 0.24,
-    metalness: 0.26,
+    roughness: 0.16,
+    metalness: 0.38,
+    envMapIntensity: 1.55,
     emissiveTex: 'trainExpressEmissive',
     emissiveColor: '#FFEFA8',
     nightScale: 0.95,
   });
   const metroSideMat = pal.textured('trainMetroSide', {
-    roughness: 0.26,
-    metalness: 0.28,
+    roughness: 0.18,
+    metalness: 0.4,
+    envMapIntensity: 1.55,
     emissiveTex: 'trainMetroEmissive',
     emissiveColor: '#FFEFA8',
     nightScale: 0.95,

@@ -73,10 +73,10 @@ export class TrafficLayer3D {
     this.pal = pal || new MaterialPalette();
     this._ownedDisposables = [];
 
-    // Shared realistic automotive materials (clear-coated paint, tinted sky-reflecting glass, rubber tires, alloy rims, lamps)
-    this._vehPaintMat = new MeshStandardMaterial({ roughness: 0.24, metalness: 0.34 });
-    this._vehAccentMat = new MeshStandardMaterial({ roughness: 0.38, metalness: 0.16 });
-    this._vehGlassMat = new MeshStandardMaterial({ color: '#132A42', roughness: 0.08, metalness: 0.62 });
+    // Shared realistic automotive materials (glossy metallic clear-coat paint, dark reflective windshields, matte rubber tires, alloy rims)
+    this._vehPaintMat = new MeshStandardMaterial({ roughness: 0.16, metalness: 0.36, envMapIntensity: 1.75 });
+    this._vehAccentMat = new MeshStandardMaterial({ roughness: 0.3, metalness: 0.2, envMapIntensity: 1.2 });
+    this._vehGlassMat = new MeshStandardMaterial({ color: '#0D1F33', roughness: 0.05, metalness: 0.78, envMapIntensity: 1.95 });
     const busGlassTex = this.pal.tex.get('busGlass');
     this._busGlassMat = new MeshStandardMaterial({
       color: '#FFFFFF',
@@ -84,11 +84,12 @@ export class TrafficLayer3D {
       emissive: '#FFEFA8',
       emissiveMap: busGlassTex || null,
       emissiveIntensity: 0.08,
-      roughness: 0.1,
-      metalness: 0.45,
+      roughness: 0.07,
+      metalness: 0.6,
+      envMapIntensity: 1.75,
     });
-    this._vehTrimMat = new MeshStandardMaterial({ color: '#1A222E', roughness: 0.84, metalness: 0.14 });
-    this._vehChromeMat = new MeshStandardMaterial({ color: '#DCE6F2', roughness: 0.18, metalness: 0.82 });
+    this._vehTrimMat = new MeshStandardMaterial({ color: '#181E27', roughness: 0.9, metalness: 0.06, envMapIntensity: 0.45 });
+    this._vehChromeMat = new MeshStandardMaterial({ color: '#E6EEF8', roughness: 0.12, metalness: 0.9, envMapIntensity: 1.85 });
     this._vehHeadMat = new MeshStandardMaterial({
       color: '#FFFBEB',
       emissive: '#FEF08A',
@@ -160,14 +161,14 @@ export class TrafficLayer3D {
       return m;
     };
     this._hShadowMat = new MeshBasicMaterial({ color: '#0F172A', transparent: true, opacity: 0.28, depthWrite: false });
-    this._hShirtMat = new MeshStandardMaterial({ roughness: 0.72, metalness: 0.04 });
-    this._hPantsMat = new MeshStandardMaterial({ roughness: 0.84, metalness: 0.02 });
-    this._hShoeMat = new MeshStandardMaterial({ color: '#18202C', roughness: 0.82, metalness: 0.08 });
-    this._hSkinMat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0.02 });
-    this._hHairMat = new MeshStandardMaterial({ roughness: 0.86, metalness: 0.04 });
-    this._hPackMat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0.08 });
-    this._hUmbCapMat = new MeshStandardMaterial({ roughness: 0.45, metalness: 0.06 });
-    this._hUmbPoleMat = new MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.55 });
+    this._hShirtMat = new MeshStandardMaterial({ roughness: 0.86, metalness: 0.01, envMapIntensity: 0.55 });
+    this._hPantsMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0.01, envMapIntensity: 0.5 });
+    this._hShoeMat = new MeshStandardMaterial({ color: '#1A2029', roughness: 0.86, metalness: 0.04, envMapIntensity: 0.55 });
+    this._hSkinMat = new MeshStandardMaterial({ roughness: 0.82, metalness: 0.01, envMapIntensity: 0.55 });
+    this._hHairMat = new MeshStandardMaterial({ roughness: 0.9, metalness: 0.02, envMapIntensity: 0.5 });
+    this._hPackMat = new MeshStandardMaterial({ roughness: 0.84, metalness: 0.03, envMapIntensity: 0.55 });
+    this._hUmbCapMat = new MeshStandardMaterial({ roughness: 0.58, metalness: 0.04, envMapIntensity: 0.72 });
+    this._hUmbPoleMat = new MeshStandardMaterial({ color: '#334155', roughness: 0.34, metalness: 0.65, envMapIntensity: 1.2 });
     this._ownedDisposables.push(
       this._hShadowMat,
       this._hShirtMat,
