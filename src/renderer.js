@@ -503,8 +503,9 @@ export class Renderer {
         : [];
     const guideSet = new Set(guideTargets.map((p) => `${p.x},${p.y}`));
 
-    // Pass A: 可见地表、2.5D 立体江海湖泊、未解锁区雾层、热力/蓝图/轨交覆盖、道路引导黄虚线
+    // Pass A1: 可见陆地地表、未解锁陆地雾层、海洋与泻湖（河流在正常实景下移入 Pass A2 连续一体水系渲染，彻底消除菱形格缝、生硬锯齿拐角与青色溢边！）
     const waterMeta = this._getWaterMeta(eng);
+    const useContinuousRiver = bpMode === 'normal';
     for (let s = minS; s <= maxS; s++) {
       const gxStart = Math.max(vis.minGx, s - vis.maxGy);
       const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
@@ -513,8 +514,13 @@ export class Renderer {
         const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
         if (sx < -tw * 2.4 || sx > W + tw * 2.4 || sy < -th * 4 || sy > H + th * 5) continue;
         const tile = eng.tileAt(gx, gy);
+        const wMeta = waterMeta[tile.idx];
 
-        this._drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode, isMacroLOD, waterMeta[tile.idx]);
+        if (useContinuousRiver && tile.terrain === 'water' && wMeta && wMeta.kind === 'river') {
+          continue;
+        }
+
+        this._drawTerrainTile(ctx, sx, sy, tw, th, tile, night, t, bpMode, isMacroLOD, wMeta);
 
         // 未解锁行政区叠加柔和边界雾层（保持自然地貌可见同时清晰区分已解锁版图）
         if (!tile.unlocked && tile.terrain !== 'water') {
@@ -530,6 +536,23 @@ export class Renderer {
                   : 'rgba(226, 245, 255, 0.22)';
           ctx.fill();
         }
+      }
+    }
+
+    // Pass A2: 实景连续圆润河道水系（C1 连续弯道、无格缝深浅水色渐变、世界空间丝滑流纹、2.5D 分层雕塑河岸、摇曳芦苇鹅卵石与无裁剪立体轻舟）
+    if (useContinuousRiver) {
+      this._drawContinuousRivers(ctx, eng, waterMeta, cam, H, W, vis, tw, th, night, t, isMacroLOD);
+    }
+
+    // Pass A3: 信息/蓝图覆盖层着色、地块选中/悬停高光与新手道路引导黄虚线
+    for (let s = minS; s <= maxS; s++) {
+      const gxStart = Math.max(vis.minGx, s - vis.maxGy);
+      const gxEnd = Math.min(vis.maxGx, s - vis.minGy);
+      for (let gx = gxStart; gx <= gxEnd; gx++) {
+        const gy = s - gx;
+        const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
+        if (sx < -tw * 2.4 || sx > W + tw * 2.4 || sy < -th * 4 || sy > H + th * 5) continue;
+        const tile = eng.tileAt(gx, gy);
 
         if (tile.unlocked && bpMode !== 'normal' && (tile.terrain !== 'water' || bpMode === 'transit' || bpMode === 'underground')) {
           this._drawOverlayTint(ctx, sx, sy, tw, th, tile, eng, bpMode);
@@ -1657,13 +1680,20 @@ export class Renderer {
         } else if (isArchipelago) {
           kind = 'ocean';
         } else {
-          let wCount5 = 0;
-          for (let dy = -2; dy <= 2; dy++) {
-            for (let dx = -2; dx <= 2; dx++) {
-              if (isWaterAt(x + dx, y + dy)) wCount5++;
+          // 狭长入海河口通道（左右 2 格内皆为陆地/沙滩）保持归类为 river，避免海湾浅青矩形块与拍岸白沫拦腰截断河口！
+          const hasLandL = !isWaterAt(x - 1, y) || !isWaterAt(x - 2, y);
+          const hasLandR = !isWaterAt(x + 1, y) || !isWaterAt(x + 2, y);
+          if (hasLandL && hasLandR) {
+            kind = 'river';
+          } else {
+            let wCount5 = 0;
+            for (let dy = -2; dy <= 2; dy++) {
+              for (let dx = -2; dx <= 2; dx++) {
+                if (isWaterAt(x + dx, y + dy)) wCount5++;
+              }
             }
+            kind = wCount5 >= 14 ? 'ocean' : 'river';
           }
-          kind = wCount5 >= 14 ? 'ocean' : 'river';
         }
 
         let landMask = 0;
@@ -1696,6 +1726,8 @@ export class Renderer {
           diagLandMask,
           nearOcean: false,
           estuaryBlend: 0,
+          oceanEdgeMask: 0,
+          riverMouthDist: 0,
           flowDx: 0,
           flowDy: 1,
           hasBoat: false,
@@ -1729,7 +1761,7 @@ export class Renderer {
         m.depth = depthArr[idx] >= 0 ? Math.min(3, depthArr[idx]) : 2;
         if (m.kind === 'river') {
           let fx = 0;
-          let fy = 1.1;
+          let fy = 1.25;
           let oceanDist = 9;
           for (let dy = -3; dy <= 3; dy++) {
             for (let dx = -3; dx <= 3; dx++) {
@@ -1744,9 +1776,15 @@ export class Renderer {
                 if (dist < oceanDist) oceanDist = dist;
                 if (dist <= 2) m.nearOcean = true;
               }
-              if (dy > 0 && Math.abs(dx) <= 1 && Math.abs(dy) <= 2) {
-                fx += dx * 0.55;
-                fy += dy * 0.85;
+              if (nm.kind === 'river' && Math.abs(dx) <= 2 && Math.abs(dy) <= 2 && dy !== 0) {
+                const w = 1 / (Math.abs(dx) + Math.abs(dy));
+                if (dy > 0) {
+                  fx += dx * 0.65 * w;
+                  fy += dy * 0.9 * w;
+                } else {
+                  fx -= dx * 0.5 * w;
+                  fy -= dy * 0.7 * w;
+                }
               }
             }
           }
@@ -1754,10 +1792,26 @@ export class Renderer {
           m.flowDx = fx / len;
           m.flowDy = fy / len;
           m.estuaryBlend = oceanDist <= 1 ? 0.72 : oceanDist === 2 ? 0.44 : oceanDist === 3 ? 0.2 : 0;
-          // 在宽阔平直河段稀疏点缀一叶轻舟（避开拐弯处）
+          let oMask = 0;
+          for (const [bit, dx, dy] of cardDirs) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < N && ny < N) {
+              const nm = meta[ny * N + nx];
+              if (nm && nm.kind === 'ocean') oMask |= bit;
+            }
+          }
+          m.oceanEdgeMask = oMask;
+          // 在开阔河段稀疏点缀内河轻舟（沿河道平滑巡游）
           if (y % 11 === 5 && (m.landMask === 8 || m.landMask === 0)) {
             m.hasBoat = true;
           }
+        } else if (m.kind === 'ocean') {
+          // 标记紧邻河口南侧 1~2 格的浅海过渡区，令河口顺滑融入海湾并消除块状深浅台阶
+          const n1 = y > 0 ? meta[(y - 1) * N + x] : null;
+          const n2 = y > 1 ? meta[(y - 2) * N + x] : null;
+          if (n1 && n1.kind === 'river') m.riverMouthDist = 1;
+          else if (n2 && n2.kind === 'river') m.riverMouthDist = 2;
         }
       }
     }
@@ -1791,6 +1845,1415 @@ export class Renderer {
     return meta;
   }
 
+  // 与 _drawTerrainTile 共享完全一致的地表草地/丘陵配色，确保圆角河岸外侧草坡零色差融合
+  _getLandSurfaceColor(tile, wMeta, night) {
+    if (!tile) return lerpColor('#65A03D', '#1B3632', night * 0.68);
+    const checker = (tile.x + tile.y) % 2 === 0;
+    const bioWave = (Math.sin(tile.x * 0.31 + tile.y * 0.23) * Math.cos(tile.x * 0.17 - tile.y * 0.29) + 1) * 0.5;
+    if (tile.terrain === 'sand') {
+      const sandDay = lerpColor(checker ? '#EED79B' : '#E9D092', '#E2C57E', bioWave * 0.45);
+      return lerpColor(sandDay, '#3A414C', night * 0.68);
+    }
+    if (tile.terrain === 'hill') {
+      const hillDay = lerpColor(checker ? '#5A9639' : '#559036', '#4D8733', bioWave * 0.5);
+      return lerpColor(hillDay, '#18312D', night * 0.68);
+    }
+    const grassBase = lerpColor(checker ? '#69A440' : '#65A03D', '#5D9839', bioWave * 0.52);
+    const rMask = wMeta?.kind === 'land' ? wMeta.riverMask || 0 : 0;
+    const lushGrass = rMask ? lerpColor(grassBase, '#508E36', 0.28) : grassBase;
+    return lerpColor(lushGrass, '#1B3632', night * 0.68);
+  }
+
+  // 选择性水体接缝菱形路径：仅对相邻水体边微扩 +0.85px 消除格缝，临陆边严格贴齐零溢边（彻底杜绝草坪青色发丝漏边！）
+  _waterTilePath(ctx, sx, sy, tw, th, landMask, diagLandMask) {
+    const eps = 0.85 / Math.max(12, tw);
+    const eN = landMask & 1 ? 0 : eps;
+    const eE = landMask & 2 ? 0 : eps;
+    const eS = landMask & 4 ? 0 : eps;
+    const eW = landMask & 8 ? 0 : eps;
+    const nwU = -0.5 - (eW && !(eN && (diagLandMask & 8)) ? eW : 0);
+    const nwV = -0.5 - (eN && !(eW && (diagLandMask & 8)) ? eN : 0);
+    const neU = 0.5 + (eE && !(eN && (diagLandMask & 1)) ? eE : 0);
+    const neV = -0.5 - (eN && !(eE && (diagLandMask & 1)) ? eN : 0);
+    const seU = 0.5 + (eE && !(eS && (diagLandMask & 2)) ? eE : 0);
+    const seV = 0.5 + (eS && !(eE && (diagLandMask & 2)) ? eS : 0);
+    const swU = -0.5 - (eW && !(eS && (diagLandMask & 4)) ? eW : 0);
+    const swV = 0.5 + (eS && !(eW && (diagLandMask & 4)) ? eS : 0);
+    ctx.beginPath();
+    ctx.moveTo(sx + (nwU - nwV) * tw, sy + (nwU + nwV) * th);
+    ctx.lineTo(sx + (neU - neV) * tw, sy + (neU + neV) * th);
+    ctx.lineTo(sx + (seU - seV) * tw, sy + (seU + seV) * th);
+    ctx.lineTo(sx + (swU - swV) * tw, sy + (swU + swV) * th);
+    ctx.closePath();
+  }
+
+  // 判定空置陆地拐角地块是否可圆滑削角形成自然内弯河湾（3=NE, 6=SE, 9=NW, 12=SW；有建筑/桥梁时保持方正岸线）
+  _getCarvedRiverCoveMask(eng, waterMeta, gx, gy) {
+    if (gx < 0 || gy < 0 || gx >= MAX_GRID_SIZE || gy >= MAX_GRID_SIZE) return 0;
+    const tile = eng.tileAt(gx, gy);
+    if (!tile || tile.terrain === 'water' || tile.terrain === 'sand') return 0;
+    if (tile.building || getTrackOverlays(tile).length) return 0;
+    const wm = waterMeta[tile.idx];
+    if (!wm || wm.kind !== 'land' || wm.oceanMask) return 0;
+    const rm = wm.riverMask || 0;
+    if (rm !== 3 && rm !== 6 && rm !== 9 && rm !== 12) return 0;
+    const checkPair = (dx1, dy1, dx2, dy2) => {
+      const t1 = eng.tileAt(gx + dx1, gy + dy1);
+      const t2 = eng.tileAt(gx + dx2, gy + dy2);
+      const td = eng.tileAt(gx + dx1 + dx2, gy + dy1 + dy2);
+      if (!t1 || !t2 || !td) return false;
+      const m1 = waterMeta[t1.idx];
+      const m2 = waterMeta[t2.idx];
+      const md = waterMeta[td.idx];
+      if (!m1 || !m2 || !md || m1.kind !== 'river' || m2.kind !== 'river' || md.kind !== 'river') return false;
+      if (t1.building || t2.building || getTrackOverlays(t1).length || getTrackOverlays(t2).length) return false;
+      return true;
+    };
+    if (rm === 3 && checkPair(0, -1, 1, 0)) return 3;
+    if (rm === 6 && checkPair(0, 1, 1, 0)) return 6;
+    if (rm === 12 && checkPair(0, 1, -1, 0)) return 12;
+    if (rm === 9 && checkPair(0, -1, -1, 0)) return 9;
+    return 0;
+  }
+
+  // 判定河道水格的外凸直角是否启用 1/4 圆弧圆角（bit0=NW, bit1=NE, bit2=SE, bit3=SW；桥墩格及紧邻引桥坡道角保持方正）
+  _getRiverOuterCornerMask(eng, tile, wMeta) {
+    if (!tile || !wMeta || wMeta.kind !== 'river') return 0;
+    if (tile.building || getTrackOverlays(tile).length) return 0;
+    const isRoadNb = (dx, dy) => {
+      const nb = eng.tileAt(tile.x + dx, tile.y + dy);
+      if (!nb) return false;
+      if (nb.building && (FACILITY_MAP[nb.building.id]?.isRoad || FACILITY_MAP[nb.building.id]?.isTrack)) return true;
+      return getTrackOverlays(nb).length > 0;
+    };
+    const lm = wMeta.landMask || 0;
+    const sm = wMeta.sandMask || 0;
+    let out = 0;
+    if ((lm & 9) === 9 && !(sm & 9) && !isRoadNb(0, -1) && !isRoadNb(-1, 0)) out |= 1;
+    if ((lm & 3) === 3 && !(sm & 3) && !isRoadNb(0, -1) && !isRoadNb(1, 0)) out |= 2;
+    if ((lm & 6) === 6 && !(sm & 6) && !isRoadNb(0, 1) && !isRoadNb(1, 0)) out |= 4;
+    if ((lm & 12) === 12 && !(sm & 12) && !isRoadNb(0, 1) && !isRoadNb(-1, 0)) out |= 8;
+    return out;
+  }
+
+  // 统一无格缝 2.5D 连续河道水系渲染管线（C1 连续弯道、连续岸距水深渐层、世界空间流纹、分层雕塑河岸、摇曳芦苇鹅卵石与精致轻舟）
+  _drawContinuousRivers(ctx, eng, waterMeta, cam, H, W, vis, tw, th, night, t, isMacroLOD) {
+    const vp = this.getViewport(H, W);
+    const baseX = vp.cx + cam.panX;
+    const baseY = vp.cy - (MAX_GRID_SIZE - 1) * th + cam.panY;
+    const toX = (gx, gy) => baseX + (gx - gy) * tw;
+    const toY = (gx, gy) => baseY + (gx + gy) * th;
+    const s = tw / ISO_TW;
+    const K = 0.55228475; // 1/4 圆标准三次贝塞尔控制点系数，实现世界空间严格 C1 连续圆弧弯道！
+    const eps = 0.9 / Math.max(12, tw);
+
+    const minGx = vis.minGx;
+    const maxGx = vis.maxGx;
+    const minGy = vis.minGy;
+    const maxGy = vis.maxGy;
+
+    const riverTiles = [];
+    const coveMap = new Map();
+    const carvedCoves = [];
+    let minSX = Infinity;
+    let maxSX = -Infinity;
+    let minSY = Infinity;
+    let maxSY = -Infinity;
+
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const tile = eng.tileAt(gx, gy);
+        if (!tile) continue;
+        const wm = waterMeta[tile.idx];
+        if (!wm) continue;
+        const sx = toX(gx, gy);
+        const sy = toY(gx, gy);
+        if (sx < -tw * 3.2 || sx > W + tw * 3.2 || sy < -th * 5.2 || sy > H + th * 6.2) continue;
+        if (tile.terrain === 'water' && wm.kind === 'river') {
+          const outerMask = this._getRiverOuterCornerMask(eng, tile, wm);
+          const hasBridge = !!(tile.building || getTrackOverlays(tile).length);
+          riverTiles.push({ gx, gy, sx, sy, tile, wm, outerMask, hasBridge });
+          if (sx < minSX) minSX = sx;
+          if (sx > maxSX) maxSX = sx;
+          if (sy < minSY) minSY = sy;
+          if (sy > maxSY) maxSY = sy;
+        } else if (wm.kind === 'land' && wm.riverMask) {
+          const cm = this._getCarvedRiverCoveMask(eng, waterMeta, gx, gy);
+          if (cm) {
+            coveMap.set(tile.idx, cm);
+            carvedCoves.push({ gx, gy, sx, sy, tile, cm });
+          }
+        }
+      }
+    }
+
+    if (riverTiles.length === 0) return;
+
+    const getCoveAt = (gx, gy) => {
+      if (gx < 0 || gy < 0 || gx >= MAX_GRID_SIZE || gy >= MAX_GRID_SIZE) return 0;
+      const idx = gy * MAX_GRID_SIZE + gx;
+      if (coveMap.has(idx)) return coveMap.get(idx);
+      const cm = this._getCarvedRiverCoveMask(eng, waterMeta, gx, gy);
+      coveMap.set(idx, cm);
+      return cm;
+    };
+
+    const addQuarterArc = (ax, ay, cx, cy, bx, by) => {
+      const c1x = ax + (cx - ax) * K;
+      const c1y = ay + (cy - ay) * K;
+      const c2x = bx + (cx - bx) * K;
+      const c2y = by + (cy - by) * K;
+      ctx.bezierCurveTo(toX(c1x, c1y), toY(c1x, c1y), toX(c2x, c2y), toY(c2x, c2y), toX(bx, by), toY(bx, by));
+    };
+
+    const fogStyle = night > 0.4 ? 'rgba(15, 23, 42, 0.34)' : 'rgba(226, 245, 255, 0.22)';
+
+    // ---- 1) 河道外凸圆角外侧草坡补底（精确采样相邻陆地地表色与未解锁雾层，与邻格草坪零色差零缝隙） ----
+    const fillOuterCornerGrass = (gx, gy, p1x, p1y, vx, vy, p2x, p2y, nb1, nb2) => {
+      const c1 = nb1 ? this._getLandSurfaceColor(nb1, waterMeta[nb1.idx], night) : null;
+      const c2 = nb2 ? this._getLandSurfaceColor(nb2, waterMeta[nb2.idx], night) : null;
+      const fillCol = c1 && c2 ? lerpColor(c1, c2, 0.5) : c1 || c2 || lerpColor('#65A03D', '#1B3632', night * 0.68);
+      ctx.beginPath();
+      ctx.moveTo(toX(p1x, p1y), toY(p1x, p1y));
+      ctx.lineTo(toX(vx, vy), toY(vx, vy));
+      ctx.lineTo(toX(p2x, p2y), toY(p2x, p2y));
+      ctx.closePath();
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      const locked1 = !!(nb1 && !nb1.unlocked);
+      const locked2 = !!(nb2 && !nb2.unlocked);
+      if (locked1 || locked2) {
+        ctx.save();
+        if (locked1 !== locked2) ctx.globalAlpha = 0.5;
+        ctx.fillStyle = fogStyle;
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    for (const rt of riverTiles) {
+      const om = rt.outerMask;
+      if (!om) continue;
+      const { gx, gy } = rt;
+      if (om & 1) {
+        fillOuterCornerGrass(gx, gy, gx - 0.5, gy, gx - 0.5, gy - 0.5, gx, gy - 0.5, eng.tileAt(gx - 1, gy), eng.tileAt(gx, gy - 1));
+      }
+      if (om & 2) {
+        fillOuterCornerGrass(gx, gy, gx, gy - 0.5, gx + 0.5, gy - 0.5, gx + 0.5, gy, eng.tileAt(gx, gy - 1), eng.tileAt(gx + 1, gy));
+      }
+      if (om & 4) {
+        fillOuterCornerGrass(gx, gy, gx + 0.5, gy, gx + 0.5, gy + 0.5, gx, gy + 0.5, eng.tileAt(gx + 1, gy), eng.tileAt(gx, gy + 1));
+      }
+      if (om & 8) {
+        fillOuterCornerGrass(gx, gy, gx, gy + 0.5, gx - 0.5, gy + 0.5, gx - 0.5, gy, eng.tileAt(gx, gy + 1), eng.tileAt(gx - 1, gy));
+      }
+    }
+
+    // ---- 2) 收集全部顺时针定向河岸段（行进方向右侧为水、左侧为陆），按半格整数端点串联为完整平滑岸线链 ----
+    const segs = [];
+    for (const rt of riverTiles) {
+      const { gx, gy, wm, outerMask, hasBridge } = rt;
+      const lm = wm.landMask || 0;
+      const sm = wm.sandMask || 0;
+      const rNW = !!(outerMask & 1);
+      const rNE = !!(outerMask & 2);
+      const rSE = !!(outerMask & 4);
+      const rSW = !!(outerMask & 8);
+
+      // W 岸（Left -> Top）
+      if (lm & 8) {
+        const isSand = !!(sm & 8);
+        const nbCove = getCoveAt(gx - 1, gy);
+        if (!rSW && nbCove !== 6) {
+          segs.push({ ax: gx - 0.5, ay: gy + 0.5, bx: gx - 0.5, by: gy, curved: false, isSand, hasBridge, gx, gy });
+        }
+        if (!rNW && nbCove !== 3) {
+          segs.push({ ax: gx - 0.5, ay: gy, bx: gx - 0.5, by: gy - 0.5, curved: false, isSand, hasBridge, gx, gy });
+        }
+      }
+      // N 岸（Top -> Right）
+      if (lm & 1) {
+        const isSand = !!(sm & 1);
+        const nbCove = getCoveAt(gx, gy - 1);
+        if (!rNW && nbCove !== 12) {
+          segs.push({ ax: gx - 0.5, ay: gy - 0.5, bx: gx, by: gy - 0.5, curved: false, isSand, hasBridge, gx, gy });
+        }
+        if (!rNE && nbCove !== 6) {
+          segs.push({ ax: gx, ay: gy - 0.5, bx: gx + 0.5, by: gy - 0.5, curved: false, isSand, hasBridge, gx, gy });
+        }
+      }
+      // E 岸（Right -> Bottom）
+      if (lm & 2) {
+        const isSand = !!(sm & 2);
+        const nbCove = getCoveAt(gx + 1, gy);
+        if (!rNE && nbCove !== 9) {
+          segs.push({ ax: gx + 0.5, ay: gy - 0.5, bx: gx + 0.5, by: gy, curved: false, isSand, hasBridge, gx, gy });
+        }
+        if (!rSE && nbCove !== 12) {
+          segs.push({ ax: gx + 0.5, ay: gy, bx: gx + 0.5, by: gy + 0.5, curved: false, isSand, hasBridge, gx, gy });
+        }
+      }
+      // S 岸（Bottom -> Left）
+      if (lm & 4) {
+        const isSand = !!(sm & 4);
+        const nbCove = getCoveAt(gx, gy + 1);
+        if (!rSE && nbCove !== 3) {
+          segs.push({ ax: gx + 0.5, ay: gy + 0.5, bx: gx, by: gy + 0.5, curved: false, isSand, hasBridge, gx, gy });
+        }
+        if (!rSW && nbCove !== 9) {
+          segs.push({ ax: gx, ay: gy + 0.5, bx: gx - 0.5, by: gy + 0.5, curved: false, isSand, hasBridge, gx, gy });
+        }
+      }
+
+      // 外凸 1/4 圆角弧
+      if (rNW) segs.push({ ax: gx - 0.5, ay: gy, cx: gx - 0.5, cy: gy - 0.5, bx: gx, by: gy - 0.5, curved: true, isSand: false, hasBridge: false, gx, gy });
+      if (rNE) segs.push({ ax: gx, ay: gy - 0.5, cx: gx + 0.5, cy: gy - 0.5, bx: gx + 0.5, by: gy, curved: true, isSand: false, hasBridge: false, gx, gy });
+      if (rSE) segs.push({ ax: gx + 0.5, ay: gy, cx: gx + 0.5, cy: gy + 0.5, bx: gx, by: gy + 0.5, curved: true, isSand: false, hasBridge: false, gx, gy });
+      if (rSW) segs.push({ ax: gx, ay: gy + 0.5, cx: gx - 0.5, cy: gy + 0.5, bx: gx - 0.5, by: gy, curved: true, isSand: false, hasBridge: false, gx, gy });
+    }
+
+    // 内凹削角 1/4 圆弧（严格保持行进方向右侧为水，与外凸圆弧在边中点 C1 平滑相切！）
+    for (const cv of carvedCoves) {
+      const { gx, gy, cm } = cv;
+      if (cm === 3) {
+        segs.push({ ax: gx + 0.5, ay: gy, cx: gx + 0.5, cy: gy - 0.5, bx: gx, by: gy - 0.5, curved: true, isSand: false, hasBridge: false, gx, gy });
+      } else if (cm === 6) {
+        segs.push({ ax: gx, ay: gy + 0.5, cx: gx + 0.5, cy: gy + 0.5, bx: gx + 0.5, by: gy, curved: true, isSand: false, hasBridge: false, gx, gy });
+      } else if (cm === 12) {
+        segs.push({ ax: gx - 0.5, ay: gy, cx: gx - 0.5, cy: gy + 0.5, bx: gx, by: gy + 0.5, curved: true, isSand: false, hasBridge: false, gx, gy });
+      } else if (cm === 9) {
+        segs.push({ ax: gx, ay: gy - 0.5, cx: gx - 0.5, cy: gy - 0.5, bx: gx - 0.5, by: gy, curved: true, isSand: false, hasBridge: false, gx, gy });
+      }
+    }
+
+    // 串联为连续多段链（消除半透明水深渐变与护岸描边的接点重叠亮斑！）
+    const ptKey = (x, y) => `${Math.round(x * 2)},${Math.round(y * 2)}`;
+    const outMap = new Map();
+    const inDeg = new Map();
+    for (let i = 0; i < segs.length; i++) {
+      const sg = segs[i];
+      const sk = ptKey(sg.ax, sg.ay);
+      const ek = ptKey(sg.bx, sg.by);
+      if (!outMap.has(sk)) outMap.set(sk, []);
+      outMap.get(sk).push(i);
+      inDeg.set(ek, (inDeg.get(ek) || 0) + 1);
+    }
+    const used = new Uint8Array(segs.length);
+    const chains = [];
+    const buildChain = (startIdx) => {
+      const ch = [];
+      let idx = startIdx;
+      while (idx !== -1 && !used[idx]) {
+        used[idx] = 1;
+        const sg = segs[idx];
+        ch.push(sg);
+        const ek = ptKey(sg.bx, sg.by);
+        const list = outMap.get(ek);
+        let next = -1;
+        if (list) {
+          for (let j = 0; j < list.length; j++) {
+            if (!used[list[j]]) {
+              next = list[j];
+              break;
+            }
+          }
+        }
+        idx = next;
+      }
+      if (ch.length) chains.push(ch);
+    };
+    for (let i = 0; i < segs.length; i++) {
+      if (!used[i] && !inDeg.get(ptKey(segs[i].ax, segs[i].ay))) buildChain(i);
+    }
+    for (let i = 0; i < segs.length; i++) {
+      if (!used[i]) buildChain(i);
+    }
+
+    // ---- 3) 构建单一连续平滑河道裁剪区（零内部格缝、零外溢青边！） ----
+    ctx.save();
+    ctx.beginPath();
+    for (const rt of riverTiles) {
+      const { gx, gy, wm, outerMask } = rt;
+      const lm = wm.landMask || 0;
+      const dm = wm.diagLandMask || 0;
+      const rNW = !!(outerMask & 1);
+      const rNE = !!(outerMask & 2);
+      const rSE = !!(outerMask & 4);
+      const rSW = !!(outerMask & 8);
+      const eN = lm & 1 ? 0 : eps;
+      const eE = lm & 2 ? 0 : eps;
+      const eS = lm & 4 ? 0 : eps;
+      const eW = lm & 8 ? 0 : eps;
+
+      // 若对角陆地未削角且双侧均水，则顶点不外扩以免渗入对角陆地
+      const nwBlock = !!(eN && eW && (dm & 8) && getCoveAt(gx - 1, gy - 1) !== 6);
+      const neBlock = !!(eN && eE && (dm & 1) && getCoveAt(gx + 1, gy - 1) !== 12);
+      const seBlock = !!(eS && eE && (dm & 2) && getCoveAt(gx + 1, gy + 1) !== 9);
+      const swBlock = !!(eS && eW && (dm & 4) && getCoveAt(gx - 1, gy + 1) !== 3);
+
+      if (rNW) {
+        ctx.moveTo(toX(gx - 0.5, gy), toY(gx - 0.5, gy));
+        addQuarterArc(gx - 0.5, gy, gx - 0.5, gy - 0.5, gx, gy - 0.5);
+      } else {
+        const vx = gx - 0.5 - (nwBlock ? 0 : eW);
+        const vy = gy - 0.5 - (nwBlock ? 0 : eN);
+        ctx.moveTo(toX(vx, vy), toY(vx, vy));
+      }
+
+      if (rNE) {
+        ctx.lineTo(toX(gx, gy - 0.5), toY(gx, gy - 0.5));
+        addQuarterArc(gx, gy - 0.5, gx + 0.5, gy - 0.5, gx + 0.5, gy);
+      } else {
+        const vx = gx + 0.5 + (neBlock ? 0 : eE);
+        const vy = gy - 0.5 - (neBlock ? 0 : eN);
+        ctx.lineTo(toX(vx, vy), toY(vx, vy));
+      }
+
+      if (rSE) {
+        ctx.lineTo(toX(gx + 0.5, gy), toY(gx + 0.5, gy));
+        addQuarterArc(gx + 0.5, gy, gx + 0.5, gy + 0.5, gx, gy + 0.5);
+      } else {
+        const vx = gx + 0.5 + (seBlock ? 0 : eE);
+        const vy = gy + 0.5 + (seBlock ? 0 : eS);
+        ctx.lineTo(toX(vx, vy), toY(vx, vy));
+      }
+
+      if (rSW) {
+        ctx.lineTo(toX(gx, gy + 0.5), toY(gx, gy + 0.5));
+        addQuarterArc(gx, gy + 0.5, gx - 0.5, gy + 0.5, gx - 0.5, gy);
+      } else {
+        const vx = gx - 0.5 - (swBlock ? 0 : eW);
+        const vy = gy + 0.5 + (swBlock ? 0 : eS);
+        ctx.lineTo(toX(vx, vy), toY(vx, vy));
+      }
+      ctx.closePath();
+    }
+
+    for (const cv of carvedCoves) {
+      const { gx, gy, cm } = cv;
+      if (cm === 3) {
+        ctx.moveTo(toX(gx, gy - 0.5 - eps), toY(gx, gy - 0.5 - eps));
+        ctx.lineTo(toX(gx + 0.5 + eps, gy - 0.5 - eps), toY(gx + 0.5 + eps, gy - 0.5 - eps));
+        ctx.lineTo(toX(gx + 0.5 + eps, gy), toY(gx + 0.5 + eps, gy));
+        ctx.lineTo(toX(gx + 0.5, gy), toY(gx + 0.5, gy));
+        addQuarterArc(gx + 0.5, gy, gx + 0.5, gy - 0.5, gx, gy - 0.5);
+        ctx.closePath();
+      } else if (cm === 6) {
+        ctx.moveTo(toX(gx + 0.5 + eps, gy), toY(gx + 0.5 + eps, gy));
+        ctx.lineTo(toX(gx + 0.5 + eps, gy + 0.5 + eps), toY(gx + 0.5 + eps, gy + 0.5 + eps));
+        ctx.lineTo(toX(gx, gy + 0.5 + eps), toY(gx, gy + 0.5 + eps));
+        ctx.lineTo(toX(gx, gy + 0.5), toY(gx, gy + 0.5));
+        addQuarterArc(gx, gy + 0.5, gx + 0.5, gy + 0.5, gx + 0.5, gy);
+        ctx.closePath();
+      } else if (cm === 12) {
+        ctx.moveTo(toX(gx, gy + 0.5 + eps), toY(gx, gy + 0.5 + eps));
+        ctx.lineTo(toX(gx - 0.5 - eps, gy + 0.5 + eps), toY(gx - 0.5 - eps, gy + 0.5 + eps));
+        ctx.lineTo(toX(gx - 0.5 - eps, gy), toY(gx - 0.5 - eps, gy));
+        ctx.lineTo(toX(gx - 0.5, gy), toY(gx - 0.5, gy));
+        addQuarterArc(gx - 0.5, gy, gx - 0.5, gy + 0.5, gx, gy + 0.5);
+        ctx.closePath();
+      } else if (cm === 9) {
+        ctx.moveTo(toX(gx - 0.5 - eps, gy), toY(gx - 0.5 - eps, gy));
+        ctx.lineTo(toX(gx - 0.5 - eps, gy - 0.5 - eps), toY(gx - 0.5 - eps, gy - 0.5 - eps));
+        ctx.lineTo(toX(gx, gy - 0.5 - eps), toY(gx, gy - 0.5 - eps));
+        ctx.lineTo(toX(gx, gy - 0.5), toY(gx, gy - 0.5));
+        addQuarterArc(gx, gy - 0.5, gx - 0.5, gy - 0.5, gx - 0.5, gy);
+        ctx.closePath();
+      }
+    }
+    ctx.clip();
+
+    // ---- 4) 连续河道光学水深着色（深水主航道底色 + 河口蔚蓝融色 + 沿真实曲线岸线的无缝浅水渐层！） ----
+    const duskWarmth = Math.sin(Math.min(1, Math.max(0, night / 0.85)) * Math.PI);
+    const deepCol = lerpColor('#116883', '#061E2E', night * 0.84);
+    const midCol = lerpColor('#1C8C9D', '#0A2C3B', night * 0.83);
+    const bankCol = lerpColor('#39BAA7', '#103D4A', night * 0.82);
+    const shallowRimCol = lerpColor('#66D9C6', '#1D5866', night * 0.8);
+
+    ctx.fillStyle = deepCol;
+    ctx.fillRect(minSX - tw * 2.5, minSY - th * 3.5, maxSX - minSX + tw * 5, maxSY - minSY + th * 7);
+
+    // 沿完整连续岸线链向河心描边 5 阶光学浅水带（直河段与 S 弯道均自然贴岸浅青、河心深碧，零菱形色块跳变！）
+    const traceAllChains = () => {
+      ctx.beginPath();
+      for (const ch of chains) {
+        const first = ch[0];
+        ctx.moveTo(toX(first.ax, first.ay), toY(first.ax, first.ay));
+        for (let i = 0; i < ch.length; i++) {
+          const sg = ch[i];
+          if (sg.curved) addQuarterArc(sg.ax, sg.ay, sg.cx, sg.cy, sg.bx, sg.by);
+          else ctx.lineTo(toX(sg.bx, sg.by), toY(sg.bx, sg.by));
+        }
+      }
+    };
+
+    if (chains.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const depthBands = isMacroLOD
+        ? [
+            [30 * s, midCol, 0.58],
+            [13 * s, bankCol, 0.72],
+          ]
+        : [
+            [46 * s, midCol, 0.42],
+            [31 * s, midCol, 0.54],
+            [19.5 * s, lerpColor(midCol, bankCol, 0.56), 0.62],
+            [10.8 * s, bankCol, 0.72],
+            [4.8 * s, shallowRimCol, 0.34],
+          ];
+      traceAllChains();
+      for (const [lw, col, a] of depthBands) {
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(1, lw);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 河口平滑渐融海湾：沿入海口流向用线性梯度无缝衔接海洋首行河口浅海色，彻底消除河海交界硬折线与白沫拦水坝！
+    const oceanShallow = lerpColor('#44D1DC', '#144460', night * 0.82);
+    const oceanMid = lerpColor('#1E95C6', '#0B2D4A', night * 0.83);
+    const mouthEdgeCol = lerpColor(oceanShallow, oceanMid, 0.34);
+    for (const rt of riverTiles) {
+      if (!(rt.wm.oceanEdgeMask & 4)) continue;
+      const gx = rt.gx;
+      const gy = rt.gy;
+      const gFromX = toX(gx, gy - 1.65);
+      const gFromY = toY(gx, gy - 1.65);
+      const gToX = toX(gx, gy + 0.5);
+      const gToY = toY(gx, gy + 0.5);
+      const mg = ctx.createLinearGradient(gFromX, gFromY, gToX, gToY);
+      const colInt = parseHexColor(mouthEdgeCol, 0x2aa8ce);
+      const rC = (colInt >> 16) & 255;
+      const gC = (colInt >> 8) & 255;
+      const bC = colInt & 255;
+      mg.addColorStop(0, `rgba(${rC},${gC},${bC},0)`);
+      mg.addColorStop(0.55, `rgba(${rC},${gC},${bC},0.52)`);
+      mg.addColorStop(1, `rgba(${rC},${gC},${bC},0.98)`);
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.moveTo(toX(gx - 0.55, gy - 1.7), toY(gx - 0.55, gy - 1.7));
+      ctx.lineTo(toX(gx + 0.55, gy - 1.7), toY(gx + 0.55, gy - 1.7));
+      ctx.lineTo(toX(gx + 0.55, gy + 0.55), toY(gx + 0.55, gy + 0.55));
+      ctx.lineTo(toX(gx - 0.55, gy + 0.55), toY(gx - 0.55, gy + 0.55));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // ---- 5) 世界空间连续有机水流纹、浅水焦散光斑与灵动微芒（彻底告别每格刻板复制的三条短弧与圆点！） ----
+    const sampleFlow = (fx, fy) => {
+      const ix = Math.floor(fx);
+      const iy = Math.floor(fy);
+      const u = fx - ix;
+      const v = fy - iy;
+      let sxF = 0;
+      let syF = 0;
+      let wSum = 0;
+      for (let dy = 0; dy <= 1; dy++) {
+        const ny = iy + dy;
+        if (ny < 0 || ny >= MAX_GRID_SIZE) continue;
+        const wy = dy === 0 ? 1 - v : v;
+        for (let dx = 0; dx <= 1; dx++) {
+          const nx = ix + dx;
+          if (nx < 0 || nx >= MAX_GRID_SIZE) continue;
+          const m = waterMeta[ny * MAX_GRID_SIZE + nx];
+          if (!m || m.kind !== 'river') continue;
+          const w = (dx === 0 ? 1 - u : u) * wy;
+          sxF += m.flowDx * w;
+          syF += m.flowDy * w;
+          wSum += w;
+        }
+      }
+      if (wSum < 1e-4) return [0, 1];
+      const l = Math.hypot(sxF, syF) || 1;
+      return [sxF / l, syF / l];
+    };
+
+    const hash01 = (a, b) => {
+      const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+      return v - Math.floor(v);
+    };
+
+    if (!isMacroLOD) {
+      // 5a) 柔和浅水微焦散光晕（低透明、跨格漂移，赋予水体通透深度感）
+      const causticCol = duskWarmth > 0.28
+        ? '253, 214, 178'
+        : night > 0.45
+          ? '125, 211, 252'
+          : '165, 250, 240';
+      const causticBaseAlpha = night > 0.5 ? 0.055 : 0.085;
+      for (const rt of riverTiles) {
+        const h = hash01(rt.gx + 1.3, rt.gy + 2.7);
+        if (h > 0.58) continue;
+        const drift = Math.sin(t * 0.85 + h * 12.5 + rt.gy * 0.45) * 0.14;
+        const cgx = rt.gx + (hash01(rt.gx, rt.gy + 9.1) - 0.5) * 0.65;
+        const cgy = rt.gy + (hash01(rt.gx + 5.7, rt.gy) - 0.5) * 0.65 + drift;
+        const cx = toX(cgx, cgy);
+        const cy = toY(cgx, cgy);
+        const rx = Math.max(0.8, (5.5 + h * 6.5) * s);
+        const ry = Math.max(0.6, rx * 0.44);
+        const pulse = 0.65 + 0.35 * Math.sin(t * 1.9 + h * 19.3);
+        ctx.fillStyle = `rgba(${causticCol}, ${(causticBaseAlpha * pulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, -0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5b) 顺流跨格丝绸感水流细纹（沿双线性流场平流，弯道处自然弯曲，绝不暴露网格！）
+      const ribRgb = duskWarmth > 0.32
+        ? '255, 224, 194'
+        : night > 0.45
+          ? '165, 234, 252'
+          : '232, 255, 252';
+      const troughAlphaMax = night > 0.45 ? 0.16 : 0.12;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (const rt of riverTiles) {
+        const lanes = rt.wm.depth >= 1 ? 2 : 1;
+        for (let k = 0; k < lanes; k++) {
+          const hA = hash01(rt.gx * 1.7 + k * 7.3, rt.gy * 1.9 + k * 3.1);
+          const hB = hash01(rt.gx * 2.3 + k * 5.1, rt.gy * 1.3 + k * 8.9);
+          const hC = hash01(rt.gx * 0.9 + k * 11.7, rt.gy * 2.7 + k * 4.3);
+          if (k === 1 && hC > 0.68) continue;
+
+          const speed = 0.24 + hA * 0.16;
+          const phase = posMod(t * speed + hB, 1);
+          const fade = Math.sin(phase * Math.PI);
+          if (fade < 0.04) continue;
+
+          const span = (0.58 + hC * 0.56);
+          const startGx = rt.gx + (hA - 0.5) * 0.72 + (phase - 0.5) * rt.wm.flowDx * 0.7;
+          const startGy = rt.gy + (hB - 0.5) * 0.72 + (phase - 0.5) * rt.wm.flowDy * 0.7;
+          const pts = [];
+          let curX = startGx;
+          let curY = startGy;
+          const steps = 4;
+          const stepLen = span / steps;
+          for (let st = 0; st <= steps; st++) {
+            const [fdx, fdy] = sampleFlow(curX, curY);
+            const perpX = -fdy;
+            const perpY = fdx;
+            const wig = Math.sin(t * 1.7 + hA * 18 + st * 1.15) * 0.038;
+            pts.push([toX(curX + perpX * wig, curY + perpY * wig), toY(curX + perpX * wig, curY + perpY * wig)]);
+            curX += fdx * stepLen;
+            curY += fdy * stepLen;
+          }
+
+          const drawSmoothRibbon = (dyOff) => {
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1] + dyOff);
+            for (let pIdx = 1; pIdx < pts.length - 1; pIdx++) {
+              const mx = (pts[pIdx][0] + pts[pIdx + 1][0]) * 0.5;
+              const my = (pts[pIdx][1] + pts[pIdx + 1][1]) * 0.5;
+              ctx.quadraticCurveTo(pts[pIdx][0], pts[pIdx][1] + dyOff, mx, my + dyOff);
+            }
+            const last = pts[pts.length - 1];
+            ctx.lineTo(last[0], last[1] + dyOff);
+            ctx.stroke();
+          };
+
+          const baseW = (0.72 + hC * 0.48) * s;
+          // 轻微暗波谷衬托水纹立体感
+          ctx.strokeStyle = `rgba(6, 46, 66, ${(fade * troughAlphaMax).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.65, baseW * 1.15);
+          drawSmoothRibbon(0.9 * s);
+
+          // 柔光丝绸水波脊线
+          const hiAlpha = fade * (night > 0.45 ? 0.22 : 0.24 + hB * 0.14);
+          ctx.strokeStyle = `rgba(${ribRgb}, ${hiAlpha.toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.6, baseW);
+          drawSmoothRibbon(0);
+        }
+
+        // 5c) 纤细星芒水面碎光（极细长针状微澜，绝非生硬白椭圆点！）
+        const spHash = hash01(rt.gx * 3.7, rt.gy * 5.3);
+        const twk = Math.sin(t * 2.6 + spHash * 27.4 + rt.gx * 1.4 + rt.gy * 2.1);
+        if (twk > 0.72) {
+          const sa = Math.pow((twk - 0.72) / 0.28, 1.5);
+          const sgx = rt.gx + (hash01(rt.gx + 4.1, rt.gy + 1.9) - 0.5) * 0.72;
+          const sgy = rt.gy + (hash01(rt.gx + 8.3, rt.gy + 6.2) - 0.5) * 0.72;
+          const spx = toX(sgx, sgy);
+          const spy = toY(sgx, sgy);
+          const glCol = duskWarmth > 0.3
+            ? `rgba(255, 232, 198, ${(sa * 0.62).toFixed(3)})`
+            : night > 0.45
+              ? `rgba(204, 240, 255, ${(sa * 0.45).toFixed(3)})`
+              : `rgba(255, 254, 240, ${(sa * 0.68).toFixed(3)})`;
+          ctx.fillStyle = glCol;
+          const glW = Math.max(0.7, (1.8 + spHash * 1.2) * s);
+          const glH = Math.max(0.35, 0.52 * s);
+          ctx.beginPath();
+          ctx.moveTo(spx - glW, spy);
+          ctx.lineTo(spx, spy - glH);
+          ctx.lineTo(spx + glW, spy);
+          ctx.lineTo(spx, spy + glH);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 5d) 跨河桥墩下方水体投影、入水柔环与顺流分水涟漪
+        if (rt.hasBridge) {
+          const fdx = rt.wm.flowDx;
+          const fdy = rt.wm.flowDy;
+          const vx = (fdx - fdy) * tw;
+          const vy = (fdx + fdy) * th;
+          const vLen = Math.hypot(vx, vy) || 1;
+          const ux = vx / vLen;
+          const uy = vy / vLen;
+          // 桥墩底座水下接触阴影
+          ctx.fillStyle = night > 0.45 ? 'rgba(3, 14, 24, 0.34)' : 'rgba(6, 38, 54, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(rt.sx, rt.sy + 2.4 * s, Math.max(1, 9.5 * s), Math.max(0.6, 4.4 * s), 0, 0, Math.PI * 2);
+          ctx.fill();
+          const wp = posMod(t * 0.85 + rt.gx * 0.31 + rt.gy * 0.43, 1);
+          const wa = Math.sin(wp * Math.PI) * (night > 0.45 ? 0.24 : 0.46);
+          ctx.strokeStyle = `rgba(235, 253, 255, ${wa.toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.75, 1.0 * s);
+          ctx.beginPath();
+          ctx.ellipse(
+            rt.sx + ux * (2.5 + wp * 3.5) * s,
+            rt.sy + 2.2 * s + uy * (2.5 + wp * 3.5) * s,
+            Math.max(0.6, (3.4 + wp * 5.2) * s),
+            Math.max(0.4, (1.6 + wp * 2.4) * s),
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
+        }
+      }
+    }
+
+    // ---- 6) 2.5D 分层雕塑河岸（连续弯曲土石分层坡面、明暗受光差、湿润水际暗带、浅水柔影与微起伏草坡悬檐） ----
+    const bankDrop = Math.max(2.2, 5.8 * s);
+    const sandDrop = Math.max(1.4, 3.1 * s);
+    const grassLip = Math.max(1.1, 2.05 * s);
+
+    // 将每条岸线链细分为密集采样点以同时服务：上岸立体坡体、下岸前景柔影、水际鹅卵石与摇曳芦苇丛
+    const sampleSegPoints = (sg) => {
+      const steps = sg.curved ? (isMacroLOD ? 5 : 10) : 2;
+      const pts = [];
+      if (!sg.curved) {
+        const ax = toX(sg.ax, sg.ay);
+        const ay = toY(sg.ax, sg.ay);
+        const bx = toX(sg.bx, sg.by);
+        const by = toY(sg.bx, sg.by);
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          pts.push({ x: ax + (bx - ax) * u, y: ay + (by - ay) * u, gx: sg.ax + (sg.bx - sg.ax) * u, gy: sg.ay + (sg.by - sg.ay) * u });
+        }
+      } else {
+        const p0x = sg.ax;
+        const p0y = sg.ay;
+        const c1x = sg.ax + (sg.cx - sg.ax) * K;
+        const c1y = sg.ay + (sg.cy - sg.ay) * K;
+        const c2x = sg.bx + (sg.cx - sg.bx) * K;
+        const c2y = sg.by + (sg.cy - sg.by) * K;
+        const p3x = sg.bx;
+        const p3y = sg.by;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const om = 1 - u;
+          const gxP = om * om * om * p0x + 3 * om * om * u * c1x + 3 * om * u * u * c2x + u * u * u * p3x;
+          const gyP = om * om * om * p0y + 3 * om * om * u * c1y + 3 * om * u * u * c2y + u * u * u * p3y;
+          pts.push({ x: toX(gxP, gyP), y: toY(gxP, gyP), gx: gxP, gy: gyP });
+        }
+      }
+      return pts;
+    };
+
+    const reedAnchors = [];
+    const pebbleAnchors = [];
+    const bankStones = [];
+
+    // 6a) 上岸（W 迎光侧 / N 背光侧 / 弯道切线连续过渡）分层立体护岸与投射水影
+    for (const ch of chains) {
+      const upperChords = [];
+      const fgRun = [];
+
+      for (let si = 0; si < ch.length; si++) {
+        const sg = ch[si];
+        const pts = sampleSegPoints(sg);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const tx = b.x - a.x;
+          const ty = b.y - a.y;
+          const len = Math.hypot(tx, ty);
+          if (len < 0.01) continue;
+          const nx = -ty / len;
+          const ny = tx / len; // 指向水体内部的屏幕空间单位法线
+
+          // 上岸向弯道轮廓切点微微延展 (ny >= -0.18)，由外层河道 clip 精确裁出自然 3D 圆柱转折！
+          if (ny >= -0.18) {
+            const drop = sg.isSand ? sandDrop : bankDrop;
+            const sun = Math.max(0, Math.min(1, (nx + 0.65) / 1.3));
+            upperChords.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, ux: tx / len, uy: ty / len, nx, ny, drop, sun, isSand: sg.isSand, hasBridge: sg.hasBridge, gx: (a.gx + b.gx) * 0.5, gy: (a.gy + b.gy) * 0.5 });
+
+            // 采样微生态（仅在清晰可见的纯上岸非桥梁非沙滩处播种）
+            if (!isMacroLOD && !sg.isSand && !sg.hasBridge && ny > 0.35 && s >= 0.56) {
+              const mx = (a.x + b.x) * 0.5;
+              const my = (a.y + b.y) * 0.5;
+              const mgx = (a.gx + b.gx) * 0.5;
+              const mgy = (a.gy + b.gy) * 0.5;
+              const rh = hash01(Math.round(mgx * 4) * 1.3, Math.round(mgy * 4) * 2.1);
+              if (i === 0 && !sg.curved) {
+                if (rh < 0.34) pebbleAnchors.push({ x: mx, y: my + drop + 0.4 * s, sun, seed: rh });
+                if (rh > 0.62) reedAnchors.push({ x: mx, y: my + drop * 0.34, sun, seed: rh, isUpper: true, phase: mgx * 1.1 + mgy * 0.85 });
+                if (rh >= 0.25 && rh <= 0.78) bankStones.push({ x: mx, y: my + drop * (0.48 + (rh - 0.25) * 0.62), sun, seed: rh });
+              } else if (sg.curved && i === 4) {
+                if (rh < 0.45) pebbleAnchors.push({ x: mx, y: my + drop + 0.35 * s, sun, seed: rh });
+                if (rh > 0.52) reedAnchors.push({ x: mx, y: my + drop * 0.36, sun, seed: rh, isUpper: true, phase: mgx * 1.1 + mgy * 0.85 });
+              }
+            }
+          }
+
+          if (ny < 0.04) {
+            fgRun.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, nx, ny, isSand: sg.isSand, hasBridge: sg.hasBridge, gx: (a.gx + b.gx) * 0.5, gy: (a.gy + b.gy) * 0.5 });
+            if (!isMacroLOD && !sg.isSand && !sg.hasBridge && ny < -0.45 && i === 0 && !sg.curved && s >= 0.6) {
+              const mgx = (a.gx + b.gx) * 0.5;
+              const mgy = (a.gy + b.gy) * 0.5;
+              const fh = hash01(Math.round(mgx * 4) * 3.1, Math.round(mgy * 4) * 1.7);
+              if (fh > 0.66) {
+                reedAnchors.push({ x: (a.x + b.x) * 0.5 + nx * 0.9 * s, y: (a.y + b.y) * 0.5 + ny * 0.9 * s, sun: 0.55, seed: fh, isUpper: false, phase: mgx * 0.9 + mgy * 1.2 });
+              } else if (fh < 0.24) {
+                pebbleAnchors.push({ x: (a.x + b.x) * 0.5 + nx * 1.8 * s, y: (a.y + b.y) * 0.5 + ny * 1.8 * s, sun: 0.5, seed: fh });
+              }
+            }
+          }
+        }
+      }
+
+      // 6a-1: 投射在浅水上的双层连续柔和岸影（按连续片段合成单一闭合带，消除半透明重叠加深条纹！）
+      if (upperChords.length > 0) {
+        const pad = 0.45;
+        const runs = [];
+        let curRun = [];
+        for (let i = 0; i < upperChords.length; i++) {
+          const c = upperChords[i];
+          const prev = curRun.length ? curRun[curRun.length - 1] : null;
+          if (prev && (Math.hypot(c.ax - prev.bx, c.ay - prev.by) > 1.2 || c.isSand !== prev.isSand)) {
+            runs.push(curRun);
+            curRun = [];
+          }
+          curRun.push(c);
+        }
+        if (curRun.length) runs.push(curRun);
+
+        for (const run of runs) {
+          const isSand = run[0].isSand;
+          const shBase = isSand ? 'rgba(210, 178, 114, 0.20)' : night > 0.45 ? 'rgba(3, 14, 24, 0.36)' : 'rgba(6, 38, 54, 0.24)';
+          const shOuter = isSand ? 'rgba(210, 178, 114, 0.09)' : night > 0.45 ? 'rgba(3, 14, 24, 0.15)' : 'rgba(6, 38, 54, 0.10)';
+          const fillShadowRibbon = (extraH, style) => {
+            ctx.fillStyle = style;
+            ctx.beginPath();
+            ctx.moveTo(run[0].ax, run[0].ay + run[0].drop);
+            for (let i = 0; i < run.length; i++) {
+              ctx.lineTo(run[i].bx, run[i].by + run[i].drop);
+            }
+            for (let i = run.length - 1; i >= 0; i--) {
+              ctx.lineTo(run[i].bx, run[i].by + run[i].drop + extraH);
+            }
+            ctx.lineTo(run[0].ax, run[0].ay + run[0].drop + extraH);
+            ctx.closePath();
+            ctx.fill();
+          };
+          fillShadowRibbon(4.8 * s, shOuter);
+          fillShadowRibbon(2.2 * s, shBase);
+        }
+
+        // 6a-2: 分层土石护岸坡面（表层暖土 -> 中层夯土岩层 -> 水际深湿泥石带，随受光角平滑明暗过渡）
+        for (const c of upperChords) {
+          const x0 = c.ax - c.ux * pad;
+          const y0 = c.ay - c.uy * pad;
+          const x1 = c.bx + c.ux * pad;
+          const y1 = c.by + c.uy * pad;
+          const d = c.drop;
+
+          if (c.isSand) {
+            const topSand = lerpColor(lerpColor('#D7B26B', '#E8C782', c.sun), '#343D48', night * 0.72);
+            const wetSand = lerpColor(lerpColor('#B18A4A', '#C39C59', c.sun), '#252C36', night * 0.75);
+            ctx.fillStyle = topSand;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.lineTo(x1, y1 + d);
+            ctx.lineTo(x0, y0 + d);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = wetSand;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0 + d * 0.65);
+            ctx.lineTo(x1, y1 + d * 0.65);
+            ctx.lineTo(x1, y1 + d + 0.4 * s);
+            ctx.lineTo(x0, y0 + d + 0.4 * s);
+            ctx.closePath();
+            ctx.fill();
+            continue;
+          }
+
+          const topEarth = lerpColor(lerpColor('#83694B', '#AC8E65', c.sun), '#283340', night * 0.76);
+          const midEarth = lerpColor(lerpColor('#6B543C', '#907450', c.sun), '#1F2935', night * 0.78);
+          const wetBase = lerpColor(lerpColor('#493827', '#614B34', c.sun), '#141D28', night * 0.8);
+
+          // 完整坡壁底层（表层土）
+          ctx.fillStyle = topEarth;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x1, y1 + d);
+          ctx.lineTo(x0, y0 + d);
+          ctx.closePath();
+          ctx.fill();
+
+          // 中层岩土分层
+          ctx.fillStyle = midEarth;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 + d * 0.42);
+          ctx.lineTo(x1, y1 + d * 0.42);
+          ctx.lineTo(x1, y1 + d);
+          ctx.lineTo(x0, y0 + d);
+          ctx.closePath();
+          ctx.fill();
+
+          // 水际暗湿边缘带
+          ctx.fillStyle = wetBase;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 + d * 0.78);
+          ctx.lineTo(x1, y1 + d * 0.78);
+          ctx.lineTo(x1, y1 + d + 0.35 * s);
+          ctx.lineTo(x0, y0 + d + 0.35 * s);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 6a-3: 微妙的水际贴岸亮泽反光线
+        if (!isMacroLOD) {
+          ctx.strokeStyle = duskWarmth > 0.3
+            ? 'rgba(255, 224, 190, 0.24)'
+            : night > 0.45
+              ? 'rgba(165, 234, 252, 0.20)'
+              : 'rgba(225, 254, 250, 0.34)';
+          ctx.lineWidth = Math.max(0.65, 0.88 * s);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (const c of upperChords) {
+            if (c.ny < 0.05) continue;
+            ctx.moveTo(c.ax, c.ay + c.drop + 0.55 * s);
+            ctx.lineTo(c.bx, c.by + c.drop + 0.55 * s);
+          }
+          ctx.stroke();
+        }
+
+        // 6a-4: 双层立体悬垂草坡压檐（深绿阴影底檐 + 贴合邻格绿草的微起伏草缘）
+        for (const c of upperChords) {
+          if (c.isSand) continue;
+          const x0 = c.ax - c.ux * pad;
+          const y0 = c.ay - c.uy * pad;
+          const x1 = c.bx + c.ux * pad;
+          const y1 = c.by + c.uy * pad;
+          const wave = isMacroLOD
+            ? 0
+            : (Math.sin(c.gx * 6.3 + c.gy * 5.1) * 0.52 + Math.cos(c.gx * 11.7 - c.gy * 8.9) * 0.28) * s;
+          const lipH = Math.max(0.9 * s, grassLip + wave);
+          const underGrass = lerpColor(lerpColor('#346822', '#3F7D29', c.sun), '#112620', night * 0.74);
+          const topGrass = lerpColor(lerpColor('#559337', '#63A23F', c.sun), '#19352E', night * 0.72);
+
+          ctx.fillStyle = underGrass;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 + lipH * 0.52);
+          ctx.lineTo(x1, y1 + lipH * 0.52);
+          ctx.lineTo(x1, y1 + lipH + 0.75 * s);
+          ctx.lineTo(x0, y0 + lipH + 0.75 * s);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = topGrass;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0 - 0.15);
+          ctx.lineTo(x1, y1 - 0.15);
+          ctx.lineTo(x1, y1 + lipH);
+          ctx.lineTo(x0, y0 + lipH);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // 6b) 前景下岸（E / S 岸）连续柔和暗影水际线 + 微亮反光缘 + 细腻草皮边缘修边（连续子路径描边，零端点重叠加深）
+      if (fgRun.length > 0 && !isMacroLOD) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const traceFg = (inwardPx) => {
+          ctx.beginPath();
+          for (let i = 0; i < fgRun.length; i++) {
+            const f = fgRun[i];
+            const prev = i > 0 ? fgRun[i - 1] : null;
+            const connected = !!(prev && Math.hypot(f.ax - prev.bx, f.ay - prev.by) < 1.2);
+            if (!connected) {
+              ctx.moveTo(f.ax + f.nx * inwardPx, f.ay + f.ny * inwardPx);
+            }
+            ctx.lineTo(f.bx + f.nx * inwardPx, f.by + f.ny * inwardPx);
+          }
+        };
+        traceFg(0);
+        ctx.strokeStyle = night > 0.45 ? 'rgba(4, 16, 28, 0.36)' : 'rgba(9, 54, 70, 0.21)';
+        ctx.lineWidth = Math.max(1.6, 4.6 * s);
+        ctx.stroke();
+
+        traceFg(2.0 * s);
+        ctx.strokeStyle = duskWarmth > 0.3
+          ? 'rgba(255, 224, 190, 0.20)'
+          : night > 0.45
+            ? 'rgba(165, 234, 252, 0.16)'
+            : 'rgba(218, 253, 248, 0.25)';
+        ctx.lineWidth = Math.max(0.55, 0.8 * s);
+        ctx.stroke();
+
+        ctx.beginPath();
+        for (let i = 0; i < fgRun.length; i++) {
+          const f = fgRun[i];
+          if (f.isSand) continue;
+          const prev = i > 0 ? fgRun[i - 1] : null;
+          const connected = !!(prev && !prev.isSand && Math.hypot(f.ax - prev.bx, f.ay - prev.by) < 1.2);
+          if (!connected) ctx.moveTo(f.ax, f.ay);
+          ctx.lineTo(f.bx, f.by);
+        }
+        ctx.strokeStyle = lerpColor('#589439', '#19352D', night * 0.72);
+        ctx.lineWidth = Math.max(0.9, 1.45 * s);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 6c) 嵌入河岸坡面的细小自然岩块质感
+    if (!isMacroLOD && bankStones.length > 0) {
+      for (const st of bankStones) {
+        const stoneCol = lerpColor(st.sun > 0.5 ? '#9B8F7E' : '#736A5D', '#2A333E', night * 0.75);
+        const rw = Math.max(0.7, (1.5 + st.seed * 1.4) * s);
+        const rh = Math.max(0.45, (0.7 + (1 - st.seed) * 0.55) * s);
+        ctx.fillStyle = stoneCol;
+        ctx.beginPath();
+        ctx.ellipse(st.x, st.y, rw, rh, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 6d) 水际天然鹅卵石小簇（3~4 颗不同粒径与色相的湿润河石，带水下柔影与顶面微高光）
+    if (!isMacroLOD && pebbleAnchors.length > 0) {
+      const pColors = [
+        lerpColor('#8E9BA3', '#2F3D4B', night * 0.72),
+        lerpColor('#A4947B', '#383A44', night * 0.72),
+        lerpColor('#73828C', '#24313D', night * 0.74),
+      ];
+      const hiCol = night > 0.45 ? 'rgba(186, 230, 253, 0.25)' : 'rgba(255, 252, 240, 0.42)';
+      for (const pb of pebbleAnchors) {
+        const count = pb.seed < 0.16 ? 4 : 3;
+        for (let k = 0; k < count; k++) {
+          const ang = pb.seed * 19 + k * 2.15;
+          const ox = Math.cos(ang) * (1.8 + k * 0.9) * s;
+          const oy = Math.sin(ang) * (0.7 + k * 0.35) * s;
+          const rx = Math.max(0.55, (1.75 - k * 0.28 + (pb.seed * 0.5)) * s);
+          const ry = Math.max(0.38, rx * 0.58);
+          ctx.fillStyle = 'rgba(6, 36, 52, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(pb.x + ox + 0.3 * s, pb.y + oy + 0.45 * s, rx * 1.08, ry * 1.08, 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pColors[k % pColors.length];
+          ctx.beginPath();
+          ctx.ellipse(pb.x + ox, pb.y + oy, rx, ry, (k - 1) * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          if (k === 0) {
+            ctx.fillStyle = hiCol;
+            ctx.beginPath();
+            ctx.ellipse(pb.x + ox - rx * 0.22, pb.y + oy - ry * 0.25, rx * 0.42, ry * 0.35, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // ---- 7) 收集内河游船并在河道裁剪内先绘羽化 V 字尾波与水影（永不溢出到草地，亦绝不被单格菱形裁切！） ----
+    const activeBoats = [];
+    if (!isMacroLOD && s >= 0.52) {
+      const hasBridgeAt = (gx, gy) => {
+        const nb = eng.tileAt(gx, gy);
+        return !!(nb && (nb.building || getTrackOverlays(nb).length));
+      };
+      for (const rt of riverTiles) {
+        if (!rt.wm.hasBoat || rt.hasBridge) continue;
+        if (hasBridgeAt(rt.gx, rt.gy - 1) || hasBridgeAt(rt.gx, rt.gy + 1) || hasBridgeAt(rt.gx + 1, rt.gy)) continue;
+        const [fdx, fdy] = sampleFlow(rt.gx, rt.gy);
+        const driftGrid = Math.sin(t * 0.36 + rt.gy * 0.53) * 0.42;
+        const centerBias = rt.wm.landMask & 8 ? 0.24 : 0;
+        const bgx = rt.gx + centerBias + fdx * driftGrid;
+        const bgy = rt.gy + fdy * driftGrid;
+        const [lfdx, lfdy] = sampleFlow(bgx, bgy);
+        const vx = (lfdx - lfdy) * tw;
+        const vy = (lfdx + lfdy) * th;
+        const vLen = Math.hypot(vx, vy) || 1;
+        const ux = vx / vLen;
+        const uy = vy / vLen;
+        // 真实等距水面横向基向量（在网格平面旋转 90° 后投影至屏幕，保证 V 字尾波与船体严格贴合水面透视！）
+        const rGx = -lfdy;
+        const rGy = lfdx;
+        const rvx = (rGx - rGy) * tw;
+        const rvy = (rGx + rGy) * th;
+        const px = rvx / vLen;
+        const py = rvy / vLen;
+        const bx = toX(bgx, bgy);
+        const by = toY(bgx, bgy) + Math.sin(t * 2.1 + rt.gy) * 0.45 * s;
+        activeBoats.push({ bx, by, ux, uy, px, py, phase: rt.gx * 1.3 + rt.gy * 0.7 });
+      }
+      for (const bt of activeBoats) {
+        this._drawRiverBoat(ctx, bt.bx, bt.by, bt.ux, bt.uy, bt.px, bt.py, s, night, duskWarmth, t, bt.phase, 'wake');
+      }
+    }
+
+    ctx.restore(); // 结束统一平滑河道裁剪区！
+
+    // ---- 8) 岸畔摇曳多叶芦苇与香蒲微生态（在裁剪外绘制，令修长芦叶迎风自然探出岸缘而不被截断！） ----
+    if (!isMacroLOD && reedAnchors.length > 0) {
+      const reedDark = lerpColor('#2B6624', '#102A20', night * 0.72);
+      const reedMid = lerpColor('#4D8E31', '#1B3D2C', night * 0.7);
+      const reedLight = lerpColor('#78B342', '#28523A', night * 0.7);
+      const cattailCol = lerpColor('#6D4323', '#2B1F19', night * 0.72);
+      ctx.lineCap = 'round';
+      for (const rd of reedAnchors) {
+        const sway = Math.sin(t * 2.15 + rd.phase) * 1.35 * s;
+        const blades = rd.isUpper ? 5 : 4;
+        for (let b = 0; b < blades; b++) {
+          const frac = blades > 1 ? b / (blades - 1) - 0.5 : 0;
+          const bx0 = rd.x + frac * 4.2 * s;
+          const by0 = rd.y + Math.abs(frac) * 0.8 * s;
+          const h = (3.8 + ((b * 37 + Math.round(rd.seed * 100)) % 10) * 0.38) * s;
+          const lean = frac * 3.4 * s + sway * (0.7 + (b % 2) * 0.35);
+          ctx.strokeStyle = b === 0 || b === blades - 1 ? reedDark : b % 2 === 0 ? reedMid : reedLight;
+          ctx.lineWidth = Math.max(0.65, (0.95 - Math.abs(frac) * 0.3) * s);
+          ctx.beginPath();
+          ctx.moveTo(bx0, by0);
+          ctx.quadraticCurveTo(bx0 + lean * 0.42, by0 - h * 0.55, bx0 + lean, by0 - h);
+          ctx.stroke();
+
+          // 点缀纤巧棕褐香蒲棒
+          if (rd.isUpper && b === 2 && rd.seed > 0.74 && s >= 0.75) {
+            const tipX = bx0 + lean * 0.86;
+            const tipY = by0 - h * 0.86;
+            ctx.strokeStyle = cattailCol;
+            ctx.lineWidth = Math.max(1.2, 1.65 * s);
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY + 1.3 * s);
+            ctx.lineTo(tipX + lean * 0.1, tipY - 0.9 * s);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    // ---- 9) 精致立体等距内河木舟主体（船体/甲板/竹篷/船夫摇橹与暮夜暖黄船头灯笼，无单格裁剪！） ----
+    for (const bt of activeBoats) {
+      this._drawRiverBoat(ctx, bt.bx, bt.by, bt.ux, bt.uy, bt.px, bt.py, s, night, duskWarmth, t, bt.phase, 'hull');
+    }
+  }
+
+  // 精致 2.5D 等距内河木舟（pass='wake' 在河道裁剪内绘羽化 V 字尾波与水影；pass='hull' 在裁剪外绘完整立体船身与夜景灯笼）
+  _drawRiverBoat(ctx, bx, by, ux, uy, px, py, s, night, duskWarmth, t, phase, pass) {
+    const pt = (fwd, side, up = 0) => [
+      bx + (ux * fwd + px * side) * s,
+      by + (uy * fwd + py * side) * s - up * s,
+    ];
+
+    if (pass === 'wake') {
+      const foamRgb = duskWarmth > 0.3
+        ? '255, 226, 198'
+        : night > 0.45
+          ? '165, 222, 248'
+          : '240, 255, 253';
+      const rippleWobble = Math.sin(t * 2.8 + phase) * 0.38;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 1) 渐变消散外层羽化泡沫尾迹（贴合真实等距水面狭长夹角，尾部柔和淡出至完全透明！）
+      const outerA = night > 0.45 ? 0.11 : 0.19;
+      const innerA = night > 0.45 ? 0.24 : 0.44;
+      for (const side of [-1, 1]) {
+        const w0 = pt(-4.5, side * 1.15);
+        const wMid = pt(-10.5, side * (2.35 + rippleWobble * 0.35));
+        const wEnd = pt(-17.8, side * (3.75 - rippleWobble * 0.25));
+        const wgOut = ctx.createLinearGradient(w0[0], w0[1], wEnd[0], wEnd[1]);
+        wgOut.addColorStop(0, `rgba(${foamRgb}, ${outerA})`);
+        wgOut.addColorStop(0.55, `rgba(${foamRgb}, ${(outerA * 0.48).toFixed(3)})`);
+        wgOut.addColorStop(1, `rgba(${foamRgb}, 0)`);
+        ctx.strokeStyle = wgOut;
+        ctx.lineWidth = Math.max(1.1, 2.5 * s);
+        ctx.beginPath();
+        ctx.moveTo(w0[0], w0[1]);
+        ctx.quadraticCurveTo(wMid[0], wMid[1], wEnd[0], wEnd[1]);
+        ctx.stroke();
+
+        // 2) 细柔内层梯度消散浪纹细丝
+        const iEnd = pt(-13.8, side * (2.75 - rippleWobble * 0.2));
+        const wgIn = ctx.createLinearGradient(w0[0], w0[1], iEnd[0], iEnd[1]);
+        wgIn.addColorStop(0, `rgba(${foamRgb}, ${innerA})`);
+        wgIn.addColorStop(0.6, `rgba(${foamRgb}, ${(innerA * 0.42).toFixed(3)})`);
+        wgIn.addColorStop(1, `rgba(${foamRgb}, 0)`);
+        ctx.strokeStyle = wgIn;
+        ctx.lineWidth = Math.max(0.65, 0.95 * s);
+        ctx.beginPath();
+        ctx.moveTo(w0[0], w0[1]);
+        ctx.quadraticCurveTo(pt(-8.8, side * (1.85 + rippleWobble * 0.25))[0], pt(-8.8, side * (1.85 + rippleWobble * 0.25))[1], iEnd[0], iEnd[1]);
+        ctx.stroke();
+      }
+
+      // 3) 船尾轻盈涟漪横弧
+      const wp = posMod(t * 0.8 + phase * 0.3, 1);
+      for (let k = 0; k < 2; k++) {
+        const kp = posMod(wp + k * 0.5, 1);
+        const back = -6.4 - kp * 6.5;
+        const spread = 1.05 + kp * 1.55;
+        const a = Math.sin(kp * Math.PI) * (night > 0.45 ? 0.16 : 0.3);
+        const aL = pt(back, -spread);
+        const aM = pt(back - 1.0, 0);
+        const aR = pt(back, spread);
+        ctx.strokeStyle = `rgba(${foamRgb}, ${a.toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.55, 0.78 * s);
+        ctx.beginPath();
+        ctx.moveTo(aL[0], aL[1]);
+        ctx.quadraticCurveTo(aM[0], aM[1], aR[0], aR[1]);
+        ctx.stroke();
+      }
+
+      // 4) 船首破水微浪弧
+      const bL = pt(4.8, -1.5);
+      const bTip = pt(8.0, 0);
+      const bR = pt(4.8, 1.5);
+      ctx.strokeStyle = `rgba(${foamRgb}, ${night > 0.45 ? 0.26 : 0.5})`;
+      ctx.lineWidth = Math.max(0.65, 0.95 * s);
+      ctx.beginPath();
+      ctx.moveTo(bL[0], bL[1]);
+      ctx.quadraticCurveTo(bTip[0], bTip[1], bR[0], bR[1]);
+      ctx.stroke();
+
+      // 5) 柔和船体水下投影
+      const sBow = pt(7.0, 0.2, -1.55);
+      const sL1 = pt(2.6, -2.5, -1.55);
+      const sL2 = pt(-3.8, -2.1, -1.55);
+      const sSt = pt(-6.5, 0.1, -1.55);
+      const sR2 = pt(-3.8, 2.5, -1.55);
+      const sR1 = pt(2.6, 2.7, -1.55);
+      ctx.fillStyle = night > 0.45 ? 'rgba(2, 10, 20, 0.44)' : 'rgba(5, 32, 46, 0.32)';
+      ctx.beginPath();
+      ctx.moveTo(sBow[0], sBow[1]);
+      ctx.quadraticCurveTo(sL1[0], sL1[1], sL2[0], sL2[1]);
+      ctx.lineTo(sSt[0], sSt[1]);
+      ctx.lineTo(sR2[0], sR2[1]);
+      ctx.quadraticCurveTo(sR1[0], sR1[1], sBow[0], sBow[1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // 6) 暮光/夜景船头暖黄灯笼水面倒影涟漪
+      if (night > 0.22) {
+        const lanAlpha = Math.min(1, (night - 0.22) / 0.45);
+        const ref = pt(6.6, 0, -0.6);
+        const rg = ctx.createRadialGradient(ref[0], ref[1], 0.5 * s, ref[0], ref[1], 7.5 * s);
+        rg.addColorStop(0, `rgba(253, 224, 130, ${(lanAlpha * 0.42).toFixed(3)})`);
+        rg.addColorStop(0.5, `rgba(245, 158, 11, ${(lanAlpha * 0.16).toFixed(3)})`);
+        rg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(ref[0], ref[1], 7.5 * s, 3.8 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // ---- pass === 'hull'：完整立体尖首木舟、内凹甲板、织布竹篷、摇橹船夫与灯笼 ----
+    ctx.save();
+    const hullDark = lerpColor('#5A3116', '#21140E', night * 0.7);
+    const hullSide = lerpColor('#9A5625', '#3A2316', night * 0.68);
+    const gunwaleCol = lerpColor('#C98242', '#523420', night * 0.65);
+    const deckCol = lerpColor('#DFB178', '#553F2B', night * 0.68);
+    const ribCol = lerpColor('#8D582C', '#332217', night * 0.7);
+
+    const traceHull = (scale, up) => {
+      const bow = pt(7.1 * scale, 0, up);
+      const l1 = pt(3.2 * scale, -2.35 * scale, up);
+      const l2 = pt(-3.8 * scale, -2.05 * scale, up);
+      const stL = pt(-6.3 * scale, -1.15 * scale, up);
+      const stR = pt(-6.3 * scale, 1.15 * scale, up);
+      const r2 = pt(-3.8 * scale, 2.05 * scale, up);
+      const r1 = pt(3.2 * scale, 2.35 * scale, up);
+      ctx.beginPath();
+      ctx.moveTo(bow[0], bow[1]);
+      ctx.bezierCurveTo(l1[0], l1[1], l2[0], l2[1], stL[0], stL[1]);
+      ctx.lineTo(stR[0], stR[1]);
+      ctx.bezierCurveTo(r2[0], r2[1], r1[0], r1[1], bow[0], bow[1]);
+      ctx.closePath();
+    };
+
+    // 1) 深色水线船底外廓
+    traceHull(1.02, 0.0);
+    ctx.fillStyle = hullDark;
+    ctx.fill();
+
+    // 2) 中层木质舷墙
+    traceHull(1.0, 0.95);
+    ctx.fillStyle = hullSide;
+    ctx.fill();
+
+    // 3) 抬高舷缘与内凹原木甲板
+    traceHull(0.98, 1.65);
+    ctx.fillStyle = gunwaleCol;
+    ctx.fill();
+
+    traceHull(0.76, 1.55);
+    ctx.fillStyle = deckCol;
+    ctx.fill();
+
+    // 4) 甲板横座木凳纹理
+    ctx.strokeStyle = ribCol;
+    ctx.lineWidth = Math.max(0.6, 0.85 * s);
+    for (const fPos of [-4.0, 2.6, 4.3]) {
+      const wHalf = fPos > 3.5 ? 0.95 : 1.4;
+      const a = pt(fPos, -wHalf, 1.6);
+      const b = pt(fPos, wHalf, 1.6);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+
+    // 5) 摇橹船夫与划水木桨（船尾轻摇）
+    const oarSwing = Math.sin(t * 2.2 + phase) * 0.95;
+    const oarHand = pt(-4.3, 0.65, 2.9);
+    const oarTip = pt(-6.6 + oarSwing, 4.4, -0.15);
+    ctx.strokeStyle = lerpColor('#6E411F', '#291B12', night * 0.7);
+    ctx.lineWidth = Math.max(0.75, 1.0 * s);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(oarHand[0], oarHand[1]);
+    ctx.lineTo(oarTip[0], oarTip[1]);
+    ctx.stroke();
+    // 桨叶微涟漪
+    ctx.strokeStyle = night > 0.45 ? 'rgba(186,230,253,0.28)' : 'rgba(255,255,255,0.48)';
+    ctx.lineWidth = Math.max(0.55, 0.75 * s);
+    ctx.beginPath();
+    ctx.ellipse(oarTip[0], oarTip[1] + 0.3 * s, Math.max(0.6, 1.45 * s), Math.max(0.35, 0.65 * s), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 船夫剪影（深青布衫 + 暖草帽）
+    const rBody = pt(-4.2, -0.1, 2.65);
+    const rHead = pt(-4.1, -0.1, 3.85);
+    ctx.fillStyle = lerpColor('#254A5C', '#142632', night * 0.65);
+    ctx.beginPath();
+    ctx.ellipse(rBody[0], rBody[1], Math.max(0.65, 1.05 * s), Math.max(0.75, 1.25 * s), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lerpColor('#E9C982', '#6A5B3E', night * 0.62);
+    ctx.beginPath();
+    ctx.ellipse(rHead[0], rHead[1], Math.max(0.65, 1.15 * s), Math.max(0.45, 0.72 * s), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6) 中舱拱形遮阳篷（米白帆布顶 + 阴影侧檐 + 竹骨横筋 + 青色滚边）
+    const cF = 2.05;
+    const cB = -2.55;
+    const cW = 1.85;
+    const canopyLight = lerpColor('#F8F2E4', '#5A6778', night * 0.68);
+    const canopyShade = lerpColor('#D9CEBC', '#3D4856', night * 0.7);
+    const canopyTrim = lerpColor('#2B7A78', '#173E45', night * 0.65);
+    const cabinDark = 'rgba(32, 18, 10, 0.55)';
+
+    // 篷内暗影入口
+    const iF1 = pt(cF, -cW * 0.78, 1.7);
+    const iF2 = pt(cF, cW * 0.78, 1.7);
+    const iFTop = pt(cF, 0, 4.15);
+    ctx.fillStyle = cabinDark;
+    ctx.beginPath();
+    ctx.moveTo(iF1[0], iF1[1]);
+    ctx.quadraticCurveTo(iFTop[0], iFTop[1], iF2[0], iF2[1]);
+    ctx.closePath();
+    ctx.fill();
+
+    // 拱篷主体（先绘整体背光面，再覆前半受光弧面）
+    const fl = pt(cF, -cW, 1.85);
+    const fr = pt(cF, cW, 1.85);
+    const bl = pt(cB, -cW, 1.85);
+    const br = pt(cB, cW, 1.85);
+    const fTop = pt(cF, 0, 4.55);
+    const bTop = pt(cB, 0, 4.55);
+
+    ctx.fillStyle = canopyShade;
+    ctx.beginPath();
+    ctx.moveTo(fl[0], fl[1]);
+    ctx.quadraticCurveTo(fTop[0], fTop[1], fr[0], fr[1]);
+    ctx.lineTo(br[0], br[1]);
+    ctx.quadraticCurveTo(bTop[0], bTop[1], bl[0], bl[1]);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = canopyLight;
+    ctx.beginPath();
+    ctx.moveTo(fl[0], fl[1]);
+    ctx.quadraticCurveTo(fTop[0], fTop[1], pt(cF, cW * 0.18, 3.55)[0], pt(cF, cW * 0.18, 3.55)[1]);
+    ctx.lineTo(pt(cB, cW * 0.18, 3.55)[0], pt(cB, cW * 0.18, 3.55)[1]);
+    ctx.quadraticCurveTo(bTop[0], bTop[1], bl[0], bl[1]);
+    ctx.closePath();
+    ctx.fill();
+
+    // 竹篷横肋与青色檐缘
+    ctx.strokeStyle = night > 0.45 ? 'rgba(22, 32, 46, 0.48)' : 'rgba(120, 96, 68, 0.42)';
+    ctx.lineWidth = Math.max(0.55, 0.75 * s);
+    for (const rPos of [-1.0, 0.5]) {
+      const rl = pt(rPos, -cW * 0.96, 1.9);
+      const rtP = pt(rPos, 0, 4.5);
+      const rr = pt(rPos, cW * 0.96, 1.9);
+      ctx.beginPath();
+      ctx.moveTo(rl[0], rl[1]);
+      ctx.quadraticCurveTo(rtP[0], rtP[1], rr[0], rr[1]);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = canopyTrim;
+    ctx.lineWidth = Math.max(0.75, 1.05 * s);
+    ctx.beginPath();
+    ctx.moveTo(fl[0], fl[1]);
+    ctx.quadraticCurveTo(fTop[0], fTop[1], fr[0], fr[1]);
+    ctx.stroke();
+
+    // 7) 暮光/夜景船头暖黄渔火灯笼
+    if (night > 0.22) {
+      const lanAlpha = Math.min(1, (night - 0.22) / 0.45);
+      const postBase = pt(5.5, 0, 1.6);
+      const lanPos = pt(5.8, 0, 3.1);
+      ctx.strokeStyle = '#3E2B1E';
+      ctx.lineWidth = Math.max(0.6, 0.75 * s);
+      ctx.beginPath();
+      ctx.moveTo(postBase[0], postBase[1]);
+      ctx.lineTo(lanPos[0], lanPos[1]);
+      ctx.stroke();
+
+      const halo = ctx.createRadialGradient(lanPos[0], lanPos[1], 0.3 * s, lanPos[0], lanPos[1], 5.6 * s);
+      halo.addColorStop(0, `rgba(254, 243, 199, ${(lanAlpha * 0.92).toFixed(3)})`);
+      halo.addColorStop(0.38, `rgba(251, 191, 36, ${(lanAlpha * 0.48).toFixed(3)})`);
+      halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(lanPos[0], lanPos[1], 5.6 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(lanPos[0], lanPos[1], Math.max(0.85, 1.15 * s), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _drawWaterTile(ctx, sx, sy, tw, th, tile, wMeta, night, t, bpMode, isMacroLOD = false) {
     const isBlueprint = bpMode === 'power' || bpMode === 'water' || bpMode === 'zone';
     const isUnderground = bpMode === 'underground';
@@ -1803,7 +3266,7 @@ export class Renderer {
     const estuary = wMeta ? wMeta.estuaryBlend || 0 : 0;
     const s = tw / ISO_TW;
 
-    isoDiamond(ctx, sx, sy, tw + 0.85, th + 0.85);
+    this._waterTilePath(ctx, sx, sy, tw, th, landMask, diagLandMask);
     if (isUnderground) {
       ctx.fillStyle = kind === 'river' ? '#193B47' : '#162D45';
       ctx.fill();
@@ -1883,7 +3346,19 @@ export class Renderer {
       const cMid = lerpColor('#1E95C6', '#0B2D4A', night * 0.83);
       const cDeep = lerpColor('#136CA1', '#071E36', night * 0.85);
 
-      if (depth === 0 && !isMacroLOD && landMask) {
+      const mouthDist = wMeta ? wMeta.riverMouthDist || 0 : 0;
+      if (mouthDist === 1 && !isMacroLOD) {
+        // 河口南缘首行海域：与河口线性渐变无缝接轨并向下游平滑融入 cMid，彻底消除河海色差阶梯！
+        const og = makeEdgeGrad(nNx, nNy);
+        og.addColorStop(0, lerpColor(cShallow, cMid, 0.34));
+        og.addColorStop(1, cMid);
+        ctx.fillStyle = og;
+      } else if (mouthDist === 2 && !isMacroLOD) {
+        const og = makeEdgeGrad(nNx, nNy);
+        og.addColorStop(0, cMid);
+        og.addColorStop(1, cDeep);
+        ctx.fillStyle = og;
+      } else if (depth === 0 && !isMacroLOD && landMask) {
         let nx = 0;
         let ny = 0;
         if (landMask & 1) {
