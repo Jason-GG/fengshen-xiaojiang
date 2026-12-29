@@ -1,7 +1,7 @@
 // 自动生成的 2.5D 建筑与 UI 图集清单（由 scripts/process-sprites.mjs 生成）
 export const SPRITE_MANIFEST = {
   "sheets": {
-    "buildings": "assets/buildings-atlas.png",
+    "buildings": "assets/buildings-atlas.webp",
     "ui": "assets/ui-atlas.png",
     "intro": "assets/intro-diorama.jpg",
     "portal": "assets/portal-skyline.jpg"
@@ -584,6 +584,116 @@ export const SPRITE_MANIFEST = {
       "w": 356,
       "h": 238,
       "anchorX": 0.498,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "city_wall": {
+      "sheet": "buildings",
+      "x": 4,
+      "y": 2302,
+      "w": 192,
+      "h": 188,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.1
+    },
+    "city_wall_ns": {
+      "sheet": "buildings",
+      "x": 204,
+      "y": 2302,
+      "w": 192,
+      "h": 170,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.06
+    },
+    "city_wall_ew": {
+      "sheet": "buildings",
+      "x": 404,
+      "y": 2302,
+      "w": 192,
+      "h": 157,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.06
+    },
+    "city_gate": {
+      "sheet": "buildings",
+      "x": 604,
+      "y": 2302,
+      "w": 198,
+      "h": 179,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.16
+    },
+    "watch_tower": {
+      "sheet": "buildings",
+      "x": 810,
+      "y": 2302,
+      "w": 192,
+      "h": 226,
+      "anchorX": 0.5,
+      "anchorY": 0.96,
+      "tileSpan": 1.16
+    },
+    "treasury_vault": {
+      "sheet": "buildings",
+      "x": 4,
+      "y": 2536,
+      "w": 196,
+      "h": 173,
+      "anchorX": 0.499,
+      "anchorY": 0.96,
+      "tileSpan": 1.16
+    },
+    "barracks": {
+      "sheet": "buildings",
+      "x": 208,
+      "y": 2536,
+      "w": 350,
+      "h": 280,
+      "anchorX": 0.499,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "cavalry_stable": {
+      "sheet": "buildings",
+      "x": 566,
+      "y": 2536,
+      "w": 356,
+      "h": 259,
+      "anchorX": 0.5,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "war_senate": {
+      "sheet": "buildings",
+      "x": 4,
+      "y": 2824,
+      "w": 335,
+      "h": 310,
+      "anchorX": 0.5,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "siege_bastion": {
+      "sheet": "buildings",
+      "x": 347,
+      "y": 2824,
+      "w": 310,
+      "h": 295,
+      "anchorX": 0.499,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "siege_workshop": {
+      "sheet": "buildings",
+      "x": 665,
+      "y": 2824,
+      "w": 356,
+      "h": 278,
+      "anchorX": 0.5,
       "anchorY": 0.985,
       "tileSpan": 2.04
     }

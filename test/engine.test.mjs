@@ -114,10 +114,23 @@ test('配置完整性：8大类55项设施(含9项罗马军政城防、6座世�
     'ocean_resort',
     'river_resort',
     'forest_resort',
+    'city_wall',
+    'city_gate',
+    'watch_tower',
+    'treasury_vault',
+    'barracks',
+    'cavalry_stable',
+    'war_senate',
+    'siege_bastion',
+    'siege_workshop',
   ]) {
     assert.equal(resolveBuildingSpriteKey({ id: newId, level: 1 }), newId);
     assert.ok(SPRITE_MANIFEST.sprites[newId], `新建筑 ${newId} 应存在独立 2.5D 图集精灵`);
   }
+  assert.ok(SPRITE_MANIFEST.sprites.city_wall_ns && SPRITE_MANIFEST.sprites.city_wall_ew, '城墙应具备 N-S 与 E-W 定向连续精灵');
+  assert.equal(resolveBuildingSpriteKey({ id: 'city_wall', level: 2, wallMask: 5 }), 'city_wall_ns');
+  assert.equal(resolveBuildingSpriteKey({ id: 'city_wall', level: 2, wallMask: 10 }), 'city_wall_ew');
+  assert.equal(resolveBuildingSpriteKey({ id: 'city_wall', level: 2, wallMask: 3 }), 'city_wall');
 });
 
 test('开局初始化、道路自动掩码、无缝升级林荫大道与防拆除保护', () => {

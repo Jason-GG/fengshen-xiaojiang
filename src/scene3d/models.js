@@ -75,7 +75,8 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
             : isCorner
               ? 1
               : 0;
-  const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}:${overWater ? 1 : 0}`;
+  const wallMask = id === 'city_wall' ? (b.wallMask || 0) : 0;
+  const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}:${overWater ? 1 : 0}:${wallMask}`;
 
   const tpl = pal.getTemplate(tplKey, (builder) => {
     const shared = getSharedMaterials(pal);
@@ -100,7 +101,13 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
       id === 'lake_palace' ||
       id === 'river_resort' ||
       id === 'hospital' ||
-      id === 'stadium';
+      id === 'stadium' ||
+      id === 'war_senate' ||
+      id === 'treasury_vault' ||
+      id === 'barracks' ||
+      id === 'siege_bastion' ||
+      id === 'siege_workshop' ||
+      id === 'city_gate';
     const plinthMat = isLawnPlinth
       ? shared.lawn
       : isPlazaPlinth
@@ -131,7 +138,7 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
     const handled =
       buildZoneOrUtility(builder, pal, id, lv, cleanTech, variant, shared) ||
       buildCivicOrLandmark(builder, pal, id, lv, shared, { isCorner }) ||
-      buildMilitaryStructure(builder, pal, id, lv, shared);
+      buildMilitaryStructure(builder, pal, id, lv, shared, { wallMask });
     if (!handled) {
       builder.box(shared.creamMat, 0, 0.28, 0, 0.68, 0.46, 0.68);
     }

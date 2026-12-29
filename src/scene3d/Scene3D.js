@@ -428,7 +428,8 @@ export class Scene3D {
         } else {
           activeIndices.add(tile.idx);
           const isCornerMetro = b.id === 'metro_station' && ((b.trackMask || 0) & (1 | 4)) !== 0 && ((b.trackMask || 0) & (2 | 8)) !== 0;
-          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}:${b.isOverWater ? 1 : 0}`;
+          const wallMaskKey = b.id === 'city_wall' ? (b.wallMask || 0) : 0;
+          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}:${b.isOverWater ? 1 : 0}:${wallMaskKey}`;
           const [fw, fh] = getFacilityFootprint(def);
           const [cx, cy] = eng.getFootprintCenter(tile.x, tile.y, def);
           let baseY = 0;
@@ -518,7 +519,18 @@ export class Scene3D {
       return 0;
     }
 
-    if (id === 'lake_park' || id === 'lake_palace' || id === 'ocean_resort' || id === 'river_resort' || id === 'forest_resort') {
+    if (id === 'lake_park' || id === 'lake_palace' || id === 'ocean_resort' || id === 'river_resort' || id === 'forest_resort' || id === 'city_wall') {
+      return 0;
+    }
+
+    if (id === 'city_gate') {
+      const wm = b.wallMask || 0;
+      const rm = b.roadMask || 0;
+      const wallNS = (wm & (1 | 4)) !== 0;
+      const wallEW = (wm & (2 | 8)) !== 0;
+      if (wallNS && !wallEW) return Math.PI / 2;
+      if (wallEW && !wallNS) return 0;
+      if ((rm & (2 | 8)) !== 0 && !(rm & (1 | 4))) return Math.PI / 2;
       return 0;
     }
 

@@ -6159,15 +6159,33 @@ export class Renderer {
       const dx = sx - drawW * sp.anchorX;
       const baseLift = isMulti ? th * Math.max(fw, fh) * 0.98 : th * 0.92;
       const dy = sy + baseLift - drawH * sp.anchorY;
+      const flipGate =
+        id === 'city_gate' &&
+        ((((b.wallMask || 0) & (1 | 4)) !== 0 && ((b.wallMask || 0) & (2 | 8)) === 0) ||
+          (((b.wallMask || 0) & (2 | 8)) === 0 && ((b.roadMask || 0) & (2 | 8)) !== 0 && ((b.roadMask || 0) & (1 | 4)) === 0));
 
       if (isBlueprint) ctx.globalAlpha = 0.82;
-      ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
+      if (flipGate) {
+        ctx.save();
+        ctx.translate(sx, 0);
+        ctx.scale(-1, 1);
+        ctx.translate(-sx, 0);
+        ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
+      }
 
       if (night > 0.25 && !isBlueprint && !isMacroLOD && this.assets) {
         const tinted = this.assets.getTintedSheet(sp.sheet, '#0C1A38');
         if (tinted) {
           ctx.save();
           ctx.globalAlpha = Math.min(0.46, night * 0.44);
+          if (flipGate) {
+            ctx.translate(sx, 0);
+            ctx.scale(-1, 1);
+            ctx.translate(-sx, 0);
+          }
           ctx.drawImage(tinted, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
           ctx.restore();
         }
@@ -6565,6 +6583,52 @@ export class Renderer {
       ctx.fillStyle = `rgba(253, 224, 71, ${g})`;
       ctx.beginPath();
       ctx.arc(sx, dy + drawH * 0.08, safeR(2.6 * s), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'watch_tower' || id === 'siege_bastion' || id === 'war_senate') {
+      // 罗马军政堡垒与元老院：铜盆烽火微光（暮夜增强）+ 鎏金穹顶日芒
+      const flicker = 0.65 + 0.35 * Math.sin(t * 6.2 + phase);
+      const fireAlpha = Math.min(0.88, (0.28 + night * 0.55) * flicker);
+      const braziers =
+        id === 'watch_tower'
+          ? [[0.0, 0.14]]
+          : id === 'siege_bastion'
+            ? [[-0.14, 0.34], [0.16, 0.34]]
+            : [[-0.11, 0.65], [0.06, 0.72]];
+      for (const [bx, by] of braziers) {
+        ctx.fillStyle = `rgba(251, 146, 60, ${fireAlpha})`;
+        ctx.beginPath();
+        ctx.arc(sx + drawW * bx, dy + drawH * by, safeR((id === 'watch_tower' ? 3.2 : 3.8) * s), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(254, 240, 138, ${fireAlpha * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(sx + drawW * bx, dy + drawH * by, safeR(1.6 * s), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (id === 'war_senate') {
+        const g = 0.35 + 0.55 * Math.sin(t * 2.4 + phase);
+        ctx.fillStyle = `rgba(254, 240, 138, ${g * 0.75})`;
+        ctx.beginPath();
+        ctx.arc(sx + drawW * 0.02, dy + drawH * 0.12, safeR(2.8 * s), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (id === 'treasury_vault') {
+      // 帝国金库鎏金穹顶阳光扫芒
+      const g = 0.3 + 0.55 * Math.sin(t * 2.6 + phase);
+      ctx.fillStyle = `rgba(254, 240, 138, ${g * 0.72})`;
+      ctx.beginPath();
+      ctx.arc(sx + drawW * 0.03, dy + drawH * 0.22, safeR(2.4 * s), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'siege_workshop') {
+      // 攻城工坊铁匠熔炉暖火与石烟囱轻烟
+      const pulse = 0.65 + 0.35 * Math.sin(t * 5.0 + phase);
+      ctx.fillStyle = `rgba(251, 146, 60, ${(0.34 + night * 0.42) * pulse})`;
+      ctx.beginPath();
+      ctx.arc(sx - drawW * 0.08, dy + drawH * 0.46, safeR(5.5 * s), 0, Math.PI * 2);
+      ctx.fill();
+      const p = posMod(t * 0.46 + phase, 1);
+      ctx.fillStyle = `rgba(226, 232, 240, ${(1 - p) * 0.36})`;
+      ctx.beginPath();
+      ctx.arc(sx - drawW * 0.17 + Math.sin(p * 4 + phase) * 4 * s, dy + drawH * 0.18 - p * 16 * s, safeR((2.4 + p * 3.8) * s), 0, Math.PI * 2);
       ctx.fill();
     } else if (id === 'park' || id === 'central_park') {
       // 樱花花瓣 / 生态萤火缓缓飘落
