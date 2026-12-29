@@ -255,11 +255,17 @@ export class WorldLayer3D {
   }
 
   syncTerrain(eng) {
-    // Build lightweight hash of unlock state + mapId + terrain
+    // Build lightweight hash of unlock state + mapId + occupied hill tiles
     let unlockBits = `${eng.mapId || 'sunny_bay'}:`;
     for (const sec of LAND_SECTORS) {
       unlockBits += eng.isSectorUnlocked(sec.sx, sec.sy) ? '1' : '0';
     }
+    let hillOcc = ':';
+    for (let i = 0; i < eng.grid.length; i++) {
+      const t = eng.grid[i];
+      if (t && t.terrain === 'hill' && (t.building || t.occupiedBy)) hillOcc += `${i},`;
+    }
+    unlockBits += hillOcc;
     if (unlockBits === this._terrainHash) return false;
     this._terrainHash = unlockBits;
 
@@ -422,7 +428,7 @@ export class WorldLayer3D {
     }
 
     // 2) Soft organic hill contours (gentle rolling sunlit hill swells)
-    const moundTiles = hillTiles.filter((t) => !t.building && ((t.x * 13 + t.y * 29) % 3 !== 0));
+    const moundTiles = hillTiles.filter((t) => !t.building && !t.occupiedBy && ((t.x * 13 + t.y * 29) % 3 !== 0));
     if (moundTiles.length > 0) {
       const hillGeo = new SphereGeometry(0.65, 10, 6);
       const hillMat = texMat(this.pal, 'meadowGrass', '#BED28C', 0.92, 0.01, 0.62, 0.024, { bumpTex: 'meadowBump' });

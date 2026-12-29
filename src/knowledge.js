@@ -404,6 +404,33 @@ export const CITY_KNOWLEDGE = {
     summary: '以开阔水景为天然前庭，将宏伟玻璃穹顶、石柱廊桥与叠水喷泉嵌入城市核心水岸，把天然湖泊升级为全城最具辨识度的国际文旅会客厅。',
     ruleTip: '2×2 湖心观澜地标！无需道路紧贴即可直接落成于 2×2 湖泊或岸线，涉水建造触发 +25% 湖心奇观文旅溢价与全城 +12 幸福，支持举办国际水岸盛会！',
   },
+  ocean_resort: {
+    id: 'ocean_resort',
+    cat: 'leisure',
+    concept: '滨海可持续生态文旅与架空木屋建筑',
+    en: 'Coastal Eco-Tourism & Over-Water Stilt Resorts',
+    city: '马尔代夫珊瑚环礁 · 澳大利亚大堡礁滨海度假区',
+    summary: '高标准滨海度假区以架空栈桥与低密度水上木屋替代大面积填海硬化，完整保留潮间带白沙、珊瑚泻湖与海风微气候，实现旅游营收与海洋生态双赢。',
+    ruleTip: '2×2 海滨专属度假村！需建于大海、沙滩或内湾泻湖旁/水面上，紧邻大海激活 +35% 黄金海岸文旅溢价（沙滩/泻湖 +22%），并带来全城 +8 幸福！',
+  },
+  river_resort: {
+    id: 'river_resort',
+    cat: 'leisure',
+    concept: '滨河蓝道复兴与低影响亲水旅居',
+    en: 'Riparian Corridor Revitalization & Blueway Hospitality',
+    city: '中国桂林漓江 · 法国卢瓦尔河谷生态旅居',
+    summary: '通过退岸还绿、保留自然河漫滩与亲水木栈道，将原本易受洪涝困扰的河岸带重塑为皮划艇慢行、林泉观景与湿地净水一体的活力河畔蓝道。',
+    ruleTip: '2×2 河畔专属度假村！需建于天然河道、内湾泻湖或湖园水畔，紧邻天然河流享 +35% 黄金河岸文旅溢价（内湾/湖畔 +20%）与 24 点沿河吸污！',
+  },
+  forest_resort: {
+    id: 'forest_resort',
+    cat: 'leisure',
+    concept: '森林康养（Shinrin-yoku）与亲生物木构建筑',
+    en: 'Biophilic Forest Bathing & Low-Impact Timber Retreats',
+    city: '日本箱根森林温泉 · 北欧松林木屋生态度假区',
+    summary: '依托原生针叶林坡与植物绿楔布局原木树屋与天然汤泉，既利用森林芬多精与高负氧离子为高密都市提供康养绿肺，又以轻型木构减少山地开挖碳排。',
+    ruleTip: '2×2 森林专属度假村！需建于天然松林山坡或公园/植物园生态绿带旁，坐拥天然松林坡享 +35% 文旅溢价（公园绿带 +20%）与高达 36 点强力空气净化！',
+  },
 };
 
 export const KNOWLEDGE_ORDER = Object.keys(CITY_KNOWLEDGE);
@@ -497,6 +524,14 @@ export const URBAN_DISCOVERIES = [
     reward: 500,
     color: '#FBBF24',
     tip: '汇聚多座国际著名奇观，荣膺世界文旅名城！',
+  },
+  {
+    id: 'disc_eco_resort',
+    title: '生态文旅：自然秘境度假村落成！',
+    short: '自然秘境度假',
+    reward: 280,
+    color: '#14B8A6',
+    tip: '依海、临河或枕林落成生态度假村，将滨海、河廊与森林绿脉转化为高附加值低碳文旅资产！',
   },
 ];
 

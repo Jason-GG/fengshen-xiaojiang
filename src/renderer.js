@@ -862,7 +862,7 @@ export class Renderer {
             this._drawFacility(ctx, sx, sy, tw, th, tile.building, night, t, isBlueprint, isMacroLOD, gx, gy);
             ctx.restore();
           }
-        } else if (!tile.unlocked && tile.terrain !== 'water' && !isOverlay) {
+        } else if (!tile.occupiedBy && !tile.unlocked && tile.terrain !== 'water' && !isOverlay) {
           // 未解锁行政区自然森林（伪随机有机分布 + 轻微偏移，消除行列僵硬感！）
           const hashMod = isMacroLOD ? 10 : 6;
           const orgHash = Math.abs(((gx * 73 + gy * 131) ^ (gx * 19 + gy * 37 + gx * gy)) % hashMod);
@@ -875,7 +875,7 @@ export class Renderer {
             this._drawScenicTree(ctx, sx + jx, sy + 2 * cam.zoom + jy, 0.9 * cam.zoom, kind, isBlueprint, isOverlay, night);
             ctx.restore();
           }
-        } else if (tile.terrain === 'hill' && !isOverlay && (!isMacroLOD || (gx + gy) % 2 === 0)) {
+        } else if (!tile.occupiedBy && tile.terrain === 'hill' && !isOverlay && (!isMacroLOD || (gx + gy) % 2 === 0)) {
           this._drawScenicTree(ctx, sx, sy + 2 * cam.zoom, 1.0 * cam.zoom, 'pine', isBlueprint, isOverlay, night);
         }
 
@@ -5909,7 +5909,13 @@ export class Renderer {
       ctx.restore();
     }
 
-    const wfSuffix = check.waterfrontBonus && def.waterfrontBonusGen ? ` (+${def.waterfrontBonusGen}💧)` : check.isOverWater ? ' 🌊湖面' : '';
+    const wfSuffix = check.biomeShortTag
+      ? ` ${check.biomeShortTag}`
+      : check.waterfrontBonus && def.waterfrontBonusGen
+        ? ` (+${def.waterfrontBonusGen}💧)`
+        : check.isOverWater
+          ? ' 🌊湖面'
+          : '';
     const label = check.ok
       ? `${isMulti ? `${fw}×${fh} ` : ''}${def.short} -$${check.cost}${wfSuffix}`
       : check.reason;
@@ -6666,6 +6672,66 @@ export class Renderer {
           ctx.fill();
         }
       }
+    } else if (id === 'ocean_resort') {
+      // 2×2 海滨度假村：珊瑚泻湖日光波纹 + 暮色水上木屋与海景长廊暖灯
+      const rp = posMod(t * 0.56 + phase, 1);
+      ctx.strokeStyle = night > 0.35 ? `rgba(125, 211, 252, ${Math.sin(rp * Math.PI) * 0.38})` : `rgba(255, 255, 255, ${Math.sin(rp * Math.PI) * 0.62})`;
+      ctx.lineWidth = Math.max(0.8, 1.2 * s);
+      ctx.beginPath();
+      ctx.ellipse(sx - drawW * 0.06, dy + drawH * 0.68, safeR((7 + rp * 11) * s), safeR((3.2 + rp * 5) * s), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (night > 0.25) {
+        const gA = Math.min(0.88, night * 0.92);
+        ctx.fillStyle = `rgba(254, 240, 138, ${gA})`;
+        for (const [lx, ly] of [[-0.22, 0.34], [0.0, 0.28], [0.22, 0.36], [0.16, 0.58], [0.28, 0.66]]) {
+          ctx.beginPath();
+          ctx.arc(sx + drawW * lx, dy + drawH * ly, safeR(2.8 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (id === 'river_resort') {
+      // 2×2 河畔度假村：翡翠河湾波光 + 叠水瀑布微粒 + 暮色茶亭与拱桥暖灯
+      const rp = posMod(t * 0.5 + phase, 1);
+      ctx.strokeStyle = night > 0.35 ? `rgba(153, 246, 228, ${Math.sin(rp * Math.PI) * 0.38})` : `rgba(255, 255, 255, ${Math.sin(rp * Math.PI) * 0.58})`;
+      ctx.lineWidth = Math.max(0.8, 1.2 * s);
+      ctx.beginPath();
+      ctx.ellipse(sx - drawW * 0.04, dy + drawH * 0.68, safeR((6 + rp * 10) * s), safeR((2.8 + rp * 4.5) * s), -0.2, 0, Math.PI * 2);
+      ctx.stroke();
+      const fp = posMod(t * 1.3 + phase, 1);
+      ctx.fillStyle = `rgba(224, 252, 250, ${(1 - fp) * 0.8})`;
+      ctx.beginPath();
+      ctx.arc(sx + drawW * 0.14, dy + drawH * (0.64 + fp * 0.06), safeR(2.0 * s), 0, Math.PI * 2);
+      ctx.fill();
+      if (night > 0.25) {
+        const gA = Math.min(0.88, night * 0.92);
+        ctx.fillStyle = `rgba(254, 240, 138, ${gA})`;
+        for (const [lx, ly] of [[-0.08, 0.36], [0.06, 0.34], [0.16, 0.42], [-0.14, 0.58], [0.1, 0.62]]) {
+          ctx.beginPath();
+          ctx.arc(sx + drawW * lx, dy + drawH * ly, safeR(2.6 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (id === 'forest_resort') {
+      // 2×2 森林度假村：岩石汤泉袅袅雾气 + 篝火微光摇曳 + 暮色木屋窗灯
+      const stP = posMod(t * 0.45 + phase, 1);
+      ctx.fillStyle = `rgba(240, 253, 255, ${Math.sin(stP * Math.PI) * 0.48})`;
+      ctx.beginPath();
+      ctx.arc(sx + drawW * 0.09, dy + drawH * (0.64 - stP * 0.09), safeR((3.2 + stP * 4.2) * s), 0, Math.PI * 2);
+      ctx.fill();
+      const flick = 0.55 + 0.45 * Math.sin(t * 6.5 + phase);
+      ctx.fillStyle = `rgba(251, 146, 60, ${0.42 + flick * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(sx - drawW * 0.14, dy + drawH * 0.62, safeR((2.6 + flick * 1.4) * s), 0, Math.PI * 2);
+      ctx.fill();
+      if (night > 0.25) {
+        const gA = Math.min(0.88, night * 0.92);
+        ctx.fillStyle = `rgba(254, 240, 138, ${gA})`;
+        for (const [lx, ly] of [[0.06, 0.38], [0.16, 0.42], [-0.18, 0.34], [0.28, 0.52]]) {
+          ctx.beginPath();
+          ctx.arc(sx + drawW * lx, dy + drawH * ly, safeR(2.7 * s), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
     // 暮光/夜景：住宅、别墅、商业与酒店亮起温暖窗灯
@@ -6738,19 +6804,30 @@ export class Renderer {
       isoBox(ctx, sx, sy - 46 * s, tw * 0.22, th * 0.22, 30 * s, '#FFFFFF', '#BAE6FD', '#0284C7');
       return;
     }
-    if (b.id === 'lake_park' || b.id === 'lake_palace') {
+    if (b.id === 'lake_park' || b.id === 'lake_palace' || b.id === 'ocean_resort' || b.id === 'river_resort' || b.id === 'forest_resort') {
       isoBox(ctx, sx, sy + 4 * s, tw * 1.92, th * 1.92, 6 * s, '#EFE6D5', '#D6C8AE', '#B6A68C');
-      isoDiamond(ctx, sx, sy + 1 * s, tw * 1.56, th * 1.56);
-      ctx.fillStyle = '#22D3EE';
-      ctx.fill();
-      if (b.id === 'lake_palace') {
-        isoBox(ctx, sx, sy - 10 * s, tw * 1.0, th * 0.86, 24 * s, '#F8FAFC', '#E2E8F0', '#CBD5E1');
-        ctx.fillStyle = '#38BDF8';
-        ctx.beginPath();
-        ctx.arc(sx, sy - 34 * s, Math.max(4, 14 * s), Math.PI, 0);
+      if (b.id === 'forest_resort') {
+        isoDiamond(ctx, sx, sy + 1 * s, tw * 1.66, th * 1.66);
+        ctx.fillStyle = '#22C55E';
         ctx.fill();
+        isoBox(ctx, sx + 4 * s, sy - 6 * s, tw * 0.84, th * 0.72, 16 * s, '#2F6142', '#9B5C30', '#683B1D');
       } else {
-        isoBox(ctx, sx, sy - 2 * s, tw * 0.48, th * 0.48, 12 * s, '#0D9488', '#9A6B42', '#78350F');
+        isoDiamond(ctx, sx, sy + 1 * s, tw * 1.56, th * 1.56);
+        ctx.fillStyle = b.id === 'ocean_resort' ? '#38BDF8' : b.id === 'river_resort' ? '#14B8A6' : '#22D3EE';
+        ctx.fill();
+        if (b.id === 'lake_palace') {
+          isoBox(ctx, sx, sy - 10 * s, tw * 1.0, th * 0.86, 24 * s, '#F8FAFC', '#E2E8F0', '#CBD5E1');
+          ctx.fillStyle = '#38BDF8';
+          ctx.beginPath();
+          ctx.arc(sx, sy - 34 * s, Math.max(4, 14 * s), Math.PI, 0);
+          ctx.fill();
+        } else if (b.id === 'ocean_resort') {
+          isoBox(ctx, sx, sy - 10 * s, tw * 0.96, th * 0.72, 16 * s, '#DF7346', '#FAF6EE', '#E2D8C4');
+        } else if (b.id === 'river_resort') {
+          isoBox(ctx, sx, sy - 10 * s, tw * 0.86, th * 0.68, 18 * s, '#497399', '#A86333', '#78421F');
+        } else {
+          isoBox(ctx, sx, sy - 2 * s, tw * 0.48, th * 0.48, 12 * s, '#0D9488', '#9A6B42', '#78350F');
+        }
       }
       return;
     }
@@ -10210,6 +10287,9 @@ export class Renderer {
           else if (def?.zone === 'I') col = '#F59E0B';
           else if (def?.id === 'lake_park') col = '#2DD4BF';
           else if (def?.id === 'lake_palace') col = '#38BDF8';
+          else if (def?.id === 'ocean_resort') col = '#0EA5E9';
+          else if (def?.id === 'river_resort') col = '#14B8A6';
+          else if (def?.id === 'forest_resort') col = '#16A34A';
           else col = '#E879F9';
         } else if (tile.terrain === 'water') {
           const wm = waterMeta[tile.idx];

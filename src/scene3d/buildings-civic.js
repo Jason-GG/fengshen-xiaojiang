@@ -2842,6 +2842,395 @@ export function buildCivicOrLandmark(b, pal, id, lv, shared, extra = {}) {
       break;
     }
 
+    // =========================================================================
+    // 39. OCEAN RESORT (2x2 Beachfront Coral Lagoon Resort: Mediterranean Villa Pavilion, Golden Sand Cove, Turquoise Lagoon Pool, Over-Water Thatched Bungalows on Stilts, Sailboat & Palms!)
+    // =========================================================================
+    case 'ocean_resort': {
+      const travertine = as('#F2E9D8', 0.72, 0.03, undefined, 0.018);
+      const stucco = st('#FAF6EE', 0.64, 0.03, 0.014, 0.82);
+      const terraRoof = tx('terracottaRoof', '#DF7346', 0.74, 0.04, 0.72, 0.024);
+      const teak = pal.std('#B67B48', 0.76, 0.04);
+      const teakDark = pal.std('#845229', 0.8, 0.04);
+      const thatch = tx('sandShore', '#D7A55B', 0.9, 0.02, 0.62, 0.028);
+      const beachSand = tx('sandShore', '#F3DFB4', 0.92, 0.01, 0.62, 0.02);
+      const lagoonWater = ws('#2CD0E6', 0.07, 0.2, 1.65, '#087A9A', 0.2, 0.024);
+      const lagoonDeep = ws('#14A8CC', 0.09, 0.22, 1.55, '#075E7B', 0.16, 0.024);
+      const umbrellaBlue = pal.std('#0EA5E9', 0.72);
+      const umbrellaCoral = pal.std('#F97316', 0.72);
+      const umbrellaWhite = st('#FFFDF7', 0.72);
+      const lampGlow = pal.std('#FEF3C7', 0.16, 0.06, {
+        emissive: '#FBBF24',
+        emissiveIntensity: 0.95,
+        nightWindow: true,
+      });
+
+      // 2x2 Travertine beachfront seawall & warm timber deck plinth
+      b.box(travertine, 0, 0.056, 0, 1.9, 0.032, 1.9, 0, 0, 0, false, true);
+      b.box(teak, 0, 0.074, -0.34, 1.78, 0.014, 1.08, 0, 0, 0, false, true);
+
+      // Front-half crystal-turquoise coral lagoon + curved golden sandy beach cove
+      b.box(lagoonWater, 0.04, 0.072, 0.34, 1.68, 0.016, 1.06, 0, 0, 0, false, true);
+      b.cyl(lagoonDeep, 0.1, 0.075, 0.44, 0.5, 0.012, 18, 0, 0, 0, false, true);
+      for (const [sx, sz, sr] of [
+        [-0.48, 0.16, 0.42],
+        [-0.18, 0.02, 0.38],
+        [-0.64, 0.42, 0.28],
+        [0.34, -0.04, 0.34],
+      ]) {
+        b.cyl(beachSand, sx, 0.082, sz, sr, 0.018, 16, 0, 0, 0, false, true);
+      }
+
+      // L-shaped Sunlit Mediterranean Beachfront Villa Pavilion (back -Z wing + left -X wing + corner tower)
+      b.addContactAo(0.0, 0.084, -0.56, 1.64, 0.54, 0.3);
+      // Central & right rear wing
+      b.box(stucco, 0.08, 0.26, -0.58, 1.24, 0.34, 0.42);
+      b.box(warmWin, 0.08, 0.26, -0.365, 1.08, 0.22, 0.016, 0, 0, 0, false, false);
+      b.box(travertine, 0.08, 0.24, -0.34, 1.18, 0.028, 0.09); // balcony slab
+      b.box(stucco, 0.08, 0.44, -0.58, 1.3, 0.026, 0.48);
+      // Twin terracotta hipped roof pavilions on main wing
+      b.addGeo(mansardFrustumGeo(0.18, 0.16, 0.46, 0.44, 0.16), terraRoof, -0.32, 0.53, -0.58);
+      b.addGeo(mansardFrustumGeo(0.18, 0.16, 0.46, 0.44, 0.16), terraRoof, 0.38, 0.53, -0.58);
+      // Corner pavilion linking left & rear wings
+      b.box(stucco, -0.58, 0.28, -0.54, 0.44, 0.38, 0.46);
+      b.box(warmWin, -0.355, 0.28, -0.54, 0.016, 0.24, 0.32, 0, 0, 0, false, false);
+      b.addGeo(mansardFrustumGeo(0.14, 0.14, 0.48, 0.48, 0.18), terraRoof, -0.58, 0.56, -0.54);
+      // Left sea-view gallery wing with slatted cream wooden pergolas
+      b.box(stucco, -0.62, 0.22, -0.1, 0.34, 0.26, 0.54);
+      b.box(warmWin, -0.445, 0.22, -0.1, 0.016, 0.16, 0.4, 0, 0, 0, false, false);
+      b.addPergola(-0.62, 0.35, -0.1, 0.36, 0.52, 0.09, '#E5D3B3', 0);
+      b.addPergola(0.68, 0.35, -0.34, 0.34, 0.42, 0.09, '#E5D3B3', 0);
+      // Grand center resort staircase descending from lobby to sandy lagoon terrace
+      for (let step = 0; step < 4; step++) {
+        b.box(travertine, 0.02, 0.088 + step * 0.024, -0.26 - step * 0.036, 0.28, 0.024, 0.044);
+      }
+
+      // Elevated Teak Pier Jetty + 2 Over-Water Thatched Teak Bungalows on Wooden Stilts!
+      b.box(teak, 0.28, 0.125, 0.38, 0.58, 0.022, 0.12, -0.35);
+      b.box(teak, 0.52, 0.125, 0.16, 0.12, 0.022, 0.42, 0.15);
+      for (const [px, pz] of [
+        [0.08, 0.45],
+        [0.28, 0.38],
+        [0.48, 0.3],
+        [0.54, 0.04],
+        [0.5, 0.24],
+      ]) {
+        b.cyl(teakDark, px, 0.085, pz, 0.014, 0.09, 6);
+      }
+      // Two charming over-water stilt bungalows with warm glowing doors & pyramidal thatched roofs
+      for (const [bx, bz, sc] of [
+        [0.44, 0.1, 1.0],
+        [0.64, 0.38, 0.96],
+      ]) {
+        for (const sx of [-0.11, 0.11]) {
+          for (const sz of [-0.11, 0.11]) {
+            b.cyl(teakDark, bx + sx * sc, 0.09, bz + sz * sc, 0.014, 0.09, 6);
+          }
+        }
+        b.box(teak, bx, 0.135, bz, 0.27 * sc, 0.022, 0.27 * sc);
+        b.box(stucco, bx, 0.215, bz, 0.19 * sc, 0.14 * sc, 0.19 * sc);
+        b.box(warmWin, bx, 0.21, bz + 0.098 * sc, 0.11 * sc, 0.09 * sc, 0.012, 0, 0, 0, false, false);
+        b.addGeo(taperedCylGeo(0.022, 0.205 * sc, 0.145 * sc, 4), thatch, bx, 0.345, bz, 1, 1, 1, Math.PI / 4);
+        b.sphere(lampGlow, bx - 0.11 * sc, 0.19, bz + 0.11 * sc, 0.02, false);
+      }
+
+      // Beach Umbrellas & Sunbeds on the Golden Sand Cove
+      for (const [ux, uz, uMat] of [
+        [-0.46, 0.2, umbrellaBlue],
+        [-0.22, 0.06, umbrellaCoral],
+        [0.02, -0.02, umbrellaBlue],
+      ]) {
+        b.cyl(teakDark, ux, 0.145, uz, 0.009, 0.12, 6);
+        b.addGeo(taperedCylGeo(0.012, 0.095, 0.042, 8), uMat, ux, 0.212, uz);
+        b.addGeo(taperedCylGeo(0.014, 0.06, 0.028, 8), umbrellaWhite, ux, 0.226, uz);
+        // Twin sunbeds beside each umbrella
+        b.box(teak, ux + 0.06, 0.098, uz + 0.05, 0.09, 0.016, 0.042, 0.45);
+        b.box(umbrellaWhite, ux + 0.06, 0.109, uz + 0.05, 0.075, 0.008, 0.034, 0.45);
+      }
+
+      // Animated bobbing white resort sailboat moored beside the pier!
+      b.addAnimated((group, p, animated) => {
+        const hull = p.std('#F8FAFC', 0.34, 0.08);
+        const stripe = p.std('#0284C7', 0.45, 0.08);
+        const sail = p.std('#FFFDF7', 0.72, 0.02);
+        const mast = p.std('#92400E', 0.65);
+        const wrap = new Group();
+        wrap.position.set(0.18, 0.102, 0.56);
+        wrap.rotation.y = 0.52;
+        wrap.add(makeMesh(UNIT_BOX, hull, 0, 0, 0, 0.19, 0.034, 0.075, 0, 0, 0, false, false));
+        wrap.add(makeMesh(UNIT_BOX, stripe, 0, 0.006, 0, 0.192, 0.01, 0.077, 0, 0, 0, false, false));
+        wrap.add(makeMesh(UNIT_CYL_12, mast, 0.01, 0.115, 0, 0.012, 0.21, 0.012, 0, 0, 0, false, false));
+        wrap.add(makeMesh(UNIT_BOX, sail, -0.025, 0.115, 0, 0.085, 0.145, 0.008, 0, 0, 0.14, false, false));
+        group.add(wrap);
+        animated.push({ type: 'bob', mesh: wrap, baseY: 0.102, amp: 0.009, speed: 1.75, phase: 0.4 });
+      });
+
+      // Tropical Palm Grove flanking the beachfront & strolling resort vacationers
+      for (const [tx, tz, sc] of [
+        [-0.78, -0.68, 1.05],
+        [-0.78, 0.18, 0.96],
+        [-0.72, 0.46, 0.88],
+        [0.74, -0.68, 1.02],
+        [0.78, -0.22, 0.94],
+        [0.76, 0.08, 0.86],
+        [0.02, -0.78, 0.9],
+      ]) {
+        b.addMiniTree(tx, 0.082, tz, sc, 'palm');
+      }
+      b.addPerson(-0.34, 0.095, 0.22, 0.6, '#38BDF8', '#F59E0B', '#F5CBA7', '#1E293B', 0.8, 'stand');
+      b.addPerson(0.18, 0.142, 0.42, -0.8, '#FB7185', '#F8FAFC', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      b.addBollardLamp(-0.18, 0.084, -0.2, 0.95);
+      b.addBollardLamp(0.24, 0.084, -0.2, 0.95);
+      break;
+    }
+
+    // =========================================================================
+    // 40. RIVER RESORT (2x2 Scenic Riverfront Eco-Lodge: Cedar & Slate Riverside Pavilion, Stepped Waterfall Koi Pond, Arched Stone-Cedar Bridge, Kayak Dock & Willows!)
+    // =========================================================================
+    case 'river_resort': {
+      const curbStone = as('#E6DEC8', 0.78, 0.03, undefined, 0.018);
+      const pathStone = pp('#EDE4D1', 0.8, 0.018);
+      const limestone = as('#EFE7D7', 0.74, 0.03, undefined, 0.016);
+      const cedar = pal.std('#A86333', 0.76, 0.04);
+      const cedarDark = pal.std('#78421F', 0.8, 0.04);
+      const slateRoof = ms('#497399', 0.54, 0.16, 0.95, 0.024);
+      const riverWater = ws('#28BFA8', 0.08, 0.18, 1.55, '#0A6E6C', 0.18, 0.024);
+      const riverDeep = ws('#16948A', 0.1, 0.2, 1.48, '#085252', 0.14, 0.024);
+      const lilyMat = pal.std('#4ADE80', 0.74);
+      const lampGlow = pal.std('#FEF3C7', 0.15, 0.06, {
+        emissive: '#FBBF24',
+        emissiveIntensity: 0.96,
+        nightWindow: true,
+      });
+      const bronzePost = pal.std('#3E3228', 0.48, 0.36);
+
+      // 2x2 Limestone riverside embankment plinth & garden lawn terrace
+      b.box(curbStone, 0, 0.056, 0, 1.9, 0.032, 1.9, 0, 0, 0, false, true);
+      b.box(lawn, 0, 0.074, 0, 1.8, 0.016, 1.8, 0, 0, 0, false, true);
+
+      // Diagonal jade-emerald river cove flowing across front half (+Z) + stepped right-side koi water garden
+      b.box(riverWater, -0.06, 0.078, 0.32, 1.38, 0.016, 0.84, 0.14, 0, 0, false, true);
+      b.cyl(riverDeep, -0.18, 0.08, 0.4, 0.34, 0.012, 16, 0, 0, 0, false, true);
+      // Stepped upper koi pond & cascading waterfall rock ledge (+X, +Z)
+      b.box(curbStone, 0.56, 0.115, 0.28, 0.46, 0.065, 0.44);
+      b.box(riverWater, 0.56, 0.148, 0.28, 0.38, 0.014, 0.36, 0, 0, 0, false, true);
+      addAnimatedFountainSpray(b, 0.34, 0.135, 0.32, 0.035, 0.09);
+      for (const [px, pz] of [
+        [0.48, 0.22],
+        [0.62, 0.32],
+        [0.54, 0.36],
+      ]) {
+        b.cyl(lilyMat, px, 0.157, pz, 0.036, 0.006, 8, 0, 0, 0, false, false);
+      }
+
+      // Curved stone promenade paths framing the cove
+      b.box(pathStone, 0.0, 0.084, 0.74, 1.56, 0.01, 0.12, 0, 0, 0, false, true);
+      b.box(pathStone, 0.68, 0.084, -0.14, 0.14, 0.01, 0.92, 0, 0, 0, false, true);
+
+      // Arched Cedar-and-Stone Footbridge spanning the river cove
+      b.addGeo(archVaultGeo(0.28, 0.14, 0.17, 0.02, 14, 0.2, Math.PI - 0.2), curbStone, -0.08, 0.072, 0.3, 1, 1, 1, 0.15);
+      b.addGeo(archVaultGeo(0.284, 0.175, 0.018, 0.014, 14, 0.2, Math.PI - 0.2), cedar, -0.08, 0.08, 0.22, 1, 1, 1, 0.15);
+      b.addGeo(archVaultGeo(0.284, 0.175, 0.018, 0.014, 14, 0.2, Math.PI - 0.2), cedar, -0.08, 0.08, 0.38, 1, 1, 1, 0.15);
+
+      // Boutique Multi-Tiered Cedar & Limestone Riverside Eco-Lodge (back -Z)
+      b.addContactAo(0.0, 0.086, -0.44, 1.24, 0.74, 0.32);
+      // Stone plinth & cantilevered cedar riverside viewing deck overhanging water
+      b.box(limestone, 0.0, 0.14, -0.46, 1.12, 0.12, 0.62);
+      b.box(cedar, -0.08, 0.175, -0.08, 0.78, 0.024, 0.26);
+      for (const px of [-0.42, -0.18, 0.06, 0.26]) {
+        b.cyl(cedarDark, px, 0.115, 0.02, 0.014, 0.12, 6);
+      }
+      // Lower lodge hall with warm glowing tea-house windows
+      b.box(cedar, 0.0, 0.31, -0.44, 1.0, 0.24, 0.52);
+      b.box(warmWin, 0.0, 0.3, -0.176, 0.84, 0.16, 0.016, 0, 0, 0, false, false);
+      b.box(warmWin, -0.504, 0.3, -0.44, 0.016, 0.16, 0.36, 0, 0, 0, false, false);
+      b.box(warmWin, 0.504, 0.3, -0.44, 0.016, 0.16, 0.36, 0, 0, 0, false, false);
+      // Lower eaves & upper tiered blue-slate pitched lodge roof
+      b.addGeo(gableRoofGeo(1.16, 0.15, 0.64, 2.6), slateRoof, 0.0, 0.495, -0.44, 1, 1, 1, 0);
+      b.box(cedar, 0.0, 0.54, -0.48, 0.62, 0.16, 0.38);
+      b.box(warmWin, 0.0, 0.54, -0.286, 0.48, 0.1, 0.014, 0, 0, 0, false, false);
+      b.addGeo(gableRoofGeo(0.76, 0.18, 0.48, 2.4), slateRoof, 0.0, 0.705, -0.48, 1, 1, 1, Math.PI / 2);
+
+      // Wooden Kayak & Boat Pier on front-left (-X, +Z) + 2 gently bobbing amber & teal rowboats!
+      b.box(cedar, -0.62, 0.115, 0.36, 0.24, 0.02, 0.14, 0.2);
+      for (const [px, pz] of [[-0.7, 0.31], [-0.54, 0.34], [-0.68, 0.43], [-0.52, 0.44]]) {
+        b.cyl(cedarDark, px, 0.09, pz, 0.012, 0.06, 6);
+      }
+      b.addAnimated((group, p, animated) => {
+        const amber = p.std('#D97706', 0.58);
+        const teal = p.std('#0D9488', 0.58);
+        const seat = p.std('#F3E8D2', 0.72);
+        for (const [bx, bz, yaw, mat, phase] of [
+          [-0.46, 0.52, 0.35, amber, 0.1],
+          [-0.36, 0.64, 0.22, teal, 1.9],
+        ]) {
+          const wrap = new Group();
+          wrap.position.set(bx, 0.098, bz);
+          wrap.rotation.y = yaw;
+          wrap.add(makeMesh(UNIT_BOX, mat, 0, 0, 0, 0.16, 0.028, 0.056, 0, 0, 0, false, false));
+          wrap.add(makeMesh(UNIT_BOX, seat, 0, 0.015, 0, 0.095, 0.008, 0.036, 0, 0, 0, false, false));
+          group.add(wrap);
+          animated.push({ type: 'bob', mesh: wrap, baseY: 0.098, amp: 0.007, speed: 1.9, phase });
+        }
+      });
+
+      // Lush Riverside Willows, Oaks, Bamboo Clusters, Warm Garden Lanterns & Guests
+      for (const [tx, tz, sc, kind] of [
+        [-0.76, -0.58, 0.96, 'oak'],
+        [-0.76, -0.04, 0.92, 'oak'],
+        [-0.56, -0.74, 0.86, 'oak'],
+        [0.68, -0.64, 0.94, 'oak'],
+        [0.78, -0.22, 0.88, 'oak'],
+        [0.74, 0.62, 0.84, 'oak'],
+        [-0.68, 0.66, 0.78, 'oak'],
+        [0.54, -0.78, 0.82, 'cherry'],
+      ]) {
+        b.addMiniTree(tx, 0.082, tz, sc, kind);
+      }
+      for (const [lx, lz] of [[-0.44, -0.04], [0.28, -0.04], [-0.52, 0.72], [0.42, 0.72], [0.72, 0.02]]) {
+        b.cyl(bronzePost, lx, 0.145, lz, 0.011, 0.125, 6);
+        b.sphere(lampGlow, lx, 0.215, lz, 0.025, false);
+      }
+      b.addBench(0.18, 0.09, 0.74, 0, 0.92);
+      b.addPerson(-0.18, 0.19, -0.06, 0.3, '#0EA5E9', '#1E293B', '#F5CBA7', '#0F172A', 0.82, 'stand');
+      b.addPerson(0.12, 0.092, 0.72, -0.6, '#F59E0B', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      break;
+    }
+
+    // =========================================================================
+    // 41. FOREST RESORT (2x2 Mountain Pine Woodland Onsen Resort: Alpine Cedar Lodge, Flanking A-Frame Chalets, Elevated Treehouse & Plank Bridge, Steaming Onsen Pool, Campfire Hearth & Pine-Autumn Grove!)
+    // =========================================================================
+    case 'forest_resort': {
+      const mossStone = wc('#868978', 0.88, 0.03);
+      const riverRock = as('#A39D8E', 0.84, 0.03, undefined, 0.024);
+      const cedar = pal.std('#9B5C30', 0.8, 0.04);
+      const cedarLight = pal.std('#BE7B44', 0.78, 0.04);
+      const cedarDark = pal.std('#683B1D', 0.84, 0.04);
+      const forestRoof = ms('#2D5E41', 0.7, 0.08, 0.78, 0.026);
+      const onsenWater = ws('#3ED5DF', 0.08, 0.16, 1.55, '#0F8E9B', 0.24, 0.022);
+      const emberGlow = pal.std('#FB923C', 0.2, 0.05, {
+        emissive: '#F97316',
+        emissiveIntensity: 1.3,
+        nightWindow: true,
+      });
+      const lampGlow = pal.std('#FEF08A', 0.15, 0.06, {
+        emissive: '#FBBF24',
+        emissiveIntensity: 0.96,
+        nightWindow: true,
+      });
+
+      // 2x2 Mossy river-stone & dark-timber forest sanctuary plinth + stepping-stone paths
+      b.box(mossStone, 0, 0.06, 0, 1.9, 0.042, 1.9, 0, 0, 0, false, true);
+      b.box(lawn, 0, 0.086, 0, 1.78, 0.018, 1.78, 0, 0, 0, false, true);
+      for (const [sx, sz] of [
+        [-0.08, 0.12],
+        [0.06, 0.24],
+        [0.18, 0.36],
+        [-0.22, 0.24],
+        [-0.36, 0.34],
+        [0.0, 0.0],
+      ]) {
+        b.cyl(riverRock, sx, 0.097, sz, 0.062, 0.01, 8, 0, 0, 0, false, true);
+      }
+
+      // Main Alpine Cedar-Log Resort Lodge (back-right center)
+      b.addContactAo(0.18, 0.096, -0.34, 0.94, 0.72, 0.34);
+      b.box(riverRock, 0.18, 0.135, -0.34, 0.84, 0.08, 0.62);
+      b.box(cedar, 0.18, 0.29, -0.36, 0.76, 0.24, 0.5);
+      b.box(warmWin, 0.18, 0.28, -0.106, 0.58, 0.15, 0.016, 0, 0, 0, false, false);
+      b.box(warmWin, -0.204, 0.28, -0.36, 0.016, 0.14, 0.32, 0, 0, 0, false, false);
+      b.box(warmWin, 0.564, 0.28, -0.36, 0.016, 0.14, 0.32, 0, 0, 0, false, false);
+      // Steep alpine pine-green shingled gable roof + stone chimney
+      b.addGeo(gableRoofGeo(0.88, 0.28, 0.64, 2.5), forestRoof, 0.18, 0.545, -0.36, 1, 1, 1, 0);
+      b.box(riverRock, 0.0, 0.54, -0.58, 0.12, 0.38, 0.12);
+      b.box(cedarLight, 0.18, 0.14, -0.02, 0.34, 0.03, 0.14); // front porch steps
+
+      // Flanking A-Frame Woodland Chalets (front-right & left)
+      for (const [ax, az, rot] of [
+        [0.64, 0.04, -Math.PI / 2],
+        [-0.48, -0.02, Math.PI / 4],
+      ]) {
+        b.box(cedar, ax, 0.16, az, 0.28, 0.12, 0.32, rot);
+        b.addGeo(gableRoofGeo(0.36, 0.24, 0.38, 2.4), forestRoof, ax, 0.31, az, 1, 1, 1, rot);
+        b.box(warmWin, ax, 0.175, az + 0.14, 0.14, 0.09, 0.014, rot, 0, 0, false, false);
+      }
+
+      // Elevated Wooden Treehouse Cabin & Plank Walkway Bridge at back-left (-X, -Z)
+      for (const [px, pz] of [[-0.58, -0.54], [-0.3, -0.54], [-0.58, -0.3], [-0.3, -0.3]]) {
+        b.cyl(cedarDark, px, 0.22, pz, 0.018, 0.26, 6);
+      }
+      b.box(cedarLight, -0.44, 0.35, -0.42, 0.36, 0.026, 0.34);
+      b.box(cedar, -0.44, 0.45, -0.44, 0.26, 0.18, 0.24);
+      b.box(warmWin, -0.44, 0.45, -0.316, 0.16, 0.09, 0.012, 0, 0, 0, false, false);
+      b.addGeo(gableRoofGeo(0.34, 0.14, 0.32, 2.2), forestRoof, -0.44, 0.61, -0.44);
+      // Plank suspension walkway connecting treehouse to upper timber lookout deck
+      b.box(cedarLight, -0.68, 0.31, -0.22, 0.12, 0.022, 0.34, 0.55);
+      b.cyl(cedarDark, -0.76, 0.19, -0.1, 0.018, 0.2, 6);
+      b.box(cedarLight, -0.76, 0.29, -0.1, 0.2, 0.024, 0.2);
+
+      // Natural Boulder-Rimmed Steaming Turquoise Hot-Spring (Onsen) Pool (front-right +X, +Z)
+      b.cyl(riverRock, 0.28, 0.11, 0.46, 0.34, 0.044, 14, 0, 0, 0, false, true);
+      b.cyl(onsenWater, 0.28, 0.122, 0.46, 0.28, 0.022, 16, 0, 0, 0, false, true);
+      for (let k = 0; k < 10; k++) {
+        const ang = (k * Math.PI * 2) / 10;
+        b.sphere(riverRock, 0.28 + Math.cos(ang) * 0.31, 0.132, 0.46 + Math.sin(ang) * 0.28, 0.058, 0.042, 0.052);
+      }
+      // Animated soft rising hot-spring steam wisps
+      b.addAnimated((group, p, animated) => {
+        const steamMat = p.textured('cloudWisp', {
+          autoPbr: false,
+          roughness: 1,
+          metalness: 0,
+          transparent: true,
+          opacity: 0.46,
+          depthWrite: false,
+        });
+        for (const [ox, oz, baseY, ph] of [
+          [0.24, 0.44, 0.18, 0],
+          [0.33, 0.5, 0.22, 2.1],
+        ]) {
+          const puff = makeMesh(UNIT_SPHERE_12, steamMat, ox, baseY, oz, 0.11, 0.08, 0.11, 0, 0, 0, false, false);
+          group.add(puff);
+          animated.push({ type: 'bob', mesh: puff, baseY, amp: 0.032, speed: 1.35, phase: ph });
+        }
+      });
+
+      // Cozy Circular Stone Campfire Hearth + Cedar Log Benches (front-left -X, +Z)
+      b.cyl(riverRock, -0.34, 0.106, 0.46, 0.11, 0.026, 10);
+      b.sphere(emberGlow, -0.34, 0.132, 0.46, 0.058, 0.048, 0.058, false);
+      for (const [bx, bz, rot] of [
+        [-0.34, 0.27, 0],
+        [-0.34, 0.65, 0],
+        [-0.53, 0.46, Math.PI / 2],
+        [-0.15, 0.46, Math.PI / 2],
+      ]) {
+        b.box(cedarLight, bx, 0.122, bz, 0.17, 0.042, 0.055, rot);
+      }
+
+      // Dense Woodland Grove of Layered Pines (Cypress), Golden Autumn Trees & Oaks!
+      for (const [tx, tz, sc, kind] of [
+        [-0.74, -0.72, 1.15, 'cypress'],
+        [-0.48, -0.78, 1.18, 'cypress'],
+        [-0.16, -0.78, 1.12, 'cypress'],
+        [0.14, -0.78, 1.05, 'cypress'],
+        [0.48, -0.76, 1.14, 'cypress'],
+        [0.74, -0.68, 1.1, 'cypress'],
+        [0.78, -0.34, 0.96, 'gold'],
+        [0.78, 0.34, 1.08, 'cypress'],
+        [-0.78, -0.44, 0.94, 'gold'],
+        [-0.78, 0.24, 1.04, 'cypress'],
+        [-0.72, 0.64, 0.92, 'cypress'],
+      ]) {
+        b.addMiniTree(tx, 0.095, tz, sc, kind);
+      }
+      b.addPerson(-0.22, 0.1, 0.34, -0.6, '#EA580C', '#1E293B', '#F5CBA7', '#0F172A', 0.8, 'stand');
+      b.addPerson(0.06, 0.1, 0.18, 0.8, '#16A34A', '#334155', '#FDE2C4', '#3B2314', 0.8, 'walk');
+      for (const [lx, lz] of [[-0.08, 0.06], [0.46, 0.18], [-0.14, 0.68], [0.62, 0.66]]) {
+        b.cyl(cedarDark, lx, 0.15, lz, 0.011, 0.11, 6);
+        b.sphere(lampGlow, lx, 0.215, lz, 0.024, false);
+      }
+      break;
+    }
+
     default:
       return false;
   }

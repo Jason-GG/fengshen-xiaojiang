@@ -556,6 +556,36 @@ export const SPRITE_MANIFEST = {
       "anchorX": 0.499,
       "anchorY": 0.985,
       "tileSpan": 2.04
+    },
+    "ocean_resort": {
+      "sheet": "buildings",
+      "x": 4,
+      "y": 2054,
+      "w": 356,
+      "h": 225,
+      "anchorX": 0.5,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "river_resort": {
+      "sheet": "buildings",
+      "x": 368,
+      "y": 2054,
+      "w": 356,
+      "h": 220,
+      "anchorX": 0.499,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
+    },
+    "forest_resort": {
+      "sheet": "buildings",
+      "x": 732,
+      "y": 2054,
+      "w": 356,
+      "h": 238,
+      "anchorX": 0.498,
+      "anchorY": 0.985,
+      "tileSpan": 2.04
     }
   }
 };

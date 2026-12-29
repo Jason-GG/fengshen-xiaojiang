@@ -518,7 +518,7 @@ export class Scene3D {
       return 0;
     }
 
-    if (id === 'lake_park' || id === 'lake_palace') {
+    if (id === 'lake_park' || id === 'lake_palace' || id === 'ocean_resort' || id === 'river_resort' || id === 'forest_resort') {
       return 0;
     }
 

@@ -163,6 +163,9 @@ export const BUILDING_STYLES = {
   sports_arena: { arch: '蓝馆国际网球水上竞技场', badge: '🎾', theme: '#2563EB', soft: '#1E3A8A', sound: 'leisure', uxRole: 'leisure' },
   stadium: { arch: '银弧流线型国际体育中心', badge: '🏟', theme: '#E11D48', soft: '#881337', sound: 'landmark', uxRole: 'leisure' },
   lake_park: { arch: '2×2 翠湖岛亭生态大公园', badge: '🏞', theme: '#0D9488', soft: '#134E4A', sound: 'leisure', uxRole: 'leisure' },
+  ocean_resort: { arch: '2×2 珊瑚海湾水上木屋度假村', badge: '🏖', theme: '#0284C7', soft: '#0C4A6E', sound: 'leisure', uxRole: 'leisure' },
+  river_resort: { arch: '2×2 溪畔林泉观景度假村', badge: '🛶', theme: '#0D9488', soft: '#134E4A', sound: 'leisure', uxRole: 'leisure' },
+  forest_resort: { arch: '2×2 松林温泉木屋度假村', badge: '🌲', theme: '#15803D', soft: '#14532D', sound: 'leisure', uxRole: 'leisure' },
   city_hall: {
     arch: '新古典议政厅 · 金顶议会大厦',
     lvArch: ['新古典柱廊市政厅', '双翼钟楼古典市政大厦', '鎏金穹顶国际议政厅'],
@@ -817,6 +820,81 @@ export const FACILITIES = [
     tag: '2×2大湖·可建湖面',
     desc: '2×2 大型生态湖滨公园：环抱碧波湖心亭、双拱木桥与樱花垂柳，既可直接建于天然湖泊/水域之上，也能在陆地造湖成景！',
   },
+  {
+    id: 'ocean_resort',
+    cat: 'leisure',
+    name: '海滨度假村',
+    short: '海滨度假',
+    cost: 820,
+    upkeep: 26,
+    tier: 1,
+    footprint: [2, 2],
+    canBuildOnWater: true,
+    resortBiome: 'ocean',
+    needsRoad: false,
+    powerUse: 12,
+    waterUse: 10,
+    serviceType: 'park',
+    radius: 6.0,
+    globalHappy: 8,
+    happyBonus: 22,
+    scrub: 18,
+    tourism: 148,
+    color: '#0284C7',
+    accent: '#7DD3FC',
+    tag: '2×2海滨·临海+35%',
+    desc: '2×2 阳光珊瑚海滨度假村：水上茅草木屋栈桥、无边泻湖泳池与棕榈白沙海湾，需建于海湾/沙滩或内湾泻湖旁，紧邻大海享 +35% 巅峰文旅收益！',
+  },
+  {
+    id: 'river_resort',
+    cat: 'leisure',
+    name: '河畔度假村',
+    short: '河畔度假',
+    cost: 720,
+    upkeep: 22,
+    tier: 1,
+    footprint: [2, 2],
+    canBuildOnWater: true,
+    resortBiome: 'river',
+    needsRoad: false,
+    powerUse: 10,
+    waterUse: 8,
+    serviceType: 'park',
+    radius: 5.6,
+    globalHappy: 6,
+    happyBonus: 19,
+    scrub: 24,
+    tourism: 122,
+    color: '#0D9488',
+    accent: '#5EEAD4',
+    tag: '2×2河畔·临河+35%',
+    desc: '2×2 诗意亲水河畔度假村：青瓦雪松观河驿栈、拱桥茶亭与皮划艇码头，需建于大河岸线或内湾水畔，紧邻天然河道享 +35% 巅峰文旅收益！',
+  },
+  {
+    id: 'forest_resort',
+    cat: 'leisure',
+    name: '森林度假村',
+    short: '森林度假',
+    cost: 640,
+    upkeep: 18,
+    tier: 1,
+    footprint: [2, 2],
+    canBuildOnWater: false,
+    resortBiome: 'forest',
+    needsRoad: false,
+    powerUse: 8,
+    waterUse: 8,
+    serviceType: 'park',
+    radius: 5.4,
+    globalHappy: 5,
+    happyBonus: 18,
+    scrub: 36,
+    tourism: 105,
+    color: '#15803D',
+    accent: '#86EFAC',
+    tag: '2×2森系·松林+35%',
+    desc: '2×2 秘境松林温泉度假村：北欧原木树屋、岩石汤泉与林间篝火露台，需建于天然松林山坡或公园绿带旁，坐拥天然林坡享 +35% 文旅与 36 点强力吸污！',
+  },
 
   // ---- 6. 城市地标 (5：含开局市政厅 + 4 座可建地标奇观) ----
   {
@@ -1199,13 +1277,21 @@ export const MAYOR_QUESTS = [
   {
     id: 'green_safe',
     title: '宜居防线',
-    desc: '建造 1 座消防局与 2 处公园/广场/文娱场馆',
+    desc: '建造 1 座消防局与 2 处公园/广场/度假村/文娱场馆',
     reward: 800,
     check: (s) =>
       s.counts.fire_station >= 1 &&
-      (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0) + (s.counts.lake_park || 0) >= 2,
+      (s.counts.park || 0) +
+        (s.counts.plaza || 0) +
+        (s.counts.water_park || 0) +
+        (s.counts.sports_arena || 0) +
+        (s.counts.lake_park || 0) +
+        (s.counts.ocean_resort || 0) +
+        (s.counts.river_resort || 0) +
+        (s.counts.forest_resort || 0) >=
+        2,
     progress: (s) =>
-      `消防${Math.min(1, s.counts.fire_station)}/1 文娱${Math.min(2, (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0) + (s.counts.lake_park || 0))}/2`,
+      `消防${Math.min(1, s.counts.fire_station)}/1 文娱${Math.min(2, (s.counts.park || 0) + (s.counts.plaza || 0) + (s.counts.water_park || 0) + (s.counts.sports_arena || 0) + (s.counts.lake_park || 0) + (s.counts.ocean_resort || 0) + (s.counts.river_resort || 0) + (s.counts.forest_resort || 0))}/2`,
   },
   {
     id: 'expand_land',
@@ -1438,9 +1524,13 @@ export const MAPS = [
         return 'sand';
       }
 
-      // 5) 北部苍松缓坡与西北山麓
+      // 5) 北部苍松缓坡、西北山麓与核心/内环松林绿坡（核心西北缘 + 2,1 北麓松林新区 + 1,1 西北翠岭公园区 + 1,3 西郊林带）
       if (y <= 3 && (x <= 18 || x >= 38)) return 'hill';
       if (x + y <= 10) return 'hill';
+      if (y === 16 && x >= 16 && x <= 19) return 'hill';
+      if (x >= 17 && x <= 22 && y >= 9 && y <= 12) return 'hill';
+      if (x >= 8 && x <= 13 && y >= 8 && y <= 12) return 'hill';
+      if (x >= 8 && x <= 10 && y >= 26 && y <= 30) return 'hill';
       return 'grass';
     },
   },
@@ -1483,9 +1573,13 @@ export const MAPS = [
         return 'sand';
       }
 
-      // 北部与东西山丘
+      // 北部与东西山丘及核心/内环松林绿坡（核心西北缘 + 2,1 + 1,1 + 1,3）
       if (y <= 3 && (x <= 10 || x >= 42)) return 'hill';
       if (x <= 2 && y <= 14) return 'hill';
+      if (y === 16 && x >= 16 && x <= 19) return 'hill';
+      if (x >= 17 && x <= 22 && y >= 9 && y <= 12) return 'hill';
+      if (x >= 8 && x <= 13 && y >= 8 && y <= 12) return 'hill';
+      if (x >= 8 && x <= 10 && y >= 26 && y <= 30) return 'hill';
       return 'grass';
     },
   },
@@ -1529,6 +1623,10 @@ export const MAPS = [
       if (isCausewaySand || nearLagoon || nearOuterBay) return 'sand';
 
       if ((x <= 4 && y <= 4) || (x >= 43 && y <= 4)) return 'hill';
+      if (y === 16 && x >= 16 && x <= 19) return 'hill';
+      if (x >= 17 && x <= 22 && y >= 9 && y <= 12) return 'hill';
+      if (x >= 8 && x <= 13 && y >= 8 && y <= 12) return 'hill';
+      if (x >= 8 && x <= 10 && y >= 26 && y <= 30) return 'hill';
       return 'grass';
     },
   },

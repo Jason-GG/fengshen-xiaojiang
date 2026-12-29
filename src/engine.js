@@ -173,6 +173,7 @@ export class CityEngine {
     this.baseGridSize = BASE_GRID_SIZE;
     this.unlockedSectors = new Set(CORE_SECTOR_IDS);
     this.grid = [];
+    this.waterKinds = null;
     this.fields = this._createEmptyFields();
     this.events = [];
     this.cars = [];
@@ -247,6 +248,7 @@ export class CityEngine {
     } else {
       this._initFreshMap();
     }
+    this._computeWaterKinds();
     this.recompute();
     this._syncAmbientEntities();
   }
@@ -864,6 +866,306 @@ export class CityEngine {
     return [x + (w - 1) * 0.5, y + (h - 1) * 0.5];
   }
 
+  _computeWaterKinds() {
+    const N = MAX_GRID_SIZE;
+    const total = N * N;
+    const isWaterGrid = new Uint8Array(total);
+    for (let i = 0; i < total; i++) {
+      const t = this.grid[i];
+      if (t && t.terrain === 'water') isWaterGrid[i] = 1;
+    }
+
+    const isOobOcean = (x, y) => y >= N || (x >= N && y >= 18);
+    const isWaterAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= N || y >= N) return isOobOcean(x, y);
+      return isWaterGrid[y * N + x] === 1;
+    };
+
+    const compId = new Int32Array(total).fill(-1);
+    const compIsLagoon = [];
+    let cid = 0;
+    const queue = [];
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const idx = y * N + x;
+        if (!isWaterGrid[idx] || compId[idx] !== -1) continue;
+        let touchesEdge = false;
+        let size = 0;
+        queue.length = 0;
+        queue.push(idx);
+        compId[idx] = cid;
+        for (let head = 0; head < queue.length; head++) {
+          const cur = queue[head];
+          const cx = cur % N;
+          const cy = (cur - cx) / N;
+          size += 1;
+          if (cx === 0 || cy === 0 || cx === N - 1 || cy === N - 1) touchesEdge = true;
+          for (const [dx, dy] of DIRS) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+            const nIdx = ny * N + nx;
+            if (isWaterGrid[nIdx] && compId[nIdx] === -1) {
+              compId[nIdx] = cid;
+              queue.push(nIdx);
+            }
+          }
+        }
+        compIsLagoon.push(!touchesEdge && size <= 16);
+        cid += 1;
+      }
+    }
+
+    const kinds = new Array(total).fill(null);
+    const isArchipelago = this.mapId === 'emerald_coast';
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const idx = y * N + x;
+        if (!isWaterGrid[idx]) continue;
+        if (compIsLagoon[compId[idx]]) {
+          kinds[idx] = 'lagoon';
+        } else if (isArchipelago) {
+          kinds[idx] = 'ocean';
+        } else {
+          const hasLandL = !isWaterAt(x - 1, y) || !isWaterAt(x - 2, y);
+          const hasLandR = !isWaterAt(x + 1, y) || !isWaterAt(x + 2, y);
+          if (hasLandL && hasLandR) {
+            kinds[idx] = 'river';
+          } else {
+            let wCount5 = 0;
+            for (let dy = -2; dy <= 2; dy++) {
+              for (let dx = -2; dx <= 2; dx++) {
+                if (isWaterAt(x + dx, y + dy)) wCount5 += 1;
+              }
+            }
+            kinds[idx] = wCount5 >= 12 ? 'ocean' : 'river';
+          }
+        }
+      }
+    }
+    this.waterKinds = kinds;
+    return kinds;
+  }
+
+  getWaterKind(x, y) {
+    if (x < 0 || y < 0 || x >= MAX_GRID_SIZE || y >= MAX_GRID_SIZE) return null;
+    if (!this.waterKinds) this._computeWaterKinds();
+    return this.waterKinds[y * MAX_GRID_SIZE + x] || null;
+  }
+
+  getFootprintBiomeInfo(x, y, w = 1, h = 1) {
+    let waterCount = 0;
+    let onOcean = false;
+    let adjOcean = false;
+    let onRiver = false;
+    let adjRiver = false;
+    let onLagoon = false;
+    let adjLagoon = false;
+    let onSand = false;
+    let adjSand = false;
+    let onHill = false;
+    let adjHill = false;
+    let adjParkland = false;
+    let adjLakeBuilding = false;
+    const total = w * h;
+
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const cx = x + dx;
+        const cy = y + dy;
+        const t = this.tileAt(cx, cy);
+        if (t) {
+          if (t.terrain === 'water') {
+            waterCount += 1;
+            const wk = this.getWaterKind(cx, cy);
+            if (wk === 'ocean') onOcean = true;
+            else if (wk === 'river') onRiver = true;
+            else if (wk === 'lagoon') onLagoon = true;
+          } else if (t.terrain === 'sand') {
+            onSand = true;
+          } else if (t.terrain === 'hill') {
+            onHill = true;
+          }
+        }
+        for (const [nx, ny] of DIRS) {
+          const ox = cx + nx;
+          const oy = cy + ny;
+          if (ox >= x && ox < x + w && oy >= y && oy < y + h) continue;
+          const nb = this.tileAt(ox, oy);
+          if (!nb) continue;
+          if (nb.terrain === 'water') {
+            const wk = this.getWaterKind(ox, oy);
+            if (wk === 'ocean') adjOcean = true;
+            else if (wk === 'river') adjRiver = true;
+            else if (wk === 'lagoon') adjLagoon = true;
+          } else if (nb.terrain === 'sand') {
+            adjSand = true;
+          } else if (nb.terrain === 'hill') {
+            adjHill = true;
+          }
+          const nbRoot = this.resolveBuildingTile(ox, oy);
+          const nbId = nbRoot && nbRoot.building ? nbRoot.building.id : null;
+          if (nbId === 'park' || nbId === 'central_park' || nbId === 'lake_park') {
+            adjParkland = true;
+          }
+          if (nbId === 'lake_park' || nbId === 'lake_palace') {
+            adjLakeBuilding = true;
+          }
+        }
+      }
+    }
+
+    const hasOcean = onOcean || adjOcean;
+    const hasRiver = onRiver || adjRiver;
+    const hasLagoon = onLagoon || adjLagoon;
+    const hasSand = onSand || adjSand;
+    const hasForestHill = onHill || adjHill;
+    const hasWater = waterCount > 0 || adjOcean || adjRiver || adjLagoon;
+
+    return {
+      onWater: waterCount > 0,
+      allWater: waterCount === total,
+      waterCount,
+      hasWater,
+      onOcean,
+      adjOcean,
+      hasOcean,
+      onRiver,
+      adjRiver,
+      hasRiver,
+      onLagoon,
+      adjLagoon,
+      hasLagoon,
+      onSand,
+      adjSand,
+      hasSand,
+      onHill,
+      adjHill,
+      hasForestHill,
+      adjParkland,
+      hasParkland: adjParkland,
+      adjLakeBuilding,
+      hasWaterway: hasRiver || hasLagoon || adjLakeBuilding,
+    };
+  }
+
+  getResortBiomeMatch(x, y, facilityIdOrDef) {
+    const def = typeof facilityIdOrDef === 'string' ? FACILITY_MAP[facilityIdOrDef] : facilityIdOrDef;
+    if (!def || !def.resortBiome) return null;
+    const [fw, fh] = getFacilityFootprint(def);
+    const bio = this.getFootprintBiomeInfo(x, y, fw, fh);
+
+    if (def.resortBiome === 'ocean') {
+      if (bio.hasOcean) {
+        return {
+          ok: true,
+          tier: 'prime',
+          mult: 1.35,
+          bonusPct: 35,
+          landValueBonus: 16,
+          shortTag: '🌊海滨+35%',
+          label: '🌊 黄金海岸海景 +35%文旅 · +16地价',
+          bio,
+        };
+      }
+      if (bio.hasSand || bio.hasLagoon) {
+        return {
+          ok: true,
+          tier: 'secondary',
+          mult: 1.22,
+          bonusPct: 22,
+          landValueBonus: 12,
+          shortTag: '🏖湾滩+22%',
+          label: '🏖 碧湾沙滩泻湖 +22%文旅 · +12地价',
+          bio,
+        };
+      }
+      return {
+        ok: false,
+        tier: 'none',
+        mult: 1.0,
+        bonusPct: 0,
+        landValueBonus: 0,
+        reason: '海滨度假村需建于大海、沙滩或内湾泻湖岸边/水面上',
+        bio,
+      };
+    }
+
+    if (def.resortBiome === 'river') {
+      if (bio.hasRiver) {
+        return {
+          ok: true,
+          tier: 'prime',
+          mult: 1.35,
+          bonusPct: 35,
+          landValueBonus: 16,
+          shortTag: '🛶临河+35%',
+          label: '🛶 黄金河岸水景 +35%文旅 · +16地价',
+          bio,
+        };
+      }
+      if (bio.hasLagoon || bio.adjLakeBuilding) {
+        return {
+          ok: true,
+          tier: 'secondary',
+          mult: 1.2,
+          bonusPct: 20,
+          landValueBonus: 12,
+          shortTag: '💧水畔+20%',
+          label: '💧 湖湾水道联动 +20%文旅 · +12地价',
+          bio,
+        };
+      }
+      return {
+        ok: false,
+        tier: 'none',
+        mult: 1.0,
+        bonusPct: 0,
+        landValueBonus: 0,
+        reason: '河畔度假村需建于天然河道、内湾泻湖或湖园水畔',
+        bio,
+      };
+    }
+
+    if (def.resortBiome === 'forest') {
+      if (bio.hasForestHill) {
+        return {
+          ok: true,
+          tier: 'prime',
+          mult: 1.35,
+          bonusPct: 35,
+          landValueBonus: 16,
+          shortTag: '🌲松林+35%',
+          label: '🌲 天然松林秘境 +35%文旅 · +16地价',
+          bio,
+        };
+      }
+      if (bio.hasParkland) {
+        return {
+          ok: true,
+          tier: 'secondary',
+          mult: 1.2,
+          bonusPct: 20,
+          landValueBonus: 12,
+          shortTag: '🌿绿带+20%',
+          label: '🌿 公园生态绿带 +20%文旅 · +12地价',
+          bio,
+        };
+      }
+      return {
+        ok: false,
+        tier: 'none',
+        mult: 1.0,
+        bonusPct: 0,
+        landValueBonus: 0,
+        reason: '森林度假村需建于天然松林山坡或公园/植物园生态绿带旁',
+        bio,
+      };
+    }
+
+    return null;
+  }
+
   isFootprintTouchingWater(x, y, w = 1, h = 1) {
     let waterCount = 0;
     let adjWater = false;
@@ -1004,6 +1306,21 @@ export class CityEngine {
       if (hasLocked) return { ok: false, reason: `该 ${fw}×${fh} 区域包含未扩建地块，请先扩建领土`, footprint: [fw, fh], cells };
       if (hasBadWater) return { ok: false, reason: '水域不可直接建造该建筑', footprint: [fw, fh], cells };
       if (hasOccupied) return { ok: false, reason: `该 ${fw}×${fh} 区域内已有建筑，请先拆除`, footprint: [fw, fh], cells };
+      let biomeMatch = null;
+      if (def.resortBiome) {
+        biomeMatch = this.getResortBiomeMatch(x, y, def);
+        if (!biomeMatch || !biomeMatch.ok) {
+          return {
+            ok: false,
+            reason: biomeMatch?.reason || '需建造在对应的自然地貌旁',
+            footprint: [fw, fh],
+            cells,
+            resortBiome: def.resortBiome,
+            biomeTier: 'none',
+            biomeBonusPct: 0,
+          };
+        }
+      }
       if (def.tier > this.mayorTier) {
         return { ok: false, reason: this.getTierUnlockHint(def.tier), footprint: [fw, fh], cells };
       }
@@ -1024,6 +1341,10 @@ export class CityEngine {
         waterfrontBonus: waterInfo.hasWater,
         isOverWater: waterCount > 0,
         waterCount,
+        resortBiome: def.resortBiome || null,
+        biomeTier: biomeMatch ? biomeMatch.tier : null,
+        biomeBonusPct: biomeMatch ? biomeMatch.bonusPct : 0,
+        biomeShortTag: biomeMatch ? biomeMatch.shortTag : '',
         isBridge: false,
         elevation: 0,
         useTrackOverlay: false,
@@ -1262,6 +1583,8 @@ export class CityEngine {
         greenbelt: '🌳 绿肺隔离生效！',
         waterfront: builtObj.isOverWater ? '🌊 湖心水岸奇观！' : '🌊 滨水景观溢价！',
         innovation: '🔬 科创零碳转型！',
+        resort_prime: '🌟 黄金生态秘境 +35%文旅！',
+        resort_biome: '🌿 自然秘境度假加成！',
       };
       const topSyn = builtObj.synergies[0];
       if (synLabels[topSyn]) {
@@ -1495,9 +1818,23 @@ export class CityEngine {
 
   hostFestival(x, y) {
     const tile = this.resolveBuildingTile(x, y);
-    const festIds = ['stadium', 'plaza', 'water_park', 'sports_arena', 'lake_park', 'lake_palace', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'];
+    const festIds = [
+      'stadium',
+      'plaza',
+      'water_park',
+      'sports_arena',
+      'lake_park',
+      'ocean_resort',
+      'river_resort',
+      'forest_resort',
+      'lake_palace',
+      'eiffel_tower',
+      'tokyo_tower',
+      'opera_house',
+      'burj_khalifa',
+    ];
     if (!tile || !tile.building || !festIds.includes(tile.building.id)) {
-      return { ok: false, reason: '仅市民广场、文体场馆、大湖建筑及部分世界奇观支持举办城市盛会' };
+      return { ok: false, reason: '仅市民广场、文体场馆、生态度假村、大湖建筑及部分世界奇观支持举办城市盛会' };
     }
     if (this.festivalCooldown > 0) {
       return { ok: false, reason: `盛会筹备冷却中（还剩 ${this.festivalCooldown} 日）` };
@@ -1590,6 +1927,24 @@ export class CityEngine {
         tx: cx,
         ty: cy,
       });
+    } else if (def.resortBiome) {
+      const bm = this.getResortBiomeMatch(x, y, def);
+      if (bm && bm.ok) {
+        tags.push({
+          text: bm.label,
+          color: bm.tier === 'prime' ? '#FBBF24' : def.accent || '#34D399',
+          kind: 'good',
+          tx: cx,
+          ty: cy,
+        });
+        if (def.resortBiome === 'ocean' && waterInfo.onWater) {
+          tags.push({ text: '🏝 水上木屋栈桥 · 免路直达海湾', color: '#38BDF8', kind: 'good', tx: cx, ty: cy });
+        } else if (def.resortBiome === 'river' && waterInfo.onWater) {
+          tags.push({ text: '🛶 亲水临河栈台 · 泛舟景廊', color: '#2DD4BF', kind: 'good', tx: cx, ty: cy });
+        } else if (def.resortBiome === 'forest') {
+          tags.push({ text: `🌲 强力生态吸污 -${def.scrub} · 森林康养`, color: '#4ADE80', kind: 'good', tx: cx, ty: cy });
+        }
+      }
     } else if (facilityId === 'lake_palace' || facilityId === 'lake_park') {
       if (waterInfo.onWater) {
         tags.push({
@@ -1786,6 +2141,8 @@ export class CityEngine {
       greenbelt: '🌳绿肺隔离',
       waterfront: '🌊滨水溢价',
       innovation: '🔬零碳科创',
+      resort_prime: '🌟黄金秘境+35%',
+      resort_biome: '🌿生态秘境加成',
     };
     const synergyBadges = (b.synergies || []).map((s) => synNames[s]).filter(Boolean);
 
@@ -1845,6 +2202,21 @@ export class CityEngine {
       quote = b.isOverWater
         ? '「2×2 湖心观澜宫殿屹立碧水中央！白石柱廊与玻璃穹顶映照湖光，已激活 +25% 湖心水岸奇观文旅溢价与全城 +12 幸福！」'
         : '「2×2 湖心观澜宫殿携中庭碧湖与叠水喷泉落成！赋予全城 +12 幸福与 6.4 格文化绿意，建于天然湖面更享 +25% 湖心奇观加成！」';
+    } else if (b.id === 'ocean_resort') {
+      quote =
+        b.resortBiomeTier === 'prime'
+          ? '「2×2 海滨度假村直面蔚蓝大海！水上茅草木屋与珊瑚白沙海湾激活 +35% 黄金海岸巅峰文旅与全城 +8 幸福，随时可举办滨海音乐盛会！」'
+          : '「2×2 海滨度假村依傍阳光沙滩与碧波泻湖！已激活 +22% 湾滩文旅加成，若落子外海黄金海岸更可冲刺 +35% 巅峰营收！」';
+    } else if (b.id === 'river_resort') {
+      quote =
+        b.resortBiomeTier === 'prime'
+          ? '「2×2 河畔度假村枕水大河之滨！青瓦驿栈、拱桥茶亭与皮划艇码头激活 +35% 黄金河岸文旅溢价，同时净化 5.6 格水岸生态！」'
+          : '「2×2 河畔度假村临水内湾湖畔落成！已激活 +20% 水畔文旅加成，若沿天然大河布局更可触发 +35% 黄金河岸巅峰溢价！」';
+    } else if (b.id === 'forest_resort') {
+      quote =
+        b.resortBiomeTier === 'prime'
+          ? '「2×2 森林度假村隐匿于苍翠松林山坡！原木树屋与天然汤泉激活 +35% 秘境文旅溢价，并以 36 点强力绿肺吸污守护周边社区！」'
+          : '「2×2 森林度假村依托公园生态绿带落成！已激活 +20% 绿带文旅加成与 36 点强力吸污，若依山枕林落子松林山坡更享 +35% 巅峰营收！」';
     } else if (this._hasTrafficLight(tile)) {
       const sig = this.getTrafficLightState(x, y);
       const sigLabel = (st) => (st === 'green' ? '🟢绿灯' : st === 'yellow' ? '🟡黄灯' : '🔴红灯');
@@ -1889,8 +2261,28 @@ export class CityEngine {
         canRun: this.cash >= 120,
         desc: '永久减污 40%',
       };
-    } else if (['stadium', 'plaza', 'water_park', 'sports_arena', 'lake_park', 'lake_palace', 'eiffel_tower', 'tokyo_tower', 'opera_house', 'burj_khalifa'].includes(b.id)) {
-      const festTitle = def.worldWonder || b.id === 'lake_palace' ? '🎆 国际水岸盛会 $180' : '🎆 市民盛会 $180';
+    } else if (
+      [
+        'stadium',
+        'plaza',
+        'water_park',
+        'sports_arena',
+        'lake_park',
+        'ocean_resort',
+        'river_resort',
+        'forest_resort',
+        'lake_palace',
+        'eiffel_tower',
+        'tokyo_tower',
+        'opera_house',
+        'burj_khalifa',
+      ].includes(b.id)
+    ) {
+      const festTitle = def.resortBiome
+        ? '🎆 秘境度假盛会 $180'
+        : def.worldWonder || b.id === 'lake_palace'
+          ? '🎆 国际水岸盛会 $180'
+          : '🎆 市民盛会 $180';
       specialAction = {
         kind: 'festival',
         label: this.festivalCooldown > 0 ? `🎆 冷却 ${this.festivalCooldown}日` : festTitle,
@@ -1963,6 +2355,9 @@ export class CityEngine {
     }
     if (((s.counts.rail_hub || 0) + (s.counts.metro_station || 0) >= 1) && ((s.railTiles || 0) + (s.metroTiles || 0) >= 4)) {
       unlock('disc_rail_transit');
+    }
+    if ((s.counts.ocean_resort || 0) + (s.counts.river_resort || 0) + (s.counts.forest_resort || 0) >= 1) {
+      unlock('disc_eco_resort');
     }
   }
 
@@ -2463,14 +2858,33 @@ export class CityEngine {
           synHappy += 4;
         }
         const [fw, fh] = getFacilityFootprint(def);
-        const bWaterfront = this.isAdjacentToWater(tile.x, tile.y, fw, fh);
-        if (
-          bWaterfront &&
-          ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty', 'lake_park', 'lake_palace'].includes(b.id)
-        ) {
-          b.synergies.push('waterfront');
-          synergyCounts.waterfront += 1;
-          synValue += 12;
+        if (def.resortBiome) {
+          const bm = this.getResortBiomeMatch(tile.x, tile.y, def);
+          if (bm && bm.ok) {
+            b.resortBiomeTier = bm.tier;
+            b.resortBiomeMult = bm.mult;
+            b.synergies.push(bm.tier === 'prime' ? 'resort_prime' : 'resort_biome');
+            synValue += bm.landValueBonus;
+            synHappy += bm.tier === 'prime' ? 6 : 3;
+            if (def.resortBiome === 'ocean' || def.resortBiome === 'river') {
+              synergyCounts.waterfront += 1;
+            } else {
+              synergyCounts.greenbelt += 1;
+            }
+          } else {
+            b.resortBiomeTier = 'none';
+            b.resortBiomeMult = 1.0;
+          }
+        } else {
+          const bWaterfront = this.isAdjacentToWater(tile.x, tile.y, fw, fh);
+          if (
+            bWaterfront &&
+            ['residential', 'villa', 'park', 'plaza', 'water_park', 'water_pump', 'water_plant', 'aquarium', 'grand_hotel', 'opera_house', 'statue_liberty', 'lake_park', 'lake_palace'].includes(b.id)
+          ) {
+            b.synergies.push('waterfront');
+            synergyCounts.waterfront += 1;
+            synValue += 12;
+          }
         }
         if (b.id === 'industrial' && b.cleanTech) {
           b.synergies.push('innovation');
@@ -2592,12 +3006,12 @@ export class CityEngine {
       facilityUpkeep += def.upkeep || 0;
 
       if (def.tourism && b.powered && b.watered && b.hasRoad) {
-        const hasWf = (b.synergies || []).includes('waterfront');
-        const wfTour = hasWf
-          ? (b.id === 'lake_palace' || b.id === 'lake_park') && b.isOverWater
-            ? 1.25
-            : 1.18
-          : 1.0;
+        let wfTour = 1.0;
+        if (def.resortBiome) {
+          wfTour = b.resortBiomeMult || 1.0;
+        } else if ((b.synergies || []).includes('waterfront')) {
+          wfTour = (b.id === 'lake_palace' || b.id === 'lake_park') && b.isOverWater ? 1.25 : 1.18;
+        }
         tourismRev += def.tourism * tourMult * wfTour;
       }
 
@@ -2658,6 +3072,10 @@ export class CityEngine {
       (counts.park || 0) +
       (counts.plaza || 0) * 1.2 +
       (counts.water_park || 0) * 1.1 +
+      (counts.lake_park || 0) * 2.2 +
+      (counts.ocean_resort || 0) * 1.6 +
+      (counts.river_resort || 0) * 2.0 +
+      (counts.forest_resort || 0) * 2.8 +
       (counts.water_plant || 0) * 0.9 +
       (counts.central_park || 0) * 3 +
       (counts.opera_house || 0) * 1.5 +

@@ -36,7 +36,7 @@ export const PANEL_FACILITIES = {
   power: ['wind_turbine', 'substation', 'power_plant', 'solar_plant', 'fusion_dome'],
   water: ['water_tower', 'water_pump', 'water_plant'],
   services: ['fire_station', 'police_station', 'school', 'hospital', 'university'],
-  leisure: ['park', 'plaza', 'water_park', 'sports_arena', 'stadium', 'lake_park'],
+  leisure: ['park', 'plaza', 'water_park', 'sports_arena', 'stadium', 'lake_park', 'ocean_resort', 'river_resort', 'forest_resort'],
   landmarks: [
     'aquarium',
     'grand_hotel',
@@ -1029,7 +1029,8 @@ export class Game {
     const [hx, hy] = this.engine.stats.cityHallPos;
     const cx = centerCell ? centerCell.x : hx;
     const cy = centerCell ? centerCell.y : hy + 1;
-    const prefersLake = !!(def && def.canBuildOnWater && (fw > 1 || fh > 1));
+    const prefersLake = !!(def && def.canBuildOnWater && (fw > 1 || fh > 1) && !def.resortBiome);
+    const resortBiome = def && def.resortBiome ? def.resortBiome : null;
     let best = null;
     let bestScore = Infinity;
     for (const t of this.engine.grid) {
@@ -1038,7 +1039,17 @@ export class Game {
       if (!chk.ok) continue;
       const [fx, fy] = this.engine.getFootprintCenter(t.x, t.y, def);
       let bonus = 0;
-      if (prefersLake) {
+      if (resortBiome) {
+        const wc = chk.waterCount || 0;
+        const total = fw * fh;
+        bonus = chk.biomeTier === 'prime' ? -34 : -18;
+        if (resortBiome === 'ocean' || resortBiome === 'river') {
+          if (wc > 0 && wc < total) bonus -= 4;
+          else if (wc === total) bonus -= 2;
+        } else if (resortBiome === 'forest' && t.terrain === 'hill') {
+          bonus -= 4;
+        }
+      } else if (prefersLake) {
         const wc = chk.waterCount || 0;
         const total = fw * fh;
         // 完整 2×2 湖泊最优先，其次半湖半岸，其次临水陆地，再次普通陆地

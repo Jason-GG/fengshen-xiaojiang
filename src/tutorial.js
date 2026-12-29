@@ -406,12 +406,14 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
   eng.day = 48;
   eng.tutorialDone = true;
 
-  // 解锁环绕中心 16×16 的东、南、西 5 个内环示范行政区（展示跨河大都会宏大尺度！）
+  // 解锁环绕中心 16×16 的东、南、北、西示范行政区及南湾邮轮港（陈列跨河大都会 + 海滨/河畔/森林三大生态度假村！）
   eng.expandSector(4, 2);
   eng.expandSector(4, 3);
   eng.expandSector(2, 4);
   eng.expandSector(3, 4);
   eng.expandSector(1, 2);
+  eng.expandSector(2, 1);
+  eng.expandSector(2, 5);
 
   const O = CORE_OFFSET; // 16
 
@@ -532,6 +534,31 @@ export function createShowcaseCity(mapId = 'sunny_bay') {
 
   for (const [x, y, id] of layout) {
     eng.build(x, y, id);
+  }
+
+  // 6) 三大自然秘境 2×2 生态度假村示范落子（海滨黄金湾岸 + 东岸大河水滨 + 北麓松林山坡）
+  const showcaseResorts = [
+    ['ocean_resort', 20, 43],
+    ['river_resort', 33, 28],
+    ['forest_resort', 18, 10],
+  ];
+  for (const [rid, rx, ry] of showcaseResorts) {
+    if (!eng.build(rx, ry, rid).ok) {
+      let bestSpot = null;
+      let bestTier = -1;
+      for (const t of eng.grid) {
+        if (!t.unlocked || t.building || t.occupiedBy) continue;
+        const chk = eng.canBuild(t.x, t.y, rid);
+        if (!chk.ok) continue;
+        const tierScore = chk.biomeTier === 'prime' ? 2 : 1;
+        if (tierScore > bestTier) {
+          bestTier = tierScore;
+          bestSpot = t;
+          if (tierScore === 2) break;
+        }
+      }
+      if (bestSpot) eng.build(bestSpot.x, bestSpot.y, rid);
+    }
   }
 
   const tallCommercials = new Set([

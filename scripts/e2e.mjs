@@ -203,11 +203,21 @@ function makeHelpers(page) {
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.lake_palace), 1, '应成功自动吸附 2×2 湖面并建造湖心观澜宫殿');
   await tapButton('关闭');
 
-  // 公园文娱抽屉建造 2×2 翠湖生态大公园
+  // 公园文娱抽屉建造 2×2 翠湖生态大公园 + 三大自然秘境度假村（海滨/河畔/森林）
   await tapButton('分类:公园文娱');
   await tapButton('设施:翠湖公园');
   await tapButton('确认建造');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.lake_park), 1, '应成功建造 2×2 翠湖生态大公园');
+  await tapButton('托盘右翻');
+  await tapButton('设施:海滨度假');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.ocean_resort), 1, '应成功自动吸附湾滩并建造 2×2 海滨度假村');
+  await tapButton('设施:河畔度假');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.river_resort), 1, '应成功自动吸附水岸并建造 2×2 河畔度假村');
+  await tapButton('设施:森林度假');
+  await tapButton('确认建造');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.engine.stats.counts.forest_resort), 1, '应成功自动吸附松林并建造 2×2 森林度假村');
   await tapButton('关闭');
 
   // 2.5D <-> 3D 分段切换、3D 360° 轨道旋转、倾角切换与射线拾取回环精度校验

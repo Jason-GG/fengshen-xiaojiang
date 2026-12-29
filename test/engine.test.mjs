@@ -36,7 +36,7 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：7大类43项设施(含6座世界著名奇观与2座2×2大湖建筑)、48×48版图(36区)、8大视图、全42项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：7大类46项设施(含6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、8大视图、全45项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
@@ -44,7 +44,7 @@ test('配置完整性：7大类43项设施(含6座世界著名奇观与2座2×2�
   assert.equal(LAND_SECTORS.length, 32);
   assert.equal(CATEGORIES.length, 7);
   assert.equal(OVERLAY_MODES.length, 8);
-  assert.equal(FACILITIES.length, 43);
+  assert.equal(FACILITIES.length, 46);
   assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
@@ -52,7 +52,7 @@ test('配置完整性：7大类43项设施(含6座世界著名奇观与2座2×2�
   assert.equal(POLICIES.length, 5);
   assert.equal(CITY_EVENTS.length, 10);
   assert.equal(MAYOR_RULEBOOK_TABS.length, 5);
-  assert.equal(URBAN_DISCOVERIES.length, 11);
+  assert.equal(URBAN_DISCOVERIES.length, 12);
   assert.equal(KNOWLEDGE_QUIZZES.length, 10);
 
   for (const cat of CATEGORIES) {
@@ -103,6 +103,9 @@ test('配置完整性：7大类43项设施(含6座世界著名奇观与2座2×2�
     'burj_khalifa',
     'lake_park',
     'lake_palace',
+    'ocean_resort',
+    'river_resort',
+    'forest_resort',
   ]) {
     assert.equal(resolveBuildingSpriteKey({ id: newId, level: 1 }), newId);
     assert.ok(SPRITE_MANIFEST.sprites[newId], `新建筑 ${newId} 应存在独立 2.5D 图集精灵`);
@@ -319,6 +322,9 @@ test('新手市长引导状态机（全6步推进、3图动态选点、奖励领
   assert.ok(showcase.trains.length >= 1 && showcase.metros.length >= 1, '示范大都会应有城际列车与高架轻轨在运行');
   for (const wid of WORLD_WONDER_IDS) {
     assert.equal(showcase.stats.counts[wid], 1, `示范大都会应成功陈列世界奇观 ${wid}`);
+  }
+  for (const rid of ['ocean_resort', 'river_resort', 'forest_resort']) {
+    assert.equal(showcase.stats.counts[rid], 1, `示范大都会应成功陈列自然秘境度假村 ${rid}`);
   }
 });
 
@@ -1310,4 +1316,106 @@ test('2×2 大湖建筑（翠湖大公园 / 湖心观澜宫殿）与滨水建筑
   assert.equal(waterOpera.ok, true, '悉尼歌剧院应支持直接筑台建于湖面之上');
   assert.equal(waterOpera.isOverWater, true);
   assert.equal(restored.tileAt(30, 29).building.hasRoad, true, '涉水落成的奇观建筑应通过水岸栈台免陆路告警');
+});
+
+test('三大 2×2 自然秘境度假村（海滨/河畔/森林）：全图水文与林坡地貌识别、专属地貌约束、分级文旅加成(+35%/+20~22%)、检视盛会与发现解锁', () => {
+  // 1) 三张地图核心区西北缘与内环松林区均具备天然松林 (hill) 地貌
+  for (const map of MAPS) {
+    const mEng = new CityEngine({ mapId: map.id, rng: makeRng(303) });
+    assert.equal(mEng.tileAt(16, 16).terrain, 'hill', `${map.id} 核心区西北林缘 (16,16) 应为天然松林 hill`);
+    assert.equal(mEng.tileAt(19, 10).terrain, 'hill', `${map.id} 内环北麓松林区 2,1 应含天然松林 hill`);
+    assert.equal(mEng.tileAt(9, 10).terrain, 'hill', `${map.id} 内环西北翠岭区 1,1 应含天然松林 hill`);
+  }
+
+  // 2) 晴湾大都会水文分类：中心泻湖 lagoon、东岸大河 river、南湾大海 ocean
+  const eng = new CityEngine({ mapId: 'sunny_bay', rng: makeRng(808) });
+  eng.mayorTier = 5;
+  eng.cash = 100000;
+  eng.build(CORE_OFFSET + 2, CORE_OFFSET + 2, 'fusion_dome');
+  eng.build(CORE_OFFSET + 2, CORE_OFFSET + 3, 'water_plant');
+
+  assert.equal(eng.getWaterKind(29, 29), 'lagoon', '晴湾中心内湾 (29,29) 应识别为 lagoon');
+  assert.equal(eng.getWaterKind(34, 24), 'river', '晴湾东岸大河应识别为 river');
+  assert.equal(eng.getWaterKind(22, 46), 'ocean', '晴湾南端大晴湾应识别为 ocean');
+
+  // 3) 错位地貌放置必须被拦截并给出中文提示（纯内陆草坪 (20,25) 无海/无河/无松林/无公园）
+  const badOcean = eng.canBuild(20, 25, 'ocean_resort');
+  assert.equal(badOcean.ok, false);
+  assert.ok(badOcean.reason.includes('大海') || badOcean.reason.includes('海滨'), `海滨错位提示应清晰：${badOcean.reason}`);
+
+  const badRiver = eng.canBuild(20, 25, 'river_resort');
+  assert.equal(badRiver.ok, false);
+  assert.ok(badRiver.reason.includes('河'), `河畔错位提示应清晰：${badRiver.reason}`);
+
+  const badForest = eng.canBuild(20, 25, 'forest_resort');
+  assert.equal(badForest.ok, false);
+  assert.ok(badForest.reason.includes('松林') || badForest.reason.includes('公园'), `森林错位提示应清晰：${badForest.reason}`);
+
+  // 森林度假村不可建于水域
+  assert.equal(eng.canBuild(29, 29, 'forest_resort').ok, false, '森林度假村不可建于水域之上');
+
+  // 4) 森林度假村：核心区西北天然松林缘 (16,16) 获 prime +35%，纯草地旁配公园获 secondary +20%
+  const forestPrimeCheck = eng.canBuild(16, 16, 'forest_resort');
+  assert.equal(forestPrimeCheck.ok, true);
+  assert.equal(forestPrimeCheck.biomeTier, 'prime');
+  assert.equal(forestPrimeCheck.biomeBonusPct, 35);
+  assert.equal(eng.build(16, 16, 'forest_resort').ok, true);
+  assert.equal(eng.tileAt(16, 16).building.resortBiomeTier, 'prime');
+  assert.equal(eng.tileAt(16, 16).building.resortBiomeMult, 1.35);
+  assert.ok(eng.discoveries.includes('disc_eco_resort'), '首次建成自然秘境度假村应解锁 disc_eco_resort 发现');
+
+  eng.build(20, 27, 'park');
+  const forestSecCheck = eng.canBuild(20, 25, 'forest_resort');
+  assert.equal(forestSecCheck.ok, true, '紧邻公园绿带时森林度假村应可建');
+  assert.equal(forestSecCheck.biomeTier, 'secondary');
+  assert.equal(forestSecCheck.biomeBonusPct, 20);
+
+  // 5) 海滨度假村与河畔度假村：核心泻湖获 secondary (+22%/+20%)；扩建外海与大河后获 prime (+35%)，且跨海/跨河互不混淆！
+  const oceanLagoonChk = eng.canBuild(29, 29, 'ocean_resort');
+  assert.equal(oceanLagoonChk.ok, true);
+  assert.equal(oceanLagoonChk.biomeTier, 'secondary');
+  assert.equal(oceanLagoonChk.biomeBonusPct, 22);
+
+  const riverLagoonChk = eng.canBuild(29, 29, 'river_resort');
+  assert.equal(riverLagoonChk.ok, true);
+  assert.equal(riverLagoonChk.biomeTier, 'secondary');
+  assert.equal(riverLagoonChk.biomeBonusPct, 20);
+
+  // 扩建东岸大河 (4,3) 与南湾外海 (2,4) -> (2,5)
+  assert.equal(eng.expandSector(4, 3).ok, true);
+  assert.equal(eng.expandSector(2, 4).ok, true);
+  assert.equal(eng.expandSector(2, 5).ok, true);
+
+  // 大河岸边：river_resort 享 prime +35%，而 ocean_resort 不可建于纯内陆河道
+  const riverPrimeChk = eng.canBuild(33, 28, 'river_resort');
+  assert.equal(riverPrimeChk.ok, true);
+  assert.equal(riverPrimeChk.biomeTier, 'prime');
+  assert.equal(riverPrimeChk.biomeBonusPct, 35);
+  assert.equal(eng.canBuild(33, 28, 'ocean_resort').ok, false, '海滨度假村不应允许建于纯内陆河道');
+  assert.equal(eng.build(33, 28, 'river_resort').ok, true);
+
+  // 南湾外海沙滩：ocean_resort 享 prime +35%，而 river_resort 不可建于纯外海
+  const oceanPrimeChk = eng.canBuild(20, 43, 'ocean_resort');
+  assert.equal(oceanPrimeChk.ok, true);
+  assert.equal(oceanPrimeChk.biomeTier, 'prime');
+  assert.equal(oceanPrimeChk.biomeBonusPct, 35);
+  assert.equal(eng.canBuild(20, 43, 'river_resort').ok, false, '河畔度假村不应允许建于纯外海海滩');
+  assert.equal(eng.build(20, 43, 'ocean_resort').ok, true);
+
+  // 6) 检视语录、协同预览、举办秘境度假盛会、文旅营收与存档还原全验证
+  const preview = eng.previewPlacementSynergies(18, 43, 'ocean_resort');
+  assert.ok(preview.tags.some((t) => t.text.includes('+35%')), '蓝图预览应展示 +35% 黄金海岸加成');
+  const inspOcean = eng.getBuildingInspectorData(21, 44);
+  assert.ok(inspOcean && inspOcean.b.id === 'ocean_resort');
+  assert.ok(inspOcean.quote.includes('+35%'), '海滨度假村副格检视应显示黄金海岸 +35% 语录');
+  assert.equal(eng.hostFestival(34, 29).ok, true, '河畔度假村应支持举办秘境度假盛会');
+  assert.ok(eng.stats.revenueBreakdown.tourism >= Math.round((148 + 122 + 105) * 1.35 * 0.9), '三座巅峰秘境度假村应大幅拉升文旅营收');
+
+  const restored = new CityEngine({ savedCity: eng.exportState() });
+  assert.equal(restored.stats.counts.ocean_resort, 1);
+  assert.equal(restored.stats.counts.river_resort, 1);
+  assert.equal(restored.stats.counts.forest_resort, 1);
+  assert.equal(restored.tileAt(20, 43).building.resortBiomeTier, 'prime');
+  assert.equal(restored.tileAt(33, 28).building.resortBiomeTier, 'prime');
+  assert.equal(restored.tileAt(16, 16).building.resortBiomeTier, 'prime');
 });

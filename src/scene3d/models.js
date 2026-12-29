@@ -82,6 +82,7 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
       id === 'park' ||
       id === 'central_park' ||
       id === 'lake_park' ||
+      id === 'forest_resort' ||
       id === 'wind_turbine' ||
       id === 'water_tower' ||
       id === 'eiffel_tower' ||
@@ -96,15 +97,18 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
       id === 'tokyo_tower' ||
       id === 'burj_khalifa' ||
       id === 'lake_palace' ||
+      id === 'river_resort' ||
       id === 'hospital' ||
       id === 'stadium';
     const plinthMat = isLawnPlinth
       ? shared.lawn
       : isPlazaPlinth
         ? shared.paverMat
-        : id === 'water_park' || id === 'aquarium' || id === 'opera_house'
-          ? shared.pp('#DCE8F0', 0.8)
-          : shared.tx('sidewalkConcrete', '#E4DFD4', 0.84, 0.03);
+        : id === 'ocean_resort'
+          ? shared.tx('sandShore', '#EDE0BE', 0.88, 0.02)
+          : id === 'water_park' || id === 'aquarium' || id === 'opera_house'
+            ? shared.pp('#DCE8F0', 0.8)
+            : shared.tx('sidewalkConcrete', '#E4DFD4', 0.84, 0.03);
     const pw = fw - 0.08;
     const pd = fh - 0.08;
     // Soft feathered ground contact-AO skirt anchors 1x1 & 2x2 buildings cleanly to land or waterfront without floating
@@ -113,10 +117,14 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
 
     // Over-water stone pier foundation extending cleanly below ELEV_Y.WATER (-0.06) so waterfront buildings never float
     if (overWater) {
-      const pierStone = shared.wc('#D0C3AA', 0.86, 0.04);
+      const pierStone = id === 'ocean_resort' ? shared.as('#E6DAC2', 0.82, 0.03) : shared.wc('#D0C3AA', 0.86, 0.04);
       const pierTrim = shared.as('#EDE4D2', 0.78, 0.04);
       builder.box(pierStone, 0, -0.09, 0, pw + 0.06, 0.18, pd + 0.06, 0, 0, 0, false, true);
       builder.box(pierTrim, 0, 0.008, 0, pw + 0.08, 0.024, pd + 0.08, 0, 0, 0, false, true);
+    } else if (id === 'forest_resort') {
+      // Mossy stone retaining foundation anchors forest resort smoothly when straddling hill-to-meadow slope edges
+      const mossStone = shared.wc('#8D8C7A', 0.88, 0.03);
+      builder.box(mossStone, 0, -0.055, 0, pw + 0.04, 0.13, pd + 0.04, 0, 0, 0, false, true);
     }
 
     const handled =
