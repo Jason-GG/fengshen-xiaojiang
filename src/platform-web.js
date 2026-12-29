@@ -243,5 +243,46 @@ export function createPlatform(canvas, glCanvas = null) {
         return null;
       }
     },
+    getWarApiBase() {
+      try {
+        if (typeof window !== 'undefined') {
+          if (window.__WAR_API_BASE__) return String(window.__WAR_API_BASE__);
+          const saved = localStorage.getItem('pocket-mayor-war-api');
+          if (saved) return saved;
+          if (window.location && /^https?:$/i.test(window.location.protocol)) {
+            return `${window.location.origin}/api`;
+          }
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      return '';
+    },
+    async httpRequest({ url, method = 'GET', body = null, headers = {}, timeout = 6000 }) {
+      if (typeof fetch !== 'function') return { ok: false, error: 'fetch unavailable' };
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
+      try {
+        const init = {
+          method,
+          headers: { 'Content-Type': 'application/json', ...headers },
+          signal: ctrl ? ctrl.signal : undefined,
+        };
+        if (body != null && method !== 'GET') init.body = JSON.stringify(body);
+        const resp = await fetch(url, init);
+        const text = await resp.text();
+        let data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch (e) {
+          data = { raw: text };
+        }
+        return { ok: resp.ok, status: resp.status, data, error: resp.ok ? '' : data?.error || `HTTP ${resp.status}` };
+      } catch (err) {
+        return { ok: false, status: 0, error: err?.name === 'AbortError' ? '连接超时' : err?.message || '网络不可达' };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    },
   };
 }

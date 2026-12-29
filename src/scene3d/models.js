@@ -6,6 +6,7 @@ import { getFacilityFootprint } from '../config.js';
 import { MaterialPalette, MeshBuilder, instantiateTemplate } from './primitives.js';
 import { buildZoneOrUtility } from './buildings-zones.js';
 import { buildCivicOrLandmark } from './buildings-civic.js';
+import { buildMilitaryStructure } from './buildings-military.js';
 
 export { MaterialPalette };
 
@@ -129,7 +130,8 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
 
     const handled =
       buildZoneOrUtility(builder, pal, id, lv, cleanTech, variant, shared) ||
-      buildCivicOrLandmark(builder, pal, id, lv, shared, { isCorner });
+      buildCivicOrLandmark(builder, pal, id, lv, shared, { isCorner }) ||
+      buildMilitaryStructure(builder, pal, id, lv, shared);
     if (!handled) {
       builder.box(shared.creamMat, 0, 0.28, 0, 0.68, 0.46, 0.68);
     }

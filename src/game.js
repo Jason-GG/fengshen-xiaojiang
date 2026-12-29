@@ -30,6 +30,14 @@ import { SoundEngine } from './audio.js';
 import { AssetStore } from './assets.js';
 import { Renderer } from './renderer.js';
 import { Scene3D } from './scene3d/Scene3D.js';
+import { WarNetClient } from './net.js';
+import {
+  SiegeBattle,
+  ROMAN_UNIT_IDS,
+  EMPIRE_BANNERS,
+  REROLL_COST,
+  getArmyCount,
+} from './warfare.js';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -57,6 +65,17 @@ export const PANEL_FACILITIES = {
     'burj_khalifa',
     'lake_palace',
   ],
+  military: [
+    'city_wall',
+    'city_gate',
+    'watch_tower',
+    'treasury_vault',
+    'barracks',
+    'cavalry_stable',
+    'war_senate',
+    'siege_bastion',
+    'siege_workshop',
+  ],
 };
 
 export class Game {
@@ -76,8 +95,23 @@ export class Game {
     this.assets = new AssetStore(platform);
     this.assets.loadAll();
 
-    this.screen = 'playing'; // playing | home
-    this.overlay = null; // null | visit_confirm | policy | quests | event | menu | rules | almanac | blueprint
+    this.screen = 'playing'; // playing | home | battle
+    this.overlay = null; // null | visit_confirm | policy | quests | event | menu | rules | almanac | blueprint | war
+
+    // 罗马帝国全网征伐 & 90 秒异步攻城状态
+    this.warNet = new WarNetClient(platform);
+    this.warTab = 'expedition'; // 'expedition' | 'legion' | 'reports' | 'ladder'
+    this.warOpponents = [];
+    this.warInbox = [];
+    this.warLeaderboard = [];
+    this.warStatusMsg = '';
+    this.warBusy = false;
+    this._warSeenIds = [];
+    this.battle = null;
+    this.battleSelectedUnit = 'legionary';
+    this.battleResult = null;
+    this.battleSubmitting = false;
+    this.battleCam = { panX: 0, panY: 0, zoom: 0.72 };
 
     // 《市长法典》规则手册、《城市百科》与《规划蓝图指南》UI 状态
     this.rulesTab = 'core';
@@ -300,7 +334,10 @@ export class Game {
 
   isRoadDrawingTool() {
     const def = FACILITY_MAP[this.selectedFacility];
-    return (this.buildPanel === 'road' || this.buildPanel === 'transit') && !!(def && (def.isRoad || def.isTrack));
+    return (
+      (this.buildPanel === 'road' || this.buildPanel === 'transit' || this.buildPanel === 'military') &&
+      !!(def && (def.isRoad || def.isTrack || def.isWall))
+    );
   }
 
   // 全屏蓝图模式：进入住宅/水电/服务/公园/地标或站点建造抽屉时自动切换清爽冷蓝规划视图；示范城也支持数据/蓝图视图叠加
@@ -644,6 +681,282 @@ export class Game {
       this.blueprintDistrict = BLUEPRINT_DISTRICTS[0].id;
     }
     this.overlay = 'blueprint';
+  }
+
+  // ============ 罗马帝国军政厅、全网联机匹配与 90 秒异步攻城战 ============
+
+  openWarRoom(tab = 'expedition') {
+    if (!this.engine) return;
+    if (this.guideline.isIntro) this.guideline.dismissIntro();
+    if (!this.visitingShowcase) this.closeBuildPanel(true);
+    this.selectedExpansion = null;
+    this.warTab = tab || 'expedition';
+    this.overlay = 'war';
+    this.sound.playClick();
+    this.syncCityOnline({ silent: true });
+    this.refreshMatchmaking({ paid: false });
+    this.refreshWarInbox();
+    this.refreshWarLeaderboard();
+  }
+
+  setWarTab(tab) {
+    this.warTab = tab;
+    this.sound.playClick();
+    if (tab === 'reports') this.refreshWarInbox();
+    else if (tab === 'ladder') this.refreshWarLeaderboard();
+  }
+
+  cycleEmpireBanner() {
+    if (!this.engine?.warProfile) return;
+    const idx = EMPIRE_BANNERS.indexOf(this.engine.warProfile.banner || '🦅');
+    this.engine.warProfile.banner = EMPIRE_BANNERS[(idx + 1) % EMPIRE_BANNERS.length];
+    this.engine.recompute();
+    this.persistSave();
+    this.sound.playClick();
+  }
+
+  async syncCityOnline({ silent = false } = {}) {
+    if (!this.engine) return { ok: false };
+    const snap = this.engine.getWarSnapshot();
+    const res = await this.warNet.syncCity(snap, this.engine.warProfile.playerToken);
+    if (res.ok && res.city) {
+      this.engine.warProfile.elo = res.city.elo ?? this.engine.warProfile.elo;
+      this.engine.warProfile.shieldUntil = res.city.shieldUntil ?? this.engine.warProfile.shieldUntil;
+      this.engine.warProfile.wins = res.city.wins ?? this.engine.warProfile.wins;
+      this.engine.warProfile.losses = res.city.losses ?? this.engine.warProfile.losses;
+      this.engine.warProfile.defWins = res.city.defWins ?? this.engine.warProfile.defWins;
+      this.engine.warProfile.gloryMedals = res.city.gloryMedals ?? this.engine.warProfile.gloryMedals;
+      this.engine.recompute();
+      this.warStatusMsg = '🌐 已同步至全网城邦战网';
+      if (!silent) this.vfx.addBanner('🌐 城防快照已上传至全网！', '#34D399', `战码 ${snap.cityId} · 战力 ${snap.power}`);
+    } else {
+      this.warStatusMsg = '⚔ 帝国战役池（离线或本地可随时挑战罗马帝国城邦）';
+      if (!silent) this.vfx.addBanner('⚔ 本地帝国战役模式', '#FBBF24', '启动 npm run server 即可连接全网玩家城邦');
+    }
+    return res;
+  }
+
+  async refreshMatchmaking({ paid = false } = {}) {
+    if (!this.engine) return;
+    if (paid) {
+      if (this.engine.cash < REROLL_COST) {
+        this.sound.playError();
+        this.vfx.addBanner(`资金不足（换一批对手需 $${REROLL_COST}）`, '#F87171');
+        return;
+      }
+      this.engine.cash -= REROLL_COST;
+      this.sound.playClick();
+    }
+    this.warBusy = true;
+    const war = this.engine.stats.war || {};
+    const res = await this.warNet.fetchMatchmaking({
+      cityId: war.cityId,
+      power: war.combatPower || 400,
+      elo: war.elo || 1000,
+      excludeIds: paid ? this._warSeenIds.slice(-3) : [],
+    });
+    this.warBusy = false;
+    this.warOpponents = res.opponents || [];
+    if (this.warOpponents.length) {
+      this._warSeenIds = [...this._warSeenIds.slice(-6), ...this.warOpponents.map((o) => o.cityId)];
+    }
+    this.warStatusMsg = res.online ? '🌐 全网实时匹配已就绪（±15% 公平战力）' : '⚔ 帝国战役对手池（离线/本地可随时出征）';
+  }
+
+  async refreshWarInbox() {
+    if (!this.engine) return;
+    const res = await this.warNet.fetchInbox(this.engine.warProfile.cityId);
+    const remote = res.battles || [];
+    const seen = new Set(remote.map((b) => `${b.attackerId}:${b.defenderId}:${b.seed}`));
+    const merged = [...remote];
+    for (const h of this.engine.battleHistory || []) {
+      const k = `${h.attackerId}:${h.defenderId}:${h.seed}`;
+      if (!seen.has(k)) merged.push(h);
+    }
+    this.warInbox = merged.slice(0, 20);
+  }
+
+  async refreshWarLeaderboard() {
+    if (!this.engine) return;
+    const snap = this.engine.getWarSnapshot();
+    const res = await this.warNet.fetchLeaderboard(snap);
+    this.warLeaderboard = res.leaders || [];
+  }
+
+  recruitArmyUnit(unitId, toGarrison = false) {
+    if (!this.engine) return { ok: false };
+    const res = this.engine.recruitUnit(unitId, 1, { toGarrison });
+    if (res.ok) {
+      this._flushEngineEvents();
+      this.sound.playBuild('service');
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '招募失败', '#F87171');
+    }
+    return res;
+  }
+
+  transferArmyUnit(unitId, direction = 'toGarrison') {
+    if (!this.engine) return { ok: false };
+    const res = this.engine.transferUnit(unitId, direction, 1);
+    if (res.ok) {
+      this.sound.playClick();
+      this.persistSave();
+    } else {
+      this.sound.playError();
+    }
+    return res;
+  }
+
+  repairCityDamage() {
+    if (!this.engine) return;
+    const res = this.engine.repairAllDamaged();
+    if (res.ok) {
+      this._flushEngineEvents();
+      this.sound.playUpgrade();
+      this.persistSave();
+    }
+  }
+
+  async challengeByWarCode(code, { friendly = true, revengeOf = null } = {}) {
+    const res = await this.warNet.lookupWarCode(code);
+    if (!res.ok || !res.city) {
+      this.sound.playError();
+      this.vfx.addBanner(res.error || '未找到该城邦战码', '#F87171');
+      return { ok: false, error: res.error };
+    }
+    return this.startSiegeAgainst(res.city, { friendly, revengeOf });
+  }
+
+  promptFriendChallenge() {
+    if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+      const code = window.prompt('输入对方城邦战码（如 RM-XXXXXX 或 NPC-GAUL01）发起 0 损友谊切磋：', 'NPC-GAUL01');
+      if (code && code.trim()) {
+        this.challengeByWarCode(code.trim(), { friendly: true });
+      }
+    } else {
+      this.vfx.addBanner(`我的城邦战码：${this.engine?.warProfile?.cityId || ''}`, '#38BDF8', '分享给好友即可切磋攻防');
+    }
+  }
+
+  startSiegeAgainst(defenderSnapshot, { friendly = false, revengeOf = null, replay = null } = {}) {
+    if (!this.engine || !defenderSnapshot) return { ok: false, reason: '缺少目标城邦' };
+    const isReplay = !!replay;
+    const army = isReplay ? replay.attackerArmy : this.engine.army;
+    if (!isReplay && getArmyCount(army) <= 0) {
+      this.sound.playError();
+      this.warTab = 'legion';
+      this.vfx.addBanner('请先在「军团整编」招募至少 1 支罗马军团！', '#FBBF24', '建造军团兵营即可招募重步兵与弓弩手');
+      return { ok: false, reason: '远征军兵力为 0' };
+    }
+
+    const seed = isReplay ? replay.seed || 20261229 : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 20261229;
+    this.battle = new SiegeBattle({
+      defenderSnapshot: isReplay && replay.defenderSnapshot?.buildings ? replay.defenderSnapshot : defenderSnapshot,
+      attackerArmy: army,
+      attackerHappiness: this.engine.stats?.happiness ?? 75,
+      attackerName: this.engine.cityName,
+      attackerCityId: this.engine.warProfile.cityId,
+      hasWarSenate: !!this.engine.stats?.war?.hasWarSenate,
+      seed,
+      replayCommands: isReplay ? replay.commandLog : null,
+      isReplay,
+      friendly,
+      revengeOf,
+    });
+    this.battleResult = null;
+    this.battleSubmitting = false;
+    this.battleSelectedUnit = ROMAN_UNIT_IDS.find((id) => (this.battle.remainingArmy[id] || 0) > 0) || 'legionary';
+
+    const [hx, hy] = this.battle.cityHallTarget
+      ? [this.battle.cityHallTarget.cx, this.battle.cityHallTarget.cy]
+      : [23, 22];
+    const z = this.isLandscape ? 0.72 : 0.62;
+    this.battleCam = {
+      zoom: z,
+      panX: -(hx - hy) * ISO_TW * z,
+      panY: -(hx + hy) * ISO_TH * z,
+    };
+
+    this.overlay = null;
+    this.screen = 'battle';
+    this.sound.playClick();
+    return { ok: true };
+  }
+
+  selectBattleUnit(unitId) {
+    this.battleSelectedUnit = unitId;
+    this.sound.playClick();
+  }
+
+  triggerBattleTactic(tacticId) {
+    if (!this.battle || this.battle.isReplay) return { ok: false };
+    const res = this.battle.useTactic(tacticId);
+    if (res.ok) {
+      this.sound.playUpgrade();
+      this.vfx.addBanner(`${res.tactic.icon} 施放统帅战术：${res.tactic.name}！`, res.tactic.color);
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '战术冷却中', '#F87171');
+    }
+    return res;
+  }
+
+  _finalizeBattleIfReady() {
+    if (!this.battle || this.battleResult || this.battle.phase !== 'finished') return;
+    const localResult = this.battle.getResult();
+    this.battleResult = localResult;
+    if (this.battle.isReplay) return;
+
+    this.battleSubmitting = true;
+    this.warNet
+      .submitBattle({
+        attackerCityId: this.engine.warProfile.cityId,
+        playerToken: this.engine.warProfile.playerToken,
+        defenderCityId: this.battle.defender.cityId,
+        attackerArmy: this.battle.initialArmy,
+        attackerHappiness: this.engine.stats?.happiness ?? 75,
+        hasWarSenate: !!this.engine.stats?.war?.hasWarSenate,
+        seed: this.battle.seed,
+        commandLog: this.battle.commandLog,
+        friendly: this.battle.friendly,
+        revengeOf: this.battle.revengeOf,
+        localResult,
+      })
+      .then((sub) => {
+        this.battleSubmitting = false;
+        const authoritative = (sub && sub.result) || localResult;
+        this.battleResult = { ...authoritative, serverVerified: !!(sub && sub.verified) };
+        this.engine.applyAttackResult(authoritative);
+        this.persistSave();
+        this.syncCityOnline({ silent: true });
+      })
+      .catch(() => {
+        this.battleSubmitting = false;
+        this.engine.applyAttackResult(localResult);
+        this.persistSave();
+      });
+  }
+
+  retreatBattle() {
+    if (!this.battle) return;
+    if (this.battle.phase !== 'finished') {
+      this.battle.finishNow('主动收兵');
+    }
+    this._finalizeBattleIfReady();
+  }
+
+  exitBattleToCity() {
+    if (this.battle && !this.battleResult) {
+      this.battle.finishNow('结束观战');
+      this._finalizeBattleIfReady();
+    }
+    this.battle = null;
+    this.battleResult = null;
+    this.battleSubmitting = false;
+    this.screen = 'playing';
+    this.sound.playClick();
   }
 
   selectBlueprintDistrict(districtId) {
@@ -1729,6 +2042,11 @@ export class Game {
       this._ptr.repositioningPending = false;
       this._ptr.traySwiping = false;
 
+      if (this.screen === 'battle' && this.battle && !this.battleResult && y > 58 && y < this.H - 96) {
+        const cell = this.renderer.screenToGrid(x, y, this.battleCam, this.H, this.W);
+        this.hoverTile = cell;
+        return;
+      }
       if (this.screen === 'playing' && !this.visitingShowcase && this._inMapViewport(y, x)) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H, this.W);
         this.hoverTile = cell;
@@ -1767,6 +2085,17 @@ export class Game {
     }
 
     if (type === 'move') {
+      if (this.screen === 'battle' && this._ptr.down && !this._ptr.onButton) {
+        const dist = Math.hypot(x - this._ptr.startX, y - this._ptr.startY);
+        if (dist > 8) this._ptr.panning = true;
+        if (this._ptr.panning) {
+          this.battleCam.panX += x - this._ptr.lastX;
+          this.battleCam.panY += y - this._ptr.lastY;
+        }
+        this._ptr.lastX = x;
+        this._ptr.lastY = y;
+        return;
+      }
       if (!this._ptr.down || this.screen !== 'playing' || this.overlay) return;
 
       if (this._ptr.draggingMinimap) {
@@ -1879,6 +2208,23 @@ export class Game {
       }
 
       if (!wasDown || onBtn || wasPan || wasRepos) return;
+      if (this.screen === 'battle' && this.battle && !this.battle.isReplay && !this.battleResult && y > 58 && y < this.H - 96) {
+        const cell = this.renderer.screenToGrid(x, y, this.battleCam, this.H, this.W);
+        if (cell) {
+          const dep = this.battle.deploy(this.battleSelectedUnit, cell.x, cell.y);
+          if (dep.ok) {
+            this.sound.playBuild('road');
+            if ((this.battle.remainingArmy[this.battleSelectedUnit] || 0) <= 0) {
+              const nextU = ROMAN_UNIT_IDS.find((id) => (this.battle.remainingArmy[id] || 0) > 0);
+              if (nextU) this.battleSelectedUnit = nextU;
+            }
+          } else {
+            this.sound.playError();
+            this.vfx.addBanner(dep.reason || '无法在此部署', '#F87171');
+          }
+        }
+        return;
+      }
       if (this.screen === 'playing' && !this.overlay && this._inMapViewport(y, x)) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H, this.W);
         if (cell) this._applyMapTap(cell.x, cell.y);
@@ -1968,6 +2314,15 @@ export class Game {
     }
 
     const eng = this.activeEngine;
+    if (this.screen === 'battle' && this.battle) {
+      if (this.battle.phase !== 'finished') {
+        this.battle.step(dt);
+      }
+      if (this.battle.phase === 'finished' && !this.battleResult) {
+        this._finalizeBattleIfReady();
+      }
+      return;
+    }
     if (this.screen === 'playing' && eng) {
       if (!this.overlay) {
         eng.step(dt);

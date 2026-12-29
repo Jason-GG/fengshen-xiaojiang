@@ -299,9 +299,50 @@ function makeHelpers(page) {
     return { visiting: g.visitingShowcase, builtTypes, sectors: g.engine.stats.unlockedSectors, grade: g.engine.stats.cityGrade };
   });
   assert.equal(presetCheck.visiting, false, '点击示范城开局应载入为可游玩城市');
-  assert.equal(presetCheck.builtTypes, 46, '可游玩示范城预设应 100% 包含全部 46 类设施');
+  assert.equal(presetCheck.builtTypes, 55, '可游玩示范城预设应 100% 包含全部 55 类设施（含 9 项罗马军政城防）');
   assert.equal(presetCheck.sectors, 16, '可游玩示范城预设应解锁 16 个行政区');
   assert.equal(presetCheck.grade, 'S', '可游玩示范城预设应为 S 级');
+
+  // 罗马帝国军政城防建造 + 3D PBR 校验 + 元老院军政厅招募 + 90 秒异步攻城实战全流程校验
+  console.log('3.5 [宽屏横屏] 罗马军政城防建造、3D PBR 校验、军团招募与 90 秒异步攻城实战');
+  await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    g.engine.warSupplies = 500;
+    g.engine.cash = 100000;
+  });
+  await tapButton('切换3D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '包含 9 类罗马城防设施的城市应在 3D 视图零报错渲染');
+  await tapButton('切换2.5D');
+
+  await tapButton('征伐');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'war', '点击征伐应打开罗马帝国军政厅弹窗');
+  await tapButton('征伐标签:legion');
+  await tapButton('招募远征:legionary');
+  await tapButton('招募远征:archer');
+  await tapButton('招募守城:legionary');
+  assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.army.legionary)) >= 1, '应成功招募罗马重步兵加入远征军');
+
+  await tapButton('征伐标签:expedition');
+  const firstOppId = await page.evaluate(() => window.__POCKET_MAYOR__.warOpponents?.[0]?.cityId || null);
+  assert.ok(firstOppId, '出征面板应加载至少 1 座可征伐城邦');
+  await tapButton(`出征:${firstOppId}`);
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'battle', '点击出征应进入 90 秒实时异步攻城战场');
+
+  // 部署重步兵并施放统帅战术，随后结算返回城市
+  const deployScreenPt = await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    const dp = g.battle.deployTiles[0];
+    return dp ? g.renderer.gridToScreen(dp.x, dp.y, g.battleCam, g.H, g.W) : null;
+  });
+  assert.ok(deployScreenPt, '战场应提供可点击部署坐标');
+  await tapLogical(deployScreenPt[0], deployScreenPt[1]);
+  await tapButton('战术:testudo');
+  await tapButton('战术:eagle_charge');
+  await page.waitForTimeout(300);
+  await tapButton('攻城收兵');
+  assert.ok((await page.evaluate(() => !!window.__POCKET_MAYOR__.battleResult)), '点击收兵应生成战果结算卡片');
+  await tapButton('返回我的城市');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.screen), 'playing', '战后应顺滑返回城市主视角');
 
   // 横屏 <-> 竖屏实时切换校验
   await tapButton('切换横竖屏');

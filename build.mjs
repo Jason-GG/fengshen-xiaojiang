@@ -120,6 +120,7 @@ writeFileSync(
           { type: 'folder', value: 'node_modules' },
           { type: 'folder', value: 'screenshots' },
           { type: 'folder', value: 'scripts' },
+          { type: 'folder', value: 'server' },
           { type: 'folder', value: 'src' },
           { type: 'folder', value: 'test' },
           { type: 'file', value: 'README.md' },

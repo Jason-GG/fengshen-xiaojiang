@@ -42,23 +42,24 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：7大类46项设施(含6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、9大视图(含规划蓝图)、全45项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：8大类55项设施(含9项罗马军政城防、6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、10大视图(含规划蓝图与城防)、全54项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
   assert.equal(MAX_GRID_SIZE, 48);
   assert.equal(LAND_SECTORS.length, 32);
-  assert.equal(CATEGORIES.length, 7);
-  assert.equal(OVERLAY_MODES.length, 9);
+  assert.equal(CATEGORIES.length, 8);
+  assert.equal(OVERLAY_MODES.length, 10);
   assert.ok(OVERLAY_MODES.some((o) => o.id === 'blueprint'), '应包含规划蓝图数据视图');
-  assert.equal(FACILITIES.length, 46);
+  assert.ok(OVERLAY_MODES.some((o) => o.id === 'military'), '应包含城防军政数据视图');
+  assert.equal(FACILITIES.length, 55);
   assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
   assert.equal(MAYOR_QUESTS.length, 11);
   assert.equal(POLICIES.length, 5);
   assert.equal(CITY_EVENTS.length, 10);
-  assert.equal(MAYOR_RULEBOOK_TABS.length, 5);
+  assert.equal(MAYOR_RULEBOOK_TABS.length, 6);
   assert.equal(URBAN_DISCOVERIES.length, 12);
   assert.equal(KNOWLEDGE_QUIZZES.length, 10);
 

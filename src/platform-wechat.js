@@ -320,5 +320,42 @@ export function createPlatform() {
       }
       return null;
     },
+    getWarApiBase() {
+      try {
+        const g = typeof globalThis !== 'undefined' ? globalThis : typeof GameGlobal !== 'undefined' ? GameGlobal : null;
+        if (g && g.__WAR_API_BASE__) return String(g.__WAR_API_BASE__);
+        const saved = typeof wx.getStorageSync === 'function' ? wx.getStorageSync('pocket-mayor-war-api') : '';
+        if (saved) return String(saved);
+      } catch (e) {
+        /* ignore */
+      }
+      return '';
+    },
+    httpRequest({ url, method = 'GET', body = null, headers = {}, timeout = 6000 }) {
+      return new Promise((resolve) => {
+        if (typeof wx === 'undefined' || typeof wx.request !== 'function') {
+          resolve({ ok: false, status: 0, error: 'wx.request unavailable' });
+          return;
+        }
+        try {
+          wx.request({
+            url,
+            method,
+            data: body != null && method !== 'GET' ? body : undefined,
+            header: { 'Content-Type': 'application/json', ...headers },
+            timeout,
+            success: (res) => {
+              const ok = res.statusCode >= 200 && res.statusCode < 300;
+              resolve({ ok, status: res.statusCode, data: res.data, error: ok ? '' : res.data?.error || `HTTP ${res.statusCode}` });
+            },
+            fail: (err) => {
+              resolve({ ok: false, status: 0, error: err?.errMsg || '微信网络请求失败' });
+            },
+          });
+        } catch (err) {
+          resolve({ ok: false, status: 0, error: err?.message || '请求异常' });
+        }
+      });
+    },
   };
 }
