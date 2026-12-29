@@ -262,14 +262,42 @@ assert.ok(game.engine.solvedQuizzes.length >= 1);
 tapBtn('关闭');
 await step(2);
 
+// 3.5 规划蓝图布局指南面板、蓝图热区叠加层、示范城交互导览与可游玩示范城预设载入
+tapBtn('蓝图指南');
+await step(2);
+assert.equal(game.overlay, 'blueprint', '点击蓝图应打开规划蓝图布局指南面板');
+tapBtn('分区:海滨度假');
+await step(2);
+assert.equal(game.blueprintDistrict, 'ocean_bay');
+tapBtn('蓝图:定位此区');
+await step(2);
+assert.equal(game.overlay, null);
+assert.equal(game.overlayMode, 'blueprint', '定位蓝图分区后应自动开启地图蓝图热区叠层');
+game.setOverlayMode('normal');
+await step(2);
+
+tapBtn('示范城');
+await step(2);
+tapBtn('确认观摩');
+await step(40, 33);
+assert.equal(game.visitingShowcase, true);
+tapBtn('导览:海绵湖景');
+await step(2);
+assert.equal(game.showcaseTourDistrict, 'sponge_lake');
+tapBtn('示范城开局');
+await step(4);
+assert.equal(game.visitingShowcase, false, '载入示范城预设后应转为可游玩城市');
+assert.equal(game.engine.stats.unlockedSectors, 16, '示范城预设应解锁 16 个行政区');
+assert.ok(Object.values(game.engine.stats.counts).filter((c) => c > 0).length >= 46, '示范城预设应完整包含 46 类设施');
+
 game.engine.setSpeed(3);
 await step(120, 33);
 const saved = JSON.parse(storage.get('pocket-mayor-save-v1'));
 assert.equal(saved.version, 1);
 assert.equal(saved.activeCity.gridSize, 48);
-assert.ok(saved.activeCity.buildings.length >= 9);
-assert.ok(Array.isArray(saved.activeCity.unlockedSectors) && saved.activeCity.unlockedSectors.length >= 5);
-console.log('3. 天际线轨交工具、48×48 扩建、法典百科与 wx storage 持久化通过，人口:', game.engine.stats.population);
+assert.ok(saved.activeCity.buildings.length >= 90);
+assert.ok(Array.isArray(saved.activeCity.unlockedSectors) && saved.activeCity.unlockedSectors.length >= 16);
+console.log('3. 天际线轨交工具、48×48 扩建、规划蓝图指南、46/46 示范城预设与 wx storage 持久化通过，人口:', game.engine.stats.population);
 
 // 4. 动态横竖屏尺寸变化适配测试（844×390 横屏 -> 390×844 竖屏）
 const wBefore = game.W;

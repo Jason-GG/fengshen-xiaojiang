@@ -81,6 +81,7 @@ export const CATEGORIES = [
 
 export const OVERLAY_MODES = [
   { id: 'normal', name: '实景', short: '实景', color: '#38BDF8' },
+  { id: 'blueprint', name: '规划蓝图', short: '蓝图', color: '#14B8A6' },
   { id: 'transit', name: '交通轨交', short: '轨交', color: '#0EA5E9' },
   { id: 'power', name: '电网', short: '电力', color: '#FBBF24' },
   { id: 'water', name: '水网', short: '水务', color: '#38BDF8' },

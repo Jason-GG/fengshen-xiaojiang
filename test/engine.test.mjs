@@ -27,6 +27,12 @@ import { SPRITE_MANIFEST } from '../src/sprite-manifest.js';
 import { CityEngine, createDefaultSave, normalizeSave, getTrackOverlays, getTrafficLightPoles } from '../src/engine.js';
 import { PANEL_FACILITIES } from '../src/game.js';
 import { GUIDELINE_STEPS, GuidelineController, createShowcaseCity } from '../src/tutorial.js';
+import {
+  BLUEPRINT_DISTRICTS,
+  createPlayableBlueprintCity,
+  getBlueprintZoneMap,
+  analyzeCityBlueprint,
+} from '../src/blueprint.js';
 
 function makeRng(seed = 202612) {
   let s = seed >>> 0;
@@ -36,14 +42,15 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：7大类46项设施(含6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、8大视图、全45项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：7大类46项设施(含6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、9大视图(含规划蓝图)、全45项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
   assert.equal(MAX_GRID_SIZE, 48);
   assert.equal(LAND_SECTORS.length, 32);
   assert.equal(CATEGORIES.length, 7);
-  assert.equal(OVERLAY_MODES.length, 8);
+  assert.equal(OVERLAY_MODES.length, 9);
+  assert.ok(OVERLAY_MODES.some((o) => o.id === 'blueprint'), '应包含规划蓝图数据视图');
   assert.equal(FACILITIES.length, 46);
   assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
@@ -1418,4 +1425,57 @@ test('三大 2×2 自然秘境度假村（海滨/河畔/森林）：全图水文
   assert.equal(restored.tileAt(20, 43).building.resortBiomeTier, 'prime');
   assert.equal(restored.tileAt(33, 28).building.resortBiomeTier, 'prime');
   assert.equal(restored.tileAt(16, 16).building.resortBiomeTier, 'prime');
+});
+
+test('全资源 46/46 示范城蓝图生成器、7大功能分区、三图适配、资源分析器与可游玩示范城预设存档回环', () => {
+  assert.equal(BLUEPRINT_DISTRICTS.length, 7);
+
+  for (const map of MAPS) {
+    const zm = getBlueprintZoneMap(map.id);
+    assert.equal(zm.size, 48);
+    assert.equal(zm.zoneIds.length, 48 * 48);
+    for (const d of BLUEPRINT_DISTRICTS) {
+      assert.ok(zm.defaultAnchors[d.id], `${map.id} 蓝图分区 ${d.id} 应具备有效默认锚点`);
+    }
+
+    const sc = createShowcaseCity(map.id);
+    const st = sc.stats;
+    const bp = analyzeCityBlueprint(sc);
+
+    assert.equal(bp.builtTypes, FACILITIES.length, `${map.id} 示范城应 100% 建成全部 ${FACILITIES.length} 类设施`);
+    assert.equal(bp.completedDistricts, BLUEPRINT_DISTRICTS.length, `${map.id} 示范城应全部达成 7 大资源蓝图分区`);
+    assert.equal(st.unlockedSectors, 16, `${map.id} 示范城应解锁 16/36 战略行政区`);
+    assert.ok(st.powerSupply > st.powerDemand, `${map.id} 示范城电力应有盈余 (${st.powerSupply}/${st.powerDemand})`);
+    assert.ok(st.waterSupply > st.waterDemand, `${map.id} 示范城供水应有盈余 (${st.waterSupply}/${st.waterDemand})`);
+    assert.ok(st.cleanEnergyRatio >= 0.6 && st.cleanGridActive, `${map.id} 示范城应激活碳中和清洁电网`);
+    assert.equal(st.unpoweredCount, 0, `${map.id} 示范城应无缺电建筑`);
+    assert.equal(st.unwateredCount, 0, `${map.id} 示范城应无缺水建筑`);
+    assert.equal(st.noRoadCount, 0, `${map.id} 示范城应无断路建筑`);
+    assert.equal(st.cityGrade, 'S', `${map.id} 示范城综合评级应为 S 级`);
+    assert.ok(st.happiness >= 92, `${map.id} 示范城幸福度应 >= 92%，实测 ${st.happiness}%`);
+    assert.ok(st.netIncome > 0, `${map.id} 示范城日净收入应为正`);
+    assert.ok(sc.trains.length >= 1 && sc.metros.length >= 1, `${map.id} 示范城应同时运行城际列车与高架轻轨`);
+    assert.ok((st.counts.lake_park || 0) >= 1 && (st.counts.lake_palace || 0) >= 1, `${map.id} 示范城应陈列双 2×2 湖心大建筑`);
+    for (const wid of WORLD_WONDER_IDS) {
+      assert.ok((st.counts[wid] || 0) >= 1, `${map.id} 示范城应包含世界奇观 ${wid}`);
+    }
+    for (const rid of ['ocean_resort', 'river_resort', 'forest_resort']) {
+      assert.ok((st.counts[rid] || 0) >= 1, `${map.id} 示范城应包含自然度假村 ${rid}`);
+    }
+    for (const d of BLUEPRINT_DISTRICTS) {
+      assert.ok(sc.blueprintAnchors && sc.blueprintAnchors[d.id], `${map.id} 示范城应记录 ${d.id} 导览锚点`);
+    }
+
+    // 可游玩示范城预设（createPlayableBlueprintCity）与导出/还原存档回环测试
+    const playable = createPlayableBlueprintCity(map.id);
+    assert.equal(playable.tutorialDone, true);
+    assert.equal(playable.unlockedKnowledge.length, FACILITIES.length, `${map.id} 示范城预设应解锁全部 46 张知识卡`);
+    assert.ok(playable.discoveries.length >= 10, `${map.id} 示范城预设应触发 >= 10 项城规现象发现，实测 ${playable.discoveries.length}`);
+    assert.ok(playable.cash >= 20000, `${map.id} 示范城预设应带有充裕起步金库`);
+
+    const restoredPlayable = new CityEngine({ savedCity: playable.exportState() });
+    const restoredBp = analyzeCityBlueprint(restoredPlayable);
+    assert.equal(restoredBp.builtTypes, FACILITIES.length, `${map.id} 示范城预设存档还原后应完整保留 46/46 类设施`);
+    assert.equal(restoredPlayable.stats.unlockedSectors, 16, `${map.id} 示范城预设存档还原后应保留 16 个已解锁区`);
+  }
 });

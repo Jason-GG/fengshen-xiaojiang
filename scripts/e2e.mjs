@@ -254,6 +254,55 @@ function makeHelpers(page) {
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '2d', '切回 2.5D 模式应恢复原版视图');
   await page.evaluate(() => window.__POCKET_MAYOR__.resetCamera());
 
+  // 规划蓝图布局指南面板 + 2.5D/3D 蓝图热区叠加层 + 示范城 7 区交互导览 + 只读检视 + 46/46 示范城预设开局校验
+  await tapButton('蓝图指南');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'blueprint', '点击蓝图按钮应打开规划蓝图布局指南');
+  await tapButton('分区:海滨度假');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.blueprintDistrict), 'ocean_bay');
+  await tapButton('蓝图:定位此区');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlayMode), 'blueprint', '飞往蓝图分区后应激活地图蓝图热区视图');
+  await tapButton('切换3D');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '规划蓝图热区叠层应在 3D 视图下无错渲染');
+  await tapButton('切换2.5D');
+  await page.evaluate(() => window.__POCKET_MAYOR__.setOverlayMode('normal'));
+
+  await tapButton('示范城');
+  await tapButton('确认观摩');
+  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === true, null, { timeout: 60000 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.visitingShowcase), true);
+  await tapButton('导览:世界奇观');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.showcaseTourDistrict), 'wonders_skyline');
+  const [scHx, scHy] = await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    const [hx, hy] = g.showcaseEngine.stats.cityHallPos;
+    g.panToTile(hx, hy, { targetZoom: 0.9 });
+    g.draw();
+    return [hx, hy];
+  });
+  await tapTile(scHx, scHy);
+  const readOnlyCheck = await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    const btns = g.buttons.map((b) => b.label);
+    return { selected: !!g.selectedTile, hasDelete: btns.includes('拆除当前'), hasKnowledge: btns.includes('城规知识卡') };
+  });
+  assert.equal(readOnlyCheck.selected, true, '示范城观摩应支持点击建筑弹出只读检视面板');
+  assert.equal(readOnlyCheck.hasDelete, false, '示范城只读检视不应暴露拆除按钮');
+  assert.equal(readOnlyCheck.hasKnowledge, true, '示范城只读检视应提供城规知识卡入口');
+
+  await tapButton('示范城开局');
+  await page.waitForTimeout(260);
+  const presetCheck = await page.evaluate(() => {
+    const g = window.__POCKET_MAYOR__;
+    const counts = g.engine.stats.counts || {};
+    const builtTypes = Object.keys(counts).filter((k) => counts[k] > 0).length;
+    return { visiting: g.visitingShowcase, builtTypes, sectors: g.engine.stats.unlockedSectors, grade: g.engine.stats.cityGrade };
+  });
+  assert.equal(presetCheck.visiting, false, '点击示范城开局应载入为可游玩城市');
+  assert.equal(presetCheck.builtTypes, 46, '可游玩示范城预设应 100% 包含全部 46 类设施');
+  assert.equal(presetCheck.sectors, 16, '可游玩示范城预设应解锁 16 个行政区');
+  assert.equal(presetCheck.grade, 'S', '可游玩示范城预设应为 S 级');
+
   // 横屏 <-> 竖屏实时切换校验
   await tapButton('切换横竖屏');
   await page.waitForTimeout(160);
@@ -313,12 +362,12 @@ function makeHelpers(page) {
 
   await tapButton('引导任务');
   await tapButton('确认观摩');
-  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === true, { timeout: 6000 });
+  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === true, null, { timeout: 60000 });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.visitingShowcase), true);
   assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.activeEngine.stats.railTiles)) >= 10);
   await tapButton('返回城市');
-  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === false, { timeout: 6000 });
+  await page.waitForFunction(() => window.__POCKET_MAYOR__.visitingShowcase === false, null, { timeout: 60000 });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.visitingShowcase), false);
   await tapButton('领取引导奖励');

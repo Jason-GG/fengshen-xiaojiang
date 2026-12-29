@@ -17,7 +17,14 @@ import {
 } from './config.js';
 import { KNOWLEDGE_QUIZZES } from './knowledge.js';
 import { CityEngine, createDefaultSave, normalizeSave } from './engine.js';
-import { GuidelineController, createShowcaseCity } from './tutorial.js';
+import { GuidelineController } from './tutorial.js';
+import {
+  BLUEPRINT_DISTRICTS,
+  BLUEPRINT_DISTRICT_BY_ID,
+  createShowcaseCity,
+  createPlayableBlueprintCity,
+  getBlueprintZoneMap,
+} from './blueprint.js';
 import { VFXSystem } from './vfx.js';
 import { SoundEngine } from './audio.js';
 import { AssetStore } from './assets.js';
@@ -70,13 +77,15 @@ export class Game {
     this.assets.loadAll();
 
     this.screen = 'playing'; // playing | home
-    this.overlay = null; // null | visit_confirm | policy | quests | event | menu | rules | almanac
+    this.overlay = null; // null | visit_confirm | policy | quests | event | menu | rules | almanac | blueprint
 
-    // 《市长法典》规则手册与《城市百科》知识问答 UI 状态
+    // 《市长法典》规则手册、《城市百科》与《规划蓝图指南》UI 状态
     this.rulesTab = 'core';
     this.almanacTab = 'cards';
     this.almanacCat = 'all';
     this.almanacCardId = 'residential';
+    this.blueprintDistrict = 'living_core';
+    this.showcaseTourDistrict = null;
     this.quizIndex = 0;
     this.quizFeedback = null;
 
@@ -294,10 +303,10 @@ export class Game {
     return (this.buildPanel === 'road' || this.buildPanel === 'transit') && !!(def && (def.isRoad || def.isTrack));
   }
 
-  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标或站点建造抽屉时自动切换清爽冷蓝规划视图
+  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标或站点建造抽屉时自动切换清爽冷蓝规划视图；示范城也支持数据/蓝图视图叠加
   getActiveBlueprintMode() {
-    if (this.visitingShowcase) return 'normal';
     if (this.overlayMode !== 'normal') return this.overlayMode;
+    if (this.visitingShowcase) return 'normal';
     if (this.buildPanel === 'power') return 'power';
     if (this.buildPanel === 'water') return 'water';
     if (this.buildPanel === 'transit') {
@@ -548,12 +557,14 @@ export class Game {
     this.closeBuildPanel(true);
     this.selectedTile = null;
     this.selectedExpansion = null;
+    this.showcaseTourDistrict = null;
     const apply = () => {
       const mapId = this.engine ? this.engine.mapId : this.save.selectedMap;
       this.showcaseEngine = createShowcaseCity(mapId);
       this.visitingShowcase = true;
       this.screen = 'playing';
-      this.panToTile(CORE_OFFSET + 9, CORE_OFFSET + 8, { targetZoom: this.isLandscape ? 0.68 : 0.62 });
+      this.overlayMode = 'normal';
+      this.panToTile(CORE_OFFSET + 9, CORE_OFFSET + 8, { targetZoom: this.isLandscape ? 0.64 : 0.56 });
       this.displayCash = this.showcaseEngine.cash;
       this.displayPop = this.showcaseEngine.stats.population;
       this.displayBills = this.showcaseEngine.cityBills || 56;
@@ -568,6 +579,10 @@ export class Game {
     const apply = () => {
       this.visitingShowcase = false;
       this.showcaseEngine = null;
+      this.showcaseTourDistrict = null;
+      this.selectedTile = null;
+      this.overlayMode = 'normal';
+      this.infoPanelOpen = false;
       if (this.engine) {
         this.guideline.markShowcaseVisited(this.engine);
         this._flushEngineEvents();
@@ -582,6 +597,92 @@ export class Game {
     };
     if (instant) apply();
     else this.vfx.startPortal(apply);
+  }
+
+  // 一键以「46/46 全资源示范城」作为可游玩预设开局（支持自由扩建至 36 区与完整存档）
+  startFromShowcasePreset(mapId = null) {
+    const targetMap = mapId || (this.activeEngine ? this.activeEngine.mapId : this.save.selectedMap) || 'sunny_bay';
+    this.sound.unlock();
+    this.sound.playFanfare();
+    this.overlay = null;
+    this.visitingShowcase = false;
+    this.showcaseEngine = null;
+    this.showcaseTourDistrict = null;
+    this.screen = 'playing';
+    this.save.selectedMap = targetMap;
+    this.engine = createPlayableBlueprintCity(targetMap);
+    this.vfx.reset();
+    this.buildPanel = null;
+    this.tool = 'inspect';
+    this.activeCategory = 'roads';
+    this.selectedFacility = 'road';
+    this.overlayMode = 'normal';
+    this.infoPanelOpen = false;
+    this.selectedTile = null;
+    this.selectedExpansion = null;
+    this.hoverTile = null;
+    this.pendingPlacement = null;
+    this.pendingRoad = null;
+    this.displayCash = this.engine.cash;
+    this.displayPop = this.engine.stats.population;
+    this.displayBills = this.engine.cityBills || 60;
+    this.guideline.stop(this.engine, true);
+    this.panToTile(CORE_OFFSET + 8, CORE_OFFSET + 8, { targetZoom: this.isLandscape ? 0.64 : 0.56 });
+    this.vfx.addBanner('🌆 已载入 46/46 全资源示范城预设！可自由改造与拓城', '#34D399');
+    this.persistSave();
+  }
+
+  // ============ 规划蓝图指南与 7 大资源分区导览 ============
+
+  openBlueprintGuide(districtId = null) {
+    this.sound.playClick();
+    if (!this.visitingShowcase) this.closeBuildPanel(true);
+    this.selectedExpansion = null;
+    if (districtId && BLUEPRINT_DISTRICT_BY_ID[districtId]) {
+      this.blueprintDistrict = districtId;
+    } else if (!BLUEPRINT_DISTRICT_BY_ID[this.blueprintDistrict]) {
+      this.blueprintDistrict = BLUEPRINT_DISTRICTS[0].id;
+    }
+    this.overlay = 'blueprint';
+  }
+
+  selectBlueprintDistrict(districtId) {
+    if (!BLUEPRINT_DISTRICT_BY_ID[districtId]) return;
+    this.sound.playClick();
+    this.blueprintDistrict = districtId;
+  }
+
+  focusBlueprintDistrict(districtId, { enableOverlay = false } = {}) {
+    const dist = BLUEPRINT_DISTRICT_BY_ID[districtId] || BLUEPRINT_DISTRICTS[0];
+    const eng = this.activeEngine;
+    if (!eng || !dist) return;
+    this.sound.playClick();
+    this.blueprintDistrict = dist.id;
+    this.overlay = null;
+    this.selectedTile = null;
+    if (enableOverlay) {
+      this.overlayMode = 'blueprint';
+    }
+    if (this.visitingShowcase) {
+      this.showcaseTourDistrict = dist.id;
+    }
+    const zoneMap = getBlueprintZoneMap(eng.mapId);
+    const anchor =
+      (eng.blueprintAnchors && eng.blueprintAnchors[dist.id]) ||
+      (zoneMap && zoneMap.defaultAnchors[dist.id]) || { x: CORE_OFFSET + 7, y: CORE_OFFSET + 7, zoom: 0.86 };
+    const zoom = this.isLandscape ? anchor.zoom || 0.86 : Math.max(0.68, (anchor.zoom || 0.86) - 0.12);
+    this.panToTile(anchor.x, anchor.y, { targetZoom: zoom });
+    if (!this.visitingShowcase) {
+      this.vfx.addBanner(`${dist.code} ${dist.icon} ${dist.name} · ${dist.synergyBadges[0]}`, dist.color);
+    }
+  }
+
+  toggleBlueprintOverlay() {
+    this.sound.playClick();
+    this.overlayMode = this.overlayMode === 'blueprint' ? 'normal' : 'blueprint';
+    if (this.overlayMode === 'blueprint') {
+      this.vfx.addBanner('🗺 已开启「规划蓝图热区」视图 · 直观查看 7 大资源分区', '#14B8A6');
+    }
   }
 
   // ============ 新手引导动作与任务领奖 ============
@@ -745,8 +846,9 @@ export class Game {
   }
 
   openKnowledgeForSelected() {
-    if (!this.selectedTile || !this.engine) return;
-    const tile = this.engine.resolveBuildingTile(this.selectedTile.x, this.selectedTile.y);
+    const eng = this.activeEngine;
+    if (!this.selectedTile || !eng) return;
+    const tile = eng.resolveBuildingTile(this.selectedTile.x, this.selectedTile.y);
     if (!tile || !tile.building) return;
     this.openAlmanac(tile.building.id, 'cards');
   }
@@ -1450,7 +1552,19 @@ export class Game {
   }
 
   _applyMapTap(gx, gy) {
-    if (this.visitingShowcase || !this.engine) return;
+    if (this.visitingShowcase) {
+      const sc = this.showcaseEngine;
+      if (!sc) return;
+      const root = sc.resolveBuildingTile(gx, gy);
+      if (root && root.building) {
+        this.selectedTile = { x: root.x, y: root.y };
+        this.sound.playClick();
+      } else {
+        this.selectedTile = null;
+      }
+      return;
+    }
+    if (!this.engine) return;
 
     if (this.buildPanel === 'services_menu') {
       this.buildPanel = null;
@@ -1765,7 +1879,7 @@ export class Game {
       }
 
       if (!wasDown || onBtn || wasPan || wasRepos) return;
-      if (this.screen === 'playing' && !this.overlay && !this.visitingShowcase && this._inMapViewport(y, x)) {
+      if (this.screen === 'playing' && !this.overlay && this._inMapViewport(y, x)) {
         const cell = this.renderer.screenToGrid(x, y, this.camera, this.H, this.W);
         if (cell) this._applyMapTap(cell.x, cell.y);
       }
@@ -1780,16 +1894,21 @@ export class Game {
   onKey(code, isDown) {
     if (!isDown || this.screen !== 'playing') return;
     if (code === 'Escape') {
-      if (this.visitingShowcase) this.exitShowcase();
+      if (this.overlay) this.closeOverlay();
+      else if (this.visitingShowcase && this.selectedTile) this.selectedTile = null;
+      else if (this.visitingShowcase) this.exitShowcase();
       else if (this.selectedExpansion) this.cancelLandExpansion();
       else if (this.pendingPlacement) this.cancelPendingPlacement();
       else if (this.pendingRoad) this.cancelPendingRoad();
       else if (this.buildPanel) this.closeBuildPanel();
-      else if (this.overlay) this.closeOverlay();
       else this.openOverlay('menu');
       return;
     }
     if (this.overlay) return;
+    if (code === 'KeyB') {
+      this.openBlueprintGuide();
+      return;
+    }
     const panStep = 28;
     if (code === 'ArrowUp' || code === 'KeyW') this._panByScreenDelta(0, panStep);
     if (code === 'ArrowDown' || code === 'KeyS') this._panByScreenDelta(0, -panStep);

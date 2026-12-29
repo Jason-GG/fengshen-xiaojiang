@@ -477,7 +477,7 @@ export class Scene3D {
     this.buildingsGroup.visible = true;
 
     this.world.syncNetworks(eng, netHash);
-    const ovKey = `${bpMode}:${eng.totalBuilt}:${eng.stats.poweredTiles || 0}:${eng.stats.wateredTiles || 0}:${eng.stats.unlockedTiles || 0}:${netHash.length}`;
+    const ovKey = `${eng.mapId}:${bpMode}:${eng.totalBuilt}:${eng.stats.poweredTiles || 0}:${eng.stats.wateredTiles || 0}:${eng.stats.unlockedTiles || 0}:${netHash.length}`;
     this.world.syncOverlay(eng, bpMode, ovKey);
 
     // Apply live construction bounce animation from VFXSystem

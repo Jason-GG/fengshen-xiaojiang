@@ -33,6 +33,7 @@ import {
 } from '../config.js';
 import { createBuildingMesh, texMat } from './models.js';
 import { getTrackOverlays, getTrafficLightPoles } from '../engine.js';
+import { getBlueprintZoneMap, BLUEPRINT_DISTRICT_BY_ID } from '../blueprint.js';
 
 export const ELEV_Y = {
   UNDERGROUND: -0.28,
@@ -1275,7 +1276,18 @@ export class WorldLayer3D {
     if (bpMode === 'normal') return;
 
     const cells = [];
+    const bpZoneMap = bpMode === 'blueprint' ? getBlueprintZoneMap(eng.mapId) : null;
     for (const tile of eng.grid) {
+      if (bpMode === 'blueprint') {
+        const zid = bpZoneMap ? bpZoneMap.zoneIds[tile.idx] : null;
+        if (!zid) continue;
+        // 规划蓝图视图：高亮全部已解锁区与外环关键海滨/河畔/松林自然资源热区
+        const isKeyResource = tile.terrain === 'hill' || tile.terrain === 'sand' || (tile.terrain === 'water' && (zid === 'ocean_bay' || zid === 'sponge_lake' || zid === 'river_forest'));
+        if (!tile.unlocked && !isKeyResource) continue;
+        const dist = BLUEPRINT_DISTRICT_BY_ID[zid];
+        if (dist) cells.push({ tile, colHex: dist.color });
+        continue;
+      }
       if (!tile.unlocked || tile.terrain === 'water') continue;
       let colHex = null;
       const b = tile.building;
@@ -1323,7 +1335,11 @@ export class WorldLayer3D {
       const hasElevTrack =
         getTrackOverlays(tile).some((ov) => (ov.elevation || 0) > 0) ||
         (tile.building && (tile.building.elevation || 0) > 0);
-      const liftY = hasElevTrack ? ELEV_Y.TRACK_ELEV + 0.07 : getTileSurfaceY(tile) + 0.1;
+      const liftY = hasElevTrack
+        ? ELEV_Y.TRACK_ELEV + 0.07
+        : tile.terrain === 'water'
+          ? 0.06
+          : getTileSurfaceY(tile) + 0.1;
       _dummy.position.set(tile.x, liftY, tile.y);
       _dummy.scale.set(0.95, 1, 0.95);
       _dummy.rotation.set(0, 0, 0);
@@ -1342,7 +1358,7 @@ export class WorldLayer3D {
     // Build a concise state signature for pendingRoad / pendingPlacement / selectedTile / selectedExpansion
     const pr = !game.visitingShowcase ? game.pendingRoad : null;
     const pp = !game.visitingShowcase ? game.pendingPlacement : null;
-    const sel = !game.visitingShowcase && !pp && !pr ? game.selectedTile : null;
+    const sel = !pp && !pr ? game.selectedTile : null;
     const exp = !game.visitingShowcase ? game.selectedExpansion : null;
     const expMode = !game.visitingShowcase && game.buildPanel === 'expand';
 
