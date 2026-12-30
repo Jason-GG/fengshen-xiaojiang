@@ -27,8 +27,8 @@ import {
 } from './config.js';
 import { CITY_KNOWLEDGE, URBAN_DISCOVERIES, KNOWLEDGE_QUIZZES, getScholarRank } from './knowledge.js';
 import {
-  ROMAN_UNIT_MAP,
-  ROMAN_UNIT_IDS,
+  TACTICAL_UNIT_MAP,
+  TACTICAL_UNIT_IDS,
   SAFE_CASH_FLOOR,
   SAFE_SUPPLIES_FLOOR,
   createEmptyArmy,
@@ -36,8 +36,9 @@ import {
   getArmyPop,
   getArmyCount,
   getArmyUpkeep,
-  getEmpireLeague,
-  computeVaultProtection,
+  getCityLeague,
+  getAiRivalCities,
+  summarizeCityDefense,
   computeCityCombatPower,
   generateCityId,
   generatePlayerToken,
@@ -186,14 +187,14 @@ export class CityEngine {
     this.bailoutCount = 0;
     this._suppressDiscoveries = !!opts.suppressDiscoveries;
 
-    // 罗马帝国城邦军政与全网对战状态（以城养战、无永久毁城、休战护盾）
-    this.warSupplies = 60;
+    // 现代都市争霸攻防与全网对战状态（建城即建防、零永久毁城、休战护盾）
+    this.warSupplies = 80;
     this.army = createEmptyArmy();
     this.garrison = createEmptyArmy();
     this.warProfile = {
       cityId: generateCityId(),
       playerToken: generatePlayerToken(),
-      banner: '🦅',
+      banner: '🏙',
       elo: 1000,
       wins: 0,
       losses: 0,
@@ -201,6 +202,7 @@ export class CityEngine {
       gloryMedals: 0,
       shieldUntil: 0,
       damagedTiles: [],
+      clearedAiCities: [],
     };
     this.battleHistory = [];
 
@@ -422,14 +424,14 @@ export class CityEngine {
     this.festivalCooldown = Math.max(0, Math.floor(s.festivalCooldown || 0));
     this.deficitDays = Math.max(0, Math.floor(s.deficitDays || 0));
     this.bailoutCount = Math.max(0, Math.floor(s.bailoutCount || 0));
-    this.warSupplies = Number.isFinite(s.warSupplies) ? Math.max(0, Math.round(s.warSupplies)) : 60;
+    this.warSupplies = Number.isFinite(s.warSupplies) ? Math.max(0, Math.round(s.warSupplies)) : 80;
     this.army = normalizeArmy(s.army);
     this.garrison = normalizeArmy(s.garrison);
     const wp = s.warProfile && typeof s.warProfile === 'object' ? s.warProfile : {};
     this.warProfile = {
       cityId: typeof wp.cityId === 'string' && wp.cityId.length >= 4 ? wp.cityId : generateCityId(),
       playerToken: typeof wp.playerToken === 'string' && wp.playerToken.length >= 8 ? wp.playerToken : generatePlayerToken(),
-      banner: typeof wp.banner === 'string' && wp.banner ? wp.banner : '🦅',
+      banner: typeof wp.banner === 'string' && wp.banner ? wp.banner : '🏙',
       elo: Number.isFinite(wp.elo) ? Math.max(400, Math.round(wp.elo)) : 1000,
       wins: Math.max(0, Math.floor(wp.wins || 0)),
       losses: Math.max(0, Math.floor(wp.losses || 0)),
@@ -437,6 +439,7 @@ export class CityEngine {
       gloryMedals: Math.max(0, Math.floor(wp.gloryMedals || 0)),
       shieldUntil: Number.isFinite(wp.shieldUntil) ? Math.max(0, Math.floor(wp.shieldUntil)) : 0,
       damagedTiles: Array.isArray(wp.damagedTiles) ? wp.damagedTiles.slice(0, 80) : [],
+      clearedAiCities: Array.isArray(wp.clearedAiCities) ? Array.from(new Set(wp.clearedAiCities.map(String))) : [],
     };
     this.battleHistory = Array.isArray(s.battleHistory) ? s.battleHistory.slice(0, 25) : [];
 
@@ -1461,9 +1464,6 @@ export class CityEngine {
         cost = Math.max(10, def.cost - FACILITY_MAP.road.cost) + (isBridge ? 10 : 0);
       } else if (tile.building.id === 'avenue' && facilityId === 'highway') {
         cost = Math.max(15, def.cost - FACILITY_MAP.avenue.cost);
-      } else if (def.isGate && curDef?.isRoad) {
-        // 凯旋城门可直接覆建在既有道路上，保留道路连通与车流通行！
-        cost = Math.max(40, def.cost - Math.round((curDef.cost || 0) * 0.5));
       } else if (def.isTrack && curDef?.isRoad) {
         // 2) 轻轨/铁路跨越既有道路与高速：支持 0m 铁路平交道口、+10m 高架上跨与 -10m 地下隧道下穿，并支持同格双轨叠加！
         const matchingSlot =
@@ -1783,12 +1783,6 @@ export class CityEngine {
       const cost = b.level === 1 ? 160 : 380;
       return { canUpgrade: this.cash >= cost, cost, reason: this.cash >= cost ? '' : '资金不足' };
     }
-    if (def.isWall || def.isGate || def.isVault || def.isDefenseTower) {
-      const cost = Math.round(def.cost * (b.level === 1 ? 1.15 : 1.85));
-      const reqTier = b.level === 1 ? 2 : 3;
-      if (this.mayorTier < reqTier) return { canUpgrade: false, reason: `需市长 Lv.${reqTier}`, cost };
-      return { canUpgrade: this.cash >= cost, cost, reason: this.cash >= cost ? '' : '资金不足' };
-    }
     return { canUpgrade: false, reason: '该设施无需升级' };
   }
 
@@ -1940,36 +1934,42 @@ export class CityEngine {
     return { ok: true, grant };
   }
 
-  // ============ 罗马帝国军团招募、守城驻军布防与战果结算 ============
+  // ============ 现代都市战术编队招募、城防守备调度与攻防战果结算 ============
 
   getUnlockedUnits() {
     const c = this.stats.counts || {};
+    let hasCleanTech = false;
+    for (const t of this.grid) {
+      if (t.building && t.building.id === 'industrial' && (t.building.cleanTech || t.building.level >= 3)) {
+        hasCleanTech = true;
+        break;
+      }
+    }
     return {
-      legionary: (c.barracks || 0) > 0,
-      archer: (c.barracks || 0) > 0,
-      cavalry: (c.cavalry_stable || 0) > 0,
-      siege_ram: (c.siege_workshop || 0) > 0,
+      vanguard: true,
+      drone: true,
+      striker: (c.industrial || 0) > 0 || (c.bus_stop || 0) > 0 || (c.highway || 0) > 0,
+      railgun: (c.university || 0) > 0 || (c.fusion_dome || 0) > 0 || hasCleanTech,
     };
   }
 
   recruitUnit(unitId, count = 1, { toGarrison = false } = {}) {
-    const u = ROMAN_UNIT_MAP[unitId];
-    if (!u) return { ok: false, reason: '未知罗马兵种' };
+    const u = TACTICAL_UNIT_MAP[unitId];
+    if (!u) return { ok: false, reason: '未知现代战术单位' };
     const qty = Math.max(1, Math.min(20, Math.floor(count || 1)));
     const unlocked = this.getUnlockedUnits();
     if (!unlocked[unitId]) {
-      const reqName = FACILITY_MAP[u.reqFacility]?.name || u.reqFacility;
-      return { ok: false, reason: `需先建造「${reqName}」解锁${u.name}` };
+      return { ok: false, reason: `${u.unlockHint || '未解锁'}（${u.name}）` };
     }
     const war = this.stats.war || {};
     const needPop = u.popCost * qty;
-    if ((war.armyPop || 0) + needPop > (war.troopCap || 16)) {
-      return { ok: false, reason: `兵员容量不足（${war.armyPop || 0}/${war.troopCap || 16}，建住宅或兵营扩容）` };
+    if ((war.armyPop || 0) + needPop > (war.troopCap || 18)) {
+      return { ok: false, reason: `编队容量不足（${war.armyPop || 0}/${war.troopCap || 18}，建住宅/产业园/大学/轨交枢纽扩容）` };
     }
     const needCash = u.costCash * qty;
     const needSup = u.costSupplies * qty;
     if (this.cash < needCash) return { ok: false, reason: `资金不足（需 $${needCash}）` };
-    if ((this.warSupplies || 0) < needSup) return { ok: false, reason: `军备物资不足（需 ${needSup} 物资）` };
+    if ((this.warSupplies || 0) < needSup) return { ok: false, reason: `战略物资不足（需 ${needSup} 物资）` };
 
     this.cash -= needCash;
     this.warSupplies -= needSup;
@@ -1978,18 +1978,18 @@ export class CityEngine {
     this.recompute();
     this.events.push({
       type: 'toast',
-      text: `${u.icon} 招募 ${u.short} ×${qty}${toGarrison ? '（入驻城防）' : '（加入远征军）'}`,
+      text: `${u.icon} 编入 ${u.short} ×${qty}${toGarrison ? '（城市守备队）' : '（远征特遣队）'}`,
       color: u.color,
     });
     return { ok: true, unitId, qty, army: { ...this.army }, garrison: { ...this.garrison } };
   }
 
   transferUnit(unitId, direction = 'toGarrison', count = 1) {
-    if (!ROMAN_UNIT_MAP[unitId]) return { ok: false, reason: '未知兵种' };
+    if (!TACTICAL_UNIT_MAP[unitId]) return { ok: false, reason: '未知单位' };
     const from = direction === 'toGarrison' ? this.army : this.garrison;
     const to = direction === 'toGarrison' ? this.garrison : this.army;
     const qty = Math.min(from[unitId] || 0, Math.max(1, Math.floor(count || 1)));
-    if (qty <= 0) return { ok: false, reason: '无可调动兵力' };
+    if (qty <= 0) return { ok: false, reason: '无可调动编队' };
     from[unitId] -= qty;
     to[unitId] = (to[unitId] || 0) + qty;
     this.recompute();
@@ -1997,10 +1997,10 @@ export class CityEngine {
   }
 
   dismissUnit(unitId, fromGarrison = false) {
-    const u = ROMAN_UNIT_MAP[unitId];
-    if (!u) return { ok: false, reason: '未知兵种' };
+    const u = TACTICAL_UNIT_MAP[unitId];
+    if (!u) return { ok: false, reason: '未知单位' };
     const bag = fromGarrison ? this.garrison : this.army;
-    if ((bag[unitId] || 0) <= 0) return { ok: false, reason: '该兵种数量为 0' };
+    if ((bag[unitId] || 0) <= 0) return { ok: false, reason: '该编队数量为 0' };
     bag[unitId] -= 1;
     this.warSupplies = Math.min(9999, (this.warSupplies || 0) + Math.round(u.costSupplies * 0.5));
     this.recompute();
@@ -2009,7 +2009,7 @@ export class CityEngine {
 
   repairAllDamaged() {
     const n = (this.warProfile?.damagedTiles || []).length;
-    if (!n) return { ok: false, reason: '当前城防完好无损' };
+    if (!n) return { ok: false, reason: '当前城市设施完好无损' };
     this.warProfile.damagedTiles = [];
     this.recompute();
     this.events.push({ type: 'toast', text: `🛠 全城 ${n} 处战损已一键修复完好！`, color: '#34D399' });
@@ -2022,11 +2022,47 @@ export class CityEngine {
 
   applyAttackResult(result) {
     if (!result) return { ok: false };
+    // 守城演习模式（迎战 AI 电脑突袭）单独结算：零损耗、发嘉奖！
+    if (result.mode === 'defense') {
+      if (result.lootCash > 0) {
+        this.cash += result.lootCash;
+        this.totalEarned += result.lootCash;
+      }
+      if (result.lootSupplies > 0) {
+        this.warSupplies = Math.min(9999, (this.warSupplies || 0) + result.lootSupplies);
+      }
+      if (result.victory) {
+        this.warProfile.defWins = (this.warProfile.defWins || 0) + 1;
+        this.warProfile.gloryMedals = (this.warProfile.gloryMedals || 0) + (result.gloryMedals || 0);
+      }
+      this.battleHistory.unshift({
+        role: 'defender',
+        mode: 'defense',
+        attackerId: result.attackerCityId,
+        attackerName: result.attackerName,
+        defenderId: result.defenderCityId,
+        defenderName: result.defenderName,
+        stars: result.stars,
+        destructionPct: result.destructionPct,
+        lootCash: result.lootCash,
+        lootSupplies: result.lootSupplies,
+        eloDelta: result.defenderEloDelta || 0,
+        friendly: true,
+        seed: result.seed,
+        createdAt: Date.now(),
+      });
+      if (this.battleHistory.length > 25) this.battleHistory.length = 25;
+      this.recompute();
+      return { ok: true };
+    }
+
     if (result.casualties) {
-      for (const id of ROMAN_UNIT_IDS) {
+      for (const id of TACTICAL_UNIT_IDS) {
         this.army[id] = Math.max(0, (this.army[id] || 0) - (result.casualties[id] || 0));
       }
     }
+    let firstClearBonusCash = 0;
+    let firstClearBonusSupplies = 0;
     if (!result.friendly) {
       if (result.lootCash > 0) {
         this.cash += result.lootCash;
@@ -2034,6 +2070,21 @@ export class CityEngine {
       }
       if (result.lootSupplies > 0) {
         this.warSupplies = Math.min(9999, (this.warSupplies || 0) + result.lootSupplies);
+      }
+      // 首次攻克某座 AI 电脑都市额外颁发战役首胜嘉奖！
+      if (result.stars >= 1 && String(result.defenderCityId || '').startsWith('AI-')) {
+        if (!Array.isArray(this.warProfile.clearedAiCities)) this.warProfile.clearedAiCities = [];
+        if (!this.warProfile.clearedAiCities.includes(result.defenderCityId)) {
+          this.warProfile.clearedAiCities.push(result.defenderCityId);
+          const aiCity = getAiRivalCities().find((c) => c.cityId === result.defenderCityId);
+          if (aiCity) {
+            firstClearBonusCash = aiCity.firstClearCash || 400;
+            firstClearBonusSupplies = aiCity.firstClearSupplies || 40;
+            this.cash += firstClearBonusCash;
+            this.totalEarned += firstClearBonusCash;
+            this.warSupplies = Math.min(9999, (this.warSupplies || 0) + firstClearBonusSupplies);
+          }
+        }
       }
       this.warProfile.elo = Math.max(400, (this.warProfile.elo || 1000) + (result.attackerEloDelta || 0));
       if (result.stars >= 1) this.warProfile.wins = (this.warProfile.wins || 0) + 1;
@@ -2043,14 +2094,15 @@ export class CityEngine {
     }
     this.battleHistory.unshift({
       role: 'attacker',
+      mode: 'attack',
       attackerId: result.attackerCityId,
       attackerName: result.attackerName,
       defenderId: result.defenderCityId,
       defenderName: result.defenderName,
       stars: result.stars,
       destructionPct: result.destructionPct,
-      lootCash: result.lootCash,
-      lootSupplies: result.lootSupplies,
+      lootCash: (result.lootCash || 0) + firstClearBonusCash,
+      lootSupplies: (result.lootSupplies || 0) + firstClearBonusSupplies,
       eloDelta: result.attackerEloDelta,
       friendly: !!result.friendly,
       seed: result.seed,
@@ -2058,7 +2110,7 @@ export class CityEngine {
     });
     if (this.battleHistory.length > 25) this.battleHistory.length = 25;
     this.recompute();
-    return { ok: true };
+    return { ok: true, firstClearBonusCash, firstClearBonusSupplies };
   }
 
   applyDefenseResult(result, now = Date.now()) {
@@ -2795,15 +2847,6 @@ export class CityEngine {
           }
           b.roadMask = mask;
         }
-        if (def.isWall || def.isGate) {
-          let wMask = 0;
-          for (const [dx, dy, bit] of DIRS) {
-            const nb = this.tileAt(tile.x + dx, tile.y + dy);
-            const nDef = nb && nb.building ? FACILITY_MAP[nb.building.id] : null;
-            if (nDef && (nDef.isWall || nDef.isGate)) wMask |= bit;
-          }
-          b.wallMask = wMask;
-        }
 
         if (def.isTrack || def.isTransitStation) {
           const tType = def.trackType || def.isTransitStation;
@@ -3399,22 +3442,37 @@ export class CityEngine {
         (counts.metro_station || 0) * 24
     );
 
-    // 8) 军政与城防统计（兵员上限、军备日产、金库护财比例、综合战力与帝国军阶）
-    let militaryCapBonus = 0;
-    let militarySuppliesGen = 0;
+    // 8) 现代都市防务与争霸统计（完全由城市原生现代设施驱动：人口/警局/消防/医院/电网/轨交/大学/高塔地标）
+    let cleanTechCount = 0;
     const allBldgsForWar = [];
     for (const t of this.grid) {
       if (!t.building) continue;
       const b = t.building;
-      const d = FACILITY_MAP[b.id];
-      allBldgsForWar.push({ x: t.x, y: t.y, id: b.id, level: b.level });
-      if (d?.troopCapBonus && b.powered && b.watered && b.hasRoad) militaryCapBonus += d.troopCapBonus;
-      if (d?.suppliesGen && b.powered && b.watered && b.hasRoad) militarySuppliesGen += d.suppliesGen;
+      allBldgsForWar.push({ x: t.x, y: t.y, id: b.id, level: b.level, cleanTech: !!b.cleanTech });
+      if (b.id === 'industrial' && (b.cleanTech || b.level >= 3)) cleanTechCount += 1;
     }
-    const troopCap = Math.max(16, Math.round(totalPop * 0.15) + militaryCapBonus);
+    const defSummary = summarizeCityDefense(allBldgsForWar);
+    const troopCap = Math.max(
+      18,
+      Math.round(totalPop * 0.15) +
+        defSummary.hallLevel * 8 +
+        (counts.industrial || 0) * 6 +
+        (counts.school || 0) * 4 +
+        (counts.university || 0) * 10 +
+        (counts.metro_station || 0) * 8 +
+        (counts.rail_hub || 0) * 14 +
+        (counts.police_station || 0) * 4
+    );
     const armyPop = getArmyPop(this.army) + getArmyPop(this.garrison);
-    const dailySupplies = Math.round(8 + (counts.industrial || 0) * 6 + (counts.university || 0) * 10 + militarySuppliesGen);
-    const vaultProtectPct = computeVaultProtection(allBldgsForWar);
+    const dailySupplies = Math.round(
+      12 +
+        (counts.industrial || 0) * 8 +
+        cleanTechCount * 6 +
+        (counts.school || 0) * 5 +
+        (counts.university || 0) * 14 +
+        (counts.fusion_dome || 0) * 12
+    );
+    const vaultProtectPct = defSummary.vaultProtectPct;
     const combatPower = computeCityCombatPower({
       mayorTier: this.mayorTier,
       buildings: allBldgsForWar,
@@ -3423,10 +3481,10 @@ export class CityEngine {
       happiness: avgHappiness,
       innovation: cityDimensions.innovation,
     });
-    const leagueObj = getEmpireLeague(this.warProfile?.elo || 1000);
-    const hasWarSenate = (counts.war_senate || 0) > 0;
-    const wallCount = (counts.city_wall || 0) + (counts.city_gate || 0);
-    const towerCount = (counts.watch_tower || 0) + (counts.siege_bastion || 0);
+    const leagueObj = getCityLeague(this.warProfile?.elo || 1000);
+    const hasOrbitalRelay = defSummary.hasOrbitalRelay;
+    const hasCooldownRelay = defSummary.hasCooldownRelay;
+    const towerCount = defSummary.turretTotal;
 
     this.stats = {
       population: Math.round(totalPop),
@@ -3465,9 +3523,11 @@ export class CityEngine {
         armyCount: getArmyCount(this.army),
         garrisonCount: getArmyCount(this.garrison),
         vaultProtectPct,
-        hasWarSenate,
-        wallCount,
+        hasOrbitalRelay,
+        hasCooldownRelay,
+        defense: defSummary,
         towerCount,
+        clearedAiCities: this.warProfile.clearedAiCities || [],
         shieldRemainingMs: Math.max(0, (this.warProfile.shieldUntil || 0) - Date.now()),
         damagedCount: (this.warProfile.damagedTiles || []).length,
         wins: this.warProfile.wins || 0,

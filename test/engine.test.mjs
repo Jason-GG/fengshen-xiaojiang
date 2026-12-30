@@ -42,17 +42,17 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：8大类55项设施(含9项罗马军政城防、6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、10大视图(含规划蓝图与城防)、全54项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：7大类46项纯现代设施(零古代罗马建筑、含6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、10大视图(含规划蓝图与都市防务)、全45项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
   assert.equal(MAX_GRID_SIZE, 48);
   assert.equal(LAND_SECTORS.length, 32);
-  assert.equal(CATEGORIES.length, 8);
+  assert.equal(CATEGORIES.length, 7);
   assert.equal(OVERLAY_MODES.length, 10);
   assert.ok(OVERLAY_MODES.some((o) => o.id === 'blueprint'), '应包含规划蓝图数据视图');
-  assert.ok(OVERLAY_MODES.some((o) => o.id === 'military'), '应包含城防军政数据视图');
-  assert.equal(FACILITIES.length, 55);
+  assert.ok(OVERLAY_MODES.some((o) => o.id === 'military'), '应包含现代都市防务态势视图');
+  assert.equal(FACILITIES.length, 46);
   assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
@@ -114,23 +114,14 @@ test('配置完整性：8大类55项设施(含9项罗马军政城防、6座世�
     'ocean_resort',
     'river_resort',
     'forest_resort',
-    'city_wall',
-    'city_gate',
-    'watch_tower',
-    'treasury_vault',
-    'barracks',
-    'cavalry_stable',
-    'war_senate',
-    'siege_bastion',
-    'siege_workshop',
   ]) {
     assert.equal(resolveBuildingSpriteKey({ id: newId, level: 1 }), newId);
     assert.ok(SPRITE_MANIFEST.sprites[newId], `新建筑 ${newId} 应存在独立 2.5D 图集精灵`);
   }
-  assert.ok(SPRITE_MANIFEST.sprites.city_wall_ns && SPRITE_MANIFEST.sprites.city_wall_ew, '城墙应具备 N-S 与 E-W 定向连续精灵');
-  assert.equal(resolveBuildingSpriteKey({ id: 'city_wall', level: 2, wallMask: 5 }), 'city_wall_ns');
-  assert.equal(resolveBuildingSpriteKey({ id: 'city_wall', level: 2, wallMask: 10 }), 'city_wall_ew');
-  assert.equal(resolveBuildingSpriteKey({ id: 'city_wall', level: 2, wallMask: 3 }), 'city_wall');
+  for (const removedRoman of ['city_wall', 'city_gate', 'watch_tower', 'treasury_vault', 'barracks', 'cavalry_stable', 'war_senate', 'siege_bastion', 'siege_workshop']) {
+    assert.equal(FACILITY_MAP[removedRoman], undefined, `不应再包含罗马建筑 ${removedRoman}`);
+    assert.equal(SPRITE_MANIFEST.sprites[removedRoman], undefined, `图集清单不应残留罗马精灵 ${removedRoman}`);
+  }
 });
 
 test('开局初始化、道路自动掩码、无缝升级林荫大道与防拆除保护', () => {

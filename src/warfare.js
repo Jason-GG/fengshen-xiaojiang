@@ -1,4 +1,5 @@
-// 《理想之城 · 罗马帝国争霸》确定性城邦军事引擎与 90 秒异步攻城模拟器（客户端与服务端共用，支持确定性防作弊回放校验！）
+// 《理想之城 · 都市争霸战》现代城市攻防引擎（支持 PvE 电脑城邦攻防双模式 + PvP 真人全网确定性回放校验！）
+// 核心理念「建城即建防 · 都市即战场」：零违和古代建筑，完全由你的真实现代市政基建驱动城防与兵力！
 import {
   FACILITY_MAP,
   MAP_BY_ID,
@@ -10,6 +11,7 @@ import {
 
 export const SCOUT_SECONDS = 20;
 export const BATTLE_SECONDS = 90;
+export const DEFENSE_PREP_SECONDS = 6;
 export const SIM_STEP = 0.1; // 10 Hz 确定性仿真步长（客户端与服务器严格同频）
 export const UNPROTECTED_LOOT_PCT = 0.18;
 export const SAFE_CASH_FLOOR = 350;
@@ -23,158 +25,215 @@ export const ELO_DELTA_BY_STARS = {
   3: { atk: 30, def: -18 },
 };
 
-// 四大经典罗马帝国兵种（重步兵 > 骑兵 > 弓弩/攻城 > 重步兵；攻城器械 ×3.0 破墙/拆塔）
-export const ROMAN_UNITS = [
+// 兼容旧版存档兵种键名映射
+const LEGACY_UNIT_ALIASES = {
+  legionary: 'vanguard',
+  archer: 'drone',
+  cavalry: 'striker',
+  siege_ram: 'railgun',
+};
+
+// 四大现代都市战术编队（重装先锋 > 疾风战车 > 无人机/电磁重炮 > 重装先锋；无人机越河空袭；战车沿公路高速突进；电磁重炮 ×2.8 破防/拆电站）
+export const TACTICAL_UNITS = [
   {
-    id: 'legionary',
-    name: '罗马重步兵',
-    short: '重步兵',
+    id: 'vanguard',
+    name: '重装先锋排',
+    short: '重装先锋',
     icon: '🛡',
-    color: '#DC2626',
-    accent: '#FCA5A5',
-    hp: 165,
-    atk: 20,
-    range: 0.95,
+    color: '#0EA5E9',
+    accent: '#BAE6FD',
+    hp: 175,
+    atk: 21,
+    range: 1.0,
     speed: 1.65,
     atkCd: 0.95,
     costCash: 45,
     costSupplies: 8,
     popCost: 2,
     upkeep: 1,
-    reqFacility: 'barracks',
-    counter: { cavalry: 1.35 },
-    roleDesc: '前排方阵肉盾，克制骑兵 +35%，可结龟甲阵抗箭雨',
+    unlockHint: '市政厅开局可用',
+    counter: { striker: 1.35 },
+    roleDesc: '重甲护盾前排，吸收警局脉冲火力，克制疾风战车 +35%',
   },
   {
-    id: 'archer',
-    name: '辅助弓弩手',
-    short: '弓弩手',
-    icon: '🏹',
-    color: '#F59E0B',
-    accent: '#FDE68A',
-    hp: 92,
-    atk: 23,
-    range: 3.85,
-    speed: 1.8,
-    atkCd: 1.0,
+    id: 'drone',
+    name: '战术无人机群',
+    short: '无人机',
+    icon: '🛸',
+    color: '#8B5CF6',
+    accent: '#DDD6FE',
+    hp: 94,
+    atk: 24,
+    range: 3.9,
+    speed: 2.05,
+    atkCd: 0.98,
     costCash: 55,
     costSupplies: 10,
     popCost: 2,
     upkeep: 1,
-    reqFacility: 'barracks',
-    canShootOverWalls: true,
-    counter: { legionary: 1.35 },
-    roleDesc: '远程越墙齐射，克制重步兵 +35%，畏惧骑兵突袭',
+    unlockHint: '市政厅开局可用',
+    canFlyWater: true,
+    counter: { vanguard: 1.35 },
+    roleDesc: '可飞越江河水域远程点杀电站与前排，克制重装先锋 +35%',
   },
   {
-    id: 'cavalry',
-    name: '帝国骑兵',
-    short: '帝国骑兵',
-    icon: '🐎',
-    color: '#EA580C',
-    accent: '#FDBA74',
-    hp: 142,
+    id: 'striker',
+    name: '疾风突击战车',
+    short: '疾风战车',
+    icon: '🚙',
+    color: '#F59E0B',
+    accent: '#FDE68A',
+    hp: 145,
     atk: 28,
-    range: 1.05,
+    range: 1.15,
     speed: 2.85,
     atkCd: 0.88,
     costCash: 85,
     costSupplies: 16,
     popCost: 3,
     upkeep: 2,
-    reqFacility: 'cavalry_stable',
-    counter: { archer: 1.4, siege_ram: 1.4 },
-    roleDesc: '高速两翼包抄，克制弓弩与攻城器械 +40%',
+    roadSpeedMult: 1.25,
+    highwaySpeedMult: 1.35,
+    unlockHint: '建「产业园 / 公交站 / 城市高速」解锁',
+    counter: { drone: 1.4, railgun: 1.4 },
+    roleDesc: '沿柏油路/高速狂飙突袭(+25~35%移速)，专克无人机与重炮 +40%',
   },
   {
-    id: 'siege_ram',
-    name: '攻城器械',
-    short: '攻城车',
-    icon: '🪵',
-    color: '#92400E',
-    accent: '#FDE68A',
-    hp: 260,
-    atk: 36,
-    range: 1.45,
+    id: 'railgun',
+    name: '电磁破防重炮',
+    short: '电磁重炮',
+    icon: '🚀',
+    color: '#EF4444',
+    accent: '#FCA5A5',
+    hp: 250,
+    atk: 38,
+    range: 2.4,
     speed: 1.15,
     atkCd: 1.45,
     costCash: 135,
     costSupplies: 26,
     popCost: 4,
     upkeep: 3,
-    reqFacility: 'siege_workshop',
-    wallMult: 3.0,
-    towerMult: 3.0,
+    unlockHint: '建「理工学院 / 聚变穹顶 / Lv.3科创园」解锁',
+    towerMult: 2.8,
+    powerMult: 2.8,
+    hallMult: 2.2,
     bldgMult: 1.65,
     counter: {},
-    roleDesc: '破城利器：对城墙/城门/防御塔造成 ×3.0 巨额伤害',
+    roleDesc: '重型远程破防核心：对警局防线/聚变穹顶/发电站造成 ×2.8 巨额破坏',
   },
 ];
 
-export const ROMAN_UNIT_MAP = Object.fromEntries(ROMAN_UNITS.map((u) => [u.id, u]));
-export const ROMAN_UNIT_IDS = ROMAN_UNITS.map((u) => u.id);
+export const TACTICAL_UNIT_MAP = Object.fromEntries(TACTICAL_UNITS.map((u) => [u.id, u]));
+export const TACTICAL_UNIT_IDS = TACTICAL_UNITS.map((u) => u.id);
 
-// 三大罗马统帅主动战术（攻城战中可随时施放）
+// 三大进攻方市长指挥官主动战术
 export const COMMANDER_TACTICS = [
   {
-    id: 'testudo',
-    name: '龟甲阵',
-    short: '龟甲阵',
+    id: 'holo_shield',
+    name: '全息护盾',
+    short: '全息护盾',
     icon: '🛡',
-    color: '#F59E0B',
+    color: '#38BDF8',
     duration: 6,
     cooldown: 22,
-    reqWarSenate: false,
-    desc: '6 秒内己方重步兵与攻城车所受箭塔/弓弩伤害 -45%',
+    reqRelay: false,
+    desc: '6 秒内己方重装先锋与电磁重炮所受防御塔/无人机伤害 -45%',
   },
   {
-    id: 'eagle_charge',
-    name: '鹰旗冲锋',
-    short: '鹰旗冲锋',
-    icon: '🦅',
-    color: '#EF4444',
+    id: 'overdrive',
+    name: '全域超频',
+    short: '全域超频',
+    icon: '⚡',
+    color: '#F59E0B',
     duration: 6,
     cooldown: 24,
-    reqWarSenate: false,
-    desc: '6 秒内全军移动速度 +30%、攻击伤害 +25%',
+    reqRelay: false,
+    desc: '6 秒内全体进攻编队移动速度 +30%、火力伤害 +25%',
   },
   {
-    id: 'siege_volley',
-    name: '攻城集火',
-    short: '攻城集火',
-    icon: '☄',
-    color: '#FB923C',
+    id: 'orbital_strike',
+    name: '轨道精准打击',
+    short: '轨道打击',
+    icon: '🛰',
+    color: '#F43F5E',
     duration: 2.5,
     cooldown: 20,
-    reqWarSenate: true,
-    damage: 280,
-    desc: '需元老院军政厅：向指定或最近防御塔/城墙倾泻 280 点远程齐射伤害',
+    reqRelay: true,
+    damage: 300,
+    stunSeconds: 3.0,
+    desc: '市政厅Lv.2+/理工学院/高塔地标解锁：向敌方防御塔或电站发射 300 伤害并 EMP 瘫痪 3 秒！',
   },
 ];
 
 export const COMMANDER_TACTIC_MAP = Object.fromEntries(COMMANDER_TACTICS.map((t) => [t.id, t]));
 
-// 五大罗马帝国军阶天梯
-export const EMPIRE_LEAGUES = [
-  { id: 'centurion', name: '百夫长', en: 'CENTURION', minElo: 0, badge: '🥉', color: '#D97706' },
-  { id: 'tribune', name: '护民官', en: 'TRIBUNE', minElo: 1100, badge: '🥈', color: '#94A3B8' },
-  { id: 'legate', name: '军团长', en: 'LEGATE', minElo: 1300, badge: '🥇', color: '#FBBF24' },
-  { id: 'consul', name: '执政官', en: 'CONSUL', minElo: 1550, badge: '💎', color: '#38BDF8' },
-  { id: 'imperator', name: '凯撒大帝', en: 'IMPERATOR', minElo: 1850, badge: '👑', color: '#F43F5E' },
+// 三大守城演习主动防务战术（迎战 AI 电脑突袭我方城市时施放！）
+export const DEFENSE_TACTICS = [
+  {
+    id: 'grid_overcharge',
+    name: '电网过载',
+    short: '电网过载',
+    icon: '⚡',
+    color: '#0EA5E9',
+    duration: 6,
+    cooldown: 20,
+    desc: '6 秒内全城通电的警察局与聚变穹顶防御射速 +40%、射程 +20%',
+  },
+  {
+    id: 'nano_repair',
+    name: '纳米抢修',
+    short: '纳米抢修',
+    icon: '🛠',
+    color: '#10B981',
+    duration: 2.0,
+    cooldown: 22,
+    desc: '立即为全城受损建筑与守备队恢复 25% 最大耐久/生命值',
+  },
+  {
+    id: 'emp_pulse',
+    name: '全城电磁脉冲',
+    short: '电磁脉冲',
+    icon: '📡',
+    color: '#A855F7',
+    duration: 4,
+    cooldown: 24,
+    damage: 85,
+    desc: '释放城市级 EMP 冲击波：对所有来犯 AI 单位造成 85 伤害并减速 50%（持续 4 秒）',
+  },
 ];
 
-export const EMPIRE_BANNERS = ['🦅', '🛡', '⚔', '🏛', '🦁', '👑', '🔥', '⚓'];
+export const DEFENSE_TACTIC_MAP = Object.fromEntries(DEFENSE_TACTICS.map((t) => [t.id, t]));
+
+// 五大现代都市争霸天梯段位
+export const CITY_LEAGUES = [
+  { id: 'pioneer', name: '新锐都市', en: 'PIONEER', minElo: 0, badge: '🥉', color: '#38BDF8' },
+  { id: 'metro', name: '区域强城', en: 'METRO', minElo: 1100, badge: '🥈', color: '#34D399' },
+  { id: 'bastion', name: '战略名城', en: 'BASTION', minElo: 1300, badge: '🥇', color: '#FBBF24' },
+  { id: 'titan', name: '超级都会', en: 'TITAN', minElo: 1550, badge: '💎', color: '#C084FC' },
+  { id: 'sovereign', name: '世界霸主', en: 'SOVEREIGN', minElo: 1850, badge: '👑', color: '#F43F5E' },
+];
+
+export const CITY_BANNERS = ['🏙', '⚡', '🛡', '🚀', '🌊', '👑', '🌟', '🛰'];
+
+// 高塔中继地标（解锁轨道打击 + 战术冷却 -20%）
+export const ORBITAL_RELAY_IDS = new Set(['tower', 'eiffel_tower', 'tokyo_tower', 'burj_khalifa']);
+export const POWER_FACILITY_IDS = new Set(['wind_turbine', 'substation', 'solar_plant', 'power_plant', 'fusion_dome']);
 
 export function createEmptyArmy() {
-  return { legionary: 0, archer: 0, cavalry: 0, siege_ram: 0 };
+  return { vanguard: 0, drone: 0, striker: 0, railgun: 0 };
 }
 
 export function normalizeArmy(raw) {
   const out = createEmptyArmy();
   if (!raw || typeof raw !== 'object') return out;
-  for (const id of ROMAN_UNIT_IDS) {
-    const n = Number(raw[id]);
-    out[id] = Number.isFinite(n) ? Math.max(0, Math.min(200, Math.floor(n))) : 0;
+  for (const [k, v] of Object.entries(raw)) {
+    const id = TACTICAL_UNIT_MAP[k] ? k : LEGACY_UNIT_ALIASES[k];
+    if (!id) continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) {
+      out[id] = Math.min(200, out[id] + Math.floor(n));
+    }
   }
   return out;
 }
@@ -182,7 +241,7 @@ export function normalizeArmy(raw) {
 export function getArmyPop(army) {
   let pop = 0;
   if (!army) return 0;
-  for (const u of ROMAN_UNITS) {
+  for (const u of TACTICAL_UNITS) {
     pop += (army[u.id] || 0) * u.popCost;
   }
   return pop;
@@ -190,34 +249,14 @@ export function getArmyPop(army) {
 
 export function getArmyCount(army) {
   if (!army) return 0;
-  return ROMAN_UNIT_IDS.reduce((acc, id) => acc + (army[id] || 0), 0);
+  return TACTICAL_UNIT_IDS.reduce((acc, id) => acc + (army[id] || 0), 0);
 }
 
 export function getArmyUpkeep(army) {
   if (!army) return 0;
   let up = 0;
-  for (const u of ROMAN_UNITS) up += (army[u.id] || 0) * u.upkeep;
+  for (const u of TACTICAL_UNITS) up += (army[u.id] || 0) * u.upkeep;
   return up;
-}
-
-export function getArmyPower(army, happiness = 75) {
-  if (!army) return 0;
-  const morale = getMoraleMultiplier(happiness);
-  let p = 0;
-  for (const u of ROMAN_UNITS) {
-    const cnt = army[u.id] || 0;
-    const unitVal = u.id === 'siege_ram' ? 36 : u.id === 'cavalry' ? 24 : u.id === 'archer' ? 16 : 15;
-    p += cnt * unitVal;
-  }
-  return Math.round(p * morale);
-}
-
-export function getEmpireLeague(elo = 1000) {
-  let best = EMPIRE_LEAGUES[0];
-  for (const lg of EMPIRE_LEAGUES) {
-    if (elo >= lg.minElo) best = lg;
-  }
-  return best;
 }
 
 export function getMoraleMultiplier(happiness = 75) {
@@ -226,34 +265,267 @@ export function getMoraleMultiplier(happiness = 75) {
   return 1.0;
 }
 
-export function computeVaultProtection(buildings = []) {
-  let best = 0;
-  for (const b of buildings) {
-    if (!b || b.id !== 'treasury_vault') continue;
-    const def = FACILITY_MAP.treasury_vault;
-    const lv = Math.max(1, Math.min(3, Math.floor(b.level || 1)));
-    const pct = def?.vaultProtectPct?.[lv - 1] ?? 0.5;
-    if (pct > best) best = pct;
+export function getArmyPower(army, happiness = 75) {
+  if (!army) return 0;
+  const morale = getMoraleMultiplier(happiness);
+  let p = 0;
+  for (const u of TACTICAL_UNITS) {
+    const cnt = army[u.id] || 0;
+    const unitVal = u.id === 'railgun' ? 36 : u.id === 'striker' ? 24 : u.id === 'drone' ? 16 : 15;
+    p += cnt * unitVal;
+  }
+  return Math.round(p * morale);
+}
+
+export function getCityLeague(elo = 1000) {
+  let best = CITY_LEAGUES[0];
+  for (const lg of CITY_LEAGUES) {
+    if (elo >= lg.minElo) best = lg;
   }
   return best;
+}
+
+// 现代市政建筑 -> 都市争霸战战术角色映射（单一权威数据源：战场仿真、战力计算、城防总览与热力图层共用！）
+export function getBuildingCombatRole(b) {
+  if (!b) return null;
+  const def = FACILITY_MAP[b.id];
+  if (!def || def.isRoad || def.isTrack) return null;
+  const id = b.id;
+  const lv = Math.max(1, Math.min(3, Math.floor(b.level || 1)));
+  const lvMult = 1 + (lv - 1) * 0.35;
+  const [fw, fh] = getFacilityFootprint(def);
+
+  if (id === 'city_hall') {
+    return {
+      role: 'hq',
+      label: '市政指挥中枢',
+      baseHp: 1500,
+      maxHp: Math.round(1500 * lvMult),
+      weight: 28,
+      defenseScore: Math.round(190 * lvMult),
+      isHall: true,
+    };
+  }
+  if (id === 'police_station') {
+    return {
+      role: 'turret',
+      label: '脉冲治安防线',
+      baseHp: 520,
+      maxHp: 520,
+      weight: 14,
+      defenseScore: 95,
+      isTower: true,
+      attackRange: 4.5,
+      attackDamage: 28,
+      attackRate: 1.05,
+      hillBonus: 0.2,
+      splashRadius: 0,
+    };
+  }
+  if (id === 'fusion_dome') {
+    return {
+      role: 'aegis',
+      label: '聚变等离子防盾',
+      baseHp: 1080,
+      maxHp: 1080,
+      weight: 18,
+      defenseScore: 195,
+      isTower: true,
+      isPower: true,
+      powerVal: def.powerGen || 320,
+      attackRange: 6.2,
+      attackDamage: 52,
+      attackRate: 2.0,
+      hillBonus: 0.2,
+      splashRadius: 1.6,
+    };
+  }
+  if (id === 'fire_station') {
+    return {
+      role: 'repair',
+      label: '消防护甲抢修站',
+      baseHp: 540,
+      maxHp: 540,
+      weight: 12,
+      defenseScore: 80,
+      isRepairHub: true,
+      armorRadius: 4.2,
+      armorPct: 0.25,
+      repairAmount: 30,
+      repairCd: 2.5,
+    };
+  }
+  if (id === 'hospital') {
+    return {
+      role: 'heal',
+      label: '战地医疗支援',
+      baseHp: 620,
+      maxHp: 620,
+      weight: 12,
+      defenseScore: 85,
+      isHealHub: true,
+      healRadius: 4.6,
+      healAmount: 16,
+      healCd: 1.5,
+    };
+  }
+  if (id === 'substation') {
+    return {
+      role: 'power_boost',
+      label: '超频电网枢纽',
+      baseHp: 460,
+      maxHp: 460,
+      weight: 10,
+      defenseScore: 65,
+      isPower: true,
+      powerVal: def.powerGen || 75,
+      overclockRadius: 3.8,
+      overclockBonus: 0.25,
+    };
+  }
+  if (POWER_FACILITY_IDS.has(id)) {
+    const baseHp = id === 'power_plant' ? 520 : id === 'solar_plant' ? 460 : 360;
+    return {
+      role: 'power',
+      label: '城市供能节点',
+      baseHp,
+      maxHp: baseHp,
+      weight: id === 'power_plant' ? 10 : id === 'solar_plant' ? 9 : 6,
+      defenseScore: id === 'power_plant' ? 55 : 40,
+      isPower: true,
+      powerVal: def.powerGen || 48,
+    };
+  }
+  if (id === 'rail_hub' || id === 'metro_station') {
+    const isRail = id === 'rail_hub';
+    return {
+      role: 'dispatch',
+      label: isRail ? '中心轨交投送枢纽' : '轻轨快反站',
+      baseHp: isRail ? 760 : 520,
+      maxHp: isRail ? 760 : 520,
+      weight: isRail ? 11 : 8,
+      defenseScore: isRail ? 70 : 45,
+      isDispatchHub: true,
+    };
+  }
+  if (ORBITAL_RELAY_IDS.has(id)) {
+    const baseHp = id === 'burj_khalifa' ? 980 : 820;
+    return {
+      role: 'relay',
+      label: '天际雷达中继塔',
+      baseHp,
+      maxHp: baseHp,
+      weight: 10,
+      defenseScore: 85,
+      isRelay: true,
+    };
+  }
+  if (id === 'university') {
+    return {
+      role: 'tech',
+      label: '军工科创学院',
+      baseHp: 680,
+      maxHp: 680,
+      weight: 10,
+      defenseScore: 65,
+      isTechHub: true,
+    };
+  }
+  const baseHp = def.worldWonder ? 860 : fw > 1 || fh > 1 ? 580 : def.zone ? 340 : 360;
+  return {
+    role: 'civic',
+    label: def.name,
+    baseHp,
+    maxHp: Math.round(baseHp * (def.zone ? lvMult : 1)),
+    weight: def.worldWonder ? 8 : fw > 1 || fh > 1 ? 6 : 4,
+    defenseScore: def.worldWonder ? 55 : id === 'stadium' ? 35 : id === 'industrial' ? 18 : 6,
+  };
+}
+
+// 现代市政财库护财率：由市政厅等级（35% / 48% / 60%）+ 警局安保（每座 +6%，最高 +15%）共同决定，上限 75%！
+export function computeVaultProtection(buildings = []) {
+  let hallLv = 1;
+  let policeCount = 0;
+  for (const b of buildings) {
+    if (!b) continue;
+    if (b.id === 'city_hall') hallLv = Math.max(hallLv, Math.min(3, Math.floor(b.level || 1)));
+    else if (b.id === 'police_station') policeCount += 1;
+  }
+  const base = hallLv >= 3 ? 0.6 : hallLv === 2 ? 0.48 : 0.35;
+  const policeBonus = Math.min(0.15, policeCount * 0.06);
+  return Number(Math.min(0.75, base + policeBonus).toFixed(2));
+}
+
+// 统计现代城市的防务构成（供指挥中心面板与引擎复用）
+export function summarizeCityDefense(buildings = []) {
+  let policeTurrets = 0;
+  let fusionAegis = 0;
+  let fireRepairHubs = 0;
+  let hospitalHealHubs = 0;
+  let substations = 0;
+  let powerNodes = 0;
+  let totalPowerGen = 0;
+  let dispatchHubs = 0;
+  let relayTowers = 0;
+  let hasUniversity = false;
+  let hallLevel = 1;
+  let wonders = 0;
+
+  for (const b of buildings) {
+    if (!b) continue;
+    const def = FACILITY_MAP[b.id];
+    if (!def) continue;
+    if (b.id === 'city_hall') hallLevel = Math.max(hallLevel, Math.min(3, Math.floor(b.level || 1)));
+    else if (b.id === 'police_station') policeTurrets += 1;
+    else if (b.id === 'fusion_dome') {
+      fusionAegis += 1;
+      powerNodes += 1;
+      totalPowerGen += def.powerGen || 320;
+    } else if (b.id === 'fire_station') fireRepairHubs += 1;
+    else if (b.id === 'hospital') hospitalHealHubs += 1;
+    else if (b.id === 'substation') {
+      substations += 1;
+      powerNodes += 1;
+      totalPowerGen += def.powerGen || 75;
+    } else if (POWER_FACILITY_IDS.has(b.id)) {
+      powerNodes += 1;
+      totalPowerGen += def.powerGen || 48;
+    } else if (b.id === 'metro_station' || b.id === 'rail_hub') {
+      dispatchHubs += 1;
+    } else if (b.id === 'university') {
+      hasUniversity = true;
+    }
+    if (ORBITAL_RELAY_IDS.has(b.id)) relayTowers += 1;
+    if (def.worldWonder) wonders += 1;
+  }
+
+  const hasOrbitalRelay = hallLevel >= 2 || hasUniversity || relayTowers > 0;
+  const hasCooldownRelay = hasUniversity || relayTowers > 0;
+  return {
+    policeTurrets,
+    fusionAegis,
+    turretTotal: policeTurrets + fusionAegis,
+    fireRepairHubs,
+    hospitalHealHubs,
+    substations,
+    powerNodes,
+    totalPowerGen,
+    dispatchHubs,
+    relayTowers,
+    hasUniversity,
+    hallLevel,
+    wonders,
+    hasOrbitalRelay,
+    hasCooldownRelay,
+    vaultProtectPct: computeVaultProtection(buildings),
+  };
 }
 
 export function computeCityCombatPower({ mayorTier = 1, buildings = [], army = null, garrison = null, happiness = 75, innovation = 40 } = {}) {
   let defScore = mayorTier * 85 + Math.round(innovation * 1.4);
   for (const b of buildings) {
-    const def = FACILITY_MAP[b.id];
-    if (!def) continue;
-    const lv = Math.max(1, Math.min(3, Math.floor(b.level || 1)));
-    const lvMult = 1 + (lv - 1) * 0.35;
-    if (def.defenseScore) {
-      defScore += def.defenseScore * lvMult;
-    } else if (b.id === 'city_hall') {
-      defScore += 180 * lvMult;
-    } else if (def.worldWonder) {
-      defScore += 65;
-    } else if (b.id === 'stadium' || b.id === 'university') {
-      defScore += 30;
-    }
+    const role = getBuildingCombatRole(b);
+    if (role && role.defenseScore) defScore += role.defenseScore;
   }
   const armyScore = getArmyPower(army, happiness) + Math.round(getArmyPower(garrison, happiness) * 1.15);
   return Math.max(120, Math.round(defScore + armyScore));
@@ -269,7 +541,7 @@ export function makeSeededRng(seed = 20261229) {
 
 export function generateCityId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = 'RM-';
+  let code = 'MC-';
   for (let i = 0; i < 6; i++) {
     code += chars[Math.floor(Math.random() * chars.length)];
   }
@@ -285,10 +557,10 @@ export function generatePlayerToken() {
   return out;
 }
 
-// 从 CityEngine 导出紧凑的城防联机快照（约 4~14 KB，含完整城防/桥梁/关键建筑/地形/驻军）
+// 从 CityEngine 导出紧凑的现代城防联机快照（含警察防线/消防抢修/医院/电网/轨交桥梁/地标/驻军）
 export function extractWarSnapshot(eng) {
   const buildings = [];
-  let maxKeyBuildings = 0;
+  let maxCivicBuildings = 0;
   for (const t of eng.grid) {
     if (!t.building) continue;
     const b = t.building;
@@ -296,24 +568,31 @@ export function extractWarSnapshot(eng) {
     if (!def) continue;
     const isEssential =
       b.id === 'city_hall' ||
-      def.cat === 'military' ||
-      !!b.isBridge ||
-      def.worldWonder ||
-      b.id === 'stadium' ||
+      b.id === 'police_station' ||
+      b.id === 'fire_station' ||
+      b.id === 'hospital' ||
       b.id === 'university' ||
+      b.id === 'metro_station' ||
+      b.id === 'rail_hub' ||
+      POWER_FACILITY_IDS.has(b.id) ||
+      ORBITAL_RELAY_IDS.has(b.id) ||
+      !!b.isBridge ||
+      !!def.worldWonder ||
+      b.id === 'stadium' ||
       b.id === 'industrial';
-    if (isEssential || (!def.isRoad && !def.isTrack && maxKeyBuildings < 90)) {
-      if (!isEssential) maxKeyBuildings += 1;
+
+    if (isEssential || (!def.isRoad && !def.isTrack && maxCivicBuildings < 85)) {
+      if (!isEssential) maxCivicBuildings += 1;
       buildings.push({
         x: t.x,
         y: t.y,
         id: b.id,
         level: Math.max(1, Math.min(3, Math.floor(b.level || 1))),
+        cleanTech: !!b.cleanTech,
         isBridge: !!b.isBridge,
-        wallMask: b.wallMask || 0,
+        isOverWater: !!b.isOverWater,
       });
     } else if (def.isRoad) {
-      // 保留所有主干道/道路用于渲染敌城真实街区
       buildings.push({
         x: t.x,
         y: t.y,
@@ -336,10 +615,10 @@ export function extractWarSnapshot(eng) {
   });
   const elo = Number.isFinite(wp.elo) ? Math.round(wp.elo) : 1000;
   return {
-    version: 1,
-    cityId: wp.cityId || 'RM-LOCAL1',
-    cityName: eng.cityName || eng.mapDef?.name || '罗马新城',
-    banner: wp.banner || '🦅',
+    version: 2,
+    cityId: wp.cityId || 'MC-LOCAL1',
+    cityName: eng.cityName || eng.mapDef?.name || '理想新城',
+    banner: wp.banner || '🏙',
     mapId: eng.mapId || 'sunny_bay',
     mayorTier: eng.mayorTier || 1,
     population: Math.round(eng.stats?.population || 0),
@@ -349,7 +628,7 @@ export function extractWarSnapshot(eng) {
     innovation: Math.round(eng.stats?.cityDimensions?.innovation ?? 40),
     power,
     elo,
-    league: getEmpireLeague(elo).id,
+    league: getCityLeague(elo).id,
     shieldUntil: wp.shieldUntil || 0,
     unlockedSectors: Array.from(eng.unlockedSectors || CORE_SECTOR_IDS).sort(),
     cityHallPos: [...(eng.stats?.cityHallPos || eng.mapDef?.cityHallPos || [23, 22])],
@@ -359,8 +638,30 @@ export function extractWarSnapshot(eng) {
   };
 }
 
-// 5 座精选罗马帝国战役 NPC 城邦（离线游玩 / 小人数服务器无缝补位，建于真实 48×48 地形并带真实城墙、箭塔与河桥防线）
-function buildNpcCity({ cityId, cityName, banner, mapId, mayorTier, elo, cash, warSupplies, happiness, population, garrison, extraSectors, fortRing, towers, bastions, extras }) {
+// =========================================================================
+// 6 座纯现代都市 AI 电脑对手城邦（100% 由游戏原生 46 种现代建筑构筑，零罗马建筑！）
+// =========================================================================
+function buildAiRivalCity({
+  cityId,
+  cityName,
+  archetype,
+  intelTip,
+  firstClearCash,
+  firstClearSupplies,
+  banner,
+  mapId,
+  mayorTier,
+  elo,
+  cash,
+  warSupplies,
+  happiness,
+  population,
+  garrison,
+  extraSectors,
+  roadRadius,
+  roadType = 'road',
+  placements = [],
+}) {
   const mapDef = MAP_BY_ID[mapId] || MAP_BY_ID.sunny_bay;
   const [hx, hy] = mapDef.cityHallPos;
   const unlockedSectors = Array.from(new Set([...CORE_SECTOR_IDS, ...(extraSectors || [])])).sort();
@@ -373,7 +674,7 @@ function buildNpcCity({ cityId, cityName, banner, mapId, mayorTier, elo, cash, w
     const sy = Math.floor(y / SECTOR_SIZE);
     return unlockedSectors.includes(`${sx},${sy}`);
   };
-  const tryPlace = (x, y, id, level = 1) => {
+  const tryPlace = (x, y, id, level = 1, extra = null) => {
     const def = FACILITY_MAP[id];
     if (!def) return false;
     const [fw, fh] = getFacilityFootprint(def);
@@ -387,68 +688,77 @@ function buildNpcCity({ cityId, cityName, banner, mapId, mayorTier, elo, cash, w
         if (ter === 'water' && !def.canBridgeWater && !def.canBuildOnWater) return false;
       }
     }
+    let hasWater = false;
     for (let dy = 0; dy < fh; dy++) {
-      for (let dx = 0; dx < fw; dx++) occupied.add(`${x + dx},${y + dy}`);
+      for (let dx = 0; dx < fw; dx++) {
+        occupied.add(`${x + dx},${y + dy}`);
+        if (mapDef.terrainAt(x + dx, y + dy) === 'water') hasWater = true;
+      }
     }
-    buildings.push({ x, y, id, level, isBridge: mapDef.terrainAt(x, y) === 'water' && !!def.canBridgeWater });
+    buildings.push({
+      x,
+      y,
+      id,
+      level,
+      cleanTech: !!(extra && extra.cleanTech),
+      isBridge: mapDef.terrainAt(x, y) === 'water' && !!def.canBridgeWater,
+      isOverWater: hasWater && !!def.canBuildOnWater,
+    });
     return true;
   };
 
+  // 市政厅核心
   tryPlace(hx, hy, 'city_hall', Math.min(3, mayorTier));
-  tryPlace(hx + 2, hy, 'treasury_vault', Math.min(3, mayorTier));
-  tryPlace(hx - 3, hy - 1, 'barracks', 1);
-  if (mayorTier >= 2) tryPlace(hx + 3, hy - 2, 'war_senate', 1);
-  if (mayorTier >= 2) tryPlace(hx - 3, hy + 2, 'cavalry_stable', 1);
-  if (mayorTier >= 3) tryPlace(hx + 3, hy + 2, 'siege_workshop', 1);
 
-  // 十字主干道 + 凯旋城门
-  for (let d = -fortRing; d <= fortRing; d++) {
+  // 十字与环城现代道路网（含跨河公路大桥）
+  const r = roadRadius || 4;
+  for (let d = -r; d <= r; d++) {
     if (d !== 0) {
-      if (Math.abs(d) === fortRing) {
-        tryPlace(hx + d, hy + 1, 'city_gate', Math.min(3, mayorTier));
-        tryPlace(hx, hy + d, 'city_gate', Math.min(3, mayorTier));
-      } else {
-        tryPlace(hx + d, hy + 1, 'road', 1);
-        tryPlace(hx, hy + d, 'road', 1);
-      }
+      tryPlace(hx + d, hy + 1, roadType, 1);
+      tryPlace(hx, hy + d, roadType, 1);
     }
   }
-
-  // 环形石砌城墙
-  const r = fortRing;
-  for (let dx = -r; dx <= r; dx++) {
-    tryPlace(hx + dx, hy - r, 'city_wall', Math.min(3, mayorTier));
-    tryPlace(hx + dx, hy + r, 'city_wall', Math.min(3, mayorTier));
-  }
-  for (let dy = -r + 1; dy <= r - 1; dy++) {
-    tryPlace(hx - r, hy + dy, 'city_wall', Math.min(3, mayorTier));
-    tryPlace(hx + r, hy + dy, 'city_wall', Math.min(3, mayorTier));
+  for (let d = -r; d <= r; d++) {
+    tryPlace(hx + d, hy - r, 'road', 1);
+    tryPlace(hx + d, hy + r, 'road', 1);
+    tryPlace(hx - r, hy + d, 'road', 1);
+    tryPlace(hx + r, hy + d, 'road', 1);
   }
 
-  // 箭塔与投石堡垒
-  for (const [tx, ty] of towers || []) tryPlace(hx + tx, hy + ty, 'watch_tower', Math.min(3, mayorTier));
-  for (const [bx, by] of bastions || []) tryPlace(hx + bx, hy + by, 'siege_bastion', Math.min(3, mayorTier));
-  for (const [ex, ey, eid, elv] of extras || []) tryPlace(hx + ex, hy + ey, eid, elv || 1);
+  // 按规划落位现代市政建筑（警察防线、消防抢修、医院、电网、商业住宅、地标奇观）
+  for (const [dx, dy, id, lv, extra] of placements) {
+    tryPlace(hx + dx, hy + dy, id, lv || 1, extra || null);
+  }
 
-  // 自动补全墙体衔接掩码
-  const wallSet = new Set(buildings.filter((b) => b.id === 'city_wall' || b.id === 'city_gate').map((b) => `${b.x},${b.y}`));
+  // 补齐道路连接掩码，让战场内道路呈现清晰十字路口与桥梁
+  const roadSet = new Set(buildings.filter((b) => FACILITY_MAP[b.id]?.isRoad).map((b) => `${b.x},${b.y}`));
   for (const b of buildings) {
-    if (b.id === 'city_wall' || b.id === 'city_gate') {
+    if (FACILITY_MAP[b.id]?.isRoad) {
       let m = 0;
-      if (wallSet.has(`${b.x},${b.y - 1}`)) m |= 1;
-      if (wallSet.has(`${b.x + 1},${b.y}`)) m |= 2;
-      if (wallSet.has(`${b.x},${b.y + 1}`)) m |= 4;
-      if (wallSet.has(`${b.x - 1},${b.y}`)) m |= 8;
-      b.wallMask = m;
+      if (roadSet.has(`${b.x},${b.y - 1}`)) m |= 1;
+      if (roadSet.has(`${b.x + 1},${b.y}`)) m |= 2;
+      if (roadSet.has(`${b.x},${b.y + 1}`)) m |= 4;
+      if (roadSet.has(`${b.x - 1},${b.y}`)) m |= 8;
+      b.roadMask = m;
     }
   }
 
   const normGarrison = normalizeArmy(garrison);
-  const power = computeCityCombatPower({ mayorTier, buildings, garrison: normGarrison, happiness, innovation: 40 + mayorTier * 10 });
+  const power = computeCityCombatPower({
+    mayorTier,
+    buildings,
+    garrison: normGarrison,
+    happiness,
+    innovation: 40 + mayorTier * 11,
+  });
   return {
-    version: 1,
+    version: 2,
     cityId,
     cityName,
+    archetype,
+    intelTip,
+    firstClearCash: firstClearCash || 400,
+    firstClearSupplies: firstClearSupplies || 40,
     banner,
     mapId,
     mayorTier,
@@ -456,10 +766,10 @@ function buildNpcCity({ cityId, cityName, banner, mapId, mayorTier, elo, cash, w
     happiness,
     cash,
     warSupplies,
-    innovation: 40 + mayorTier * 10,
+    innovation: 40 + mayorTier * 11,
     power,
     elo,
-    league: getEmpireLeague(elo).id,
+    league: getCityLeague(elo).id,
     shieldUntil: 0,
     unlockedSectors,
     cityHallPos: [hx, hy],
@@ -469,130 +779,309 @@ function buildNpcCity({ cityId, cityName, banner, mapId, mayorTier, elo, cash, w
   };
 }
 
-let _npcCache = null;
-export function getNpcEmpireCities() {
-  if (_npcCache) return _npcCache;
-  _npcCache = [
-    buildNpcCity({
-      cityId: 'NPC-GAUL01',
-      cityName: '高卢木寨 · 阿莱西亚',
-      banner: '🛡',
+let _aiCitiesCache = null;
+export function getAiRivalCities() {
+  if (_aiCitiesCache) return _aiCitiesCache;
+  _aiCitiesCache = [
+    buildAiRivalCity({
+      cityId: 'AI-PORT01',
+      cityName: '星港工业镇',
+      archetype: 'Lv.1 工业起步镇',
+      intelTip: '弱点：东南火力电厂防务薄弱，先摧毁电厂触发电网瘫痪！',
+      firstClearCash: 450,
+      firstClearSupplies: 45,
+      banner: '🏭',
       mapId: 'sunny_bay',
       mayorTier: 1,
-      elo: 960,
-      cash: 2200,
-      warSupplies: 140,
+      elo: 950,
+      cash: 2400,
+      warSupplies: 150,
       happiness: 72,
-      population: 120,
-      garrison: { legionary: 3, archer: 2, cavalry: 0, siege_ram: 0 },
-      fortRing: 4,
-      towers: [[-3, -3], [3, -3], [-3, 3]],
-      bastions: [],
-      extras: [[-2, -2, 'residential', 1], [1, -2, 'commercial', 1], [-1, 2, 'industrial', 1]],
+      population: 140,
+      garrison: { vanguard: 2, drone: 2, striker: 0, railgun: 0 },
+      roadRadius: 4,
+      placements: [
+        [-2, 0, 'police_station', 1],
+        [2, 0, 'police_station', 1],
+        [-1, -2, 'fire_station', 1],
+        [3, 3, 'power_plant', 1],
+        [-3, -2, 'wind_turbine', 1],
+        [2, -2, 'water_tower', 1],
+        [-2, 2, 'residential', 1],
+        [-1, 2, 'residential', 1],
+        [1, -2, 'commercial', 1],
+        [3, -1, 'industrial', 1],
+        [-3, 2, 'park', 1],
+      ],
     }),
-    buildNpcCity({
-      cityId: 'NPC-CART02',
-      cityName: '迦太基海港要塞',
-      banner: '⚓',
+    buildAiRivalCity({
+      cityId: 'AI-BAY02',
+      cityName: '碧湾商贸城',
+      archetype: 'Lv.2 滨海商贸都会',
+      intelTip: '弱点：变电站紧邻商圈，无人机切入切断超频电网再直取市政厅！',
+      firstClearCash: 700,
+      firstClearSupplies: 65,
+      banner: '🌊',
       mapId: 'emerald_coast',
       mayorTier: 2,
-      elo: 1140,
-      cash: 4200,
-      warSupplies: 240,
+      elo: 1120,
+      cash: 4500,
+      warSupplies: 260,
       happiness: 78,
-      population: 320,
-      garrison: { legionary: 5, archer: 4, cavalry: 2, siege_ram: 0 },
+      population: 340,
+      garrison: { vanguard: 4, drone: 3, striker: 2, railgun: 0 },
       extraSectors: ['2,4', '3,4'],
-      fortRing: 5,
-      towers: [[-4, -4], [4, -4], [-4, 4], [4, 4]],
-      bastions: [],
-      extras: [[-2, -2, 'residential', 2], [2, -2, 'commercial', 2], [-2, 3, 'park', 1], [1, 3, 'stadium', 1]],
+      roadRadius: 5,
+      roadType: 'avenue',
+      placements: [
+        [-3, -2, 'police_station', 1],
+        [3, -2, 'police_station', 1],
+        [0, 3, 'police_station', 1],
+        [-2, 2, 'fire_station', 1],
+        [2, 2, 'fire_station', 1],
+        [3, 0, 'substation', 1],
+        [-4, -3, 'solar_plant', 1],
+        [4, -3, 'solar_plant', 1],
+        [-1, -3, 'school', 1],
+        [1, -3, 'commercial', 2],
+        [-2, -1, 'commercial', 2],
+        [2, -1, 'grand_hotel', 1],
+        [-3, 2, 'residential', 2],
+        [3, 3, 'villa', 2],
+        [1, 3, 'bus_stop', 1],
+        [-1, 3, 'plaza', 1],
+      ],
     }),
-    buildNpcCity({
-      cityId: 'NPC-SPAR03',
-      cityName: '斯巴达双河险关',
-      banner: '⚔',
+    buildAiRivalCity({
+      cityId: 'AI-VAL03',
+      cityName: '双河科创谷',
+      archetype: 'Lv.3 双河桥梁险关',
+      intelTip: '弱点：河道阻挡重装陆军，用无人机群飞越河道点杀变电站与医院！',
+      firstClearCash: 1050,
+      firstClearSupplies: 90,
+      banner: '🔬',
       mapId: 'twin_rivers',
       mayorTier: 3,
-      elo: 1340,
-      cash: 6800,
-      warSupplies: 380,
+      elo: 1320,
+      cash: 7200,
+      warSupplies: 400,
       happiness: 80,
-      population: 620,
-      garrison: { legionary: 8, archer: 5, cavalry: 4, siege_ram: 1 },
+      population: 640,
+      garrison: { vanguard: 6, drone: 5, striker: 4, railgun: 1 },
       extraSectors: ['4,2', '4,3'],
-      fortRing: 5,
-      towers: [[-4, -4], [4, -4], [-4, 4], [4, 4], [0, -4]],
-      bastions: [[-2, -3]],
-      extras: [[2, 3, 'university', 1], [-3, 1, 'commercial', 3]],
+      roadRadius: 5,
+      roadType: 'avenue',
+      placements: [
+        [-3, -3, 'police_station', 1],
+        [3, -3, 'police_station', 1],
+        [-3, 3, 'police_station', 1],
+        [3, 3, 'police_station', 1],
+        [-1, -2, 'fire_station', 1],
+        [2, 2, 'fire_station', 1],
+        [1, -2, 'hospital', 1],
+        [-2, 2, 'university', 1],
+        [4, 0, 'substation', 1],
+        [-4, -1, 'solar_plant', 1],
+        [4, -2, 'power_plant', 1],
+        [-2, -3, 'metro_station', 1],
+        [2, -3, 'tower', 1],
+        [-1, 3, 'industrial', 3, { cleanTech: true }],
+        [1, 3, 'commercial', 3],
+        [-4, 2, 'residential', 3],
+        [4, 2, 'stadium', 1],
+      ],
     }),
-    buildNpcCity({
-      cityId: 'NPC-ALEX04',
-      cityName: '亚历山大灯塔名城',
-      banner: '🦁',
+    buildAiRivalCity({
+      cityId: 'AI-ECO04',
+      cityName: '翡翠绿能岛',
+      archetype: 'Lv.4 聚变群岛要塞',
+      intelTip: '弱点：聚变穹顶既是重火力防盾又是核心电源，电磁重炮集火可一举双杀！',
+      firstClearCash: 1450,
+      firstClearSupplies: 120,
+      banner: '⚛',
+      mapId: 'emerald_coast',
+      mayorTier: 4,
+      elo: 1540,
+      cash: 10200,
+      warSupplies: 560,
+      happiness: 84,
+      population: 960,
+      garrison: { vanguard: 8, drone: 7, striker: 5, railgun: 2 },
+      extraSectors: ['2,1', '3,1', '4,2', '2,4'],
+      roadRadius: 6,
+      roadType: 'highway',
+      placements: [
+        [-4, -3, 'police_station', 1],
+        [4, -3, 'police_station', 1],
+        [-4, 3, 'police_station', 1],
+        [4, 3, 'police_station', 1],
+        [0, -4, 'police_station', 1],
+        [2, -2, 'fusion_dome', 1],
+        [-2, -2, 'fire_station', 1],
+        [2, 2, 'fire_station', 1],
+        [-2, 2, 'hospital', 1],
+        [0, 3, 'university', 1],
+        [-5, 0, 'substation', 1],
+        [5, 0, 'solar_plant', 1],
+        [-3, -1, 'rail_hub', 1],
+        [3, -1, 'metro_station', 1],
+        [-1, -3, 'opera_house', 1],
+        [1, 4, 'tokyo_tower', 1],
+        [-3, 4, 'commercial', 3],
+        [3, 4, 'residential', 3],
+      ],
+    }),
+    buildAiRivalCity({
+      cityId: 'AI-SKY05',
+      cityName: '天际金融都',
+      archetype: 'Lv.4 摩天快反壁垒',
+      intelTip: '弱点：双轨交枢纽与高速路网投送快反守军，建议双路佯攻牵制再轨道打击！',
+      firstClearCash: 1850,
+      firstClearSupplies: 150,
+      banner: '🚀',
       mapId: 'sunny_bay',
       mayorTier: 4,
-      elo: 1580,
-      cash: 9800,
-      warSupplies: 540,
-      happiness: 84,
-      population: 980,
-      garrison: { legionary: 10, archer: 8, cavalry: 6, siege_ram: 2 },
-      extraSectors: ['2,1', '3,1', '4,2', '2,4'],
-      fortRing: 6,
-      towers: [[-5, -5], [5, -5], [-5, 5], [5, 5], [0, -5], [0, 5]],
-      bastions: [[-3, -4], [2, 3]],
-      extras: [[-1, -3, 'university', 1], [4, -1, 'grand_hotel', 1], [-4, 2, 'opera_house', 1]],
+      elo: 1720,
+      cash: 13000,
+      warSupplies: 700,
+      happiness: 86,
+      population: 1220,
+      garrison: { vanguard: 10, drone: 8, striker: 7, railgun: 2 },
+      extraSectors: ['2,1', '3,1', '1,2', '4,2', '2,4'],
+      roadRadius: 6,
+      roadType: 'highway',
+      placements: [
+        [-4, -4, 'police_station', 1],
+        [4, -4, 'police_station', 1],
+        [-4, 4, 'police_station', 1],
+        [4, 4, 'police_station', 1],
+        [-2, 0, 'police_station', 1],
+        [2, 0, 'police_station', 1],
+        [-3, -2, 'fusion_dome', 1],
+        [3, 2, 'fusion_dome', 1],
+        [-2, 2, 'fire_station', 1],
+        [2, -2, 'fire_station', 1],
+        [0, -3, 'hospital', 1],
+        [0, 3, 'hospital', 1],
+        [-5, 2, 'substation', 1],
+        [5, -2, 'substation', 1],
+        [-3, 3, 'rail_hub', 1],
+        [3, -3, 'metro_station', 1],
+        [-1, -2, 'eiffel_tower', 1],
+        [1, -2, 'big_ben', 1],
+        [4, 0, 'university', 1],
+        [-4, 0, 'grand_hotel', 1],
+      ],
     }),
-    buildNpcCity({
-      cityId: 'NPC-ROME05',
-      cityName: '君士坦丁帝国皇都',
+    buildAiRivalCity({
+      cityId: 'AI-APEX06',
+      cityName: '苍穹终极都市',
+      archetype: 'Lv.5 世界巅峰霸主',
+      intelTip: '巅峰挑战：三核聚变防盾+双医院续航+全奇观士气，务必配满重炮、无人机与轨道打击！',
+      firstClearCash: 2600,
+      firstClearSupplies: 220,
       banner: '👑',
       mapId: 'twin_rivers',
       mayorTier: 5,
-      elo: 1880,
-      cash: 15000,
-      warSupplies: 820,
-      happiness: 88,
-      population: 1480,
-      garrison: { legionary: 14, archer: 10, cavalry: 8, siege_ram: 3 },
+      elo: 1920,
+      cash: 18000,
+      warSupplies: 960,
+      happiness: 90,
+      population: 1680,
+      garrison: { vanguard: 13, drone: 10, striker: 8, railgun: 3 },
       extraSectors: ['2,1', '3,1', '1,2', '4,2', '1,3', '4,3'],
-      fortRing: 6,
-      towers: [[-5, -5], [5, -5], [-5, 5], [5, 5], [-5, 0], [5, 0]],
-      bastions: [[-3, -4], [2, -4], [-3, 3]],
-      extras: [[2, 3, 'university', 1], [-2, -1, 'eiffel_tower', 1], [4, 2, 'statue_liberty', 1]],
+      roadRadius: 6,
+      roadType: 'highway',
+      placements: [
+        [-5, -4, 'police_station', 1],
+        [5, -4, 'police_station', 1],
+        [-5, 4, 'police_station', 1],
+        [5, 4, 'police_station', 1],
+        [0, -5, 'police_station', 1],
+        [0, 5, 'police_station', 1],
+        [-3, -2, 'fusion_dome', 1],
+        [3, -2, 'fusion_dome', 1],
+        [0, 3, 'fusion_dome', 1],
+        [-2, 2, 'fire_station', 1],
+        [2, 2, 'fire_station', 1],
+        [-2, -3, 'fire_station', 1],
+        [-3, 0, 'hospital', 1],
+        [3, 0, 'hospital', 1],
+        [-4, -2, 'substation', 1],
+        [4, -2, 'substation', 1],
+        [-4, 2, 'rail_hub', 1],
+        [4, 2, 'metro_station', 1],
+        [2, -3, 'university', 1],
+        [-1, -2, 'burj_khalifa', 1],
+        [1, -2, 'statue_liberty', 1],
+        [-1, 4, 'opera_house', 1],
+        [2, 4, 'stadium', 1],
+      ],
     }),
   ];
-  return _npcCache;
+  return _aiCitiesCache;
 }
 
 export function pickFallbackOpponents(targetPower = 600, excludeIds = []) {
   const ex = new Set(excludeIds);
-  const pool = getNpcEmpireCities().filter((c) => !ex.has(c.cityId));
+  const pool = getAiRivalCities().filter((c) => !ex.has(c.cityId));
   return pool
     .slice()
     .sort((a, b) => Math.abs(a.power - targetPower) - Math.abs(b.power - targetPower))
     .slice(0, 3);
 }
 
+// 为「迎战电脑突袭 (AI Defense Drill)」按我方战力自动生成公平且具战术挑战的 AI 进攻编队
+export function buildAiRaidArmy(playerPower = 500, difficulty = 'standard') {
+  const mult = difficulty === 'elite' ? 1.25 : 0.92;
+  const budget = Math.max(180, Math.round(playerPower * 0.52 * mult));
+  const vanguard = Math.max(2, Math.min(14, Math.round((budget * 0.34) / 16)));
+  const drone = Math.max(2, Math.min(12, Math.round((budget * 0.28) / 16)));
+  const striker = Math.max(1, Math.min(10, Math.round((budget * 0.24) / 24)));
+  const railgun = budget >= 280 ? Math.max(1, Math.min(5, Math.round((budget * 0.18) / 36))) : 0;
+  return { vanguard, drone, striker, railgun };
+}
+
+// 守城演习中即使玩家未提前招募守军，市政厅与警察局也会提供基础「市政应急安保队」
+export function buildDefenseReserveGarrison(playerSnapshot) {
+  const base = normalizeArmy(playerSnapshot?.garrison);
+  const defSummary = summarizeCityDefense(playerSnapshot?.buildings || []);
+  const minVan = Math.max(2, 1 + defSummary.hallLevel + Math.min(3, defSummary.policeTurrets));
+  const minDrone = Math.max(2, 1 + Math.min(4, defSummary.policeTurrets + defSummary.dispatchHubs));
+  return {
+    vanguard: Math.max(base.vanguard, minVan),
+    drone: Math.max(base.drone, minDrone),
+    striker: Math.max(base.striker, defSummary.dispatchHubs > 0 ? 1 : 0),
+    railgun: base.railgun,
+  };
+}
+
 // =========================================================================
-// 确定性 90 秒异步攻城战模拟器（SiegeBattle）
-// 支持实时 60 FPS 客户端渲染 + 服务端无头 100% 确定性回放防作弊校验！
+// 确定性 90 秒现代都市攻防模拟器（SiegeBattle）
+// 支持两种模式：
+//   - mode = 'attack'  : 玩家进攻 AI 电脑城邦 或 全网真人玩家城邦（含 100% 确定性服务端回放防作弊）
+//   - mode = 'defense' : 玩家守卫自己的真实 48×48 城市，迎战智能 AI 电脑指挥官多波突袭！
 // =========================================================================
 export class SiegeBattle {
   constructor({
+    mode = 'attack', // 'attack' | 'defense'
     defenderSnapshot,
     attackerArmy,
     attackerHappiness = 75,
-    attackerName = '我方城邦',
-    attackerCityId = 'RM-LOCAL1',
-    hasWarSenate = false,
+    attackerName = '我方都市',
+    attackerCityId = 'MC-LOCAL1',
+    hasOrbitalRelay = false,
+    hasCooldownRelay = false,
+    hasWarSenate = false, // 兼容旧调用字段
     seed = 20261229,
     replayCommands = null,
     isReplay = false,
     friendly = false,
     revengeOf = null,
+    aiDifficulty = 'standard',
   }) {
+    this.mode = mode === 'defense' ? 'defense' : 'attack';
+    this.aiDifficulty = aiDifficulty || 'standard';
     this.defender = defenderSnapshot;
     this.mapDef = MAP_BY_ID[defenderSnapshot.mapId] || MAP_BY_ID.sunny_bay;
     this.attackerName = attackerName;
@@ -600,13 +1089,16 @@ export class SiegeBattle {
     this.attackerHappiness = attackerHappiness;
     this.attackerMorale = getMoraleMultiplier(attackerHappiness);
     this.defenderMorale = getMoraleMultiplier(defenderSnapshot.happiness ?? 75);
-    this.hasWarSenate = !!hasWarSenate;
+    this.hasOrbitalRelay = !!(hasOrbitalRelay || hasWarSenate);
+    this.hasCooldownRelay = !!(hasCooldownRelay || hasWarSenate);
     this.seed = (Number(seed) >>> 0) || 20261229;
     this.rng = makeSeededRng(this.seed);
     this.friendly = !!friendly;
     this.revengeOf = revengeOf || null;
     this.isReplay = !!isReplay;
-    this.replayCommands = Array.isArray(replayCommands) ? replayCommands.slice().sort((a, b) => (a.tick || 0) - (b.tick || 0)) : [];
+    this.replayCommands = Array.isArray(replayCommands)
+      ? replayCommands.slice().sort((a, b) => (a.tick || 0) - (b.tick || 0))
+      : [];
     this._replayCursor = 0;
 
     this.initialArmy = normalizeArmy(attackerArmy);
@@ -614,37 +1106,56 @@ export class SiegeBattle {
     this.commandLog = [];
 
     this.phase = 'scout'; // 'scout' | 'fighting' | 'finished'
-    this.scoutLeft = SCOUT_SECONDS;
+    this.scoutLeft = this.mode === 'defense' ? DEFENSE_PREP_SECONDS : SCOUT_SECONDS;
     this.battleLeft = BATTLE_SECONDS;
     this.tick = 0;
     this._accum = 0;
     this.finishedReason = '';
 
-    // 活跃战术状态与冷却
-    this.tacticCd = { testudo: 0, eagle_charge: 0, siege_volley: 0 };
-    this.tacticActive = { testudo: 0, eagle_charge: 0, siege_volley: 0 };
-    this.tacticFx = []; // 仅用于视觉呈现的特效粒子/光环
+    // 进攻方战术冷却/激活状态
+    this.tacticCd = { holo_shield: 0, overdrive: 0, orbital_strike: 0 };
+    this.tacticActive = { holo_shield: 0, overdrive: 0, orbital_strike: 0 };
+    // 守城演习方战术冷却/激活状态
+    this.defTacticCd = { grid_overcharge: 0, nano_repair: 0, emp_pulse: 0 };
+    this.defTacticActive = { grid_overcharge: 0, nano_repair: 0, emp_pulse: 0 };
+    this.tacticFx = [];
 
-    // 解锁领土网格与地形/桥梁/建筑初始化
+    // 地形、道路、桥梁、电网与建筑初始化
     this.unlockedSet = new Set(defenderSnapshot.unlockedSectors || CORE_SECTOR_IDS);
     this.bridges = new Set();
+    this.roadTiles = new Map(); // "x,y" -> roadId ('road' | 'avenue' | 'highway')
     this.tileBlockedByBldg = new Map(); // "x,y" -> targetObj
     this.targets = [];
     this.units = [];
     this.projectiles = [];
     this.nextUnitId = 1;
     this._garrisonSpawned = false;
-    this.garrisonRemaining = normalizeArmy(defenderSnapshot.garrison);
+    this.garrisonRemaining =
+      this.mode === 'defense'
+        ? buildDefenseReserveGarrison(defenderSnapshot)
+        : normalizeArmy(defenderSnapshot.garrison);
+    this.initialGarrison = { ...this.garrisonRemaining };
     this.destroyedCount = 0;
     this.totalWeight = 0;
     this.destroyedWeight = 0;
     this.cityHallTarget = null;
-    this.vaultTargets = [];
+    this.powerTargets = [];
+    this.repairHubs = [];
+    this.healHubs = [];
+    this.overclockHubs = [];
+    this.dispatchHubs = [];
+    this.totalPowerGen = 0;
+    this.alivePowerGen = 0;
+    this.powerBrownout = false;
     this.events = [];
 
     this._initMapAndTargets();
     this.deployTiles = this._computeDeployTiles();
     this.deployTileSet = new Set(this.deployTiles.map((p) => `${p.x},${p.y}`));
+
+    // 守城演习模式：预生成 AI 电脑指挥官的多波智能攻势脚本
+    this._aiPlan = this.mode === 'defense' ? this._buildAiAttackPlan() : [];
+    this._aiCursor = 0;
   }
 
   _isUnlocked(x, y) {
@@ -659,11 +1170,16 @@ export class SiegeBattle {
     return this.mapDef.terrainAt(x, y);
   }
 
-  isWalkableTerrain(x, y) {
+  isWalkableTerrain(x, y, canFlyWater = false) {
     if (!this._isUnlocked(x, y)) return false;
     const ter = this._terrainAt(x, y);
-    if (ter === 'water') return this.bridges.has(`${x},${y}`);
+    if (ter === 'water') return canFlyWater || this.bridges.has(`${x},${y}`);
     return true;
+  }
+
+  getPowerGridRatio() {
+    if (this.totalPowerGen <= 0) return 1;
+    return Math.max(0, Math.min(1, this.alivePowerGen / this.totalPowerGen));
   }
 
   _initMapAndTargets() {
@@ -676,25 +1192,19 @@ export class SiegeBattle {
       if (b.isBridge || (def.canBridgeWater && this._terrainAt(b.x, b.y) === 'water')) {
         this.bridges.add(`${b.x},${b.y}`);
       }
-      // 道路/纯轨道不作为摧毁目标，但城门/城墙/防御塔/市政厅/金库/军事建筑/核心市政建筑均可被攻占
-      if (def.isRoad || def.isTrack) continue;
+      if (def.isRoad) {
+        this.roadTiles.set(`${b.x},${b.y}`, b.id);
+        continue;
+      }
+      if (def.isTrack) continue;
+
+      const role = getBuildingCombatRole(b);
+      if (!role) continue;
       const lv = Math.max(1, Math.min(3, Math.floor(b.level || 1)));
-      const lvMult = 1 + (lv - 1) * 0.35;
-      const baseHp =
-        b.id === 'city_hall'
-          ? 1450
-          : def.defenseHp || (def.worldWonder ? 860 : fw > 1 || fh > 1 ? 560 : 320);
-      const maxHp = Math.round(baseHp * lvMult);
-      const isWall = !!def.isWall;
-      const isGate = !!def.isGate;
-      const isTower = !!def.isDefenseTower;
-      const isVault = !!def.isVault;
-      const isHall = b.id === 'city_hall';
-      const weight = isHall ? 25 : isTower ? 14 : isVault ? 12 : isGate ? 8 : isWall ? 3 : def.cat === 'military' ? 10 : 5;
       const cx = b.x + (fw - 1) * 0.5;
       const cy = b.y + (fh - 1) * 0.5;
       const onHill = this._terrainAt(b.x, b.y) === 'hill';
-      const hillMul = isTower && onHill ? 1 + (def.hillBonus || 0.2) : 1;
+      const hillMul = role.isTower && onHill ? 1 + (role.hillBonus || 0.2) : 1;
 
       const obj = {
         uid: tid++,
@@ -706,26 +1216,52 @@ export class SiegeBattle {
         fh,
         id: b.id,
         level: lv,
-        hp: maxHp,
-        maxHp,
-        weight,
-        isWall,
-        isGate,
-        isTower,
-        isVault,
-        isHall,
+        cleanTech: !!b.cleanTech,
+        role: role.role,
+        label: role.label,
+        hp: role.maxHp,
+        maxHp: role.maxHp,
+        weight: role.weight,
+        isHall: !!role.isHall,
+        isTower: !!role.isTower,
+        isPower: !!role.isPower,
+        powerVal: role.powerVal || 0,
+        isRepairHub: !!role.isRepairHub,
+        armorRadius: role.armorRadius || 0,
+        armorPct: role.armorPct || 0,
+        repairAmount: role.repairAmount || 0,
+        repairCd: role.repairCd || 0,
+        repairTimer: 1.5,
+        isHealHub: !!role.isHealHub,
+        healRadius: role.healRadius || 0,
+        healAmount: role.healAmount || 0,
+        healCd: role.healCd || 0,
+        healTimer: 1.0,
+        overclockRadius: role.overclockRadius || 0,
+        overclockBonus: role.overclockBonus || 0,
+        isDispatchHub: !!role.isDispatchHub,
+        isRelay: !!role.isRelay,
         onHill,
-        attackRange: isTower ? Number(((def.attackRange || 4.5) * hillMul).toFixed(2)) : 0,
-        attackDamage: isTower ? Math.round((def.attackDamage || 28) * hillMul * lvMult * this.defenderMorale) : 0,
-        attackRate: isTower ? def.attackRate || 1.1 : 0,
-        splashRadius: isTower ? def.splashRadius || 0 : 0,
+        attackRange: role.isTower ? Number(((role.attackRange || 4.5) * hillMul).toFixed(2)) : 0,
+        attackDamage: role.isTower ? Math.round((role.attackDamage || 28) * hillMul * this.defenderMorale) : 0,
+        attackRate: role.isTower ? role.attackRate || 1.05 : 0,
+        splashRadius: role.isTower ? role.splashRadius || 0 : 0,
         cd: 0,
+        stunLeft: 0,
         destroyed: false,
       };
       this.targets.push(obj);
-      this.totalWeight += weight;
-      if (isHall) this.cityHallTarget = obj;
-      if (isVault) this.vaultTargets.push(obj);
+      this.totalWeight += obj.weight;
+      if (obj.isHall) this.cityHallTarget = obj;
+      if (obj.isPower) {
+        this.powerTargets.push(obj);
+        this.totalPowerGen += obj.powerVal;
+        this.alivePowerGen += obj.powerVal;
+      }
+      if (obj.isRepairHub) this.repairHubs.push(obj);
+      if (obj.isHealHub) this.healHubs.push(obj);
+      if (obj.overclockRadius > 0) this.overclockHubs.push(obj);
+      if (obj.isDispatchHub) this.dispatchHubs.push(obj);
 
       for (let dy = 0; dy < fh; dy++) {
         for (let dx = 0; dx < fw; dx++) {
@@ -734,7 +1270,7 @@ export class SiegeBattle {
       }
     }
 
-    // 保底确保存在市政厅目标
+    // 保底确保存在市政厅指挥中枢
     if (!this.cityHallTarget) {
       const [hx, hy] = this.defender.cityHallPos || this.mapDef.cityHallPos || [23, 22];
       const hall = {
@@ -747,20 +1283,26 @@ export class SiegeBattle {
         fh: 1,
         id: 'city_hall',
         level: 1,
-        hp: 1450,
-        maxHp: 1450,
-        weight: 25,
-        isWall: false,
-        isGate: false,
-        isTower: false,
-        isVault: false,
+        role: 'hq',
+        label: '市政指挥中枢',
+        hp: 1500,
+        maxHp: 1500,
+        weight: 28,
         isHall: true,
+        isTower: false,
+        isPower: false,
+        powerVal: 0,
+        isRepairHub: false,
+        isHealHub: false,
+        isDispatchHub: false,
+        isRelay: false,
         onHill: false,
         attackRange: 0,
         attackDamage: 0,
         attackRate: 0,
         splashRadius: 0,
         cd: 0,
+        stunLeft: 0,
         destroyed: false,
       };
       this.targets.push(hall);
@@ -797,6 +1339,81 @@ export class SiegeBattle {
     return out;
   }
 
+  // 智能 AI 电脑指挥官多波攻势规划（用于守城演习 mode === 'defense'）
+  _buildAiAttackPlan() {
+    if (!this.deployTiles.length) return [];
+    const hall = this.cityHallTarget || { cx: 23, cy: 22 };
+    const pickClosestDeploy = (tx, ty, preferBeach = false) => {
+      let best = this.deployTiles[0];
+      let bestScore = Infinity;
+      for (const p of this.deployTiles) {
+        const d = Math.hypot(p.x - tx, p.y - ty);
+        const bias = preferBeach && p.kind === 'beach' ? 0.8 : 1.0;
+        if (d * bias < bestScore) {
+          bestScore = d * bias;
+          best = p;
+        }
+      }
+      return best;
+    };
+
+    const mainEntry = pickClosestDeploy(hall.cx, hall.cy, false);
+    const powerTarget = this.powerTargets[0] || hall;
+    const flankEntry = pickClosestDeploy(powerTarget.cx, powerTarget.cy, true);
+    // 再找一个与主攻方向尽量远离的第三侧翼点
+    let thirdEntry = mainEntry;
+    let maxSep = -1;
+    for (const p of this.deployTiles) {
+      const sep = Math.hypot(p.x - mainEntry.x, p.y - mainEntry.y);
+      if (sep > maxSep) {
+        maxSep = sep;
+        thirdEntry = p;
+      }
+    }
+
+    const plan = [];
+    const pool = { ...this.initialArmy };
+    const scheduleWave = (startTick, entries, unitList) => {
+      let t = startTick;
+      let idx = 0;
+      for (const uId of unitList) {
+        if ((pool[uId] || 0) <= 0) continue;
+        pool[uId] -= 1;
+        const pt = entries[idx % entries.length];
+        plan.push({ tick: t, type: 'deploy', unitId: uId, gx: pt.x, gy: pt.y });
+        t += 5;
+        idx += 1;
+      }
+    };
+
+    // Wave 1 (tick 65): 先遣无人机切入电站侧翼 + 重装先锋试探主轴
+    const w1 = [];
+    for (let i = 0; i < Math.ceil((pool.drone || 0) * 0.5); i++) w1.push('drone');
+    for (let i = 0; i < Math.ceil((pool.vanguard || 0) * 0.45); i++) w1.push('vanguard');
+    scheduleWave(65, [flankEntry, mainEntry], w1);
+
+    // Wave 2 (tick 180): 疾风战车高速侧翼包抄 + 施放全息护盾
+    const w2 = [];
+    for (let i = 0; i < Math.ceil((pool.striker || 0) * 0.6); i++) w2.push('striker');
+    for (let i = 0; i < Math.ceil((pool.vanguard || 0) * 0.5); i++) w2.push('vanguard');
+    scheduleWave(180, [mainEntry, thirdEntry], w2);
+    plan.push({ tick: 215, type: 'tactic', tacticId: 'holo_shield', gx: hall.cx, gy: hall.cy });
+
+    // Wave 3 (tick 320): 电磁重炮总攻 + 剩余全军投入 + 全域超频
+    const w3 = [];
+    for (const id of ['vanguard', 'railgun', 'drone', 'striker']) {
+      while ((pool[id] || 0) > 0) {
+        w3.push(id);
+        pool[id] -= 1;
+      }
+    }
+    scheduleWave(320, [mainEntry, flankEntry, thirdEntry], w3);
+    plan.push({ tick: 365, type: 'tactic', tacticId: 'overdrive', gx: hall.cx, gy: hall.cy });
+
+    plan.sort((a, b) => a.tick - b.tick);
+    return plan;
+  }
+
   findNearestDeployTile(gx, gy, maxDist = 4.5) {
     if (this.deployTileSet.has(`${gx},${gy}`)) return { x: gx, y: gy };
     let best = null;
@@ -811,12 +1428,13 @@ export class SiegeBattle {
     return best && bestD <= maxDist ? { x: best.x, y: best.y } : null;
   }
 
-  deploy(unitId, gx, gy, { fromReplay = false } = {}) {
+  // 进攻模式：部署我方进攻特遣队
+  deploy(unitId, gx, gy, { fromReplay = false, fromAi = false } = {}) {
     if (this.phase === 'finished') return { ok: false, reason: '战斗已结束' };
-    const uDef = ROMAN_UNIT_MAP[unitId];
-    if (!uDef) return { ok: false, reason: '未知兵种' };
+    const uDef = TACTICAL_UNIT_MAP[unitId];
+    if (!uDef) return { ok: false, reason: '未知战术单位' };
     if ((this.remainingArmy[unitId] || 0) <= 0) return { ok: false, reason: `${uDef.short}已全部投入战场` };
-    const spot = this.findNearestDeployTile(Math.round(gx), Math.round(gy), fromReplay ? 6 : 4.5);
+    const spot = this.findNearestDeployTile(Math.round(gx), Math.round(gy), fromReplay || fromAi ? 8 : 4.5);
     if (!spot) return { ok: false, reason: '请部署在绿色边界或金色海滩登陆点' };
 
     if (this.phase === 'scout') {
@@ -825,37 +1443,75 @@ export class SiegeBattle {
     }
 
     this.remainingArmy[unitId] -= 1;
-    if (!fromReplay) {
+    if (!fromReplay && !fromAi) {
       this.commandLog.push({ tick: this.tick, type: 'deploy', unitId, gx: spot.x, gy: spot.y });
     }
     this._spawnUnit('attacker', unitId, spot.x + (this.rng() - 0.5) * 0.24, spot.y + (this.rng() - 0.5) * 0.24);
     return { ok: true, x: spot.x, y: spot.y };
   }
 
-  useTactic(tacticId, gx = null, gy = null, { fromReplay = false } = {}) {
+  // 守城演习模式：玩家点击己方城市任意可通行地块空降应急守备队！
+  deployDefender(unitId, gx, gy) {
+    if (this.mode !== 'defense') return { ok: false, reason: '仅守城演习支持手动调度守备队' };
+    if (this.phase === 'finished') return { ok: false, reason: '演习已结束' };
+    const uDef = TACTICAL_UNIT_MAP[unitId];
+    if (!uDef) return { ok: false, reason: '未知单位' };
+    if ((this.garrisonRemaining[unitId] || 0) <= 0) return { ok: false, reason: `${uDef.short}守备队已全部出动` };
+    let tx = Math.round(gx);
+    let ty = Math.round(gy);
+    if (!this.isWalkableTerrain(tx, ty, !!uDef.canFlyWater)) {
+      // 自动吸附附近 3 格内最近陆地/道路
+      let found = null;
+      let bestD = Infinity;
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const cx = tx + dx;
+          const cy = ty + dy;
+          if (!this.isWalkableTerrain(cx, cy, !!uDef.canFlyWater)) continue;
+          const d = Math.hypot(dx, dy);
+          if (d < bestD) {
+            bestD = d;
+            found = [cx, cy];
+          }
+        }
+      }
+      if (!found) return { ok: false, reason: '请点击己方城市陆地或街道派遣守军' };
+      [tx, ty] = found;
+    }
+    this.garrisonRemaining[unitId] -= 1;
+    this._spawnUnit('defender', unitId, tx + (this.rng() - 0.5) * 0.2, ty + (this.rng() - 0.5) * 0.2);
+    this.tacticFx.push({ type: 'dispatch', x: tx, y: ty, ttl: 0.9, color: '#38BDF8' });
+    return { ok: true, x: tx, y: ty };
+  }
+
+  // 进攻方指挥官主动战术
+  useTactic(tacticId, gx = null, gy = null, { fromReplay = false, fromAi = false } = {}) {
     if (this.phase === 'finished') return { ok: false, reason: '战斗已结束' };
     const tac = COMMANDER_TACTIC_MAP[tacticId];
     if (!tac) return { ok: false, reason: '未知战术' };
-    if (tac.reqWarSenate && !this.hasWarSenate) return { ok: false, reason: '需建成「元老院军政厅」解锁此战术' };
-    if ((this.tacticCd[tacticId] || 0) > 0) return { ok: false, reason: `冷却中（${Math.ceil(this.tacticCd[tacticId])}s）` };
+    if (tac.reqRelay && !this.hasOrbitalRelay) {
+      return { ok: false, reason: '需市政厅 Lv.2+、理工学院或高塔地标解锁「轨道精准打击」' };
+    }
+    if ((this.tacticCd[tacticId] || 0) > 0) {
+      return { ok: false, reason: `冷却中（${Math.ceil(this.tacticCd[tacticId])}s）` };
+    }
     if (this.phase === 'scout') {
       this.phase = 'fighting';
       this.scoutLeft = 0;
     }
 
-    const cdMul = this.hasWarSenate ? 0.8 : 1.0;
+    const cdMul = this.hasCooldownRelay ? 0.8 : 1.0;
     this.tacticCd[tacticId] = Number((tac.cooldown * cdMul).toFixed(1));
     this.tacticActive[tacticId] = tac.duration;
     const tx = Number.isFinite(gx) ? Math.round(gx) : null;
     const ty = Number.isFinite(gy) ? Math.round(gy) : null;
-    if (!fromReplay) {
+    if (!fromReplay && !fromAi) {
       this.commandLog.push({ tick: this.tick, type: 'tactic', tacticId, gx: tx, gy: ty });
     }
 
-    if (tacticId === 'siege_volley') {
-      const alivePriority = this.targets.filter((t) => !t.destroyed && (t.isTower || t.isWall || t.isGate));
-      const fallbackTargets = this.targets.filter((t) => !t.destroyed);
-      const pool = alivePriority.length ? alivePriority : fallbackTargets;
+    if (tacticId === 'orbital_strike') {
+      const priority = this.targets.filter((t) => !t.destroyed && (t.isTower || t.isPower || t.isRepairHub || t.isHealHub));
+      const pool = priority.length ? priority : this.targets.filter((t) => !t.destroyed);
       if (pool.length) {
         let best = pool[0];
         if (tx != null && ty != null) {
@@ -868,18 +1524,66 @@ export class SiegeBattle {
             }
           }
         }
-        this._damageBuilding(best, tac.damage || 280);
-        this.tacticFx.push({ type: 'volley', x: best.cx, y: best.cy, ttl: 1.6, color: tac.color });
+        this._damageBuilding(best, tac.damage || 300, { bypassArmor: true });
+        if (!best.destroyed && best.isTower) {
+          best.stunLeft = Math.max(best.stunLeft || 0, tac.stunSeconds || 3.0);
+        }
+        this.tacticFx.push({ type: 'orbital', x: best.cx, y: best.cy, ttl: 1.8, color: tac.color });
       }
     } else {
-      this.tacticFx.push({ type: tacticId, x: this.cityHallTarget.cx, y: this.cityHallTarget.cy, ttl: tac.duration, color: tac.color });
+      this.tacticFx.push({
+        type: tacticId,
+        x: this.cityHallTarget.cx,
+        y: this.cityHallTarget.cy,
+        ttl: tac.duration,
+        color: tac.color,
+      });
     }
     this.events.push({ type: 'tactic', id: tacticId, name: tac.name });
     return { ok: true, tactic: tac };
   }
 
+  // 守城演习模式：玩家作为城市市长施放三大现代城市防务战术！
+  useDefenseTactic(tacticId) {
+    if (this.mode !== 'defense') return { ok: false, reason: '仅守城演习可用防务战术' };
+    if (this.phase === 'finished') return { ok: false, reason: '演习已结束' };
+    const tac = DEFENSE_TACTIC_MAP[tacticId];
+    if (!tac) return { ok: false, reason: '未知防务战术' };
+    if ((this.defTacticCd[tacticId] || 0) > 0) {
+      return { ok: false, reason: `冷却中（${Math.ceil(this.defTacticCd[tacticId])}s）` };
+    }
+    this.defTacticCd[tacticId] = tac.cooldown;
+    this.defTacticActive[tacticId] = tac.duration;
+
+    if (tacticId === 'nano_repair') {
+      for (const b of this.targets) {
+        if (!b.destroyed && b.hp < b.maxHp) {
+          b.hp = Math.min(b.maxHp, Math.round(b.hp + b.maxHp * 0.25));
+        }
+      }
+      for (const u of this.units) {
+        if (u.alive && u.side === 'defender' && u.hp < u.maxHp) {
+          u.hp = Math.min(u.maxHp, Math.round(u.hp + u.maxHp * 0.25));
+        }
+      }
+      this.tacticFx.push({ type: 'repair_wave', x: this.cityHallTarget.cx, y: this.cityHallTarget.cy, ttl: 1.5, color: tac.color });
+    } else if (tacticId === 'emp_pulse') {
+      for (const u of this.units) {
+        if (u.alive && u.side === 'attacker') {
+          this._damageUnit(u, tac.damage || 85, { ranged: true });
+          u.slowLeft = Math.max(u.slowLeft || 0, tac.duration || 4);
+        }
+      }
+      this.tacticFx.push({ type: 'emp_wave', x: this.cityHallTarget.cx, y: this.cityHallTarget.cy, ttl: 1.8, color: tac.color });
+    } else {
+      this.tacticFx.push({ type: 'overcharge', x: this.cityHallTarget.cx, y: this.cityHallTarget.cy, ttl: tac.duration, color: tac.color });
+    }
+    this.events.push({ type: 'def_tactic', id: tacticId, name: tac.name });
+    return { ok: true, tactic: tac };
+  }
+
   _spawnUnit(side, unitId, x, y) {
-    const def = ROMAN_UNIT_MAP[unitId];
+    const def = TACTICAL_UNIT_MAP[unitId];
     const morale = side === 'attacker' ? this.attackerMorale : this.defenderMorale;
     const maxHp = Math.round(def.hp * morale);
     this.units.push({
@@ -895,9 +1599,13 @@ export class SiegeBattle {
       speed: def.speed,
       atkCd: def.atkCd,
       cd: 0,
-      canShootOverWalls: !!def.canShootOverWalls,
-      wallMult: def.wallMult || 1,
+      slowLeft: 0,
+      canFlyWater: !!def.canFlyWater,
+      roadSpeedMult: def.roadSpeedMult || 1.12,
+      highwaySpeedMult: def.highwaySpeedMult || 1.18,
       towerMult: def.towerMult || 1,
+      powerMult: def.powerMult || 1,
+      hallMult: def.hallMult || 1,
       bldgMult: def.bldgMult || 1,
       counter: def.counter || {},
       alive: true,
@@ -905,23 +1613,56 @@ export class SiegeBattle {
     });
   }
 
+  // 进攻模式下敌方守备队从市政厅 + 轻轨站/火车站动态快速集结！
   _maybeSpawnGarrison() {
     if (this._garrisonSpawned) return;
+    if (this.mode === 'defense') {
+      // 守城演习：初始自动出动 40% 守军巡防，其余 60% 留给玩家随时手动空降拦截！
+      this._garrisonSpawned = true;
+      const anchors = [
+        this.cityHallTarget,
+        ...this.dispatchHubs.filter((h) => !h.destroyed),
+      ].filter(Boolean);
+      let aIdx = 0;
+      for (const id of TACTICAL_UNIT_IDS) {
+        const autoCnt = Math.floor((this.garrisonRemaining[id] || 0) * 0.4);
+        for (let i = 0; i < autoCnt; i++) {
+          const anchor = anchors[aIdx % anchors.length];
+          aIdx += 1;
+          const ang = (i * 2.39996 + this.rng() * 0.5) % (Math.PI * 2);
+          let sx = Math.round(anchor.cx + Math.cos(ang) * 1.6);
+          let sy = Math.round(anchor.cy + Math.sin(ang) * 1.6);
+          if (!this.isWalkableTerrain(sx, sy, !!TACTICAL_UNIT_MAP[id]?.canFlyWater)) {
+            sx = Math.round(anchor.cx);
+            sy = Math.round(anchor.cy + 1);
+          }
+          this._spawnUnit('defender', id, sx + (this.rng() - 0.5) * 0.25, sy + (this.rng() - 0.5) * 0.25);
+        }
+        this.garrisonRemaining[id] = Math.max(0, (this.garrisonRemaining[id] || 0) - autoCnt);
+      }
+      return;
+    }
+
     const atkUnits = this.units.filter((u) => u.side === 'attacker' && u.alive);
     if (!atkUnits.length) return;
     this._garrisonSpawned = true;
-    const hx = this.cityHallTarget ? this.cityHallTarget.cx : 23;
-    const hy = this.cityHallTarget ? this.cityHallTarget.cy : 22;
-    for (const id of ROMAN_UNIT_IDS) {
+    const anchors = [
+      this.cityHallTarget,
+      ...this.dispatchHubs.filter((h) => !h.destroyed),
+    ].filter(Boolean);
+    let aIdx = 0;
+    for (const id of TACTICAL_UNIT_IDS) {
       const count = this.garrisonRemaining[id] || 0;
       for (let i = 0; i < count; i++) {
+        const anchor = anchors[aIdx % anchors.length];
+        aIdx += 1;
         const ang = (i * 2.39996 + this.rng() * 0.5) % (Math.PI * 2);
         const rad = 1.4 + (i % 3) * 0.65;
-        let sx = Math.round(hx + Math.cos(ang) * rad);
-        let sy = Math.round(hy + Math.sin(ang) * rad);
-        if (!this.isWalkableTerrain(sx, sy)) {
-          sx = Math.round(hx);
-          sy = Math.round(hy + 1);
+        let sx = Math.round(anchor.cx + Math.cos(ang) * rad);
+        let sy = Math.round(anchor.cy + Math.sin(ang) * rad);
+        if (!this.isWalkableTerrain(sx, sy, !!TACTICAL_UNIT_MAP[id]?.canFlyWater)) {
+          sx = Math.round(anchor.cx);
+          sy = Math.round(anchor.cy + 1);
         }
         this._spawnUnit('defender', id, sx + (this.rng() - 0.5) * 0.25, sy + (this.rng() - 0.5) * 0.25);
       }
@@ -929,8 +1670,30 @@ export class SiegeBattle {
     }
   }
 
-  _damageBuilding(bldg, dmg) {
+  _isProtectedByFireStation(bldg) {
+    if (!bldg || bldg.isRepairHub) return false;
+    for (const fs of this.repairHubs) {
+      if (fs.destroyed) continue;
+      if (Math.hypot(fs.cx - bldg.cx, fs.cy - bldg.cy) <= fs.armorRadius) return true;
+    }
+    return false;
+  }
+
+  _isOverclockedBySubstation(turret) {
+    if (this.powerBrownout) return false;
+    for (const sub of this.overclockHubs) {
+      if (sub.destroyed) continue;
+      if (Math.hypot(sub.cx - turret.cx, sub.cy - turret.cy) <= sub.overclockRadius) return true;
+    }
+    return false;
+  }
+
+  _damageBuilding(bldg, rawDmg, { bypassArmor = false } = {}) {
     if (!bldg || bldg.destroyed) return;
+    let dmg = rawDmg;
+    if (!bypassArmor && this._isProtectedByFireStation(bldg)) {
+      dmg = Math.max(1, Math.round(dmg * 0.75)); // 消防局 4.2 格护甲减伤 -25%！
+    }
     bldg.hp = Math.max(0, bldg.hp - dmg);
     if (bldg.hp <= 0) {
       bldg.destroyed = true;
@@ -941,7 +1704,23 @@ export class SiegeBattle {
           this.tileBlockedByBldg.delete(`${bldg.x + dx},${bldg.y + dy}`);
         }
       }
-      this.events.push({ type: 'bldg_down', id: bldg.id, x: bldg.x, y: bldg.y, isHall: bldg.isHall, isVault: bldg.isVault });
+      // 实时检测城市电网瘫痪（Power Brownout）！
+      if (bldg.isPower && bldg.powerVal > 0) {
+        this.alivePowerGen = Math.max(0, this.alivePowerGen - bldg.powerVal);
+        if (!this.powerBrownout && this.totalPowerGen > 0 && this.alivePowerGen / this.totalPowerGen < 0.5) {
+          this.powerBrownout = true;
+          this.events.push({ type: 'power_brownout', ratio: this.getPowerGridRatio() });
+          this.tacticFx.push({ type: 'brownout', x: bldg.cx, y: bldg.cy, ttl: 2.0, color: '#38BDF8' });
+        }
+      }
+      this.events.push({
+        type: 'bldg_down',
+        id: bldg.id,
+        x: bldg.x,
+        y: bldg.y,
+        isHall: bldg.isHall,
+        isPower: bldg.isPower,
+      });
     }
   }
 
@@ -954,25 +1733,24 @@ export class SiegeBattle {
     if (
       ranged &&
       targetUnit.side === 'attacker' &&
-      this.tacticActive.testudo > 0 &&
-      (targetUnit.id === 'legionary' || targetUnit.id === 'siege_ram')
+      this.tacticActive.holo_shield > 0 &&
+      (targetUnit.id === 'vanguard' || targetUnit.id === 'railgun')
     ) {
-      dmg *= 0.55; // 龟甲阵：-45% 箭塔与远程伤害
+      dmg *= 0.55; // 全息护盾：-45% 防御塔与远程无人机伤害
     }
     targetUnit.hp = Math.max(0, targetUnit.hp - Math.round(dmg));
     if (targetUnit.hp <= 0) targetUnit.alive = false;
   }
 
   _pickAttackerTarget(u) {
-    // 1) 若附近 3.5 格内有敌方守军，先交锋（攻城车仍优先拆城防）
-    if (u.id !== 'siege_ram') {
+    // 1) 附近有敌方守备队时优先接敌（电磁重炮仍优先轰击防御塔与电站）
+    if (u.id !== 'railgun') {
       let bestDef = null;
-      let bestD = u.id === 'cavalry' ? 6.5 : 4.2;
+      let bestD = u.id === 'striker' ? 6.5 : 4.2;
       for (const e of this.units) {
         if (!e.alive || e.side !== 'defender') continue;
         const d = Math.hypot(e.x - u.x, e.y - u.y);
-        // 骑兵优先切弓弩手
-        const priority = u.id === 'cavalry' && e.id === 'archer' ? d * 0.68 : d;
+        const priority = u.id === 'striker' && (e.id === 'drone' || e.id === 'railgun') ? d * 0.65 : d;
         if (priority < bestD) {
           bestD = priority;
           bestDef = e;
@@ -981,32 +1759,22 @@ export class SiegeBattle {
       if (bestDef) return { kind: 'unit', obj: bestDef };
     }
 
-    // 2) 建筑目标：攻城车优先打防御塔/城门/城墙，其余优先打防御塔、金库与市政厅
+    // 2) 战术建筑优先级：重炮优先点杀防御塔/电站/消防站；无人机优先切入电站与医疗站；其余推进防线与市政厅
     let bestB = null;
     let bestScore = Infinity;
     for (const b of this.targets) {
       if (b.destroyed) continue;
-      if (b.isWall && u.id !== 'siege_ram') continue; // 普通兵种除非挡路，否则不绕远打城墙
       const d = Math.hypot(b.cx - u.x, b.cy - u.y);
       let bias = 1.0;
-      if (u.id === 'siege_ram' && (b.isTower || b.isGate || b.isWall)) bias = 0.62;
-      else if (b.isTower) bias = 0.78;
-      else if (b.isVault) bias = 0.85;
-      else if (b.isHall) bias = 0.9;
+      if (u.id === 'railgun' && (b.isTower || b.isPower)) bias = 0.58;
+      else if (u.id === 'drone' && (b.isPower || b.isHealHub || b.isRepairHub)) bias = 0.7;
+      else if (b.isTower) bias = 0.76;
+      else if (b.isPower || b.isRepairHub) bias = 0.82;
+      else if (b.isHall) bias = 0.88;
       const sc = d * bias;
       if (sc < bestScore) {
         bestScore = sc;
         bestB = b;
-      }
-    }
-    if (!bestB) {
-      for (const b of this.targets) {
-        if (b.destroyed) continue;
-        const d = Math.hypot(b.cx - u.x, b.cy - u.y);
-        if (d < bestScore) {
-          bestScore = d;
-          bestB = b;
-        }
       }
     }
     return bestB ? { kind: 'bldg', obj: bestB } : null;
@@ -1018,7 +1786,7 @@ export class SiegeBattle {
     for (const e of this.units) {
       if (!e.alive || e.side !== 'attacker') continue;
       const d = Math.hypot(e.x - u.x, e.y - u.y);
-      const sc = u.id === 'cavalry' && (e.id === 'archer' || e.id === 'siege_ram') ? d * 0.65 : d;
+      const sc = u.id === 'striker' && (e.id === 'drone' || e.id === 'railgun') ? d * 0.65 : d;
       if (sc < bestD) {
         bestD = sc;
         best = e;
@@ -1027,16 +1795,24 @@ export class SiegeBattle {
     return best;
   }
 
-  _moveUnitToward(u, tx, ty, stepDist) {
+  _getTileSpeedBoost(u) {
+    if (u.canFlyWater) return 1.0;
+    const roadId = this.roadTiles.get(`${Math.round(u.x)},${Math.round(u.y)}`);
+    if (!roadId) return 1.0;
+    return roadId === 'highway' ? u.highwaySpeedMult : u.roadSpeedMult;
+  }
+
+  _moveUnitToward(u, tx, ty, baseStepDist) {
     const dx = tx - u.x;
     const dy = ty - u.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 0.05) return null;
+    if (dist < 0.05) return;
     u.facing = Math.atan2(dy, dx);
     const ux = dx / dist;
     const uy = dy / dist;
+    const slowMul = u.slowLeft > 0 ? 0.5 : 1.0;
+    const stepDist = baseStepDist * this._getTileSpeedBoost(u) * slowMul;
 
-    // 尝试主方向与两个偏转角绕开水面/未解锁边界
     const angles = [0, 0.55, -0.55, 1.15, -1.15];
     for (const ang of angles) {
       const ca = Math.cos(ang);
@@ -1047,27 +1823,14 @@ export class SiegeBattle {
       const ny = u.y + vy * stepDist;
       const gx = Math.round(nx);
       const gy = Math.round(ny);
-      if (!this.isWalkableTerrain(gx, gy)) continue;
-
-      const blocker = this.tileBlockedByBldg.get(`${gx},${gy}`);
-      if (blocker && !blocker.destroyed && (blocker.isWall || blocker.isGate)) {
-        // 守方通过自家凯旋城门畅通无阻；攻方被城墙/城门拦住时立即破城！
-        if (u.side === 'defender' && blocker.isGate) {
-          u.x = nx;
-          u.y = ny;
-          return null;
-        }
-        if (u.side === 'attacker') {
-          return blocker;
-        }
-        continue;
-      }
+      if (!this.isWalkableTerrain(gx, gy, u.canFlyWater)) continue;
       u.x = nx;
       u.y = ny;
-      return null;
+      return;
     }
-    // 实在遇河受阻时朝最近的已建桥梁移动
-    if (this.bridges.size > 0) {
+
+    // 地面单位遇江河阻隔时自动寻路朝最近跨河大桥机动
+    if (!u.canFlyWater && this.bridges.size > 0) {
       let bestBr = null;
       let bestD = Infinity;
       for (const k of this.bridges) {
@@ -1084,13 +1847,12 @@ export class SiegeBattle {
         const bd = Math.hypot(bdx, bdy);
         const nx = u.x + (bdx / bd) * stepDist;
         const ny = u.y + (bdy / bd) * stepDist;
-        if (this.isWalkableTerrain(Math.round(nx), Math.round(ny))) {
+        if (this.isWalkableTerrain(Math.round(nx), Math.round(ny), false)) {
           u.x = nx;
           u.y = ny;
         }
       }
     }
-    return null;
   }
 
   _simTick() {
@@ -1101,6 +1863,15 @@ export class SiegeBattle {
       const cmd = this.replayCommands[this._replayCursor++];
       if (cmd.type === 'deploy') this.deploy(cmd.unitId, cmd.gx, cmd.gy, { fromReplay: true });
       else if (cmd.type === 'tactic') this.useTactic(cmd.tacticId, cmd.gx, cmd.gy, { fromReplay: true });
+    }
+
+    // 守城演习模式：推进智能 AI 电脑指挥官脚本
+    if (this.mode === 'defense' && this.phase === 'fighting') {
+      while (this._aiCursor < this._aiPlan.length && this._aiPlan[this._aiCursor].tick <= this.tick) {
+        const cmd = this._aiPlan[this._aiCursor++];
+        if (cmd.type === 'deploy') this.deploy(cmd.unitId, cmd.gx, cmd.gy, { fromAi: true });
+        else if (cmd.type === 'tactic') this.useTactic(cmd.tacticId, cmd.gx, cmd.gy, { fromAi: true });
+      }
     }
 
     if (this.phase === 'scout') {
@@ -1114,25 +1885,30 @@ export class SiegeBattle {
 
     this.battleLeft = Math.max(0, Number((this.battleLeft - SIM_STEP).toFixed(2)));
 
-    // 战术持续时间与冷却推进
+    // 双方战术持续时间与冷却推进
     for (const tid of Object.keys(this.tacticCd)) {
       if (this.tacticCd[tid] > 0) this.tacticCd[tid] = Math.max(0, Number((this.tacticCd[tid] - SIM_STEP).toFixed(2)));
       if (this.tacticActive[tid] > 0) this.tacticActive[tid] = Math.max(0, Number((this.tacticActive[tid] - SIM_STEP).toFixed(2)));
+    }
+    for (const tid of Object.keys(this.defTacticCd)) {
+      if (this.defTacticCd[tid] > 0) this.defTacticCd[tid] = Math.max(0, Number((this.defTacticCd[tid] - SIM_STEP).toFixed(2)));
+      if (this.defTacticActive[tid] > 0) this.defTacticActive[tid] = Math.max(0, Number((this.defTacticActive[tid] - SIM_STEP).toFixed(2)));
     }
     this.tacticFx = this.tacticFx
       .map((fx) => ({ ...fx, ttl: fx.ttl - SIM_STEP }))
       .filter((fx) => fx.ttl > 0);
 
-    // 触发守城驻军迎战
+    // 触发守城守备队迎战
     this._maybeSpawnGarrison();
 
-    const chargeSpdMul = this.tacticActive.eagle_charge > 0 ? 1.3 : 1.0;
-    const chargeAtkMul = this.tacticActive.eagle_charge > 0 ? 1.25 : 1.0;
+    const chargeSpdMul = this.tacticActive.overdrive > 0 ? 1.3 : 1.0;
+    const chargeAtkMul = this.tacticActive.overdrive > 0 ? 1.25 : 1.0;
 
-    // 1) 双方军团行动
+    // 1) 双方现代战术单位行动
     for (const u of this.units) {
       if (!u.alive) continue;
       if (u.cd > 0) u.cd = Math.max(0, Number((u.cd - SIM_STEP).toFixed(2)));
+      if (u.slowLeft > 0) u.slowLeft = Math.max(0, Number((u.slowLeft - SIM_STEP).toFixed(2)));
 
       if (u.side === 'attacker') {
         const tgt = this._pickAttackerTarget(u);
@@ -1149,23 +1925,43 @@ export class SiegeBattle {
             if (tgt.kind === 'unit') {
               this._damageUnit(tgt.obj, rawAtk, { ranged: u.range > 1.8, attackerUnit: u });
               if (u.range > 1.8) {
-                this.projectiles.push({ x: u.x, y: u.y, tx, ty, color: '#FDE047', ttl: 0.25, maxTtl: 0.25, kind: 'arrow' });
+                this.projectiles.push({
+                  x: u.x,
+                  y: u.y,
+                  tx,
+                  ty,
+                  color: u.id === 'railgun' ? '#FB7185' : '#C084FC',
+                  ttl: u.id === 'railgun' ? 0.34 : 0.24,
+                  maxTtl: u.id === 'railgun' ? 0.34 : 0.24,
+                  kind: u.id === 'railgun' ? 'rail' : 'pulse',
+                });
               }
             } else {
               const b = tgt.obj;
-              const mult = b.isWall || b.isGate ? u.wallMult : b.isTower ? u.towerMult : u.bldgMult;
+              const mult = b.isTower
+                ? u.towerMult
+                : b.isPower
+                  ? u.powerMult
+                  : b.isHall
+                    ? u.hallMult
+                    : u.bldgMult;
               this._damageBuilding(b, Math.round(rawAtk * mult));
               if (u.range > 1.8) {
-                this.projectiles.push({ x: u.x, y: u.y, tx, ty, color: '#FDE047', ttl: 0.25, maxTtl: 0.25, kind: 'arrow' });
+                this.projectiles.push({
+                  x: u.x,
+                  y: u.y,
+                  tx,
+                  ty,
+                  color: u.id === 'railgun' ? '#FB7185' : '#C084FC',
+                  ttl: u.id === 'railgun' ? 0.34 : 0.24,
+                  maxTtl: u.id === 'railgun' ? 0.34 : 0.24,
+                  kind: u.id === 'railgun' ? 'rail' : 'pulse',
+                });
               }
             }
           }
         } else {
-          const blocker = this._moveUnitToward(u, tx, ty, u.speed * chargeSpdMul * SIM_STEP);
-          if (blocker && u.cd <= 0) {
-            u.cd = u.atkCd;
-            this._damageBuilding(blocker, Math.round(u.atk * chargeAtkMul * u.wallMult));
-          }
+          this._moveUnitToward(u, tx, ty, u.speed * chargeSpdMul * SIM_STEP);
         }
       } else {
         const foe = this._pickDefenderTarget(u);
@@ -1176,7 +1972,16 @@ export class SiegeBattle {
             u.cd = u.atkCd;
             this._damageUnit(foe, u.atk, { ranged: u.range > 1.8, attackerUnit: u });
             if (u.range > 1.8) {
-              this.projectiles.push({ x: u.x, y: u.y, tx: foe.x, ty: foe.y, color: '#38BDF8', ttl: 0.25, maxTtl: 0.25, kind: 'arrow' });
+              this.projectiles.push({
+                x: u.x,
+                y: u.y,
+                tx: foe.x,
+                ty: foe.y,
+                color: '#38BDF8',
+                ttl: 0.24,
+                maxTtl: 0.24,
+                kind: 'pulse',
+              });
             }
           }
         } else {
@@ -1185,14 +1990,20 @@ export class SiegeBattle {
       }
     }
 
-    // 2) 防御箭塔与投石堡垒自动开火
+    // 2) 警察局脉冲防线 & 聚变穹顶等离子防盾自动开火（含变电站超频、电网瘫痪降频与守城过载！）
+    const defOvercharge = this.defTacticActive.grid_overcharge > 0;
     for (const tw of this.targets) {
       if (tw.destroyed || !tw.isTower) continue;
+      if (tw.stunLeft > 0) {
+        tw.stunLeft = Math.max(0, Number((tw.stunLeft - SIM_STEP).toFixed(2)));
+        continue;
+      }
       if (tw.cd > 0) tw.cd = Math.max(0, Number((tw.cd - SIM_STEP).toFixed(2)));
       if (tw.cd > 0) continue;
 
+      const effRange = defOvercharge && !this.powerBrownout ? tw.attackRange * 1.2 : tw.attackRange;
       let best = null;
-      let bestD = tw.attackRange;
+      let bestD = effRange;
       for (const u of this.units) {
         if (!u.alive || u.side !== 'attacker') continue;
         const d = Math.hypot(u.x - tw.cx, u.y - tw.cy);
@@ -1202,16 +2013,20 @@ export class SiegeBattle {
         }
       }
       if (best) {
-        tw.cd = tw.attackRate;
+        let rateMul = 1.0;
+        if (this.powerBrownout) rateMul *= 1.54; // 电网瘫痪：射速 -35%！
+        else if (this._isOverclockedBySubstation(tw)) rateMul *= 0.8; // 变电站超频：射速 +25%
+        if (defOvercharge && !this.powerBrownout) rateMul *= 0.72; // 电网过载：射速 +40%
+        tw.cd = Number((tw.attackRate * rateMul).toFixed(2));
         this.projectiles.push({
           x: tw.cx,
           y: tw.cy,
           tx: best.x,
           ty: best.y,
-          color: tw.splashRadius > 0 ? '#FB923C' : '#F87171',
-          ttl: tw.splashRadius > 0 ? 0.42 : 0.26,
-          maxTtl: tw.splashRadius > 0 ? 0.42 : 0.26,
-          kind: tw.splashRadius > 0 ? 'boulder' : 'bolt',
+          color: tw.splashRadius > 0 ? '#06B6D4' : '#38BDF8',
+          ttl: tw.splashRadius > 0 ? 0.38 : 0.24,
+          maxTtl: tw.splashRadius > 0 ? 0.38 : 0.24,
+          kind: tw.splashRadius > 0 ? 'plasma' : 'emp',
         });
         if (tw.splashRadius > 0) {
           for (const u of this.units) {
@@ -1228,26 +2043,71 @@ export class SiegeBattle {
       }
     }
 
+    // 3) 消防局应急纳米抢修脉冲（每 2.5s 修复半径内受损最重的友方建筑）
+    for (const fs of this.repairHubs) {
+      if (fs.destroyed) continue;
+      fs.repairTimer -= SIM_STEP;
+      if (fs.repairTimer <= 0) {
+        fs.repairTimer = fs.repairCd || 2.5;
+        let needy = null;
+        let lowRatio = 0.99;
+        for (const b of this.targets) {
+          if (b.destroyed || b === fs) continue;
+          if (Math.hypot(b.cx - fs.cx, b.cy - fs.cy) > fs.armorRadius) continue;
+          const r = b.hp / Math.max(1, b.maxHp);
+          if (r < lowRatio) {
+            lowRatio = r;
+            needy = b;
+          }
+        }
+        if (needy) {
+          needy.hp = Math.min(needy.maxHp, needy.hp + (fs.repairAmount || 30));
+          this.tacticFx.push({ type: 'repair', x: needy.cx, y: needy.cy, ttl: 0.6, color: '#34D399' });
+        }
+      }
+    }
+
+    // 4) 中心医院战地医疗支援（每 1.5s 治疗半径内受损守备队）
+    for (const hosp of this.healHubs) {
+      if (hosp.destroyed) continue;
+      hosp.healTimer -= SIM_STEP;
+      if (hosp.healTimer <= 0) {
+        hosp.healTimer = hosp.healCd || 1.5;
+        let healed = false;
+        for (const u of this.units) {
+          if (!u.alive || u.side !== 'defender' || u.hp >= u.maxHp) continue;
+          if (Math.hypot(u.x - hosp.cx, u.y - hosp.cy) <= hosp.healRadius) {
+            u.hp = Math.min(u.maxHp, u.hp + (hosp.healAmount || 16));
+            healed = true;
+          }
+        }
+        if (healed) {
+          this.tacticFx.push({ type: 'heal', x: hosp.cx, y: hosp.cy, ttl: 0.55, color: '#FB7185' });
+        }
+      }
+    }
+
     // 弹道视觉更新
     this.projectiles = this.projectiles
       .map((p) => ({ ...p, ttl: p.ttl - SIM_STEP }))
       .filter((p) => p.ttl > 0);
 
-    // 3) 判定胜负结束条件
+    // 5) 判定胜负结束条件
     const aliveAttackers = this.units.some((u) => u.side === 'attacker' && u.alive);
     const hasReserve = getArmyCount(this.remainingArmy) > 0;
     const allTargetsDown = this.targets.every((t) => t.destroyed);
     const noMoreReplay = !this.isReplay || this._replayCursor >= this.replayCommands.length;
+    const noMoreAi = this.mode !== 'defense' || this._aiCursor >= this._aiPlan.length;
 
     if (allTargetsDown) {
       this.phase = 'finished';
-      this.finishedReason = '全城征服';
+      this.finishedReason = this.mode === 'defense' ? '防线失守' : '全城攻克';
     } else if (this.battleLeft <= 0) {
       this.phase = 'finished';
-      this.finishedReason = '时间耗尽';
-    } else if (!aliveAttackers && !hasReserve && noMoreReplay) {
+      this.finishedReason = this.mode === 'defense' ? '成功坚守 90 秒' : '时间耗尽';
+    } else if (!aliveAttackers && !hasReserve && noMoreReplay && noMoreAi) {
       this.phase = 'finished';
-      this.finishedReason = '军团耗尽';
+      this.finishedReason = this.mode === 'defense' ? '全歼来犯 AI 敌军' : '特遣队耗尽';
     }
 
     this.tick += 1;
@@ -1279,11 +2139,10 @@ export class SiegeBattle {
   getStars() {
     const pct = this.getDestructionPct();
     const hallDown = !!(this.cityHallTarget && this.cityHallTarget.destroyed);
-    const vaultDown = this.vaultTargets.some((v) => v.destroyed);
-    const allDefDown = this.targets.filter((t) => t.isTower || t.isHall || t.isVault).every((t) => t.destroyed);
+    const allDefDown = this.targets.filter((t) => t.isTower || t.isHall).every((t) => t.destroyed);
     if (hallDown && (pct >= 95 || allDefDown)) return 3;
     if (hallDown || pct >= 70) return 2;
-    if (pct >= 40 || vaultDown) return 1;
+    if (pct >= 40 || this.powerBrownout) return 1;
     return 0;
   }
 
@@ -1291,13 +2150,54 @@ export class SiegeBattle {
     const stars = this.getStars();
     const destructionPct = this.getDestructionPct();
     const hallDown = !!(this.cityHallTarget && this.cityHallTarget.destroyed);
-    const vaultDown = this.vaultTargets.some((v) => v.destroyed);
     const vaultPct = computeVaultProtection(this.defender.buildings || []);
+
+    // 守城演习模式（mode === 'defense'）：玩家是守方，压制 AI < 1★ 即大捷！
+    if (this.mode === 'defense') {
+      const defenseSuccess = stars === 0;
+      const tierMult = this.aiDifficulty === 'elite' ? 1.5 : 1.0;
+      const rewardCash = defenseSuccess
+        ? Math.round((360 + (this.defender.mayorTier || 1) * 160) * tierMult)
+        : Math.round((120 + (this.defender.mayorTier || 1) * 40) * tierMult);
+      const rewardSupplies = defenseSuccess
+        ? Math.round((35 + (this.defender.mayorTier || 1) * 15) * tierMult)
+        : 15;
+      return {
+        mode: 'defense',
+        aiDifficulty: this.aiDifficulty,
+        attackerCityId: this.attackerCityId,
+        attackerName: this.attackerName,
+        defenderCityId: this.defender.cityId,
+        defenderName: this.defender.cityName,
+        stars, // 敌方取得的星数（0★ = 完美守城！）
+        victory: defenseSuccess,
+        destructionPct,
+        hallDown,
+        powerBrownout: this.powerBrownout,
+        vaultProtectPct: vaultPct,
+        lootCash: rewardCash,
+        lootSupplies: rewardSupplies,
+        attackerEloDelta: 0,
+        defenderEloDelta: defenseSuccess ? (this.aiDifficulty === 'elite' ? 12 : 6) : 0,
+        shieldHours: 0,
+        gloryMedals: defenseSuccess && this.aiDifficulty === 'elite' ? 1 : 0,
+        friendly: true,
+        revengeOf: null,
+        seed: this.seed,
+        ticks: this.tick,
+        finishedReason: this.finishedReason || (defenseSuccess ? '守城大捷' : 'AI 突袭突破防线'),
+        casualties: createEmptyArmy(),
+        survived: { ...this.initialGarrison },
+        damagedTiles: [],
+        commandLog: [],
+      };
+    }
+
     const unprotectedCash = Math.max(0, ((this.defender.cash || 0) - SAFE_CASH_FLOOR) * (1 - vaultPct));
     const unprotectedSupplies = Math.max(0, ((this.defender.warSupplies || 0) - SAFE_SUPPLIES_FLOOR) * (1 - vaultPct));
 
     let lootScale = stars === 3 ? 1.0 : stars === 2 ? 0.72 : stars === 1 ? 0.42 : 0;
-    if (vaultDown && lootScale > 0) lootScale = Math.min(1.0, lootScale + 0.15);
+    if (this.powerBrownout && lootScale > 0) lootScale = Math.min(1.0, lootScale + 0.12);
 
     const lootCash = this.friendly ? 0 : Math.round(unprotectedCash * UNPROTECTED_LOOT_PCT * lootScale);
     const lootSupplies = this.friendly ? 0 : Math.round(unprotectedSupplies * UNPROTECTED_LOOT_PCT * lootScale);
@@ -1305,10 +2205,9 @@ export class SiegeBattle {
     const shieldHours = this.friendly ? 0 : SHIELD_HOURS_BY_STARS[stars] || 0;
     const gloryMedals = !this.friendly && stars === 3 ? 1 : 0;
 
-    // 计算消耗兵力（已投入且阵亡的单位）
     const casualties = createEmptyArmy();
     const survived = createEmptyArmy();
-    for (const id of ROMAN_UNIT_IDS) survived[id] = this.remainingArmy[id] || 0;
+    for (const id of TACTICAL_UNIT_IDS) survived[id] = this.remainingArmy[id] || 0;
     for (const u of this.units) {
       if (u.side !== 'attacker') continue;
       if (u.alive) survived[u.id] = (survived[u.id] || 0) + 1;
@@ -1320,6 +2219,7 @@ export class SiegeBattle {
       .map((t) => ({ x: t.x, y: t.y, id: t.id }));
 
     return {
+      mode: 'attack',
       attackerCityId: this.attackerCityId,
       attackerName: this.attackerName,
       defenderCityId: this.defender.cityId,
@@ -1328,7 +2228,7 @@ export class SiegeBattle {
       victory: stars >= 1,
       destructionPct,
       hallDown,
-      vaultDown,
+      powerBrownout: this.powerBrownout,
       vaultProtectPct: vaultPct,
       lootCash,
       lootSupplies,
@@ -1349,13 +2249,15 @@ export class SiegeBattle {
   }
 }
 
-// 服务端与单元测试共用的无头确定性回放校验器：输入快照 + 军团 + 种子 + 指令日志，产出 100% 一致的裁定结果！
+// 服务端与单元测试共用的无头确定性回放校验器：输入快照 + 编队 + 种子 + 指令日志，产出 100% 一致的裁定结果！
 export function verifySiegeReplay({
   defenderSnapshot,
   attackerArmy,
   attackerHappiness = 75,
-  attackerName = '进攻方',
-  attackerCityId = 'RM-ATK',
+  attackerName = '进攻都市',
+  attackerCityId = 'MC-ATK',
+  hasOrbitalRelay = false,
+  hasCooldownRelay = false,
   hasWarSenate = false,
   seed = 20261229,
   commandLog = [],
@@ -1364,12 +2266,14 @@ export function verifySiegeReplay({
   maxTicks = 1200,
 }) {
   const battle = new SiegeBattle({
+    mode: 'attack',
     defenderSnapshot,
     attackerArmy,
     attackerHappiness,
     attackerName,
     attackerCityId,
-    hasWarSenate,
+    hasOrbitalRelay: hasOrbitalRelay || hasWarSenate,
+    hasCooldownRelay: hasCooldownRelay || hasWarSenate,
     seed,
     replayCommands: commandLog,
     isReplay: true,
@@ -1384,3 +2288,12 @@ export function verifySiegeReplay({
   if (battle.phase !== 'finished') battle.finishNow('回放结算');
   return battle.getResult();
 }
+
+// 兼容导出别名，避免外部脚本引用断裂
+export const ROMAN_UNITS = TACTICAL_UNITS;
+export const ROMAN_UNIT_MAP = TACTICAL_UNIT_MAP;
+export const ROMAN_UNIT_IDS = TACTICAL_UNIT_IDS;
+export const EMPIRE_LEAGUES = CITY_LEAGUES;
+export const EMPIRE_BANNERS = CITY_BANNERS;
+export const getEmpireLeague = getCityLeague;
+export const getNpcEmpireCities = getAiRivalCities;

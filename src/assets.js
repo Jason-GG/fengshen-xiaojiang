@@ -121,14 +121,6 @@ export function resolveBuildingSpriteKey(b) {
     if (lv === 2 && SPRITE_MANIFEST.sprites.city_hall_2) return 'city_hall_2';
     return 'city_hall';
   }
-  if (id === 'city_wall') {
-    const m = b.wallMask || 0;
-    const hasNS = (m & (1 | 4)) !== 0;
-    const hasEW = (m & (2 | 8)) !== 0;
-    if (hasNS && !hasEW && SPRITE_MANIFEST.sprites.city_wall_ns) return 'city_wall_ns';
-    if (hasEW && !hasNS && SPRITE_MANIFEST.sprites.city_wall_ew) return 'city_wall_ew';
-    return SPRITE_MANIFEST.sprites.city_wall ? 'city_wall' : null;
-  }
   if (SPRITE_MANIFEST.sprites[id]) return id;
   return null;
 }

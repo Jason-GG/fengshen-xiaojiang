@@ -1,9 +1,9 @@
-// 独立运行的罗马帝国城邦联机服务器（零外部依赖 Node 22 + node:sqlite + 确定性回放防作弊裁定！）
+// 独立运行的《理想之城 · 都市争霸》全网联机对战服务器（零外部依赖 Node 22 + node:sqlite + 确定性回放防作弊裁定！）
 import http from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WarDatabase } from './db.mjs';
-import { verifySiegeReplay, normalizeArmy } from '../src/warfare.js';
+import { verifySiegeReplay, normalizeArmy, summarizeCityDefense } from '../src/warfare.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -68,7 +68,7 @@ export function createWarApiHandler(db) {
     try {
       // 1) 健康检查
       if (req.method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { ok: true, service: 'imperium-war-server', ts: Date.now() });
+        sendJson(res, 200, { ok: true, service: 'city-clash-war-server', ts: Date.now() });
         return true;
       }
 
@@ -139,11 +139,9 @@ export function createWarApiHandler(db) {
         const attackerArmy = normalizeArmy(body.attackerArmy);
         const commandLog = Array.isArray(body.commandLog) ? body.commandLog.slice(0, 400) : [];
         const seed = (Number(body.seed) >>> 0) || 20261229;
-        const hasWarSenate = !!(
-          body.hasWarSenate &&
-          Array.isArray(attackerCity.buildings) &&
-          attackerCity.buildings.some((b) => b.id === 'war_senate')
-        );
+        const atkDefSummary = summarizeCityDefense(attackerCity.buildings || []);
+        const hasOrbitalRelay = !!(body.hasOrbitalRelay && atkDefSummary.hasOrbitalRelay);
+        const hasCooldownRelay = !!(body.hasCooldownRelay && atkDefSummary.hasCooldownRelay);
 
         // 服务端用共享确定性引擎无头重放并裁定权威战果！
         const verifiedResult = verifySiegeReplay({
@@ -152,7 +150,8 @@ export function createWarApiHandler(db) {
           attackerHappiness: attackerCity.happiness ?? 75,
           attackerName: attackerCity.cityName,
           attackerCityId: attackerCity.cityId,
-          hasWarSenate,
+          hasOrbitalRelay,
+          hasCooldownRelay,
           seed,
           commandLog,
           friendly,
@@ -241,6 +240,6 @@ export function startWarServer({ port = Number(process.env.PORT || 8787), host =
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 if (isMain) {
   startWarServer().then(({ url, db }) => {
-    console.log(`⚔ 罗马帝国全网城邦联机服务器已启动：${url}/api/health（SQLite: ${db.dbPath}）`);
+    console.log(`⚔ 理想之城·都市争霸全网联机服务器已启动：${url}/api/health（SQLite: ${db.dbPath}）`);
   });
 }

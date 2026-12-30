@@ -37,16 +37,8 @@ import {
   getBlueprintZoneMap,
   analyzeCityBlueprint,
 } from './blueprint.js';
-import {
-  ROMAN_UNITS,
-  ROMAN_UNIT_MAP,
-  COMMANDER_TACTICS,
-  getEmpireLeague,
-  getArmyCount,
-  getMoraleMultiplier,
-  REROLL_COST,
-  computeVaultProtection,
-} from './warfare.js';
+import { POWER_FACILITY_IDS } from './warfare.js';
+import { renderWarRoomModal, renderSiegeBattle } from './war-ui.js';
 
 const FONT = "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif";
 
@@ -1012,6 +1004,23 @@ export class Renderer {
     }
 
     // 9) 道路/高速/轨交拖拽预览（天际线蓝图网格 + 直线/曲线 + 实时长度/倾角/标高/跨河/预算浮标 + ✓/✕）
+    if (game.overlayMode === 'military') {
+      // 现代都市防务态势叠加：在主地图实时标绘警局脉冲防线、聚变防盾、消防护甲与医院治疗圈
+      for (const tile of eng.grid) {
+        if (!tile.building) continue;
+        const id = tile.building.id;
+        if (id === 'police_station') {
+          this._drawCoverageRing(ctx, tile.x, tile.y, 4.5, '#EF4444', cam, H);
+        } else if (id === 'fusion_dome') {
+          this._drawCoverageRing(ctx, tile.x, tile.y, 6.2, '#06B6D4', cam, H);
+        } else if (id === 'fire_station') {
+          this._drawCoverageRing(ctx, tile.x, tile.y, 4.2, '#F59E0B', cam, H);
+        } else if (id === 'hospital') {
+          this._drawCoverageRing(ctx, tile.x, tile.y, 4.6, '#FB7185', cam, H);
+        }
+      }
+    }
+
     if (!game.visitingShowcase && game.pendingRoad) {
       this._drawPendingRoad(ctx, game, cam, H, t);
     }
@@ -5536,16 +5545,25 @@ export class Renderer {
       col = h >= 80 ? 'rgba(34,197,94,0.7)' : h >= 65 ? 'rgba(132,204,22,0.6)' : h >= 50 ? 'rgba(250,204,21,0.58)' : 'rgba(239,68,68,0.68)';
       stroke = '#FFFFFF55';
     } else if (mode === 'military') {
-      const def = b ? FACILITY_MAP[b.id] : null;
-      if (def?.isDefenseTower) {
-        col = 'rgba(220, 38, 38, 0.72)';
+      const id = b ? b.id : '';
+      if (id === 'police_station') {
+        col = 'rgba(239, 68, 68, 0.72)';
         stroke = '#FCA5A5';
-      } else if (def?.isWall || def?.isGate) {
-        col = 'rgba(217, 119, 6, 0.68)';
+      } else if (id === 'fusion_dome') {
+        col = 'rgba(6, 182, 212, 0.74)';
+        stroke = '#67E8F9';
+      } else if (id === 'fire_station') {
+        col = 'rgba(245, 158, 11, 0.68)';
         stroke = '#FDE68A';
-      } else if (def?.cat === 'military' || b?.id === 'city_hall') {
-        col = 'rgba(244, 63, 94, 0.58)';
+      } else if (id === 'hospital') {
+        col = 'rgba(244, 63, 94, 0.66)';
         stroke = '#FDA4AF';
+      } else if (POWER_FACILITY_IDS.has(id)) {
+        col = 'rgba(14, 165, 233, 0.62)';
+        stroke = '#7DD3FC';
+      } else if (id === 'city_hall' || id === 'rail_hub' || id === 'metro_station' || b?.isBridge) {
+        col = 'rgba(250, 204, 21, 0.62)';
+        stroke = '#FEF08A';
       } else if (tile.terrain === 'hill') {
         col = 'rgba(34, 197, 94, 0.42)';
         stroke = '#86EFAC';
@@ -6159,22 +6177,8 @@ export class Renderer {
       const dx = sx - drawW * sp.anchorX;
       const baseLift = isMulti ? th * Math.max(fw, fh) * 0.98 : th * 0.92;
       const dy = sy + baseLift - drawH * sp.anchorY;
-      const flipGate =
-        id === 'city_gate' &&
-        ((((b.wallMask || 0) & (1 | 4)) !== 0 && ((b.wallMask || 0) & (2 | 8)) === 0) ||
-          (((b.wallMask || 0) & (2 | 8)) === 0 && ((b.roadMask || 0) & (2 | 8)) !== 0 && ((b.roadMask || 0) & (1 | 4)) === 0));
-
       if (isBlueprint) ctx.globalAlpha = 0.82;
-      if (flipGate) {
-        ctx.save();
-        ctx.translate(sx, 0);
-        ctx.scale(-1, 1);
-        ctx.translate(-sx, 0);
-        ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
-        ctx.restore();
-      } else {
-        ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
-      }
+      ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
 
       if (night > 0.25 && !isBlueprint && !isMacroLOD && this.assets) {
         const tinted = this.assets.getTintedSheet(sp.sheet, '#0C1A38');
@@ -6203,10 +6207,6 @@ export class Renderer {
     }
     if (id === 'metro_station') {
       this._drawMetroStation25D(ctx, sx, sy, tw, th, s, night, t, isBlueprint);
-      return;
-    }
-    if (FACILITY_MAP[id]?.cat === 'military') {
-      this._drawMilitaryFacility25D(ctx, sx, sy, tw, th, b, night, t, isBlueprint, isMacroLOD);
       return;
     }
 
@@ -6583,52 +6583,6 @@ export class Renderer {
       ctx.fillStyle = `rgba(253, 224, 71, ${g})`;
       ctx.beginPath();
       ctx.arc(sx, dy + drawH * 0.08, safeR(2.6 * s), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'watch_tower' || id === 'siege_bastion' || id === 'war_senate') {
-      // 罗马军政堡垒与元老院：铜盆烽火微光（暮夜增强）+ 鎏金穹顶日芒
-      const flicker = 0.65 + 0.35 * Math.sin(t * 6.2 + phase);
-      const fireAlpha = Math.min(0.88, (0.28 + night * 0.55) * flicker);
-      const braziers =
-        id === 'watch_tower'
-          ? [[0.0, 0.14]]
-          : id === 'siege_bastion'
-            ? [[-0.14, 0.34], [0.16, 0.34]]
-            : [[-0.11, 0.65], [0.06, 0.72]];
-      for (const [bx, by] of braziers) {
-        ctx.fillStyle = `rgba(251, 146, 60, ${fireAlpha})`;
-        ctx.beginPath();
-        ctx.arc(sx + drawW * bx, dy + drawH * by, safeR((id === 'watch_tower' ? 3.2 : 3.8) * s), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(254, 240, 138, ${fireAlpha * 0.9})`;
-        ctx.beginPath();
-        ctx.arc(sx + drawW * bx, dy + drawH * by, safeR(1.6 * s), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (id === 'war_senate') {
-        const g = 0.35 + 0.55 * Math.sin(t * 2.4 + phase);
-        ctx.fillStyle = `rgba(254, 240, 138, ${g * 0.75})`;
-        ctx.beginPath();
-        ctx.arc(sx + drawW * 0.02, dy + drawH * 0.12, safeR(2.8 * s), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (id === 'treasury_vault') {
-      // 帝国金库鎏金穹顶阳光扫芒
-      const g = 0.3 + 0.55 * Math.sin(t * 2.6 + phase);
-      ctx.fillStyle = `rgba(254, 240, 138, ${g * 0.72})`;
-      ctx.beginPath();
-      ctx.arc(sx + drawW * 0.03, dy + drawH * 0.22, safeR(2.4 * s), 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'siege_workshop') {
-      // 攻城工坊铁匠熔炉暖火与石烟囱轻烟
-      const pulse = 0.65 + 0.35 * Math.sin(t * 5.0 + phase);
-      ctx.fillStyle = `rgba(251, 146, 60, ${(0.34 + night * 0.42) * pulse})`;
-      ctx.beginPath();
-      ctx.arc(sx - drawW * 0.08, dy + drawH * 0.46, safeR(5.5 * s), 0, Math.PI * 2);
-      ctx.fill();
-      const p = posMod(t * 0.46 + phase, 1);
-      ctx.fillStyle = `rgba(226, 232, 240, ${(1 - p) * 0.36})`;
-      ctx.beginPath();
-      ctx.arc(sx - drawW * 0.17 + Math.sin(p * 4 + phase) * 4 * s, dy + drawH * 0.18 - p * 16 * s, safeR((2.4 + p * 3.8) * s), 0, Math.PI * 2);
       ctx.fill();
     } else if (id === 'park' || id === 'central_park') {
       // 樱花花瓣 / 生态萤火缓缓飘落
@@ -10162,7 +10116,7 @@ export class Renderer {
       const hasClaimableQuest = eng.getQuestStates().some((q) => q.canClaim);
       const quickBar = [
         { label: '🗺 全览', id: '全览', accent: true, fn: () => game.fitCity() },
-        { label: '⚔ 征伐', id: '征伐', accent: true, fn: () => game.openWarRoom('expedition') },
+        { label: '⚔ 争霸', id: '征伐', accent: true, fn: () => game.openWarRoom('ai') },
         { label: '🏛 市政', id: '市政', fn: () => game.openOverlay('policy') },
         { label: '📋 任务', id: '任务', badge: hasClaimableQuest, fn: () => game.openOverlay('quests') },
         { label: '📖 法典', id: '法典', fn: () => game.openRules('core') },
@@ -10727,7 +10681,6 @@ export class Renderer {
       { id: 'services', icon: '🏥', name: '服务', btnLabel: '分类:公共服务', fn: () => (game.buildPanel === 'services' ? game.closeBuildPanel() : game.openBuildPanel('services')) },
       { id: 'leisure', icon: '🌳', name: '文娱', btnLabel: '分类:公园文娱', fn: () => (game.buildPanel === 'leisure' ? game.closeBuildPanel() : game.openBuildPanel('leisure')) },
       { id: 'landmarks', icon: '🗼', name: '地标', btnLabel: '分类:城市地标', fn: () => (game.buildPanel === 'landmarks' ? game.closeBuildPanel() : game.openBuildPanel('landmarks')) },
-      { id: 'military', icon: '⚔', name: '军政', btnLabel: '分类:军政城防', fn: () => (game.buildPanel === 'military' ? game.closeBuildPanel() : game.openBuildPanel('military')) },
       { id: 'expand', icon: '🗺', name: '扩地', btnLabel: '分类:扩建领土', fn: () => (game.buildPanel === 'expand' ? game.closeBuildPanel() : game.openExpandMode()) },
       { id: 'bulldoze', icon: '🚜', name: '拆除', btnLabel: '分类:拆除模式', fn: () => (game.buildPanel === 'bulldoze' ? game.closeBuildPanel() : game.openBuildPanel('bulldoze')) },
     ];
@@ -11103,11 +11056,6 @@ export class Renderer {
         this._drawMiniRoadIcon(ctx, cx, cy, false);
       } else if (facId === 'rail_hub' || facId === 'metro_station') {
         this._drawMiniTransitIcon(ctx, cx, cy, facId);
-      } else if (FACILITY_MAP[facId]?.cat === 'military') {
-        const [fw] = getFacilityFootprint(facId);
-        const tw = fw > 1 ? 10.5 : 15;
-        const th = tw * 0.5;
-        this._drawMilitaryFacility25D(ctx, cx, cy + (fw > 1 ? 8 : 7), tw, th, { id: facId, level: 2, wallMask: 10 }, 0, 0, false, false);
       }
     }
     ctx.restore();
@@ -11519,8 +11467,7 @@ export class Renderer {
         { id: 'services', name: '公共服务', icon: '🚒', fn: () => game.openBuildPanel('services') },
         { id: 'leisure', name: '公园文娱', icon: '🌸', fn: () => game.openBuildPanel('leisure') },
         { id: 'landmarks', name: '城市地标', icon: '🏟', fn: () => game.openBuildPanel('landmarks') },
-        { id: 'military', name: '军政城防', icon: '⚔', fn: () => game.openBuildPanel('military') },
-        { id: 'war', name: '全网征伐', icon: '🦅', fn: () => game.openWarRoom('expedition') },
+        { id: 'war', name: '都市争霸', icon: '⚔', fn: () => game.openWarRoom('ai') },
         { id: 'expand', name: '扩建领土', icon: '🗺', fn: () => game.openExpandMode() },
         { id: 'bulldoze', name: '拆除模式', icon: '🚜', fn: () => game.openBuildPanel('bulldoze') },
       ];
@@ -13532,7 +13479,7 @@ export class Renderer {
       ctx.fillText(String(dm.val), mx + mw - 24, ry);
     });
 
-    // 6 大规则标签切换条（自适应数量，含「征伐」罗马城邦战规则！）
+    // 6 大规则标签切换条（自适应数量，含「争霸」现代都市对战规则！）
     const tabY = dashY + 140;
     const tGap = 5;
     const tw = Math.floor((mw - 28 - (MAYOR_RULEBOOK_TABS.length - 1) * tGap) / MAYOR_RULEBOOK_TABS.length);
@@ -14367,7 +14314,7 @@ export class Renderer {
 
     const st = eng.stats;
     const items = [
-      { label: `⚔ 罗马帝国军政与全网征伐 · 战力 ${st.war?.combatPower || 200}`, btnLabel: '全网征伐', col: '#B91C1C', fn: () => game.openWarRoom('expedition') },
+      { label: `⚔ 现代都市争霸 · 人机/真人对战 (战力 ${st.war?.combatPower || 200})`, btnLabel: '全网征伐', col: '#0284C7', fn: () => game.openWarRoom('ai') },
       { label: `🗺 领土扩建 · 版图 ${st.unlockedSectors}/${st.totalSectors} 区 (48×48)`, btnLabel: '领土扩建', col: '#059669', fn: () => game.openExpandMode() },
       { label: '📖 市长法典 · 完整规则与五维体检', btnLabel: '📖 市长法典 · 完整规则与五维体检', col: '#0284C7', fn: () => game.openRules('core') },
       { label: '📐 规划蓝图 · 46/46全资源布局指南', btnLabel: '规划蓝图指南', col: '#0D9488', fn: () => game.openBlueprintGuide() },
@@ -14522,913 +14469,14 @@ export class Renderer {
     }
   }
 
-  // ============ 13. 罗马帝国 9 类军政与城防建筑 2.5D 精致等距矢量绘制（零图集增量，兼容昼夜与蓝图！） ============
-
-  _drawMilitaryFacility25D(ctx, sx, sy, tw, th, b, night, t, isBlueprint = false, isMacroLOD = false) {
-    const id = b.id;
-    const lv = b.level || 1;
-    const s = tw / ISO_TW;
-    const [fw, fh] = getFacilityFootprint(id);
-    ctx.save();
-    if (isBlueprint) ctx.globalAlpha = 0.85;
-
-    const topStone = lerpColor('#EFE6D5', '#475569', night * 0.65);
-    const leftStone = lerpColor('#D4C7AF', '#334155', night * 0.7);
-    const rightStone = lerpColor('#B7A88D', '#1E293B', night * 0.74);
-    const darkTop = lerpColor('#BEB4A2', '#334155', night * 0.68);
-    const darkLeft = lerpColor('#9A8F7C', '#1E293B', night * 0.72);
-    const darkRight = lerpColor('#7D7363', '#0F172A', night * 0.76);
-    const roofTop = lerpColor('#DC2626', '#7F1D1D', night * 0.55);
-    const roofLeft = lerpColor('#B91C1C', '#691818', night * 0.6);
-    const roofRight = lerpColor('#991B1B', '#450A0A', night * 0.65);
-    const goldTop = lerpColor('#FDE047', '#CA8A04', night * 0.45);
-    const goldLeft = lerpColor('#EAB308', '#A16207', night * 0.5);
-    const goldRight = lerpColor('#CA8A04', '#713F12', night * 0.55);
-    const woodTop = lerpColor('#A16207', '#451A03', night * 0.6);
-    const woodLeft = lerpColor('#854D0E', '#3B1906', night * 0.65);
-    const woodRight = lerpColor('#6B3D0B', '#271104', night * 0.7);
-
-    // 地面接触阴影
-    if (!isMacroLOD) {
-      ctx.fillStyle = 'rgba(12, 24, 38, 0.25)';
-      ctx.beginPath();
-      ctx.ellipse(sx, sy + 2 * s, Math.max(0.5, tw * fw * 0.86), Math.max(0.5, th * fh * 0.8), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (id === 'city_wall') {
-      const h = (lv >= 3 ? 21 : lv === 2 ? 16 : 12) * s;
-      const mask = b.wallMask || 0;
-      const colT = lv === 1 ? woodTop : topStone;
-      const colL = lv === 1 ? woodLeft : leftStone;
-      const colR = lv === 1 ? woodRight : rightStone;
-      isoBox(ctx, sx, sy, tw * 0.52, th * 0.52, h, colT, colL, colR);
-      // 自动向邻接城墙/城门延伸衔接段
-      const dirs = [
-        [1, tw * 0.28, -th * 0.28], // N
-        [2, tw * 0.28, th * 0.28],  // E
-        [4, -tw * 0.28, th * 0.28], // S
-        [8, -tw * 0.28, -th * 0.28], // W
-      ];
-      for (const [bit, ox, oy] of dirs) {
-        if (mask & bit) {
-          isoBox(ctx, sx + ox, sy + oy, tw * 0.34, th * 0.34, h * 0.88, colT, colL, colR);
-        }
-      }
-      // 城垛与 Lv.3 绯红盾徽
-      if (!isMacroLOD && lv >= 2) {
-        isoBox(ctx, sx - tw * 0.2, sy - h, tw * 0.14, th * 0.14, 3.6 * s, topStone, leftStone, rightStone);
-        isoBox(ctx, sx + tw * 0.2, sy - h, tw * 0.14, th * 0.14, 3.6 * s, topStone, leftStone, rightStone);
-        if (lv >= 3) {
-          ctx.fillStyle = '#DC2626';
-          ctx.fillRect(sx - 3 * s, sy - h * 0.58, 6 * s, 7 * s);
-          ctx.fillStyle = '#FDE047';
-          ctx.fillRect(sx - 1.2 * s, sy - h * 0.5, 2.4 * s, 4.5 * s);
-        }
-      }
-    } else if (id === 'city_gate') {
-      const h = (24 + (lv - 1) * 4) * s;
-      // 铺石通道基座
-      isoDiamond(ctx, sx, sy, tw * 0.94, th * 0.94);
-      ctx.fillStyle = lerpColor('#64748B', '#1E293B', night * 0.65);
-      ctx.fill();
-      // 两侧厚重石塔墩 + 顶部凯旋门楣
-      isoBox(ctx, sx - tw * 0.36, sy - th * 0.1, tw * 0.28, th * 0.32, h, topStone, leftStone, rightStone);
-      isoBox(ctx, sx + tw * 0.36, sy + th * 0.1, tw * 0.28, th * 0.32, h, topStone, leftStone, rightStone);
-      isoBox(ctx, sx, sy - h * 0.66, tw * 0.62, th * 0.38, h * 0.38, topStone, leftStone, rightStone);
-      // 铁栅闸门与鎏金凯旋匾额
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(sx - 6 * s, sy - h * 0.62, 12 * s, 9 * s);
-      ctx.fillStyle = goldTop;
-      ctx.fillRect(sx - 8 * s, sy - h * 0.88, 16 * s, 3.6 * s);
-      if (!isMacroLOD) {
-        ctx.fillStyle = '#DC2626';
-        ctx.fillRect(sx - tw * 0.42, sy - h * 0.64, 4.2 * s, 9 * s);
-        ctx.fillRect(sx + tw * 0.34, sy - h * 0.54, 4.2 * s, 9 * s);
-      }
-    } else if (id === 'watch_tower') {
-      const h = (32 + (lv - 1) * 5) * s;
-      isoBox(ctx, sx, sy, tw * 0.62, th * 0.62, 7 * s, darkTop, darkLeft, darkRight);
-      isoBox(ctx, sx, sy - 6 * s, tw * 0.46, th * 0.46, h, topStone, leftStone, rightStone);
-      isoBox(ctx, sx, sy - 6 * s - h, tw * 0.6, th * 0.6, 5.5 * s, woodTop, woodLeft, woodRight);
-      // 顶部罗马扭力弩炮 + 飘动军旗
-      ctx.strokeStyle = '#FDE047';
-      ctx.lineWidth = Math.max(1.2, 2.2 * s);
-      ctx.beginPath();
-      ctx.moveTo(sx - 8 * s, sy - h - 13 * s);
-      ctx.lineTo(sx + 8 * s, sy - h - 13 * s);
-      ctx.moveTo(sx, sy - h - 17 * s);
-      ctx.lineTo(sx, sy - h - 9 * s);
-      ctx.stroke();
-      const wave = Math.sin(t * 4.5) * 2 * s;
-      ctx.fillStyle = '#DC2626';
-      ctx.beginPath();
-      ctx.moveTo(sx + 6 * s, sy - h - 22 * s);
-      ctx.lineTo(sx + 16 * s, sy - h - 19 * s + wave);
-      ctx.lineTo(sx + 6 * s, sy - h - 15 * s);
-      ctx.closePath();
-      ctx.fill();
-      if (night > 0.3 && !isBlueprint) {
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.72)';
-        ctx.beginPath();
-        ctx.arc(sx, sy - h - 12 * s, 5 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (id === 'treasury_vault') {
-      const h = (20 + (lv - 1) * 4) * s;
-      isoBox(ctx, sx, sy, tw * 0.86, th * 0.86, 5 * s, darkTop, darkLeft, darkRight);
-      isoBox(ctx, sx, sy - 4 * s, tw * 0.7, th * 0.7, h, topStone, leftStone, rightStone);
-      // 鎏金穹顶
-      ctx.fillStyle = lv >= 2 ? goldTop : '#D97706';
-      ctx.beginPath();
-      ctx.arc(sx, sy - h - 6 * s, 11 * s, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = goldLeft;
-      ctx.fillRect(sx - 4 * s, sy - h * 0.65, 8 * s, 11 * s);
-      ctx.strokeStyle = '#FEF08A';
-      ctx.lineWidth = Math.max(1, 1.3 * s);
-      ctx.strokeRect(sx - 4 * s, sy - h * 0.65, 8 * s, 11 * s);
-    } else if (id === 'siege_bastion') {
-      // 2×2 重型投石堡垒
-      isoBox(ctx, sx, sy + 2 * s, tw * 1.72, th * 1.72, 12 * s, darkTop, darkLeft, darkRight);
-      isoBox(ctx, sx, sy - 9 * s, tw * 1.38, th * 1.38, 16 * s, topStone, leftStone, rightStone);
-      // 四角角楼
-      for (const [ox, oy] of [[-tw * 0.68, 0], [tw * 0.68, 0], [0, -th * 0.68], [0, th * 0.68]]) {
-        isoBox(ctx, sx + ox, sy - 10 * s + oy, tw * 0.34, th * 0.34, 22 * s, topStone, leftStone, rightStone);
-      }
-      // 中央扭力投石臂与石弹
-      ctx.strokeStyle = '#78350F';
-      ctx.lineWidth = Math.max(2, 4.2 * s);
-      ctx.beginPath();
-      ctx.moveTo(sx - 4 * s, sy - 27 * s);
-      ctx.lineTo(sx + 13 * s, sy - 46 * s);
-      ctx.stroke();
-      ctx.fillStyle = '#E2E8F0';
-      ctx.beginPath();
-      ctx.arc(sx + 14 * s, sy - 47 * s, 4.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (id === 'barracks') {
-      // 2×2 罗马军团方阵兵营（U形红瓦兵舍 + 阅兵场 + 金鹰战旗）
-      isoBox(ctx, sx, sy + 2 * s, tw * 1.82, th * 1.82, 4 * s, darkTop, darkLeft, darkRight);
-      isoBox(ctx, sx - tw * 0.34, sy - th * 0.34, tw * 0.96, th * 0.56, 15 * s, roofTop, leftStone, rightStone);
-      isoBox(ctx, sx + tw * 0.44, sy - th * 0.04, tw * 0.54, th * 0.88, 14 * s, roofTop, leftStone, rightStone);
-      isoBox(ctx, sx - tw * 0.44, sy + th * 0.36, tw * 0.56, th * 0.56, 13 * s, roofLeft, leftStone, rightStone);
-      // 中央金鹰战旗
-      ctx.strokeStyle = '#FDE047';
-      ctx.lineWidth = Math.max(1.2, 2.2 * s);
-      ctx.beginPath();
-      ctx.moveTo(sx, sy - 4 * s);
-      ctx.lineTo(sx, sy - 34 * s);
-      ctx.stroke();
-      ctx.fillStyle = '#DC2626';
-      ctx.fillRect(sx, sy - 31 * s, 12 * s, 8 * s);
-    } else if (id === 'cavalry_stable') {
-      // 2×2 帝国骑士团马厩（主马棚 + 金沙围场）
-      isoBox(ctx, sx, sy + 2 * s, tw * 1.8, th * 1.8, 4 * s, lerpColor('#E7D1A4', '#475569', night * 0.6), darkLeft, darkRight);
-      isoBox(ctx, sx - tw * 0.25, sy - th * 0.35, tw * 1.12, th * 0.64, 17 * s, roofTop, woodLeft, woodRight);
-      isoBox(ctx, sx + tw * 0.38, sy + th * 0.34, tw * 0.72, th * 0.56, 5 * s, woodTop, woodLeft, woodRight);
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(sx - 4 * s, sy - 27 * s, 10 * s, 7 * s);
-    } else if (id === 'siege_workshop') {
-      // 2×2 攻城器械重工坊（锻炉主房 + 铁烟囱 + 露天木架冲城槌）
-      isoBox(ctx, sx, sy + 2 * s, tw * 1.8, th * 1.8, 4 * s, darkTop, darkLeft, darkRight);
-      isoBox(ctx, sx - tw * 0.32, sy - th * 0.22, tw * 0.96, th * 0.88, 22 * s, woodTop, darkLeft, darkRight);
-      isoBox(ctx, sx - tw * 0.65, sy - th * 0.52 - 18 * s, tw * 0.16, th * 0.16, 18 * s, '#64748B', '#475569', '#334155');
-      isoBox(ctx, sx + tw * 0.48, sy + th * 0.16, tw * 0.62, th * 0.52, 12 * s, roofLeft, woodLeft, woodRight);
-      if (night > 0.25 && !isBlueprint) {
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.75)';
-        ctx.fillRect(sx - tw * 0.38, sy - 11 * s, 9 * s, 6 * s);
-      }
-    } else if (id === 'war_senate') {
-      // 2×2 元老院帝国军政厅（白石阶台 + 万神殿鎏金大穹顶 + 双绯红军团旗）
-      isoBox(ctx, sx, sy + 2 * s, tw * 1.86, th * 1.86, 7 * s, darkTop, darkLeft, darkRight);
-      isoBox(ctx, sx, sy - 5 * s, tw * 1.46, th * 1.46, 22 * s, topStone, leftStone, rightStone);
-      // 鎏金万神殿大穹顶
-      ctx.fillStyle = goldTop;
-      ctx.beginPath();
-      ctx.arc(sx, sy - 27 * s, 21 * s, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = goldRight;
-      ctx.lineWidth = Math.max(1.2, 2 * s);
-      ctx.stroke();
-      // 两侧帝国绯红旌旗
-      ctx.fillStyle = '#BE123C';
-      ctx.fillRect(sx - tw * 0.74, sy - 34 * s, 7 * s, 16 * s);
-      ctx.fillRect(sx + tw * 0.62, sy - 34 * s, 7 * s, 16 * s);
-      ctx.fillStyle = '#FEF08A';
-      ctx.beginPath();
-      ctx.arc(sx, sy - 49 * s, 3.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // ============ 14. 《罗马帝国元老院军政厅 · 全网征伐》四标签联机大战弹窗 ============
+  // ============ 13. 《都市争霸指挥中心》与 90 秒现代都市攻防战场（委托 src/war-ui.js） ============
 
   _renderWarRoomModal(ctx, game, H) {
-    const W = this.W;
-    const eng = game.engine;
-    const war = eng.stats.war || {};
-    const league = war.league || getEmpireLeague(war.elo || 1000);
-    const isWide = W >= 680;
-
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.84)';
-    ctx.fillRect(0, 0, W, H);
-
-    const mw = isWide ? Math.min(760, W - 24) : Math.min(460, W - 16);
-    const mh = isWide ? Math.min(570, H - 20) : Math.min(740, H - 20);
-    const mx = (W - mw) / 2;
-    const my = (H - mh) / 2;
-
-    roundRect(ctx, mx, my, mw, mh, 18);
-    ctx.fillStyle = '#0F172A';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    // 顶部帝国护照栏
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `900 ${isWide ? 18 : 15.5}px ${FONT}`;
-    ctx.fillText(`${war.banner || '🦅'} 罗马帝国军政厅 · 全网城邦征伐`, mx + 18, my + 24);
-    this._drawCloseBtn(ctx, mx + mw - 44, my + 10, () => game.closeOverlay());
-
-    // 城邦战码 / 军阶 / 战力 / 军备物资 / 护盾胶囊行
-    const infoY = my + 44;
-    roundRect(ctx, mx + 14, infoY, mw - 28, isWide ? 46 : 62, 12);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.94)';
-    ctx.fill();
-    ctx.strokeStyle = `${league.color}66`;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = league.color;
-    ctx.font = `800 12px ${FONT}`;
-    ctx.fillText(
-      `${league.badge} ${league.name} (Elo ${war.elo || 1000})  ·  ⚔ 战力 ${war.combatPower || 200}  ·  🪪 战码 ${war.cityId || ''}`,
-      mx + 24,
-      infoY + 16,
-      mw - 175
-    );
-    const shieldHrs = Math.ceil((war.shieldRemainingMs || 0) / 3600000);
-    const moralePct = Math.round((getMoraleMultiplier(eng.stats.happiness) - 1) * 100);
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = `700 10.5px ${FONT}`;
-    ctx.fillText(
-      `📦 军备 ${war.warSupplies || 0} (+${war.dailySupplies || 8}/日) · 👥 兵员 ${war.armyPop || 0}/${war.troopCap || 16} · 金库护财 ${Math.round((war.vaultProtectPct || 0) * 100)}% · 士气 ${moralePct >= 0 ? '+' : ''}${moralePct}%${shieldHrs > 0 ? ` · 🛡 护盾 ${shieldHrs}h` : ''}`,
-      mx + 24,
-      infoY + (isWide ? 34 : 36),
-      mw - 175
-    );
-
-    // 右侧同步全网 + 换徽旗按钮
-    const syncW = 74;
-    const syncX = mx + mw - 20 - syncW;
-    roundRect(ctx, syncX, infoY + 8, syncW, 30, 8);
-    ctx.fillStyle = game.warNet.online ? '#059669' : '#0284C7';
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 10.5px ${FONT}`;
-    ctx.fillText('🌐 同步全网', syncX + syncW / 2, infoY + 23.5);
-    this._addBtn(syncX, infoY + 8, syncW, 30, '同步城邦', () => game.syncCityOnline({ silent: false }));
-
-    const banX = syncX - 54;
-    roundRect(ctx, banX, infoY + 8, 48, 30, 8);
-    ctx.fillStyle = '#334155';
-    ctx.fill();
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = `800 11px ${FONT}`;
-    ctx.fillText(`${war.banner || '🦅'}旗`, banX + 24, infoY + 23.5);
-    this._addBtn(banX, infoY + 8, 48, 30, '切换军旗', () => game.cycleEmpireBanner());
-
-    // 若城邦有临时战损，展示醒目的一键免费修复横条（强调零永久毁城规则）
-    let tabY = infoY + (isWide ? 54 : 70);
-    if ((war.damagedCount || 0) > 0) {
-      roundRect(ctx, mx + 14, tabY, mw - 28, 28, 8);
-      ctx.fillStyle = 'rgba(180, 83, 9, 0.35)';
-      ctx.fill();
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#FDE68A';
-      ctx.font = `700 10.5px ${FONT}`;
-      ctx.fillText(`🔥 城防有 ${war.damagedCount} 处临时战损（绝不永久删建筑，3日自动修好）`, mx + 22, tabY + 14.5, mw - 140);
-      roundRect(ctx, mx + mw - 104, tabY + 4, 84, 20, 6);
-      ctx.fillStyle = '#10B981';
-      ctx.fill();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 10px ${FONT}`;
-      ctx.fillText('🛠 一键修复', mx + mw - 62, tabY + 14.5);
-      this._addBtn(mx + mw - 104, tabY + 4, 84, 20, '一键修复战损', () => game.repairCityDamage());
-      tabY += 34;
-    }
-
-    // 4 大标签切换条
-    const tabs = [
-      { id: 'expedition', label: '⚔ 全网出征' },
-      { id: 'legion', label: `🛡 军团整编 (${war.armyCount || 0}/${war.garrisonCount || 0})` },
-      { id: 'reports', label: `📜 战报复仇 (${game.warInbox.length})` },
-      { id: 'ladder', label: '🏆 帝国天梯' },
-    ];
-    const tGap = 6;
-    const tW = Math.floor((mw - 28 - tGap * (tabs.length - 1)) / tabs.length);
-    tabs.forEach((tb, i) => {
-      const bx = mx + 14 + i * (tW + tGap);
-      const active = game.warTab === tb.id;
-      roundRect(ctx, bx, tabY, tW, 30, 9);
-      ctx.fillStyle = active ? '#DC2626' : 'rgba(30, 41, 59, 0.9)';
-      ctx.fill();
-      ctx.strokeStyle = active ? '#FCA5A5' : 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = active ? 1.5 : 1;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 ${isWide ? 11.5 : 10}px ${FONT}`;
-      ctx.fillText(tb.label, bx + tW / 2, tabY + 15.5, tW - 8);
-      this._addBtn(bx, tabY, tW, 30, `征伐标签:${tb.id}`, () => game.setWarTab(tb.id));
-    });
-
-    const bodyY = tabY + 38;
-    const footH = 44;
-    const bodyH = my + mh - bodyY - footH - 10;
-
-    if (game.warTab === 'expedition') {
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = `700 10.5px ${FONT}`;
-      ctx.fillText(
-        game.warStatusMsg || '匹配 ±15% 公平战力城邦（攻城前享 20s 免费侦察，90s 实时攻城）',
-        mx + 16,
-        bodyY + 8,
-        mw - 32
-      );
-      const list = game.warOpponents || [];
-      const cardY0 = bodyY + 22;
-      const cGap = 8;
-      const cols = isWide ? Math.min(3, Math.max(1, list.length)) : 1;
-      const cardW = isWide ? Math.floor((mw - 28 - cGap * (cols - 1)) / cols) : mw - 28;
-      const cardH = isWide ? bodyH - 26 : Math.min(118, Math.floor((bodyH - 24 - cGap * 2) / 3));
-
-      list.slice(0, 3).forEach((opp, idx) => {
-        const cx = isWide ? mx + 14 + idx * (cardW + cGap) : mx + 14;
-        const cy = isWide ? cardY0 : cardY0 + idx * (cardH + cGap);
-        const oppLg = getEmpireLeague(opp.elo || 1000);
-        const garCnt = getArmyCount(opp.garrison);
-        const vPct = Math.round(computeVaultProtection(opp.buildings || []) * 100);
-        const wallCnt = (opp.buildings || []).filter((b) => b.id === 'city_wall' || b.id === 'city_gate').length;
-        const twCnt = (opp.buildings || []).filter((b) => b.id === 'watch_tower' || b.id === 'siege_bastion').length;
-
-        roundRect(ctx, cx, cy, cardW, cardH, 13);
-        ctx.fillStyle = opp.isNpc ? 'rgba(30, 41, 59, 0.92)' : 'rgba(15, 52, 67, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = opp.isNpc ? 'rgba(245, 158, 11, 0.45)' : 'rgba(56, 189, 248, 0.72)';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-
-        ctx.textAlign = 'left';
-        ctx.fillStyle = opp.isNpc ? '#FDE68A' : '#7DD3FC';
-        ctx.font = `800 10px ${FONT}`;
-        ctx.fillText(opp.isNpc ? '🏛 帝国战役城邦' : '🌐 全网真实玩家城邦', cx + 12, cy + 16);
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `900 ${isWide ? 14 : 13}px ${FONT}`;
-        ctx.fillText(`${opp.banner || '🛡'} ${opp.cityName}`, cx + 12, cy + 36, cardW - 24);
-
-        ctx.fillStyle = oppLg.color;
-        ctx.font = `800 11px ${FONT}`;
-        ctx.fillText(`${oppLg.badge} ${oppLg.name} · Elo ${opp.elo || 1000} · ⚔ 战力 ${opp.power || 300}`, cx + 12, cy + 56, cardW - 24);
-
-        ctx.fillStyle = '#CBD5E1';
-        ctx.font = `600 10.5px ${FONT}`;
-        ctx.fillText(`🧱 城墙 ${wallCnt} · 🏹 防御塔 ${twCnt} · 🛡 守军 ${garCnt}`, cx + 12, cy + 76, cardW - 24);
-
-        if (isWide) {
-          ctx.fillStyle = '#A7F3D0';
-          ctx.font = `700 10.5px ${FONT}`;
-          ctx.fillText(`💰 预计可掠：约 $${Math.round(Math.max(0, (opp.cash - 350) * (1 - vPct / 100) * 0.18))} · 物资 ${Math.round(Math.max(0, (opp.warSupplies - 30) * (1 - vPct / 100) * 0.18))}`, cx + 12, cy + 98, cardW - 24);
-          ctx.fillStyle = '#94A3B8';
-          ctx.font = `600 10px ${FONT}`;
-          ctx.fillText(`🪪 战码：${opp.cityId} · Lv.${opp.mayorTier || 1} 市长`, cx + 12, cy + 118, cardW - 24);
-        }
-
-        const atkBtnY = isWide ? cy + cardH - 44 : cy + cardH - 34;
-        const atkBtnX = isWide ? cx + 12 : cx + cardW - 118;
-        const atkBtnW = isWide ? cardW - 24 : 106;
-        const atkBtnH = isWide ? 34 : 26;
-        roundRect(ctx, atkBtnX, atkBtnY, atkBtnW, atkBtnH, 9);
-        ctx.fillStyle = '#DC2626';
-        ctx.fill();
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `800 12px ${FONT}`;
-        ctx.fillText('⚔ 侦察出征', atkBtnX + atkBtnW / 2, atkBtnY + atkBtnH / 2 + 0.5);
-        this._addBtn(atkBtnX, atkBtnY, atkBtnW, atkBtnH, `出征:${opp.cityId}`, () =>
-          game.startSiegeAgainst(opp, { friendly: false })
-        );
-      });
-    } else if (game.warTab === 'legion') {
-      const unlocked = eng.getUnlockedUnits();
-      const rowH = Math.floor((bodyH - 22) / ROMAN_UNITS.length);
-      ROMAN_UNITS.forEach((u, idx) => {
-        const ry = bodyY + idx * rowH;
-        const canRec = !!unlocked[u.id];
-        const expCnt = eng.army[u.id] || 0;
-        const garCnt = eng.garrison[u.id] || 0;
-
-        roundRect(ctx, mx + 14, ry, mw - 28, rowH - 6, 11);
-        ctx.fillStyle = canRec ? 'rgba(30, 41, 59, 0.94)' : 'rgba(15, 23, 42, 0.72)';
-        ctx.fill();
-        ctx.strokeStyle = canRec ? `${u.color}88` : 'rgba(148, 163, 184, 0.22)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `900 13px ${FONT}`;
-        ctx.fillText(`${u.icon} ${u.name}`, mx + 24, ry + 18);
-        ctx.fillStyle = '#FDE68A';
-        ctx.font = `700 10.5px ${FONT}`;
-        ctx.fillText(`$${u.costCash} · 📦${u.costSupplies} · 👥${u.popCost} · 军饷$${u.upkeep}/日`, mx + 142, ry + 18, mw - 310);
-
-        ctx.fillStyle = '#94A3B8';
-        ctx.font = `600 10px ${FONT}`;
-        ctx.fillText(
-          canRec ? u.roleDesc : `🔒 需建造「${FACILITY_MAP[u.reqFacility]?.name || u.reqFacility}」解锁`,
-          mx + 24,
-          ry + 38,
-          mw - 240
-        );
-
-        ctx.fillStyle = '#E2E8F0';
-        ctx.font = `800 11px ${FONT}`;
-        ctx.fillText(`⚔ 远征 ${expCnt}   🛡 守城 ${garCnt}`, mx + 24, ry + Math.min(rowH - 16, 56));
-
-        // 右侧招募与调防按钮组
-        const bw = isWide ? 66 : 54;
-        const bh = 26;
-        const by = ry + Math.floor((rowH - 6 - bh) / 2);
-        const rx = mx + mw - 24;
-        const actions = [
-          { lbl: '+远征', id: `招募远征:${u.id}`, col: canRec ? '#DC2626' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, false) },
-          { lbl: '+守城', id: `招募守城:${u.id}`, col: canRec ? '#0284C7' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, true) },
-          { lbl: '⇄调防', id: `调防:${u.id}`, col: expCnt > 0 || garCnt > 0 ? '#475569' : '#1E293B', dis: expCnt <= 0 && garCnt <= 0, fn: () => game.transferArmyUnit(u.id, expCnt > 0 ? 'toGarrison' : 'toArmy') },
-        ];
-        actions.forEach((act, ai) => {
-          const ax = rx - (actions.length - ai) * (bw + 5) + 5;
-          roundRect(ctx, ax, by, bw, bh, 7);
-          ctx.fillStyle = act.col;
-          ctx.fill();
-          ctx.textAlign = 'center';
-          ctx.fillStyle = act.dis ? '#64748B' : '#FFFFFF';
-          ctx.font = `800 10.5px ${FONT}`;
-          ctx.fillText(act.lbl, ax + bw / 2, by + bh / 2 + 0.5);
-          this._addBtn(ax, by, bw, bh, act.id, act.fn, act.dis);
-        });
-      });
-    } else if (game.warTab === 'reports') {
-      const logs = game.warInbox || [];
-      if (!logs.length) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#94A3B8';
-        ctx.font = `700 13px ${FONT}`;
-        ctx.fillText('尚无出征或守城战报，快去「全网出征」打响第一战吧！', mx + mw / 2, bodyY + bodyH / 2);
-      } else {
-        const show = logs.slice(0, 6);
-        const rh = Math.min(54, Math.floor(bodyH / Math.max(1, show.length)));
-        show.forEach((rep, i) => {
-          const ry = bodyY + i * rh;
-          const isDef = rep.role === 'defender';
-          const starsTxt = '★'.repeat(rep.stars || 0) + '☆'.repeat(Math.max(0, 3 - (rep.stars || 0)));
-          const eloD = isDef ? rep.defenderEloDelta : rep.attackerEloDelta ?? rep.eloDelta ?? 0;
-
-          roundRect(ctx, mx + 14, ry, mw - 28, rh - 6, 10);
-          ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-          ctx.fill();
-          ctx.textAlign = 'left';
-          ctx.fillStyle = isDef ? '#38BDF8' : '#FCA5A5';
-          ctx.font = `800 11.5px ${FONT}`;
-          ctx.fillText(
-            `${isDef ? '🛡 守城' : '⚔ 攻城'} · ${isDef ? rep.attackerName : rep.defenderName}  ${starsTxt} (${rep.destructionPct}%)`,
-            mx + 24,
-            ry + 16,
-            mw - 200
-          );
-          ctx.fillStyle = '#CBD5E1';
-          ctx.font = `600 10px ${FONT}`;
-          ctx.fillText(
-            `${rep.friendly ? '友谊切磋(0损)' : `掠夺 $${rep.lootCash || 0} / 📦${rep.lootSupplies || 0} · Elo ${eloD >= 0 ? '+' : ''}${eloD}`}`,
-            mx + 24,
-            ry + 35,
-            mw - 200
-          );
-
-          let rightCursor = mx + mw - 22;
-          if (rep.canRevenge) {
-            rightCursor -= 66;
-            roundRect(ctx, rightCursor, ry + 10, 62, 26, 7);
-            ctx.fillStyle = '#DC2626';
-            ctx.fill();
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#FFFFFF';
-            ctx.font = `800 10.5px ${FONT}`;
-            ctx.fillText('🔥 复仇', rightCursor + 31, ry + 23.5);
-            this._addBtn(rightCursor, ry + 10, 62, 26, `复仇:${rep.battleId}`, () =>
-              game.challengeByWarCode(rep.attackerId, { friendly: false, revengeOf: rep.battleId })
-            );
-            rightCursor -= 6;
-          }
-          if (rep.replay && rep.replay.defenderSnapshot?.buildings) {
-            rightCursor -= 66;
-            roundRect(ctx, rightCursor, ry + 10, 62, 26, 7);
-            ctx.fillStyle = '#0284C7';
-            ctx.fill();
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#FFFFFF';
-            ctx.font = `800 10.5px ${FONT}`;
-            ctx.fillText('▶ 回放', rightCursor + 31, ry + 23.5);
-            this._addBtn(rightCursor, ry + 10, 62, 26, `回放:${rep.battleId}`, () =>
-              game.startSiegeAgainst(rep.replay.defenderSnapshot, { friendly: true, replay: { ...rep.replay, seed: rep.seed } })
-            );
-          }
-        });
-      }
-    } else if (game.warTab === 'ladder') {
-      const leaders = (game.warLeaderboard || []).slice(0, 8);
-      const rh = Math.min(42, Math.floor(bodyH / Math.max(1, leaders.length)));
-      leaders.forEach((ld, idx) => {
-        const ry = bodyY + idx * rh;
-        const lg = getEmpireLeague(ld.elo || 1000);
-        const isSelf = ld.cityId === war.cityId;
-        roundRect(ctx, mx + 14, ry, mw - 28, rh - 5, 9);
-        ctx.fillStyle = isSelf ? 'rgba(14, 116, 144, 0.45)' : 'rgba(30, 41, 59, 0.88)';
-        ctx.fill();
-        ctx.textAlign = 'left';
-        ctx.fillStyle = idx < 3 ? '#FDE047' : '#94A3B8';
-        ctx.font = `900 12px ${FONT}`;
-        ctx.fillText(`#${idx + 1}`, mx + 24, ry + (rh - 5) / 2);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `800 12px ${FONT}`;
-        ctx.fillText(`${ld.banner || '🦅'} ${ld.cityName}${isSelf ? '（我）' : ''}`, mx + 56, ry + (rh - 5) / 2, mw - 250);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = lg.color;
-        ctx.font = `800 11px ${FONT}`;
-        ctx.fillText(`${lg.badge} Elo ${ld.elo} · ⚔ ${ld.power}`, mx + mw - 24, ry + (rh - 5) / 2);
-      });
-    }
-
-    // 底部操作按钮条
-    const footY = my + mh - footH - 4;
-    const fBtns = [
-      { label: `🔄 换一批对手 (-$${REROLL_COST})`, id: '换一批对手', col: '#334155', fn: () => game.refreshMatchmaking({ paid: true }) },
-      { label: '🤝 战码好友切磋', id: '战码约战', col: '#0284C7', fn: () => game.promptFriendChallenge() },
-      { label: '🧱 建造城防军营', id: '前往军政建造', col: '#B45309', fn: () => game.openBuildPanel('military', 'city_wall') },
-    ];
-    const fGap = 8;
-    const fW = Math.floor((mw - 28 - fGap * (fBtns.length - 1)) / fBtns.length);
-    fBtns.forEach((fb, i) => {
-      const fx = mx + 14 + i * (fW + fGap);
-      roundRect(ctx, fx, footY, fW, 34, 10);
-      ctx.fillStyle = fb.col;
-      ctx.fill();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `800 ${isWide ? 12 : 10.5}px ${FONT}`;
-      ctx.fillText(fb.label, fx + fW / 2, footY + 17.5, fW - 8);
-      this._addBtn(fx, footY, fW, 34, fb.id, fb.fn);
-    });
+    return renderWarRoomModal(this, ctx, game, H);
   }
 
-  // ============ 15. 90 秒罗马帝国实时异步攻城战场渲染与战术 HUD ============
-
   _renderSiegeBattle(ctx, game, H) {
-    const W = this.W;
-    const battle = game.battle;
-    const cam = game.battleCam;
-    const t = game.vfx.time || 0;
-    const tw = ISO_TW * cam.zoom;
-    const th = ISO_TH * cam.zoom;
-
-    // 战场背景（深海/硝烟微暖苍穹）
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#0C243B');
-    bg.addColorStop(1, '#102F4C');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    const vis = this._getVisibleGridRange(cam, H, W, 3);
-    const roadMap = new Map();
-    for (const b of battle.defender.buildings || []) {
-      const d = FACILITY_MAP[b.id];
-      if (d?.isRoad || d?.isTrack) roadMap.set(`${b.x},${b.y}`, b);
-    }
-
-    // 1) 绘制敌城真实 48×48 地形 + 桥梁 + 绿色边界/金色海滩可部署登陆点
-    for (let sum = vis.minX + vis.minY; sum <= vis.maxX + vis.maxY; sum++) {
-      const xStart = Math.max(vis.minX, sum - vis.maxY);
-      const xEnd = Math.min(vis.maxX, sum - vis.minY);
-      for (let gx = xStart; gx <= xEnd; gx++) {
-        const gy = sum - gx;
-        const unlocked = battle._isUnlocked(gx, gy);
-        const ter = battle._terrainAt(gx, gy);
-        const [sx, sy] = this.gridToScreen(gx, gy, cam, H, W);
-
-        isoDiamond(ctx, sx, sy, tw * 1.01, th * 1.01);
-        if (ter === 'water') ctx.fillStyle = unlocked ? '#0EA5E9' : '#0B4F78';
-        else if (ter === 'sand') ctx.fillStyle = unlocked ? '#EAB308' : '#78663B';
-        else if (ter === 'hill') ctx.fillStyle = unlocked ? '#3F8E47' : '#234C2B';
-        else ctx.fillStyle = unlocked ? '#6BBF59' : '#2E5B3A';
-        ctx.fill();
-
-        if (unlocked && battle.deployTileSet.has(`${gx},${gy}`) && !battle.isReplay && battle.phase !== 'finished') {
-          const pulse = 0.25 + 0.22 * Math.sin(t * 4.5 + (gx + gy) * 0.4);
-          isoDiamond(ctx, sx, sy, tw * 0.9, th * 0.9);
-          ctx.fillStyle = ter === 'sand' ? `rgba(250, 204, 21, ${pulse})` : `rgba(52, 211, 153, ${pulse})`;
-          ctx.fill();
-          ctx.strokeStyle = ter === 'sand' ? 'rgba(254, 240, 138, 0.75)' : 'rgba(110, 231, 183, 0.65)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-
-        const rObj = roadMap.get(`${gx},${gy}`);
-        if (rObj) {
-          this._drawRoad(ctx, sx, sy, tw, th, rObj.roadMask || 15, rObj.id, 0, false, !!rObj.isBridge, 0, false, gx, gy);
-        }
-      }
-    }
-
-    // 2) 侦察阶段显示敌方防御塔射程圈（帮助规划突破口）
-    if (battle.phase === 'scout') {
-      for (const twObj of battle.targets) {
-        if (!twObj.isTower || twObj.destroyed) continue;
-        this._drawCoverageRing(ctx, twObj.cx, twObj.cy, twObj.attackRange, '#EF4444', cam, H);
-      }
-    }
-
-    // 3) 按等距深度绘制所有建筑目标（未毁显示完整 2.5D 建筑+血条，已毁显示废墟烟痕）
-    const sortedTargets = battle.targets.slice().sort((a, b) => a.cx + a.cy - (b.cx + b.cy));
-    for (const tg of sortedTargets) {
-      const [sx, sy] = this.gridToScreen(tg.cx, tg.cy, cam, H, W);
-      if (tg.destroyed) {
-        isoDiamond(ctx, sx, sy, tw * tg.fw * 0.72, th * tg.fh * 0.72);
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
-        ctx.fill();
-        ctx.textAlign = 'center';
-        ctx.font = `700 ${Math.max(10, Math.round(13 * cam.zoom))}px ${FONT}`;
-        ctx.fillText('🔥', sx, sy - 4 * cam.zoom);
-        continue;
-      }
-      this._drawFacility(ctx, sx, sy, tw, th, { id: tg.id, level: tg.level, wallMask: 15 }, 0, t, false, false, tg.x, tg.y);
-      if (tg.hp < tg.maxHp || tg.isHall || tg.isVault || tg.isTower) {
-        const bw = Math.max(24, 34 * cam.zoom);
-        const by = sy - (tg.isTower ? 46 : 30) * cam.zoom;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-        ctx.fillRect(sx - bw / 2, by, bw, 4.5);
-        ctx.fillStyle = tg.isHall ? '#FBBF24' : tg.isTower ? '#EF4444' : '#34D399';
-        ctx.fillRect(sx - bw / 2, by, Math.max(2, bw * (tg.hp / Math.max(1, tg.maxHp))), 4.5);
-      }
-    }
-
-    // 4) 绘制活跃攻守双方罗马军团单位与血条
-    const aliveUnits = battle.units.filter((u) => u.alive).sort((a, b) => a.x + a.y - (b.x + b.y));
-    for (const u of aliveUnits) {
-      const [ux, uy] = this.gridToScreen(u.x, u.y, cam, H, W);
-      const uDef = ROMAN_UNIT_MAP[u.id] || ROMAN_UNITS[0];
-      const r = Math.max(6, (u.id === 'siege_ram' ? 11 : 8.5) * cam.zoom);
-      const bob = Math.abs(Math.sin(t * 9 + u.uid)) * 2.5 * cam.zoom;
-
-      // 龟甲阵金盾光环 / 鹰旗冲锋红环
-      if (u.side === 'attacker' && battle.tacticActive.testudo > 0 && (u.id === 'legionary' || u.id === 'siege_ram')) {
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(ux, uy - bob, r + 4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (u.side === 'attacker' && battle.tacticActive.eagle_charge > 0) {
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(ux, uy - bob, r + 6, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(ux, uy + 2, r * 0.9, r * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = u.side === 'attacker' ? uDef.color : '#2563EB';
-      ctx.beginPath();
-      ctx.arc(ux, uy - bob - r * 0.4, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = u.side === 'attacker' ? '#FEF08A' : '#BAE6FD';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.textAlign = 'center';
-      ctx.font = `700 ${Math.max(9, Math.round(r * 1.15))}px ${FONT}`;
-      ctx.fillText(uDef.icon, ux, uy - bob - r * 0.35);
-
-      const hbw = Math.max(16, r * 2.2);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-      ctx.fillRect(ux - hbw / 2, uy - bob - r * 1.75, hbw, 3.2);
-      ctx.fillStyle = u.side === 'attacker' ? '#4ADE80' : '#38BDF8';
-      ctx.fillRect(ux - hbw / 2, uy - bob - r * 1.75, Math.max(1, hbw * (u.hp / Math.max(1, u.maxHp))), 3.2);
-    }
-
-    // 5) 绘制箭矢、弩箭、巨石弹道与攻城集火冲击波
-    for (const p of battle.projectiles) {
-      const prog = 1 - p.ttl / Math.max(0.05, p.maxTtl);
-      const px = p.x + (p.tx - p.x) * prog;
-      const py = p.y + (p.ty - p.y) * prog;
-      const [sx, sy] = this.gridToScreen(px, py, cam, H, W);
-      const arc = Math.sin(prog * Math.PI) * (p.kind === 'boulder' ? 32 : 14) * cam.zoom;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(sx, sy - arc, p.kind === 'boulder' ? 4.5 : 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (const fx of battle.tacticFx) {
-      if (fx.type === 'volley') {
-        const [sx, sy] = this.gridToScreen(fx.x, fx.y, cam, H, W);
-        const rad = (1.6 - fx.ttl) * 34 + 12;
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(sx, sy, rad, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-
-    // 6) 顶部攻城战况 HUD（敌城名 + 倒计时 + 摧毁度 + 3 星进度 + 收兵按钮）
-    const topW = Math.min(W - 20, 760);
-    const topX = (W - topW) / 2;
-    roundRect(ctx, topX, 10, topW, 46, 13);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    const phaseTxt = battle.isReplay
-      ? `▶ 回放 ${Math.ceil(battle.battleLeft)}s`
-      : battle.phase === 'scout'
-        ? `🔭 侦察 ${Math.ceil(battle.scoutLeft)}s（点击绿/金边部署）`
-        : `⚔ 攻城 ${Math.ceil(battle.battleLeft)}s`;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `900 13px ${FONT}`;
-    ctx.fillText(`${battle.defender.banner || '🛡'} ${battle.defender.cityName}`, topX + 14, 25, topW * 0.42);
-    ctx.fillStyle = battle.phase === 'scout' ? '#FDE047' : '#FCA5A5';
-    ctx.font = `800 11px ${FONT}`;
-    ctx.fillText(phaseTxt, topX + 14, 43, topW * 0.48);
-
-    const stars = battle.getStars();
-    const pct = battle.getDestructionPct();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#FBBF24';
-    ctx.font = `900 16px ${FONT}`;
-    ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), topX + topW * 0.66, 26);
-    ctx.fillStyle = '#E2E8F0';
-    ctx.font = `800 11px ${FONT}`;
-    ctx.fillText(`摧毁度 ${pct}%`, topX + topW * 0.66, 44);
-
-    const retW = 86;
-    const retX = topX + topW - retW - 10;
-    roundRect(ctx, retX, 18, retW, 30, 8);
-    ctx.fillStyle = '#475569';
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 11.5px ${FONT}`;
-    ctx.fillText(battle.isReplay ? '✕ 退出回放' : '🏳 收兵结算', retX + retW / 2, 33.5);
-    this._addBtn(retX, 18, retW, 30, '攻城收兵', () => (battle.isReplay ? game.exitBattleToCity() : game.retreatBattle()));
-
-    // 7) 底部军团部署栏 + 三大统帅战术栏
-    if (!battle.isReplay && !game.battleResult) {
-      const dockW = Math.min(W - 16, 780);
-      const dockX = (W - dockW) / 2;
-      const dockH = 82;
-      const dockY = H - dockH - 8;
-      roundRect(ctx, dockX, dockY, dockW, dockH, 14);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-
-      const totalBtns = ROMAN_UNITS.length + COMMANDER_TACTICS.length;
-      const gap = 6;
-      const bw = Math.floor((dockW - 20 - gap * (totalBtns - 1)) / totalBtns);
-
-      ROMAN_UNITS.forEach((u, i) => {
-        const bx = dockX + 10 + i * (bw + gap);
-        const rem = battle.remainingArmy[u.id] || 0;
-        const sel = game.battleSelectedUnit === u.id;
-        roundRect(ctx, bx, dockY + 8, bw, dockH - 16, 10);
-        ctx.fillStyle = sel ? `${u.color}55` : 'rgba(30, 41, 59, 0.9)';
-        ctx.fill();
-        ctx.strokeStyle = sel ? '#FDE047' : rem > 0 ? u.color : 'rgba(148, 163, 184, 0.25)';
-        ctx.lineWidth = sel ? 2 : 1;
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.font = `700 20px ${FONT}`;
-        ctx.fillText(u.icon, bx + bw / 2, dockY + 28);
-        ctx.fillStyle = rem > 0 ? '#FFFFFF' : '#64748B';
-        ctx.font = `800 10.5px ${FONT}`;
-        ctx.fillText(`${u.short} ×${rem}`, bx + bw / 2, dockY + 56, bw - 6);
-        this._addBtn(bx, dockY + 8, bw, dockH - 16, `选择兵种:${u.id}`, () => game.selectBattleUnit(u.id), rem <= 0);
-      });
-
-      COMMANDER_TACTICS.forEach((tc, i) => {
-        const bx = dockX + 10 + (ROMAN_UNITS.length + i) * (bw + gap);
-        const cd = Math.ceil(battle.tacticCd[tc.id] || 0);
-        const active = (battle.tacticActive[tc.id] || 0) > 0;
-        const locked = tc.reqWarSenate && !battle.hasWarSenate;
-        const dis = locked || cd > 0;
-        roundRect(ctx, bx, dockY + 8, bw, dockH - 16, 10);
-        ctx.fillStyle = active ? `${tc.color}66` : dis ? 'rgba(15, 23, 42, 0.75)' : 'rgba(127, 29, 29, 0.65)';
-        ctx.fill();
-        ctx.strokeStyle = active ? '#FFFFFF' : dis ? 'rgba(148, 163, 184, 0.22)' : tc.color;
-        ctx.lineWidth = active ? 2 : 1.2;
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.font = `700 19px ${FONT}`;
-        ctx.fillText(tc.icon, bx + bw / 2, dockY + 28);
-        ctx.fillStyle = dis ? '#94A3B8' : '#FEF08A';
-        ctx.font = `800 10px ${FONT}`;
-        ctx.fillText(locked ? '🔒军政厅' : cd > 0 ? `${cd}s` : tc.short, bx + bw / 2, dockY + 56, bw - 6);
-        this._addBtn(bx, dockY + 8, bw, dockH - 16, `战术:${tc.id}`, () => game.triggerBattleTactic(tc.id), dis);
-      });
-    }
-
-    this._renderBanners(ctx, game);
-
-    // 8) 战后结算战果卡
-    if (game.battleResult) {
-      const r = game.battleResult;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-      ctx.fillRect(0, 0, W, H);
-      const cw = Math.min(440, W - 28);
-      const ch = 310;
-      const cx = (W - cw) / 2;
-      const cy = (H - ch) / 2;
-      roundRect(ctx, cx, cy, cw, ch, 18);
-      ctx.fillStyle = '#0F172A';
-      ctx.fill();
-      ctx.strokeStyle = r.victory ? '#FBBF24' : '#64748B';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = r.victory ? '#FDE047' : '#CBD5E1';
-      ctx.font = `900 22px ${FONT}`;
-      ctx.fillText(r.victory ? '🏆 攻城大捷 · IMPERATOR!' : '🛡 攻势受挫 · 守城告捷', W / 2, cy + 36);
-
-      ctx.fillStyle = '#FBBF24';
-      ctx.font = `900 32px ${FONT}`;
-      ctx.fillText('★'.repeat(r.stars) + '☆'.repeat(3 - r.stars), W / 2, cy + 78);
-
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = `700 11.5px ${FONT}`;
-      ctx.fillText(
-        `${r.defenderName} · 摧毁度 ${r.destructionPct}% · ${r.serverVerified ? '✓ 全网服务端确定性裁定' : r.friendly ? '友谊切磋（0 战损）' : '帝国战役结算'}`,
-        W / 2,
-        cy + 112
-      );
-
-      roundRect(ctx, cx + 20, cy + 132, cw - 40, 102, 12);
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-      ctx.fill();
-      ctx.fillStyle = '#F8FAFC';
-      ctx.font = `800 13px ${FONT}`;
-      ctx.fillText(`💰 战利品：+$${r.lootCash} 现金 · +${r.lootSupplies} 军备物资`, W / 2, cy + 158);
-      ctx.fillStyle = r.attackerEloDelta >= 0 ? '#4ADE80' : '#F87171';
-      ctx.font = `800 13px ${FONT}`;
-      ctx.fillText(`🏅 天梯 Elo：${r.attackerEloDelta >= 0 ? '+' : ''}${r.attackerEloDelta}${r.gloryMedals ? ' · 👑 +1 荣耀勋章' : ''}`, W / 2, cy + 186);
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = `600 10.5px ${FONT}`;
-      ctx.fillText(
-        `金库保护 ${Math.round((r.vaultProtectPct || 0) * 100)}% · 守方建筑零永久损毁${r.shieldHours ? ` · 自动获 ${r.shieldHours}h 休战护盾` : ''}`,
-        W / 2,
-        cy + 214,
-        cw - 56
-      );
-
-      roundRect(ctx, cx + 44, cy + ch - 54, cw - 88, 38, 12);
-      ctx.fillStyle = '#10B981';
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `900 14px ${FONT}`;
-      ctx.fillText('🏛 凯旋返回我的城市', W / 2, cy + ch - 35);
-      this._addBtn(cx + 44, cy + ch - 54, cw - 88, 38, '返回我的城市', () => game.exitBattleToCity());
-    }
+    return renderSiegeBattle(this, ctx, game, H);
   }
 
   _drawCloseBtn(ctx, x, y, onClick) {

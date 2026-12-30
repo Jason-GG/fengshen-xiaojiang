@@ -1,4 +1,4 @@
-// 本地全栈预览服务器：同时托管 dist/web 静态站点与 /api/* 罗马帝国联机对战后端（SQLite）
+// 本地全栈预览服务器：同时托管 dist/web 静态站点与 /api/* 现代都市争霸联机对战后端（SQLite）
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname, resolve } from 'node:path';

@@ -1,9 +1,9 @@
-// 零外部依赖 Node 22 内置 node:sqlite 帝国联机数据库（城邦防线快照、公平匹配、确定性战报、休战护盾、复仇与天梯）
+// 零外部依赖 Node 22 内置 node:sqlite 都市争霸联机数据库（现代城防快照、公平匹配、确定性战报、休战护盾、复仇与天梯）
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getEmpireLeague, pickFallbackOpponents, computeCityCombatPower, normalizeArmy } from '../src/warfare.js';
+import { getCityLeague, pickFallbackOpponents, computeCityCombatPower, normalizeArmy } from '../src/warfare.js';
 
 function hashToken(token) {
   return createHash('sha256').update(String(token || '')).digest('hex');
@@ -37,7 +37,7 @@ export class WarDatabase {
         mayor_tier INTEGER NOT NULL,
         power INTEGER NOT NULL,
         elo INTEGER NOT NULL DEFAULT 1000,
-        league TEXT NOT NULL DEFAULT 'centurion',
+        league TEXT NOT NULL DEFAULT 'pioneer',
         shield_until INTEGER NOT NULL DEFAULT 0,
         wins INTEGER NOT NULL DEFAULT 0,
         losses INTEGER NOT NULL DEFAULT 0,
@@ -116,8 +116,8 @@ export class WarDatabase {
       return { ok: false, status: 400, error: '缺少城邦快照数据' };
     }
     const cityId = sanitizeCityId(snapshot.cityId);
-    if (!cityId || cityId.startsWith('NPC-')) {
-      return { ok: false, status: 400, error: '无效的城邦战码 cityId' };
+    if (!cityId || cityId.startsWith('NPC-') || cityId.startsWith('AI-')) {
+      return { ok: false, status: 400, error: '无效的城市战码 cityId' };
     }
     if (!token || String(token).length < 8) {
       return { ok: false, status: 401, error: '缺少城邦身份令牌' };
@@ -133,18 +133,18 @@ export class WarDatabase {
     const mayorTier = Math.max(1, Math.min(5, Math.floor(Number(snapshot.mayorTier) || 1)));
     const happiness = Math.max(0, Math.min(100, Math.round(Number(snapshot.happiness ?? 75))));
     const innovation = Math.max(0, Math.min(100, Math.round(Number(snapshot.innovation ?? 40))));
-    const cityName = String(snapshot.cityName || '罗马新城').trim().slice(0, 32) || '罗马新城';
-    const banner = String(snapshot.banner || '🦅').slice(0, 8);
+    const cityName = String(snapshot.cityName || '理想新城').trim().slice(0, 32) || '理想新城';
+    const banner = String(snapshot.banner || '🏙').slice(0, 8);
     const mapId = ['sunny_bay', 'twin_rivers', 'emerald_coast'].includes(snapshot.mapId) ? snapshot.mapId : 'sunny_bay';
 
     // 服务端重新计算权威战力，防止客户端伪造战力刷低分段
     const power = computeCityCombatPower({ mayorTier, buildings, garrison, happiness, innovation });
     const elo = existing ? existing.elo : 1000;
-    const league = getEmpireLeague(elo).id;
+    const league = getCityLeague(elo).id;
     const shieldUntil = existing ? existing.shield_until : 0;
 
     const cleanSnap = {
-      version: 1,
+      version: 2,
       cityId,
       cityName,
       banner,
@@ -276,7 +276,7 @@ export class WarDatabase {
       const atkRow = this.db.prepare('SELECT elo, wins, losses, glory_medals FROM cities WHERE city_id = ?').get(attackerId);
       if (atkRow) {
         const nextElo = Math.max(400, atkRow.elo + result.attackerEloDelta);
-        const nextLeague = getEmpireLeague(nextElo).id;
+        const nextLeague = getCityLeague(nextElo).id;
         this.db
           .prepare(
             `UPDATE cities SET elo=?, league=?, wins=?, losses=?, glory_medals=?, shield_until=0 WHERE city_id=?`
@@ -295,7 +295,7 @@ export class WarDatabase {
       const defRow = this.db.prepare('SELECT elo, def_wins, shield_until FROM cities WHERE city_id = ?').get(defenderId);
       if (defRow) {
         const nextDefElo = Math.max(400, defRow.elo + result.defenderEloDelta);
-        const nextDefLeague = getEmpireLeague(nextDefElo).id;
+        const nextDefLeague = getCityLeague(nextDefElo).id;
         const shieldUntil =
           result.shieldHours > 0
             ? Math.max(defRow.shield_until, now + result.shieldHours * 3600 * 1000)

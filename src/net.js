@@ -1,5 +1,5 @@
-// 双端联机征伐网络客户端（统一适配 H5 fetch 与微信小游戏 wx.request，离线自动无缝降级 NPC 帝国战役！）
-import { pickFallbackOpponents, getNpcEmpireCities, getEmpireLeague } from './warfare.js';
+// 双端都市争霸联机网络客户端（统一适配 H5 fetch 与微信小游戏 wx.request，离线自动无缝衔接 6 座现代 AI 电脑都市！）
+import { pickFallbackOpponents, getAiRivalCities, getCityLeague } from './warfare.js';
 
 export class WarNetClient {
   constructor(platform) {
@@ -20,7 +20,7 @@ export class WarNetClient {
     const base = this.getApiBase();
     if (!base || !this.platform || typeof this.platform.httpRequest !== 'function') {
       this.online = false;
-      this.lastError = '离线模式（本地/NPC 帝国池）';
+      this.lastError = '离线模式（可随时畅玩 AI 电脑都市争霸）';
       return { ok: false, offline: true, error: this.lastError };
     }
     const url = `${base.replace(/\/+$/, '')}${path}`;
@@ -31,7 +31,7 @@ export class WarNetClient {
       return res;
     }
     this.online = false;
-    this.lastError = (res && res.error) || '联机服务器暂不可达，已切换 NPC 帝国战役';
+    this.lastError = (res && res.error) || '联机服务器暂不可达，已切换本地 AI 对手池';
     return { ok: false, offline: true, error: this.lastError, status: res?.status || 0 };
   }
 
@@ -62,26 +62,40 @@ export class WarNetClient {
       ok: true,
       online: false,
       opponents: pickFallbackOpponents(power || 500, [cityId, ...excludeIds]),
-      note: '当前为离线/帝国战役匹配池',
+      note: '当前为离线/AI 电脑模拟对手池',
     };
   }
 
   async lookupWarCode(code) {
     const clean = String(code || '').trim().toUpperCase();
-    if (!clean) return { ok: false, error: '请输入有效城邦战码（如 RM-XXXXXX）' };
-    // 先查内置 NPC 战码
-    const npc = getNpcEmpireCities().find((c) => c.cityId.toUpperCase() === clean);
-    if (npc) return { ok: true, online: false, city: npc };
+    if (!clean) return { ok: false, error: '请输入有效城市战码（如 MC-XXXXXX 或 AI-PORT01）' };
+    // 先查内置 AI 电脑城邦战码
+    const aiCity = getAiRivalCities().find((c) => c.cityId.toUpperCase() === clean);
+    if (aiCity) return { ok: true, online: false, city: aiCity };
 
     const res = await this._request(`/cities/${encodeURIComponent(clean)}`, { method: 'GET' });
     if (res.ok && res.data && res.data.city) {
       return { ok: true, online: true, city: res.data.city };
     }
-    return { ok: false, online: this.online, error: res.data?.error || res.error || '未找到该城邦战码' };
+    return { ok: false, online: this.online, error: res.data?.error || res.error || '未找到该城市战码' };
   }
 
-  async submitBattle({ attackerCityId, playerToken, defenderCityId, attackerArmy, attackerHappiness, hasWarSenate, seed, commandLog, friendly = false, revengeOf = null, localResult = null }) {
-    if (String(defenderCityId || '').startsWith('NPC-')) {
+  async submitBattle({
+    attackerCityId,
+    playerToken,
+    defenderCityId,
+    attackerArmy,
+    attackerHappiness,
+    hasOrbitalRelay,
+    hasCooldownRelay,
+    seed,
+    commandLog,
+    friendly = false,
+    revengeOf = null,
+    localResult = null,
+  }) {
+    const defId = String(defenderCityId || '');
+    if (defId.startsWith('AI-') || defId.startsWith('NPC-')) {
       return { ok: true, online: false, verified: false, result: localResult };
     }
     const res = await this._request('/battles/submit', {
@@ -92,7 +106,8 @@ export class WarNetClient {
         defenderCityId,
         attackerArmy,
         attackerHappiness,
-        hasWarSenate,
+        hasOrbitalRelay: !!hasOrbitalRelay,
+        hasCooldownRelay: !!hasCooldownRelay,
         seed,
         commandLog,
         friendly,
@@ -118,7 +133,7 @@ export class WarNetClient {
     if (res.ok && res.data && Array.isArray(res.data.leaders) && res.data.leaders.length > 0) {
       return { ok: true, online: true, leaders: res.data.leaders };
     }
-    const fallback = getNpcEmpireCities().map((c) => ({
+    const fallback = getAiRivalCities().map((c) => ({
       cityId: c.cityId,
       cityName: c.cityName,
       banner: c.banner,
@@ -132,10 +147,10 @@ export class WarNetClient {
       fallback.push({
         cityId: localCity.cityId,
         cityName: localCity.cityName,
-        banner: localCity.banner || '🦅',
+        banner: localCity.banner || '🏙',
         elo: localCity.elo || 1000,
         power: localCity.power || 200,
-        league: getEmpireLeague(localCity.elo || 1000).id,
+        league: getCityLeague(localCity.elo || 1000).id,
         mayorTier: localCity.mayorTier || 1,
         isSelf: true,
       });
