@@ -6,6 +6,7 @@ import { getFacilityFootprint } from '../config.js';
 import { MaterialPalette, MeshBuilder, instantiateTemplate } from './primitives.js';
 import { buildZoneOrUtility } from './buildings-zones.js';
 import { buildCivicOrLandmark } from './buildings-civic.js';
+import { buildDefenseOrMilitary } from './buildings-defense.js';
 
 export { MaterialPalette };
 
@@ -74,7 +75,8 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
             : isCorner
               ? 1
               : 0;
-  const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}:${overWater ? 1 : 0}`;
+  const wallMask = id === 'defense_wall' || id === 'defense_gate' ? b.wallMask || 0 : 0;
+  const tplKey = `${id}:${lv}:${cleanTech ? 1 : 0}:${variant}:${overWater ? 1 : 0}:${wallMask}`;
 
   const tpl = pal.getTemplate(tplKey, (builder) => {
     const shared = getSharedMaterials(pal);
@@ -129,7 +131,8 @@ export function createBuildingMesh(b, pal, gx = 0, gy = 0) {
 
     const handled =
       buildZoneOrUtility(builder, pal, id, lv, cleanTech, variant, shared) ||
-      buildCivicOrLandmark(builder, pal, id, lv, shared, { isCorner });
+      buildCivicOrLandmark(builder, pal, id, lv, shared, { isCorner }) ||
+      buildDefenseOrMilitary(id, lv, builder, pal, shared, b);
     if (!handled) {
       builder.box(shared.creamMat, 0, 0.28, 0, 0.68, 0.46, 0.68);
     }

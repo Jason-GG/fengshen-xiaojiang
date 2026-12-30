@@ -288,7 +288,7 @@ tapBtn('示范城开局');
 await step(4);
 assert.equal(game.visitingShowcase, false, '载入示范城预设后应转为可游玩城市');
 assert.equal(game.engine.stats.unlockedSectors, 16, '示范城预设应解锁 16 个行政区');
-assert.ok(Object.values(game.engine.stats.counts).filter((c) => c > 0).length >= 46, '示范城预设应完整包含 46 类设施');
+assert.ok(Object.values(game.engine.stats.counts).filter((c) => c > 0).length >= 55, '示范城预设应完整包含 55 类设施（含 9 项城防军政）');
 
 game.engine.setSpeed(3);
 await step(120, 33);

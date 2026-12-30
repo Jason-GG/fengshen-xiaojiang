@@ -428,7 +428,8 @@ export class Scene3D {
         } else {
           activeIndices.add(tile.idx);
           const isCornerMetro = b.id === 'metro_station' && ((b.trackMask || 0) & (1 | 4)) !== 0 && ((b.trackMask || 0) & (2 | 8)) !== 0;
-          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}:${b.isOverWater ? 1 : 0}`;
+          const wallMask = b.id === 'defense_wall' || b.id === 'defense_gate' ? b.wallMask || 0 : 0;
+          const bKey = `${b.id}:${b.level || 1}:${b.cleanTech ? 1 : 0}:${isCornerMetro ? 1 : 0}:${b.isOverWater ? 1 : 0}:${wallMask}`;
           const [fw, fh] = getFacilityFootprint(def);
           const [cx, cy] = eng.getFootprintCenter(tile.x, tile.y, def);
           let baseY = 0;

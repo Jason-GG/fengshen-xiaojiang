@@ -74,7 +74,7 @@ test('现代都市建城即建防：零罗马建筑、市政基建直连城防�
   assert.equal(eng.garrison.vanguard, 1);
 
   const migrated = normalizeArmy({ legionary: 3, archer: 2, cavalry: 1, siege_ram: 1 });
-  assert.deepEqual(migrated, { vanguard: 3, drone: 2, striker: 1, railgun: 1 });
+  assert.deepEqual(migrated, { vanguard: 3, drone: 2, breacher: 0, striker: 1, railgun: 1 });
 
   const exported = eng.exportState();
   const restored = new CityEngine({ mapId: 'sunny_bay', savedCity: exported, rng: makeRng(102) });
@@ -442,4 +442,107 @@ test('全网联机 Node/SQLite 服务器端到端集成：城邦同步、防越�
   } finally {
     await srv.close();
   }
+});
+
+test('罗马帝国时代式现代城防建造与攻防深度机制：9项城防工事、墙体自动拼接与阻挡/破壁工兵爆破、闸门友军通行、防空塔克无人机、导弹堡溅射、地下金库85%护财与Lv.1→3升级', () => {
+  const eng = new CityEngine({ mapId: 'sunny_bay', cityName: '钢铁要塞城', rng: makeRng(808) });
+  eng.mayorTier = 3;
+  eng.cash = 30000;
+  eng.warSupplies = 900;
+  const [hx, hy] = eng.stats.cityHallPos;
+
+  // 1) 建造全套 9 项现代城防工事与军政设施（含道路上直接架设装甲闸门 + 拖拽连建合金防壁！）
+  assert.equal(eng.build(hx - 2, hy, 'defense_wall').ok, true);
+  assert.equal(eng.build(hx - 2, hy + 1, 'defense_gate').ok, true, '装甲闸门应可直接建于主干道上替换并维持道路连通');
+  assert.equal(eng.build(hx - 2, hy + 2, 'defense_wall').ok, true);
+  assert.equal(eng.tileAt(hx - 2, hy + 1).building.wallMask, 1 | 4, '装甲闸门应与南北相邻防壁自动拼接 wallMask');
+
+  assert.equal(eng.build(hx - 1, hy - 1, 'sentry_turret').ok, true);
+  assert.equal(eng.build(hx + 1, hy - 1, 'emp_tower').ok, true);
+  assert.equal(eng.build(CORE_OFFSET + 1, CORE_OFFSET + 1, 'missile_battery').ok, true);
+  assert.equal(eng.build(hx + 1, hy + 2, 'armored_vault').ok, true);
+  assert.equal(eng.build(hx - 1, hy + 2, 'military_barracks').ok, true);
+  assert.equal(eng.build(hx + 2, hy + 2, 'armor_depot').ok, true);
+  assert.equal(eng.build(CORE_OFFSET + 1, CORE_OFFSET + 4, 'command_hq').ok, true);
+
+  // 2) 战术兵营与装甲厂解锁全部 5 大兵种（含破壁工兵）且显著提升兵容与物资
+  const unlocked = eng.getUnlockedUnits();
+  assert.equal(unlocked.breacher, true, '建成战术兵营后应解锁破壁工兵');
+  assert.equal(unlocked.striker, true, '建成装甲车库后应立即解锁疾风战车');
+  assert.equal(unlocked.railgun, true, '建成装甲车库后应立即解锁电磁重炮');
+  assert.ok(eng.stats.war.troopCap >= 60, `兵营+装甲厂+指挥部应大幅扩充编队容量，实测 ${eng.stats.war.troopCap}`);
+
+  // 3) 全部城防与军政设施支持 Lv.1 -> Lv.2 -> Lv.3 升级（消耗现金与战略物资，提升科技与护财上限至 85%）
+  assert.equal(eng.upgradeBuilding(hx - 2, hy).ok, true);
+  assert.equal(eng.upgradeBuilding(hx - 2, hy).ok, true);
+  assert.equal(eng.tileAt(hx - 2, hy).building.level, 3, '合金防壁应可升至 Lv.3 电磁光盾壁垒');
+  assert.equal(eng.upgradeBuilding(hx - 1, hy + 2).ok, true);
+  assert.equal(eng.upgradeBuilding(hx + 2, hy + 2).ok, true);
+  assert.equal(eng.stats.war.defense.techBonus.infantryMult, 1.08, 'Lv.2 战术兵营应赋予步兵/无人机/工兵 +8% 科技加成');
+  assert.equal(eng.stats.war.defense.techBonus.armorMult, 1.1, 'Lv.2 装甲车库应赋予战车/重炮 +10% 科技加成');
+
+  // 地下金库突破 75% 限制，最高护财达 85%
+  assert.equal(
+    computeVaultProtection([
+      { id: 'city_hall', level: 3 },
+      { id: 'police_station', level: 1 },
+      { id: 'police_station', level: 1 },
+      { id: 'police_station', level: 1 },
+      { id: 'armored_vault', level: 3 },
+    ]),
+    0.85,
+    '建造 Lv.3 地下金库应将全城护财比例提升至 85% 上限'
+  );
+
+  // 4) 一键整编均衡现代军团（含破壁工兵）
+  const qr = eng.quickRecruitArmy({ toGarrison: false });
+  assert.equal(qr.ok, true);
+  assert.ok(eng.army.breacher >= 1 && eng.army.vanguard >= 1 && eng.army.railgun >= 1, '一键整编应包含破壁工兵、重装先锋与电磁重炮');
+
+  // 5) 战场物理阻挡与破壁校验：敌方地面单位被防壁/闸门拦截，我方守军可自由穿行闸门，无人机飞越防壁，破壁工兵优先爆破防壁！
+  const snap = eng.getWarSnapshot();
+  const wallTarget = snap.buildings.find((b) => b.id === 'defense_wall');
+  const gateTarget = snap.buildings.find((b) => b.id === 'defense_gate');
+  assert.ok(wallTarget && gateTarget, '联机快照应完整保留所有合金防壁与装甲闸门');
+
+  const sim = new SiegeBattle({
+    mode: 'attack',
+    defenderSnapshot: snap,
+    attackerArmy: { vanguard: 2, breacher: 3, drone: 2, striker: 1, railgun: 1 },
+    attackerTechBonus: eng.stats.war.defense.techBonus,
+    seed: 112233,
+  });
+  const wallObj = sim.wallTileMap.get(`${wallTarget.x},${wallTarget.y}`);
+  const gateObj = sim.wallTileMap.get(`${gateTarget.x},${gateTarget.y}`);
+  assert.ok(wallObj && gateObj, '战场初始化应建立完好城墙与闸门物理阻挡表');
+
+  // 友军可穿闸门，敌军不可穿闸门，无人机飞越一切防壁
+  assert.equal(sim._isWallBlockedForUnit({ side: 'defender', canFlyWater: false }, gateTarget.x, gateTarget.y), null, '我方守军应可自由穿行装甲闸门');
+  assert.ok(sim._isWallBlockedForUnit({ side: 'attacker', canFlyWater: false }, gateTarget.x, gateTarget.y), '敌方地面部队应被完好装甲闸门物理阻挡');
+  assert.equal(sim._isWallBlockedForUnit({ side: 'attacker', canFlyWater: true }, wallTarget.x, wallTarget.y), null, '战术无人机应可飞越合金防壁');
+
+  // 破壁工兵主动优先锁定防壁目标并用 ×5.2 爆破摧毁
+  sim._spawnUnit('attacker', 'breacher', wallTarget.x - 1, wallTarget.y);
+  const brUnit = sim.units[sim.units.length - 1];
+  const chosen = sim._pickAttackerTarget(brUnit);
+  assert.ok(chosen && chosen.kind === 'bldg' && (chosen.obj.isWall || chosen.obj.isGate), '破壁工兵应优先锁定合金防壁或装甲闸门');
+
+  // 6) 三档守城演习新增「帝国总攻 invasion」5 波高烈度攻城校验
+  const invArmy = buildAiRaidArmy(snap.power, 'invasion');
+  assert.ok(invArmy.breacher >= 1, '帝国总攻 AI 军团应编入破壁工兵专门攻城破壁');
+  const invBattle = new SiegeBattle({
+    mode: 'defense',
+    aiDifficulty: 'invasion',
+    defenderSnapshot: snap,
+    attackerArmy: invArmy,
+    attackerName: '💀 帝国总攻联军统帅',
+    attackerCityId: 'AI-INVADE',
+    seed: 998877,
+  });
+  for (let i = 0; i < 600 && invBattle.phase !== 'finished'; i++) invBattle._simTick();
+  if (invBattle.phase !== 'finished') invBattle.finishNow('总攻结算');
+  const invRes = invBattle.getResult();
+  assert.equal(invRes.mode, 'defense');
+  assert.equal(invRes.aiDifficulty, 'invasion');
+  assert.ok(invRes.lootCash > 0, '帝国总攻演习应颁发丰厚嘉奖');
 });

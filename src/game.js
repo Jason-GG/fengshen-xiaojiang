@@ -46,7 +46,7 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-// 面板名 -> 可建建筑 ID 列表（全 40 项可建市政、轨交与世界著名奇观设施 100% 覆盖；市政厅开局自带且唯一，不占位地标建造栏）
+// 面板名 -> 可建建筑 ID 列表（全 54 项可建现代市政、轨交、世界奇观与城防军政设施 100% 覆盖；市政厅开局自带且唯一）
 export const PANEL_FACILITIES = {
   road: ['road', 'avenue', 'highway'],
   transit: ['bus_stop', 'metro_track', 'metro_station', 'rail_track', 'rail_hub'],
@@ -67,6 +67,17 @@ export const PANEL_FACILITIES = {
     'statue_liberty',
     'burj_khalifa',
     'lake_palace',
+  ],
+  defense: [
+    'defense_wall',
+    'defense_gate',
+    'sentry_turret',
+    'emp_tower',
+    'missile_battery',
+    'armored_vault',
+    'military_barracks',
+    'armor_depot',
+    'command_hq',
   ],
 };
 
@@ -329,17 +340,18 @@ export class Game {
   isRoadDrawingTool() {
     const def = FACILITY_MAP[this.selectedFacility];
     return (
-      (this.buildPanel === 'road' || this.buildPanel === 'transit') &&
-      !!(def && (def.isRoad || def.isTrack))
+      ((this.buildPanel === 'road' || this.buildPanel === 'transit') && !!(def && (def.isRoad || def.isTrack))) ||
+      (this.buildPanel === 'defense' && !!(def && def.isWall))
     );
   }
 
-  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标或站点建造抽屉时自动切换清爽冷蓝规划视图；示范城也支持数据/蓝图视图叠加
+  // 全屏蓝图模式：进入住宅/水电/服务/公园/地标/防务或站点建造抽屉时自动切换规划视图
   getActiveBlueprintMode() {
     if (this.overlayMode !== 'normal') return this.overlayMode;
     if (this.visitingShowcase) return 'normal';
     if (this.buildPanel === 'power') return 'power';
     if (this.buildPanel === 'water') return 'water';
+    if (this.buildPanel === 'defense') return 'military';
     if (this.buildPanel === 'transit') {
       const def = FACILITY_MAP[this.selectedFacility];
       if (def?.isTrack && this.networkElevation < 0) return 'underground';
@@ -357,6 +369,7 @@ export class Game {
     if (this.pendingPlacement) {
       const def = FACILITY_MAP[this.pendingPlacement.facilityId];
       if (def) {
+        if (def.cat === 'defense') return 'military';
         if (def.powerGen) return 'power';
         if (def.waterGen) return 'water';
         return 'zone';
@@ -812,9 +825,19 @@ export class Game {
     this.warLeaderboard = res.leaders || [];
   }
 
-  recruitArmyUnit(unitId, toGarrison = false) {
+  openDefenseBuild(facId = 'defense_wall') {
+    this.overlay = null;
+    this.openBuildPanel('defense', facId);
+    this.vfx.addBanner(
+      '🛡 进入「城防工事与军政建造」',
+      '#EF4444',
+      '拖拽修筑合金防壁与装甲闸门，部署哨戒塔/防空塔/导弹堡/金库/兵营/装甲厂/指挥部！'
+    );
+  }
+
+  recruitArmyUnit(unitId, toGarrison = false, qty = 1) {
     if (!this.engine) return { ok: false };
-    const res = this.engine.recruitUnit(unitId, 1, { toGarrison });
+    const res = this.engine.recruitUnit(unitId, qty, { toGarrison });
     if (res.ok) {
       this._flushEngineEvents();
       this.sound.playBuild('service');
@@ -822,6 +845,25 @@ export class Game {
     } else {
       this.sound.playError();
       this.vfx.addBanner(res.reason || '编组失败', '#F87171');
+    }
+    return res;
+  }
+
+  quickRecruitArmy(toGarrison = false) {
+    if (!this.engine) return { ok: false };
+    const res = this.engine.quickRecruitArmy({ toGarrison });
+    if (res.ok) {
+      this._flushEngineEvents();
+      this.sound.playUpgrade();
+      this.vfx.addBanner(
+        `⚡ 一键整编完成：+${res.added} 支现代战术编队！`,
+        '#34D399',
+        toGarrison ? '已自动充实城市守备军团，随时迎战攻城！' : '可立刻出征攻打 AI 城邦或全网真人玩家！'
+      );
+      this.persistSave();
+    } else {
+      this.sound.playError();
+      this.vfx.addBanner(res.reason || '无法继续整编', '#F87171');
     }
     return res;
   }
@@ -875,14 +917,21 @@ export class Game {
     const snap = this.engine.getWarSnapshot();
     const raidArmy = buildAiRaidArmy(snap.power || 400, difficulty);
     const seed = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 20261229;
+    const atkLabel =
+      difficulty === 'invasion'
+        ? '💀 帝国总攻联军统帅'
+        : difficulty === 'elite'
+          ? '🔥 精英 AI 攻城指挥官'
+          : '🤖 标准 AI 突袭指挥官';
+    const atkId = difficulty === 'invasion' ? 'AI-INVADE' : difficulty === 'elite' ? 'AI-ELITE' : 'AI-RAID';
     this.battle = new SiegeBattle({
       mode: 'defense',
       aiDifficulty: difficulty,
       defenderSnapshot: snap,
       attackerArmy: raidArmy,
-      attackerHappiness: difficulty === 'elite' ? 84 : 74,
-      attackerName: difficulty === 'elite' ? '🔥 精英 AI 联军指挥官' : '🤖 标准 AI 突袭指挥官',
-      attackerCityId: difficulty === 'elite' ? 'AI-ELITE' : 'AI-RAID',
+      attackerHappiness: difficulty === 'invasion' ? 90 : difficulty === 'elite' ? 84 : 74,
+      attackerName: atkLabel,
+      attackerCityId: atkId,
       hasOrbitalRelay: false,
       hasCooldownRelay: false,
       seed,
@@ -907,9 +956,13 @@ export class Game {
     this.screen = 'battle';
     this.sound.playClick();
     this.vfx.addBanner(
-      difficulty === 'elite' ? '🚨 精英 AI 电脑突袭演习开始！' : '🛡 AI 电脑突袭演习开始！',
-      '#38BDF8',
-      '点击己方街道空降应急守备队，并用电网过载 / 纳米抢修 / 电磁脉冲守住城市！'
+      difficulty === 'invasion'
+        ? '💀 帝国总攻 5 波攻城保卫战打响！'
+        : difficulty === 'elite'
+          ? '🚨 精英 AI 攻城演习开始！'
+          : '🛡 AI 电脑突袭演习开始！',
+      difficulty === 'invasion' ? '#F43F5E' : '#38BDF8',
+      '防壁与炮塔自动迎敌，点击己方街道空降守军并用三大防务战术守住主城！'
     );
     return { ok: true };
   }
@@ -932,6 +985,7 @@ export class Game {
       defenderSnapshot: isReplay && replay.defenderSnapshot?.buildings ? replay.defenderSnapshot : defenderSnapshot,
       attackerArmy: army,
       attackerHappiness: this.engine.stats?.happiness ?? 75,
+      attackerTechBonus: war.defense?.techBonus || null,
       attackerName: this.engine.cityName,
       attackerCityId: this.engine.warProfile.cityId,
       hasOrbitalRelay: !!war.hasOrbitalRelay,
@@ -1509,6 +1563,12 @@ export class Game {
     if (def.isRoad || def.isTrack) {
       this.buildPanel = def.isTrack ? 'transit' : 'road';
       this.networkElevation = def.defaultElevation || 0;
+      this.pendingPlacement = null;
+      this.pendingRoad = null;
+      return;
+    }
+    if (def.isWall) {
+      this.buildPanel = 'defense';
       this.pendingPlacement = null;
       this.pendingRoad = null;
       return;

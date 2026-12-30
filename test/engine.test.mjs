@@ -42,17 +42,17 @@ function makeRng(seed = 202612) {
   };
 }
 
-test('配置完整性：7大类46项纯现代设施(零古代罗马建筑、含6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、10大视图(含规划蓝图与都市防务)、全45项建造面板全覆盖、知识卡与听证事件齐全', () => {
+test('配置完整性：8大类55项纯现代设施(含9项现代城防工事与军政设施、6座世界著名奇观、2座2×2大湖建筑与3座2×2自然秘境度假村)、48×48版图(36区)、10大视图(含规划蓝图与都市防务)、全54项建造面板全覆盖、知识卡与听证事件齐全', () => {
   assert.equal(BASE_GRID_SIZE, 16);
   assert.equal(SECTOR_SIZE, 8);
   assert.equal(SECTORS_PER_SIDE, 6);
   assert.equal(MAX_GRID_SIZE, 48);
   assert.equal(LAND_SECTORS.length, 32);
-  assert.equal(CATEGORIES.length, 7);
+  assert.equal(CATEGORIES.length, 8);
   assert.equal(OVERLAY_MODES.length, 10);
   assert.ok(OVERLAY_MODES.some((o) => o.id === 'blueprint'), '应包含规划蓝图数据视图');
   assert.ok(OVERLAY_MODES.some((o) => o.id === 'military'), '应包含现代都市防务态势视图');
-  assert.equal(FACILITIES.length, 46);
+  assert.equal(FACILITIES.length, 55);
   assert.equal(WORLD_WONDER_IDS.length, 6);
   assert.equal(MAPS.length, 3);
   assert.equal(MAYOR_TIERS.length, 5);
@@ -1432,8 +1432,8 @@ test('三大 2×2 自然秘境度假村（海滨/河畔/森林）：全图水文
   assert.equal(restored.tileAt(16, 16).building.resortBiomeTier, 'prime');
 });
 
-test('全资源 46/46 示范城蓝图生成器、7大功能分区、三图适配、资源分析器与可游玩示范城预设存档回环', () => {
-  assert.equal(BLUEPRINT_DISTRICTS.length, 7);
+test('全资源 55/55 示范城蓝图生成器、8大功能分区(含现代城防要塞区)、三图适配、资源分析器与可游玩示范城预设存档回环', () => {
+  assert.equal(BLUEPRINT_DISTRICTS.length, 8);
 
   for (const map of MAPS) {
     const zm = getBlueprintZoneMap(map.id);

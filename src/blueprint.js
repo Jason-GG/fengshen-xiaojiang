@@ -111,6 +111,30 @@ export const BLUEPRINT_DISTRICTS = [
     facilities: ['eiffel_tower', 'tokyo_tower', 'big_ben', 'opera_house', 'statue_liberty', 'burj_khalifa'],
     guideTip: '悉尼歌剧院与自由女神像支持临水/湖心筑台，优先沿河湾与海角布局以叠加 +18% 滨水文旅与高额地价光环。',
   },
+  {
+    id: 'defense_bastion',
+    code: '⑧',
+    short: '城防要塞',
+    icon: '🛡',
+    name: '现代都市城防与战略指挥要塞',
+    color: '#EF4444',
+    overlayHint: 'military',
+    resourceTag: '西门迎宾战略要冲 · 纵深壁垒与军政基地',
+    recipe: '在城市门户构筑合金防壁与装甲闸门封锁阵地，内圈联动哨戒塔、防空塔、2×2重型导弹堡、地下金库、战术兵营、装甲车库与2×2战略指挥部。',
+    synergyBadges: ['🛡合金壁垒阻敌', '📡防空+导弹交叉火力', '🏦金库护财85%'],
+    facilities: [
+      'defense_wall',
+      'defense_gate',
+      'sentry_turret',
+      'emp_tower',
+      'missile_battery',
+      'armored_vault',
+      'military_barracks',
+      'armor_depot',
+      'command_hq',
+    ],
+    guideTip: '用合金防壁搭配装甲闸门引导攻城敌军走向交叉火力网，战略指挥部为 5.5 格内炮塔提速并解锁轨道打击，兵营与装甲厂强化全军！',
+  },
 ];
 
 export const BLUEPRINT_DISTRICT_BY_ID = Object.fromEntries(BLUEPRINT_DISTRICTS.map((d) => [d.id, d]));
@@ -185,7 +209,7 @@ export function getBlueprintZoneMap(mapId = 'sunny_bay') {
       } else if (x >= 16 && x <= 23 && y >= 18 && y <= 31) {
         zid = 'living_core';
       } else if (x >= 10 && x <= 15 && y >= 16 && y <= 31) {
-        zid = y <= 22 ? 'clean_tech' : 'living_core';
+        zid = y <= 21 ? 'defense_bastion' : 'living_core';
       } else if (x >= 16 && x <= 31 && y >= 32 && y <= 39) {
         zid = 'wonders_skyline';
       }
@@ -208,6 +232,7 @@ export function getBlueprintZoneMap(mapId = 'sunny_bay') {
     ocean_bay: { x: O + 8, y: 44, zoom: 0.88 },
     river_forest: { x: O + 4, y: 11, zoom: 0.88 },
     wonders_skyline: { x: O + 19, y: O + 6, zoom: 0.82 },
+    defense_bastion: { x: O - 4, y: O + 3, zoom: 0.88 },
   };
   const defaultAnchors = {};
   for (const d of BLUEPRINT_DISTRICTS) {
@@ -795,7 +820,29 @@ export function buildMasterBlueprintCity(mapId = 'sunny_bay', { mode = 'showcase
   placeSmart(eng, 'tokyo_tower', { preferred: [[O + 15, O + 5], [O + 19, O + 3]], near: [O + 18, O + 4], districtBucket: buckets.wonders_skyline });
   placeSmart(eng, 'big_ben', { preferred: [[O + 21, O + 11], [O + 21, O + 12]], near: [O + 21, O + 11], districtBucket: buckets.wonders_skyline });
 
-  // ---------------- 8) 兜底校验：恢复全量引擎重算并 100% 保证全 46 类设施零遗漏！ ----------------
+  // ---------------- 7.5) 现代都市城防要塞区（西门战略防壁/装甲闸门/哨戒塔/防空塔/导弹堡/金库/兵营/装甲厂/战略指挥部） ----------------
+  const defBastionPlacements = [
+    ['command_hq', [O - 4, O + 2]],
+    ['missile_battery', [O - 4, O + 5]],
+    ['military_barracks', [O - 2, O + 2]],
+    ['armor_depot', [O - 2, O + 4]],
+    ['armored_vault', [O - 2, O + 6]],
+    ['sentry_turret', [O - 5, O + 1]],
+    ['sentry_turret', [O - 5, O + 7]],
+    ['emp_tower', [O - 2, O + 1]],
+    ['defense_gate', [O - 6, O + 4]],
+    ['defense_wall', [O - 6, O + 2]],
+    ['defense_wall', [O - 6, O + 3]],
+    ['defense_wall', [O - 6, O + 5]],
+    ['defense_wall', [O - 6, O + 6]],
+    ['defense_wall', [O - 5, O + 2]],
+    ['defense_wall', [O - 5, O + 6]],
+  ];
+  for (const [did, nearPt] of defBastionPlacements) {
+    placeSmart(eng, did, { preferred: [nearPt], near: nearPt, districtBucket: buckets.defense_bastion });
+  }
+
+  // ---------------- 8) 兜底校验：恢复全量引擎重算并 100% 保证全 55 类设施零遗漏！ ----------------
   eng.recompute = origRecompute;
   eng._syncAmbientEntities = origSyncAmbient;
   eng.recompute();
@@ -829,6 +876,8 @@ export function buildMasterBlueprintCity(mapId = 'sunny_bay', { mode = 'showcase
     } else if (id === 'villa') {
       t.building.level = 3;
       t.building.pop = 152;
+    } else if (FACILITY_MAP[id]?.upgradableDefense) {
+      t.building.level = id === 'command_hq' || id === 'missile_battery' ? 3 : 2;
     }
   }
 
@@ -992,6 +1041,20 @@ export function analyzeCityBlueprint(eng) {
       done: wondersBuilt >= 6,
       metric: `世界奇观 ${wondersBuilt}/${WORLD_WONDER_IDS.length} · 滨水奇观 ${waterfrontWonders}座`,
       progress: wondersBuilt / Math.max(1, WORLD_WONDER_IDS.length),
+    },
+    defense_bastion: {
+      done:
+        (counts.defense_wall || 0) >= 2 &&
+        (counts.sentry_turret || 0) + (counts.emp_tower || 0) + (counts.missile_battery || 0) >= 2 &&
+        (counts.military_barracks || 0) + (counts.armor_depot || 0) + (counts.command_hq || 0) >= 2,
+      metric: `防壁 ${counts.defense_wall || 0} · 炮塔 ${(counts.sentry_turret || 0) + (counts.emp_tower || 0) + (counts.missile_battery || 0)} · 军政 ${(counts.military_barracks || 0) + (counts.armor_depot || 0) + (counts.command_hq || 0)}`,
+      progress: Math.min(
+        1,
+        (Math.min(1, (counts.defense_wall || 0) / 2) +
+          Math.min(1, ((counts.sentry_turret || 0) + (counts.emp_tower || 0) + (counts.missile_battery || 0)) / 2) +
+          Math.min(1, ((counts.military_barracks || 0) + (counts.armor_depot || 0) + (counts.command_hq || 0)) / 2)) /
+          3
+      ),
     },
   };
 

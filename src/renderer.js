@@ -37,8 +37,9 @@ import {
   getBlueprintZoneMap,
   analyzeCityBlueprint,
 } from './blueprint.js';
-import { POWER_FACILITY_IDS } from './warfare.js';
+import { POWER_FACILITY_IDS, getBuildingCombatRole } from './warfare.js';
 import { renderWarRoomModal, renderSiegeBattle } from './war-ui.js';
+import { isDefenseFacilityId, drawDefenseFacility25D, drawDefenseThumb25D } from './defense-draw25d.js';
 
 const FONT = "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif";
 
@@ -1004,19 +1005,31 @@ export class Renderer {
     }
 
     // 9) 道路/高速/轨交拖拽预览（天际线蓝图网格 + 直线/曲线 + 实时长度/倾角/标高/跨河/预算浮标 + ✓/✕）
-    if (game.overlayMode === 'military') {
-      // 现代都市防务态势叠加：在主地图实时标绘警局脉冲防线、聚变防盾、消防护甲与医院治疗圈
+    if (game.overlayMode === 'military' || game.getActiveBlueprintMode() === 'military') {
+      // 现代都市防务态势叠加：标绘哨戒塔、防空塔、2×2导弹堡、战略指挥部光环与警局/聚变/消防/医院覆盖圈
       for (const tile of eng.grid) {
         if (!tile.building) continue;
-        const id = tile.building.id;
-        if (id === 'police_station') {
-          this._drawCoverageRing(ctx, tile.x, tile.y, 4.5, '#EF4444', cam, H);
+        const b = tile.building;
+        const id = b.id;
+        const def = FACILITY_MAP[id];
+        const [cx, cy] = eng.getFootprintCenter(tile.x, tile.y, def);
+        const role = getBuildingCombatRole(b);
+        if (id === 'sentry_turret') {
+          this._drawCoverageRing(ctx, cx, cy, role?.attackRange || 4.8, '#EF4444', cam, H);
+        } else if (id === 'emp_tower') {
+          this._drawCoverageRing(ctx, cx, cy, role?.attackRange || 5.4, '#A855F7', cam, H);
+        } else if (id === 'missile_battery') {
+          this._drawCoverageRing(ctx, cx, cy, role?.attackRange || 7.0, '#DC2626', cam, H);
+        } else if (id === 'command_hq') {
+          this._drawCoverageRing(ctx, cx, cy, role?.auraRadius || 5.5, '#3B82F6', cam, H);
+        } else if (id === 'police_station') {
+          this._drawCoverageRing(ctx, cx, cy, 4.5, '#EF4444', cam, H);
         } else if (id === 'fusion_dome') {
-          this._drawCoverageRing(ctx, tile.x, tile.y, 6.2, '#06B6D4', cam, H);
+          this._drawCoverageRing(ctx, cx, cy, 6.2, '#06B6D4', cam, H);
         } else if (id === 'fire_station') {
-          this._drawCoverageRing(ctx, tile.x, tile.y, 4.2, '#F59E0B', cam, H);
+          this._drawCoverageRing(ctx, cx, cy, 4.2, '#F59E0B', cam, H);
         } else if (id === 'hospital') {
-          this._drawCoverageRing(ctx, tile.x, tile.y, 4.6, '#FB7185', cam, H);
+          this._drawCoverageRing(ctx, cx, cy, 4.6, '#FB7185', cam, H);
         }
       }
     }
@@ -5546,9 +5559,21 @@ export class Renderer {
       stroke = '#FFFFFF55';
     } else if (mode === 'military') {
       const id = b ? b.id : '';
-      if (id === 'police_station') {
+      if (id === 'defense_wall' || id === 'defense_gate') {
+        col = 'rgba(14, 165, 233, 0.72)';
+        stroke = '#7DD3FC';
+      } else if (id === 'sentry_turret' || id === 'missile_battery' || id === 'police_station') {
         col = 'rgba(239, 68, 68, 0.72)';
         stroke = '#FCA5A5';
+      } else if (id === 'emp_tower') {
+        col = 'rgba(168, 85, 247, 0.74)';
+        stroke = '#DDD6FE';
+      } else if (id === 'military_barracks' || id === 'armor_depot' || id === 'command_hq') {
+        col = 'rgba(16, 185, 129, 0.7)';
+        stroke = '#6EE7B7';
+      } else if (id === 'armored_vault') {
+        col = 'rgba(217, 119, 6, 0.72)';
+        stroke = '#FDE68A';
       } else if (id === 'fusion_dome') {
         col = 'rgba(6, 182, 212, 0.74)';
         stroke = '#67E8F9';
@@ -5880,7 +5905,9 @@ export class Renderer {
     const angleDeg = dx === 0 && dy === 0 ? 0 : Math.round((Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI);
     const elevLbl = elev > 0 ? `+${elev}m高架` : elev < 0 ? `${elev}m隧道` : '0m地面';
     const modeLbl = game.networkToolMode === 'curve' && dx !== 0 && dy !== 0 ? '曲线' : '直线';
-    const teleText = `${def.short || '道路'} · ${lenM}m · ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}°` : ''} · ${elevLbl}${crossingCount > 0 ? ` · 🚧平交×${crossingCount}` : ''}${bridgeCount > 0 ? ` · 🌉×${bridgeCount}` : ''} · $${totalCost}`;
+    const teleText = def.isWall
+      ? `🧱 ${def.short || '防壁'} · ${validCount}/${pr.cells.length} 段（可连片修筑）· $${totalCost}`
+      : `${def.short || '道路'} · ${lenM}m · ${modeLbl}${angleDeg > 0 ? ` ${angleDeg}°` : ''} · ${elevLbl}${crossingCount > 0 ? ` · 🚧平交×${crossingCount}` : ''}${bridgeCount > 0 ? ` · 🌉×${bridgeCount}` : ''} · $${totalCost}`;
     ctx.save();
     ctx.font = `800 11px ${FONT}`;
     const tipW = Math.min(W - 40, ctx.measureText(teleText).width + 24);
@@ -6130,6 +6157,10 @@ export class Renderer {
       this._drawRoad(ctx, sx, sy, tw, th, b.roadMask || 0, id, night, isBlueprint, !!b.isBridge, b.elevation || 0, isMacroLOD, gx, gy);
       return;
     }
+    if (isDefenseFacilityId(id)) {
+      drawDefenseFacility25D(ctx, sx, sy, tw, th, b, night, t, isBlueprint, isMacroLOD);
+      return;
+    }
 
     const [fw, fh] = getFacilityFootprint(id);
     const isMulti = fw > 1 || fh > 1;
@@ -6185,11 +6216,6 @@ export class Renderer {
         if (tinted) {
           ctx.save();
           ctx.globalAlpha = Math.min(0.46, night * 0.44);
-          if (flipGate) {
-            ctx.translate(sx, 0);
-            ctx.scale(-1, 1);
-            ctx.translate(-sx, 0);
-          }
           ctx.drawImage(tinted, sp.x, sp.y, sp.w, sp.h, dx, dy, drawW, drawH);
           ctx.restore();
         }
@@ -10671,7 +10697,7 @@ export class Renderer {
     });
     this._addBtn(rciX - 2, barY + 4, 44, barH - 8, 'RCI需求', () => game.openRules('rci'));
 
-    // ---- 2) 中央 10 大类建造与管理坞（道路/轨交/分区/电力/水源/服务/文娱/地标/扩地/拆除）----
+    // ---- 2) 中央 11 大类建造与管理坞（道路/轨交/分区/电力/水源/服务/文娱/地标/防务/扩地/拆除）----
     const dockItems = [
       { id: 'road', icon: '🛣', name: '道路', btnLabel: '道路按钮', fn: () => (game.buildPanel === 'road' ? game.closeBuildPanel() : game.openBuildPanel('road', 'road')) },
       { id: 'transit', icon: '🚆', name: '轨交', btnLabel: '轨交按钮', fn: () => (game.buildPanel === 'transit' ? game.closeBuildPanel() : game.openBuildPanel('transit', 'rail_track')) },
@@ -10681,6 +10707,7 @@ export class Renderer {
       { id: 'services', icon: '🏥', name: '服务', btnLabel: '分类:公共服务', fn: () => (game.buildPanel === 'services' ? game.closeBuildPanel() : game.openBuildPanel('services')) },
       { id: 'leisure', icon: '🌳', name: '文娱', btnLabel: '分类:公园文娱', fn: () => (game.buildPanel === 'leisure' ? game.closeBuildPanel() : game.openBuildPanel('leisure')) },
       { id: 'landmarks', icon: '🗼', name: '地标', btnLabel: '分类:城市地标', fn: () => (game.buildPanel === 'landmarks' ? game.closeBuildPanel() : game.openBuildPanel('landmarks')) },
+      { id: 'defense', icon: '🛡', name: '防务', btnLabel: '分类:城防军政', fn: () => (game.buildPanel === 'defense' ? game.closeBuildPanel() : game.openBuildPanel('defense', 'defense_wall')) },
       { id: 'expand', icon: '🗺', name: '扩地', btnLabel: '分类:扩建领土', fn: () => (game.buildPanel === 'expand' ? game.closeBuildPanel() : game.openExpandMode()) },
       { id: 'bulldoze', icon: '🚜', name: '拆除', btnLabel: '分类:拆除模式', fn: () => (game.buildPanel === 'bulldoze' ? game.closeBuildPanel() : game.openBuildPanel('bulldoze')) },
     ];
@@ -11044,6 +11071,8 @@ export class Renderer {
       this._drawMiniTransitIcon(ctx, cx, cy, 'highway');
     } else if (facId === 'metro_track' || facId === 'rail_track') {
       this._drawMiniTransitIcon(ctx, cx, cy, facId);
+    } else if (isDefenseFacilityId(facId)) {
+      drawDefenseThumb25D(ctx, facId, cx, cy, maxW, maxH);
     } else {
       const spKey = facId === 'road' ? 'icon_road' : resolveBuildingSpriteKey({ id: facId, level: 1 });
       const sp = this.assets && spKey ? this.assets.getSprite(spKey) : null;
@@ -11467,6 +11496,7 @@ export class Renderer {
         { id: 'services', name: '公共服务', icon: '🚒', fn: () => game.openBuildPanel('services') },
         { id: 'leisure', name: '公园文娱', icon: '🌸', fn: () => game.openBuildPanel('leisure') },
         { id: 'landmarks', name: '城市地标', icon: '🏟', fn: () => game.openBuildPanel('landmarks') },
+        { id: 'defense', name: '城防军政', icon: '🛡', fn: () => game.openBuildPanel('defense', 'defense_wall') },
         { id: 'war', name: '都市争霸', icon: '⚔', fn: () => game.openWarRoom('ai') },
         { id: 'expand', name: '扩建领土', icon: '🗺', fn: () => game.openExpandMode() },
         { id: 'bulldoze', name: '拆除模式', icon: '🚜', fn: () => game.openBuildPanel('bulldoze') },
@@ -12038,7 +12068,10 @@ export class Renderer {
     if (sp) {
       const sc = Math.min(58 / sp.w, 60 / sp.h);
       ctx.drawImage(sp.img, sp.x, sp.y, sp.w, sp.h, cx + 10 + (70 - sp.w * sc) / 2, cy + 14 + (72 - sp.h * sc) / 2, sp.w * sc, sp.h * sc);
-    } else if (['road', 'avenue', 'highway', 'rail_track', 'metro_track', 'rail_hub', 'metro_station'].includes(b.id)) {
+    } else if (
+      isDefenseFacilityId(b.id) ||
+      ['road', 'avenue', 'highway', 'rail_track', 'metro_track', 'rail_hub', 'metro_station'].includes(b.id)
+    ) {
       this._drawFacilityCardThumb(ctx, b.id, cx + 45, cy + 50, 56, 56, false);
     } else {
       ctx.textAlign = 'center';
@@ -12057,7 +12090,7 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `900 14.5px ${FONT}`;
-    const titleStr = `${def.name}${def.zone || b.id === 'city_hall' ? ` Lv.${b.level}` : ''}`;
+    const titleStr = `${def.name}${def.zone || b.id === 'city_hall' || def.upgradableDefense ? ` Lv.${b.level}` : ''}`;
     ctx.fillText(titleStr, tx, cy + 23);
 
     // 建筑流派徽章
@@ -12306,6 +12339,36 @@ export class Renderer {
           cardW - 104
         );
       }
+    } else if (role === 'defense') {
+      const cRole = getBuildingCombatRole(b) || {};
+      const lv = Math.max(1, Math.min(3, Math.floor(b.level || 1)));
+      ctx.fillStyle = '#FCA5A5';
+      ctx.font = `700 10.5px ${FONT}`;
+      let line1 = `🛡 耐久 ${cRole.maxHp || 600} · 战力 +${cRole.defenseScore || 40}`;
+      if (cRole.isTower) {
+        line1 += ` · 射程 ${cRole.attackRange} · 伤害 ${cRole.attackDamage}`;
+        if (cRole.isAntiAir) line1 += ' · 防空×1.8';
+        else if (cRole.splashRadius > 0) line1 += ` · 溅射 ${cRole.splashRadius}`;
+      } else if (b.id === 'armored_vault') {
+        line1 += ` · 护财 +${[12, 18, 24][lv - 1]}%`;
+      } else if (b.id === 'military_barracks') {
+        line1 += ` · 兵容 +${[16, 24, 34][lv - 1]} · 步兵/无人机 +${[0, 8, 16][lv - 1]}%`;
+      } else if (b.id === 'armor_depot') {
+        line1 += ` · 兵容 +${[14, 22, 32][lv - 1]} · 战车/重炮 +${[0, 10, 20][lv - 1]}%`;
+      } else if (b.id === 'command_hq') {
+        line1 += ` · 兵容 +${[22, 32, 44][lv - 1]} · 周边炮塔射速 +${[15, 20, 25][lv - 1]}%`;
+      }
+      ctx.fillText(line1, tx, midY, cardW - 104);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `600 10px ${FONT}`;
+      ctx.fillText(
+        b.level < 3
+          ? `⬆ 升级至 Lv.${b.level + 1} 可显著强化耐久与火力（需 $${upgradeInfo.cost || 0}${upgradeInfo.suppliesCost ? ` + 📦${upgradeInfo.suppliesCost}` : ''}）`
+          : '👑 已升级至终极 Lv.3 满阶现代城防工事！',
+        tx,
+        midY + 21,
+        cardW - 104
+      );
     } else {
       // 市政厅 / 地标奇观特化 UX：五维城市评级概览
       const d = eng.stats.cityDimensions || {};
@@ -12358,11 +12421,24 @@ export class Renderer {
     } else {
       if (upgradeInfo.cost) {
         actionBtns.push({
-          label: upgradeInfo.upgradeToAvenue ? `🌿 升林荫道 $${upgradeInfo.cost}` : `⬆ 升级 $${upgradeInfo.cost}`,
+          label: upgradeInfo.upgradeToAvenue
+            ? `🌿 升林荫道 $${upgradeInfo.cost}`
+            : upgradeInfo.suppliesCost
+              ? `⬆ Lv.${b.level + 1} $${upgradeInfo.cost}/📦${upgradeInfo.suppliesCost}`
+              : `⬆ 升级 $${upgradeInfo.cost}`,
           btnId: '升级建筑',
           col: upgradeInfo.canUpgrade ? '#10B981' : '#334155',
           disabled: !upgradeInfo.canUpgrade,
           fn: () => game.upgradeSelected(),
+        });
+      }
+      if (def.cat === 'defense') {
+        actionBtns.push({
+          label: def.isMilitary ? '🎖 招募/整编部队' : '⚔ 攻防演习/出征',
+          btnId: '打开城防指挥',
+          col: '#0284C7',
+          disabled: false,
+          fn: () => game.openWarRoom(def.isMilitary ? 'roster' : 'ai'),
         });
       }
       const tileOverlays = getTrackOverlays(tile);

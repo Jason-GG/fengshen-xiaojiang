@@ -299,29 +299,35 @@ function makeHelpers(page) {
     return { visiting: g.visitingShowcase, builtTypes, sectors: g.engine.stats.unlockedSectors, grade: g.engine.stats.cityGrade };
   });
   assert.equal(presetCheck.visiting, false, '点击示范城开局应载入为可游玩城市');
-  assert.equal(presetCheck.builtTypes, 46, '可游玩示范城预设应 100% 包含全部 46 类纯现代都市设施（零罗马建筑）');
+  assert.equal(presetCheck.builtTypes, 55, '可游玩示范城预设应 100% 包含全部 55 类现代都市与城防军政设施');
   assert.equal(presetCheck.sectors, 16, '可游玩示范城预设应解锁 16 个行政区');
   assert.equal(presetCheck.grade, 'S', '可游玩示范城预设应为 S 级');
 
-  // 现代都市争霸：3D PBR 校验 + 现代编队整编 + 90 秒 AI 都市攻城实战 + 迎战 AI 电脑突袭守城演习全流程校验
-  console.log('3.5 [宽屏横屏] 现代都市争霸（3D 视图、编队整编、攻打 AI 电脑都市、迎战电脑突袭守城演习）');
+  // 现代都市争霸：3D PBR 校验 + 城防工事建造面板 + 现代五兵种整编 + 90 秒 AI 要塞攻城实战 + 迎战 AI 电脑守城演习全流程校验
+  console.log('3.5 [宽屏横屏] 现代都市城防工事与争霸（3D 视图、防务建造面板、五兵种整编、攻打 AI 要塞、守城演习）');
   await page.evaluate(() => {
     const g = window.__POCKET_MAYOR__;
     g.engine.warSupplies = 500;
     g.engine.cash = 100000;
   });
   await tapButton('切换3D');
-  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '46 类现代大都会应在 3D 视图零报错渲染');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.renderMode), '3d', '55 类现代大都会（含9项城防军政）应在 3D 视图零报错渲染');
   await tapButton('切换2.5D');
+
+  // 打开底部「🛡 防务」建造抽屉，校验全部城防与军政设施可点选建造
+  await tapButton('分类:城防军政');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.buildPanel), 'defense', '点击底部防务按钮应展开现代城防军政建造抽屉');
+  await tapButton('设施:哨戒塔');
+  assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.selectedFacility), 'sentry_turret', '应可选中脉冲哨戒塔进入建造预览');
+  await page.evaluate(() => window.__POCKET_MAYOR__.closeBuildPanel(true));
 
   await tapButton('征伐');
   assert.equal(await page.evaluate(() => window.__POCKET_MAYOR__.overlay), 'war', '点击争霸应打开现代都市争霸指挥中心弹窗');
   await tapButton('征伐标签:roster');
-  await tapButton('招募远征:vanguard');
-  await tapButton('招募远征:drone');
-  await tapButton('招募远征:striker');
+  await tapButton('一键整编军团');
   await tapButton('招募守城:vanguard');
   assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.army.vanguard)) >= 1, '应成功编入重装先锋加入远征特遣队');
+  assert.ok((await page.evaluate(() => window.__POCKET_MAYOR__.engine.army.breacher)) >= 1, '一键整编应成功编入破壁工兵');
 
   // 3.5a) 进攻 AI 电脑现代都市
   await tapButton('征伐标签:ai');

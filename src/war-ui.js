@@ -243,10 +243,10 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
   const footH = 42;
   const bodyH = my + mh - bodyY - footH - 10;
 
-  // ---- TAB 1: 🤖 电脑争霸（6 座现代 AI 都市战役 + 迎战电脑突袭守城演习）----
+  // ---- TAB 1: 🤖 电脑争霸（6 座现代城防 AI 都市战役 + 三档迎战电脑攻城演习）----
   if (game.warTab === 'ai') {
-    // 顶部横条：迎战 AI 电脑突袭我方城市（零损实战检验城防！）
-    const drillH = isWide ? 54 : 66;
+    // 顶部横条：迎战 AI 电脑攻打我方城市（标准 / 精英 / 帝国总攻 5波！）
+    const drillH = isWide ? 56 : 70;
     roundRect(ctx, mx + 14, bodyY, mw - 28, drillH, 12);
     ctx.fillStyle = 'rgba(12, 74, 110, 0.58)';
     ctx.fill();
@@ -256,29 +256,31 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#E0F2FE';
-    ctx.font = `900 ${isWide ? 13 : 12}px ${FONT}`;
-    ctx.fillText('🛡 迎战电脑突袭 · 守卫你的真实现代城市（0 损演习赢嘉奖！）', mx + 24, bodyY + 18, mw - (isWide ? 245 : 44));
+    ctx.font = `900 ${isWide ? 13 : 11.5}px ${FONT}`;
+    ctx.fillText('🛡 守城保卫战 · 迎战 AI 电脑多波攻城（0损检验你的城防布局！）', mx + 24, bodyY + 17, mw - (isWide ? 316 : 40));
     ctx.fillStyle = '#94A3B8';
-    ctx.font = `600 10.5px ${FONT}`;
+    ctx.font = `600 10px ${FONT}`;
     ctx.fillText(
-      `当前城防：🚓脉冲防线 ${defInfo.policeTurrets} · ⚛聚变防盾 ${defInfo.fusionAegis} · 🚒消防护甲 ${defInfo.fireRepairHubs} · 🏥医院治疗 ${defInfo.hospitalHealHubs}`,
+      `当前城防：🧱防壁 ${defInfo.wallCount || 0} · 🚧闸门 ${defInfo.gateCount || 0} · 🗼哨戒 ${defInfo.sentryTurrets || 0} · 📡防空 ${defInfo.empTowers || 0} · 🚀导弹堡 ${defInfo.missileBatteries || 0} · 🚓警局 ${defInfo.policeTurrets || 0}`,
       mx + 24,
-      bodyY + 36,
-      mw - (isWide ? 245 : 44)
+      bodyY + 35,
+      mw - (isWide ? 316 : 40)
     );
 
-    const dbW = isWide ? 102 : 114;
-    const dbH = 28;
-    const dbY = isWide ? bodyY + 13 : bodyY + drillH - 32;
-    const stdX = isWide ? mx + mw - 22 - dbW * 2 - 8 : mx + 22;
-    const eltX = stdX + dbW + 8;
+    const dbW = isWide ? 90 : Math.floor((mw - 56) / 3);
+    const dbH = 27;
+    const dbY = isWide ? bodyY + 14 : bodyY + drillH - 31;
+    const dGap = 6;
+    const stdX = isWide ? mx + mw - 20 - dbW * 3 - dGap * 2 : mx + 22;
+    const eltX = stdX + dbW + dGap;
+    const invX = eltX + dbW + dGap;
 
     roundRect(ctx, stdX, dbY, dbW, dbH, 8);
     ctx.fillStyle = '#0284C7';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 11px ${FONT}`;
+    ctx.font = `800 10.5px ${FONT}`;
     ctx.fillText('🛡 标准守城', stdX + dbW / 2, dbY + dbH / 2 + 0.5);
     renderer._addBtn(stdX, dbY, dbW, dbH, '守城演习:standard', () => game.startAiDefenseDrill('standard'));
 
@@ -286,8 +288,15 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
     ctx.fillStyle = '#DC2626';
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('🔥 精英突袭', eltX + dbW / 2, dbY + dbH / 2 + 0.5);
+    ctx.fillText('🔥 精英攻城', eltX + dbW / 2, dbY + dbH / 2 + 0.5);
     renderer._addBtn(eltX, dbY, dbW, dbH, '守城演习:elite', () => game.startAiDefenseDrill('elite'));
+
+    roundRect(ctx, invX, dbY, dbW, dbH, 8);
+    ctx.fillStyle = '#9333EA';
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('💀 帝国总攻', invX + dbW / 2, dbY + dbH / 2 + 0.5);
+    renderer._addBtn(invX, dbY, dbW, dbH, '守城演习:invasion', () => game.startAiDefenseDrill('invasion'));
 
     // 下方 6 座梯度现代 AI 电脑都市卡片网格
     const aiCities = getAiRivalCities();
@@ -391,7 +400,7 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
       ctx.fillStyle = '#CBD5E1';
       ctx.font = `600 10.5px ${FONT}`;
       ctx.fillText(
-        `🚓防线 ${dSum.turretTotal} · 🚒抢修 ${dSum.fireRepairHubs} · ⚡电站 ${dSum.powerNodes} · 🛡守军 ${garCnt}`,
+        `🧱墙 ${dSum.wallCount || 0} · 🗼塔 ${dSum.turretTotal} · 🚀导弹 ${dSum.missileBatteries || 0} · 🛡守军 ${garCnt}`,
         cx + 12,
         cy + 76,
         cardW - 24
@@ -429,8 +438,8 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
       );
     });
   } else if (game.warTab === 'roster') {
-    // ---- TAB 3: 🎖 编队整编 & 现代城防态势总览 ----
-    const stripH = isWide ? 42 : 52;
+    // ---- TAB 3: 🎖 五大现代军团编成 & 城防工事实力总览（含一键整编 & 兵营/装甲厂科技增益）----
+    const stripH = isWide ? 44 : 58;
     roundRect(ctx, mx + 14, bodyY, mw - 28, stripH, 10);
     ctx.fillStyle = 'rgba(15, 36, 60, 0.92)';
     ctx.fill();
@@ -438,47 +447,59 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
+    const tech = defInfo.techBonus || { infantryMult: 1, armorMult: 1, barracksLv: 0, depotLv: 0 };
+    const infPct = Math.round((tech.infantryMult - 1) * 100);
+    const armPct = Math.round((tech.armorMult - 1) * 100);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7DD3FC';
-    ctx.font = `800 10.5px ${FONT}`;
+    ctx.font = `800 10px ${FONT}`;
     ctx.fillText(
-      `🏙 现代基建城防：🚓警局 ${defInfo.policeTurrets} · ⚛聚变防盾 ${defInfo.fusionAegis} · 🚒消防护甲 ${defInfo.fireRepairHubs} · 🏥医院 ${defInfo.hospitalHealHubs} · ⚡电站 ${defInfo.powerNodes}`,
+      `🛡 城防工事：🧱防壁 ${defInfo.wallCount || 0} · 🗼哨戒 ${defInfo.sentryTurrets || 0} · 📡防空 ${defInfo.empTowers || 0} · 🚀导弹堡 ${defInfo.missileBatteries || 0} · 🏦金库 ${defInfo.armoredVaults || 0}`,
       mx + 22,
-      bodyY + 15,
-      mw - 135
+      bodyY + 14,
+      mw - (isWide ? 245 : 38)
     );
-    ctx.fillStyle = defInfo.hasOrbitalRelay ? '#6EE7B7' : '#FDE68A';
-    ctx.font = `700 10px ${FONT}`;
+    ctx.fillStyle = '#6EE7B7';
+    ctx.font = `700 9.8px ${FONT}`;
     ctx.fillText(
-      defInfo.hasOrbitalRelay
-        ? `🛰 轨道打击已解锁${defInfo.hasCooldownRelay ? '（高塔/大学冷却 -20%）' : ''} · 🚆快反枢纽 ${defInfo.dispatchHubs}`
-        : '🛰 升级市政厅Lv.2或建理工学院/高塔地标解锁「轨道精准打击」',
+      `🎖 兵营×${defInfo.barracksCount || 0}(步兵+${infPct}%) · 装甲厂×${defInfo.armorDepots || 0}(重装+${armPct}%) · 指挥部×${defInfo.commandHqs || 0}${defInfo.hasOrbitalRelay ? ' · 🛰轨道就绪' : ''}`,
       mx + 22,
-      bodyY + (isWide ? 31 : 36),
-      mw - 135
+      bodyY + (isWide ? 31 : 30),
+      mw - (isWide ? 245 : 38)
     );
 
-    const mapBtnW = 92;
-    const mapBtnX = mx + mw - 22 - mapBtnW;
-    roundRect(ctx, mapBtnX, bodyY + (stripH - 26) / 2, mapBtnW, 26, 7);
-    ctx.fillStyle = '#0D9488';
+    const quickW = isWide ? 104 : 108;
+    const mapBtnW = isWide ? 94 : 96;
+    const btnRowY = isWide ? bodyY + (stripH - 26) / 2 : bodyY + stripH - 25;
+    const mapBtnX = mx + mw - 20 - mapBtnW;
+    const quickX = mapBtnX - quickW - 6;
+
+    roundRect(ctx, quickX, btnRowY, quickW, 24, 7);
+    ctx.fillStyle = '#059669';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 10.5px ${FONT}`;
-    ctx.fillText('🗺 城防态势图', mapBtnX + mapBtnW / 2, bodyY + stripH / 2 + 0.5);
-    renderer._addBtn(mapBtnX, bodyY + (stripH - 26) / 2, mapBtnW, 26, '查看城防图', () => game.openDefenseOverlay());
+    ctx.font = `800 10px ${FONT}`;
+    ctx.fillText('⚡ 一键整编军团', quickX + quickW / 2, btnRowY + 12.5);
+    renderer._addBtn(quickX, btnRowY, quickW, 24, '一键整编军团', () => game.quickRecruitArmy(false));
+
+    roundRect(ctx, mapBtnX, btnRowY, mapBtnW, 24, 7);
+    ctx.fillStyle = '#0D9488';
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('🗺 城防态势图', mapBtnX + mapBtnW / 2, btnRowY + 12.5);
+    renderer._addBtn(mapBtnX, btnRowY, mapBtnW, 24, '查看城防图', () => game.openDefenseOverlay());
 
     const unlocked = eng.getUnlockedUnits();
-    const listY = bodyY + stripH + 8;
-    const rowH = Math.floor((bodyH - stripH - 10) / TACTICAL_UNITS.length);
+    const listY = bodyY + stripH + 6;
+    const rowH = Math.floor((bodyH - stripH - 8) / TACTICAL_UNITS.length);
     TACTICAL_UNITS.forEach((u, idx) => {
       const ry = listY + idx * rowH;
       const canRec = !!unlocked[u.id];
       const expCnt = eng.army[u.id] || 0;
       const garCnt = eng.garrison[u.id] || 0;
 
-      roundRect(ctx, mx + 14, ry, mw - 28, rowH - 6, 11);
+      roundRect(ctx, mx + 14, ry, mw - 28, rowH - 5, 10);
       ctx.fillStyle = canRec ? 'rgba(30, 41, 59, 0.94)' : 'rgba(15, 23, 42, 0.72)';
       ctx.fill();
       ctx.strokeStyle = canRec ? `${u.color}88` : 'rgba(148, 163, 184, 0.22)';
@@ -487,37 +508,38 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `900 13px ${FONT}`;
-      ctx.fillText(`${u.icon} ${u.name}`, mx + 24, ry + 17);
+      ctx.font = `900 ${isWide ? 12.5 : 11.5}px ${FONT}`;
+      ctx.fillText(`${u.icon} ${u.name}`, mx + 22, ry + 15);
       ctx.fillStyle = '#FDE68A';
-      ctx.font = `700 10.5px ${FONT}`;
-      ctx.fillText(`$${u.costCash} · 📦${u.costSupplies} · 👥${u.popCost} · 维护$${u.upkeep}/日`, mx + 146, ry + 17, mw - 350);
+      ctx.font = `700 10px ${FONT}`;
+      ctx.fillText(`$${u.costCash} · 📦${u.costSupplies} · 👥${u.popCost}`, mx + (isWide ? 142 : 126), ry + 15, mw - 360);
 
       ctx.fillStyle = canRec ? '#94A3B8' : '#FCA5A5';
-      ctx.font = `600 10px ${FONT}`;
-      ctx.fillText(canRec ? u.roleDesc : `🔒 ${u.unlockHint}`, mx + 24, ry + 36, mw - (isWide ? 245 : 195));
+      ctx.font = `600 9.5px ${FONT}`;
+      ctx.fillText(canRec ? u.roleDesc : `🔒 ${u.unlockHint}`, mx + 22, ry + 32, mw - (isWide ? 286 : 216));
 
       ctx.fillStyle = '#E2E8F0';
-      ctx.font = `800 11px ${FONT}`;
-      ctx.fillText(`⚔ 远征 ${expCnt}   🛡 守备 ${garCnt}`, mx + 24, ry + Math.min(rowH - 14, 54));
+      ctx.font = `800 10.5px ${FONT}`;
+      ctx.fillText(`⚔ 远征 ${expCnt}   🛡 守备 ${garCnt}`, mx + 22, ry + Math.min(rowH - 12, 48));
 
-      const bw = isWide ? 66 : 52;
-      const bh = 26;
-      const by = ry + Math.floor((rowH - 6 - bh) / 2);
-      const rx = mx + mw - 22;
+      const bw = isWide ? 56 : 44;
+      const bh = 24;
+      const by = ry + Math.floor((rowH - 5 - bh) / 2);
+      const rx = mx + mw - 20;
       const actions = [
-        { lbl: '+远征', id: `招募远征:${u.id}`, col: canRec ? '#0EA5E9' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, false) },
-        { lbl: '+守备', id: `招募守城:${u.id}`, col: canRec ? '#10B981' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, true) },
+        { lbl: '+远征', id: `招募远征:${u.id}`, col: canRec ? '#0EA5E9' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, false, 1) },
+        { lbl: '+5', id: `招募五支:${u.id}`, col: canRec ? '#0284C7' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, false, 5) },
+        { lbl: '+守备', id: `招募守城:${u.id}`, col: canRec ? '#10B981' : '#334155', dis: !canRec, fn: () => game.recruitArmyUnit(u.id, true, 1) },
         { lbl: '⇄调防', id: `调防:${u.id}`, col: expCnt > 0 || garCnt > 0 ? '#475569' : '#1E293B', dis: expCnt <= 0 && garCnt <= 0, fn: () => game.transferArmyUnit(u.id, expCnt > 0 ? 'toGarrison' : 'toArmy') },
       ];
       actions.forEach((act, ai) => {
-        const ax = rx - (actions.length - ai) * (bw + 5) + 5;
+        const ax = rx - (actions.length - ai) * (bw + 4) + 4;
         roundRect(ctx, ax, by, bw, bh, 7);
         ctx.fillStyle = act.col;
         ctx.fill();
         ctx.textAlign = 'center';
         ctx.fillStyle = act.dis ? '#64748B' : '#FFFFFF';
-        ctx.font = `800 10.5px ${FONT}`;
+        ctx.font = `800 10px ${FONT}`;
         ctx.fillText(act.lbl, ax + bw / 2, by + bh / 2 + 0.5);
         renderer._addBtn(ax, by, bw, bh, act.id, act.fn, act.dis);
       });
@@ -559,7 +581,7 @@ export function renderWarRoomModal(renderer, ctx, game, H) {
   const fBtns = [
     { label: `🔄 换一批玩家 (-$${REROLL_COST})`, id: '换一批对手', col: '#334155', fn: () => { game.warTab = 'pvp'; game.refreshMatchmaking({ paid: true }); } },
     { label: '🤝 战码好友切磋', id: '战码约战', col: '#0284C7', fn: () => game.promptFriendChallenge() },
-    { label: '🗺 查看全城城防图', id: '前往军政建造', col: '#0D9488', fn: () => game.openDefenseOverlay() },
+    { label: '🏗 建造城防工事/兵营', id: '前往军政建造', col: '#DC2626', fn: () => game.openDefenseBuild('defense_wall') },
   ];
   const fGap = 8;
   const fW = Math.floor((mw - 28 - fGap * (fBtns.length - 1)) / fBtns.length);
@@ -610,7 +632,7 @@ function _drawAiCityCard(renderer, ctx, game, ai, cleared, cx, cy, cardW, cardH,
   ctx.fillStyle = '#CBD5E1';
   ctx.font = `600 10px ${FONT}`;
   ctx.fillText(
-    `🚓警局 ${dSum.policeTurrets} · ⚛穹顶 ${dSum.fusionAegis} · 🚒消防 ${dSum.fireRepairHubs} · ⚡电站 ${dSum.powerNodes}`,
+    `🧱墙 ${dSum.wallCount || 0} · 🗼塔 ${dSum.sentryTurrets || 0} · 📡防空 ${dSum.empTowers || 0} · 🚀导弹 ${dSum.missileBatteries || 0}`,
     cx + 10,
     cy + 66,
     cardW - (isWide ? 20 : 112)
@@ -822,12 +844,15 @@ export function renderSiegeBattle(renderer, ctx, game, H) {
     }
   }
 
-  // 2) 侦察 / 布防阶段：显示现代城市防务覆盖环（警局脉冲/聚变防盾/消防护甲/医院治疗）
+  // 2) 侦察 / 布防阶段：显示现代城市防务覆盖环（哨戒塔/防空塔/导弹堡/战略指挥部/警局/聚变/消防/医院）
   if (battle.phase === 'scout' || isDefense) {
     for (const tg of battle.targets) {
       if (tg.destroyed) continue;
       if (tg.isTower) {
-        drawBattleRing(ctx, renderer, tg.cx, tg.cy, tg.attackRange, tg.splashRadius > 0 ? '#06B6D4' : '#EF4444', cam, H, W);
+        const ringCol = tg.isAntiAir ? '#A855F7' : tg.role === 'missile' ? '#F97316' : tg.splashRadius > 0 ? '#06B6D4' : '#EF4444';
+        drawBattleRing(ctx, renderer, tg.cx, tg.cy, tg.attackRange, ringCol, cam, H, W);
+      } else if (battle.phase === 'scout' && tg.isCommandAura) {
+        drawBattleRing(ctx, renderer, tg.cx, tg.cy, tg.auraRadius, '#3B82F6', cam, H, W);
       } else if (battle.phase === 'scout' && tg.isRepairHub) {
         drawBattleRing(ctx, renderer, tg.cx, tg.cy, tg.armorRadius, '#F59E0B', cam, H, W);
       } else if (battle.phase === 'scout' && tg.isHealHub) {
@@ -855,7 +880,7 @@ export function renderSiegeBattle(renderer, ctx, game, H) {
       sy,
       tw,
       th,
-      { id: tg.id, level: tg.level, cleanTech: tg.cleanTech },
+      { id: tg.id, level: tg.level, cleanTech: tg.cleanTech, wallMask: tg.wallMask || 0, roadMask: tg.roadMask || 0 },
       0,
       t,
       false,
@@ -960,21 +985,37 @@ export function renderSiegeBattle(renderer, ctx, game, H) {
     ctx.fillRect(ux - hbw / 2, uy - bob - r * 1.75, Math.max(1, hbw * (u.hp / Math.max(1, u.maxHp))), 3.2);
   }
 
-  // 5) 绘制现代脉冲/等离子/电磁重炮弹道与轨道打击/纳米抢修/EMP 特效
+  // 5) 绘制现代脉冲/导弹/防空弧光/等离子/电磁重炮弹道与爆破/轨道打击/EMP 特效
   for (const p of battle.projectiles) {
     const prog = 1 - p.ttl / Math.max(0.05, p.maxTtl);
     const px = p.x + (p.tx - p.x) * prog;
     const py = p.y + (p.ty - p.y) * prog;
     const [sx, sy] = battleGridToScreen(renderer, px, py, cam, H, W);
-    const arc = Math.sin(prog * Math.PI) * (p.kind === 'plasma' ? 28 : p.kind === 'rail' ? 10 : 12) * cam.zoom;
+    const arc =
+      Math.sin(prog * Math.PI) *
+      (p.kind === 'missile' ? 42 : p.kind === 'plasma' ? 28 : p.kind === 'rail' ? 10 : 12) *
+      cam.zoom;
     ctx.fillStyle = p.color;
     ctx.beginPath();
-    ctx.arc(sx, sy - arc, p.kind === 'plasma' ? 4.8 : p.kind === 'rail' ? 3.8 : 2.6, 0, Math.PI * 2);
+    ctx.arc(
+      sx,
+      sy - arc,
+      p.kind === 'missile' ? 5.2 : p.kind === 'plasma' ? 4.8 : p.kind === 'rail' ? 3.8 : 2.6,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
   }
   for (const fx of battle.tacticFx) {
     const [sx, sy] = battleGridToScreen(renderer, fx.x, fx.y, cam, H, W);
-    if (fx.type === 'orbital') {
+    if (fx.type === 'breach') {
+      const rad = (0.45 - Math.min(0.45, fx.ttl)) * 48 + 10;
+      ctx.strokeStyle = '#F97316';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 6, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.type === 'orbital') {
       // 轨道精准打击：天降高能激光光柱 + EMP 震荡环
       ctx.save();
       ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';

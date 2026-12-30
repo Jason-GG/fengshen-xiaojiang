@@ -3,7 +3,7 @@ import http from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WarDatabase } from './db.mjs';
-import { verifySiegeReplay, normalizeArmy, summarizeCityDefense } from '../src/warfare.js';
+import { verifySiegeReplay, normalizeArmy, summarizeCityDefense, computeArmyTechBonus } from '../src/warfare.js';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -140,6 +140,7 @@ export function createWarApiHandler(db) {
         const commandLog = Array.isArray(body.commandLog) ? body.commandLog.slice(0, 400) : [];
         const seed = (Number(body.seed) >>> 0) || 20261229;
         const atkDefSummary = summarizeCityDefense(attackerCity.buildings || []);
+        const attackerTechBonus = computeArmyTechBonus(attackerCity.buildings || []);
         const hasOrbitalRelay = !!(body.hasOrbitalRelay && atkDefSummary.hasOrbitalRelay);
         const hasCooldownRelay = !!(body.hasCooldownRelay && atkDefSummary.hasCooldownRelay);
 
@@ -150,6 +151,7 @@ export function createWarApiHandler(db) {
           attackerHappiness: attackerCity.happiness ?? 75,
           attackerName: attackerCity.cityName,
           attackerCityId: attackerCity.cityId,
+          attackerTechBonus,
           hasOrbitalRelay,
           hasCooldownRelay,
           seed,

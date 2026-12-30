@@ -1464,6 +1464,12 @@ export class CityEngine {
         cost = Math.max(10, def.cost - FACILITY_MAP.road.cost) + (isBridge ? 10 : 0);
       } else if (tile.building.id === 'avenue' && facilityId === 'highway') {
         cost = Math.max(15, def.cost - FACILITY_MAP.avenue.cost);
+      } else if (
+        def.isGate &&
+        (tile.building.id === 'road' || tile.building.id === 'avenue' || tile.building.id === 'defense_wall')
+      ) {
+        // 1.5) 装甲闸门可直接架设在现有柏油路/林荫道或合金防壁上，无缝保持道路连通并封锁敌军！
+        cost = Math.max(30, def.cost - Math.round((curDef?.cost || 0) * 0.5));
       } else if (def.isTrack && curDef?.isRoad) {
         // 2) 轻轨/铁路跨越既有道路与高速：支持 0m 铁路平交道口、+10m 高架上跨与 -10m 地下隧道下穿，并支持同格双轨叠加！
         const matchingSlot =
@@ -1783,6 +1789,16 @@ export class CityEngine {
       const cost = b.level === 1 ? 160 : 380;
       return { canUpgrade: this.cash >= cost, cost, reason: this.cash >= cost ? '' : '资金不足' };
     }
+    if (def.upgradableDefense) {
+      const idx = Math.max(0, Math.min(1, (b.level || 1) - 1));
+      const cost = Array.isArray(def.upgradeCosts) ? def.upgradeCosts[idx] : b.level === 1 ? 260 : 520;
+      const suppliesCost = Array.isArray(def.upgradeSupplies) ? def.upgradeSupplies[idx] : b.level === 1 ? 16 : 36;
+      if (this.cash < cost) return { canUpgrade: false, cost, suppliesCost, reason: `资金不足（需 $${cost}）` };
+      if ((this.warSupplies || 0) < suppliesCost) {
+        return { canUpgrade: false, cost, suppliesCost, reason: `战略物资不足（需 ${suppliesCost} 物资）` };
+      }
+      return { canUpgrade: true, cost, suppliesCost, reason: '' };
+    }
     return { canUpgrade: false, reason: '该设施无需升级' };
   }
 
@@ -1796,6 +1812,9 @@ export class CityEngine {
       return this.build(tile.x, tile.y, 'avenue');
     }
     this.cash -= info.cost;
+    if (info.suppliesCost > 0) {
+      this.warSupplies = Math.max(0, (this.warSupplies || 0) - info.suppliesCost);
+    }
     b.level += 1;
     b.growth = 0;
     const def = FACILITY_MAP[b.id];
@@ -1808,7 +1827,7 @@ export class CityEngine {
     this.events.push({ type: 'upgrade', x, y, idx: tile.idx, level: b.level, cost: info.cost });
     this._checkUrbanDiscoveries();
     this._checkTierUps();
-    return { ok: true, level: b.level, cost: info.cost };
+    return { ok: true, level: b.level, cost: info.cost, suppliesCost: info.suppliesCost || 0 };
   }
 
   // 直接调整已铺设轨道的标高（-10m 地下隧道 / 0m 地面线·平交道口 / +10m 高架桥），支持单层轨道、公铁平交道口与三层双轨立交！
@@ -1948,9 +1967,40 @@ export class CityEngine {
     return {
       vanguard: true,
       drone: true,
-      striker: (c.industrial || 0) > 0 || (c.bus_stop || 0) > 0 || (c.highway || 0) > 0,
-      railgun: (c.university || 0) > 0 || (c.fusion_dome || 0) > 0 || hasCleanTech,
+      breacher: (c.military_barracks || 0) > 0 || (c.armor_depot || 0) > 0 || (c.industrial || 0) > 0,
+      striker: (c.armor_depot || 0) > 0 || (c.industrial || 0) > 0 || (c.bus_stop || 0) > 0 || (c.highway || 0) > 0,
+      railgun:
+        (c.armor_depot || 0) > 0 ||
+        (c.command_hq || 0) > 0 ||
+        (c.university || 0) > 0 ||
+        (c.fusion_dome || 0) > 0 ||
+        hasCleanTech,
     };
+  }
+
+  // 一键快速整编均衡现代攻防军团（优先填补重装先锋、破壁工兵、无人机、疾风战车与电磁重炮！）
+  quickRecruitArmy({ toGarrison = false } = {}) {
+    const unlocked = this.getUnlockedUnits();
+    const order = toGarrison
+      ? ['vanguard', 'drone', 'striker', 'railgun']
+      : ['vanguard', 'breacher', 'drone', 'striker', 'railgun'];
+    let added = 0;
+    for (let round = 0; round < 6; round++) {
+      let roundAdded = 0;
+      for (const uid of order) {
+        if (!unlocked[uid]) continue;
+        const r = this.recruitUnit(uid, 1, { toGarrison });
+        if (r.ok) {
+          added += 1;
+          roundAdded += 1;
+        }
+      }
+      if (roundAdded === 0) break;
+    }
+    if (added <= 0) {
+      return { ok: false, reason: '当前兵力已满或资金/战略物资不足（建战术兵营/装甲厂可扩容）' };
+    }
+    return { ok: true, added };
   }
 
   recruitUnit(unitId, count = 1, { toGarrison = false } = {}) {
@@ -2848,6 +2898,18 @@ export class CityEngine {
           b.roadMask = mask;
         }
 
+        if (def.isWall || def.isGate) {
+          let wMask = 0;
+          for (const [dx, dy, bit] of DIRS) {
+            const nb = this.tileAt(tile.x + dx, tile.y + dy);
+            const nd = nb && nb.building ? FACILITY_MAP[nb.building.id] : null;
+            if (nd && (nd.isWall || nd.isGate)) {
+              wMask |= bit;
+            }
+          }
+          b.wallMask = wMask;
+        }
+
         if (def.isTrack || def.isTransitStation) {
           const tType = def.trackType || def.isTransitStation;
           if (def.trackType === 'rail') {
@@ -3442,20 +3504,42 @@ export class CityEngine {
         (counts.metro_station || 0) * 24
     );
 
-    // 8) 现代都市防务与争霸统计（完全由城市原生现代设施驱动：人口/警局/消防/医院/电网/轨交/大学/高塔地标）
+    // 8) 现代都市防务与争霸统计（专用城防工事+军政兵营 + 城市原生现代设施共同驱动！）
     let cleanTechCount = 0;
+    let militaryCapBonus = 0;
+    let militarySupplyBonus = 0;
     const allBldgsForWar = [];
     for (const t of this.grid) {
       if (!t.building) continue;
       const b = t.building;
-      allBldgsForWar.push({ x: t.x, y: t.y, id: b.id, level: b.level, cleanTech: !!b.cleanTech });
-      if (b.id === 'industrial' && (b.cleanTech || b.level >= 3)) cleanTechCount += 1;
+      const lv = Math.max(1, Math.min(3, Math.floor(b.level || 1)));
+      allBldgsForWar.push({
+        x: t.x,
+        y: t.y,
+        id: b.id,
+        level: lv,
+        cleanTech: !!b.cleanTech,
+        wallMask: b.wallMask || 0,
+        roadMask: b.roadMask || 0,
+      });
+      if (b.id === 'industrial' && (b.cleanTech || lv >= 3)) cleanTechCount += 1;
+      if (b.id === 'military_barracks') {
+        militaryCapBonus += [16, 24, 34][lv - 1];
+        militarySupplyBonus += [10, 16, 24][lv - 1];
+      } else if (b.id === 'armor_depot') {
+        militaryCapBonus += [14, 22, 32][lv - 1];
+        militarySupplyBonus += [12, 18, 26][lv - 1];
+      } else if (b.id === 'command_hq') {
+        militaryCapBonus += [22, 32, 44][lv - 1];
+        militarySupplyBonus += [18, 26, 36][lv - 1];
+      }
     }
     const defSummary = summarizeCityDefense(allBldgsForWar);
     const troopCap = Math.max(
       18,
       Math.round(totalPop * 0.15) +
         defSummary.hallLevel * 8 +
+        militaryCapBonus +
         (counts.industrial || 0) * 6 +
         (counts.school || 0) * 4 +
         (counts.university || 0) * 10 +
@@ -3466,6 +3550,7 @@ export class CityEngine {
     const armyPop = getArmyPop(this.army) + getArmyPop(this.garrison);
     const dailySupplies = Math.round(
       12 +
+        militarySupplyBonus +
         (counts.industrial || 0) * 8 +
         cleanTechCount * 6 +
         (counts.school || 0) * 5 +
